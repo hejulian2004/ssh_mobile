@@ -206,7 +206,6 @@ extension _LanShareDialogActions on _LanShareScreenState {
     BuildContext context,
     LanShareStrings strings,
   ) async {
-    final controller = TextEditingController();
     final isEn = context.read<LanShareViewModel>().appSettings.isEnglish;
     final title = isEn ? 'Connect to Device' : '连接到设备';
     final description = isEn
@@ -218,45 +217,16 @@ extension _LanShareDialogActions on _LanShareScreenState {
     final cancelLabel = strings.cancel;
     final confirmLabel = isEn ? 'Connect' : '连接';
 
-    try {
-      return await showDialog<String>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(title),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(description, style: Theme.of(ctx).textTheme.bodyMedium),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: controller,
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    hintText: hint,
-                    border: const OutlineInputBorder(),
-                  ),
-                  onSubmitted: (val) => Navigator.pop(ctx, val.trim()),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(cancelLabel),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-              child: Text(confirmLabel),
-            ),
-          ],
-        ),
-      );
-    } finally {
-      controller.dispose();
-    }
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => _ManualAddDialog(
+        title: title,
+        description: description,
+        hint: hint,
+        cancelLabel: cancelLabel,
+        confirmLabel: confirmLabel,
+      ),
+    );
   }
 
   /// 展示本机 LAN 地址选择器并更新 WebShare 地址覆盖值。
@@ -763,6 +733,82 @@ class _ChatSession {
     required this.lastMessage,
     required this.isOnline,
   });
+}
+
+/// Owns the manual address editor for the complete lifetime of its dialog
+/// route, including the route's dismissal animation.
+class _ManualAddDialog extends StatefulWidget {
+  const _ManualAddDialog({
+    required this.title,
+    required this.description,
+    required this.hint,
+    required this.cancelLabel,
+    required this.confirmLabel,
+  });
+
+  final String title;
+  final String description;
+  final String hint;
+  final String cancelLabel;
+  final String confirmLabel;
+
+  @override
+  State<_ManualAddDialog> createState() => _ManualAddDialogState();
+}
+
+class _ManualAddDialogState extends State<_ManualAddDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.description,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: widget.hint,
+                border: const OutlineInputBorder(),
+              ),
+              onSubmitted: (value) => Navigator.pop(context, value.trim()),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(widget.cancelLabel),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, _controller.text.trim()),
+          child: Text(widget.confirmLabel),
+        ),
+      ],
+    );
+  }
 }
 
 /// 展示固定 HTTPS WebShare 地址、PIN 和剩余有效时间。

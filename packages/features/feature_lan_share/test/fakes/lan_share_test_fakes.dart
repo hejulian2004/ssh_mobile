@@ -455,6 +455,9 @@ final class FakeLanDiscoveryService extends Fake
       null;
 
   @override
+  String? get customIp => null;
+
+  @override
   Stream<List<LanDiscoveredPeer>> get discoveredPeersStream =>
       _discoveredPeersController.stream;
 
