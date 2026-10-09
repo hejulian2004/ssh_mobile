@@ -3,6 +3,7 @@ use super::*;
 use crate::events::{emit_realtime_signal, emit_realtime_state, RealtimeSessionIdentity};
 use crate::runtime::RuntimeState;
 use network_protocol::ClaimIncomingRealtimeOfferCommand;
+use network_webrtc::MediaDirection;
 
 /// Atomically promotes one metadata-paired provisional binding into the exact
 /// responder generation registered by the SDK. The binding remains `Claiming`
@@ -52,7 +53,16 @@ pub(crate) async fn claim_incoming_offer(
             binding.provisional_epoch,
         )
     };
-    let driver = match create_io_driver(&state, runtime_webrtc_config()).await {
+    // A claim is only created after the metadata-paired screen-share request
+    // has been accepted. Configure the recvonly H.264 transceiver before the
+    // stored Offer is applied so the Answer negotiates the media m-line.
+    let driver = match create_io_driver_with_screen_video(
+        &state,
+        runtime_webrtc_config(),
+        MediaDirection::Recvonly,
+    )
+    .await
+    {
         Ok(driver) => driver.into_handle(),
         Err(error) => {
             let mut manager = state.realtime.lock().await;

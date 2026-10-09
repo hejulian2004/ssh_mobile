@@ -5,9 +5,11 @@ final class _RealtimeSession implements RealtimeSession {
     required this._client,
     required this.realtimeId,
     required this.peerId,
+    required this.mediaProfile,
   });
 
   final RealtimeClientImpl _client;
+  final RealtimeSessionMediaProfile mediaProfile;
   RealtimeSessionState _state = RealtimeSessionState.idle;
   RealtimeAudioState _audioState = RealtimeAudioState.unavailable;
   int _revision = 0;

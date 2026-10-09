@@ -253,6 +253,7 @@ class NativeNetworkRuntime {
   NativeOperationStatus startRealtimeSession({
     required String realtimeId,
     required String peerId,
+    bool screenVideo = false,
   }) {
     try {
       return sendCommand(
@@ -260,6 +261,7 @@ class NativeNetworkRuntime {
           commandId: _nextCommandId('realtime-start'),
           realtimeId: realtimeId,
           peerId: peerId,
+          screenVideo: screenVideo,
         ),
       );
     } on ArgumentError {

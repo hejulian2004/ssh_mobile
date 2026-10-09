@@ -54,9 +54,9 @@ pub(crate) use claim::{
 pub(crate) use claim_commit::claim_incoming_offer;
 pub(crate) use claim_reject::{discard_incoming_offer, reject_incoming_offer};
 pub(crate) use io::{
-    close_realtime_sessions_for_session, create_io_driver, realtime_task_key,
-    remove_realtime_session_if_owned, run_realtime_session_io, runtime_webrtc_config,
-    take_realtime_session_if_owned, with_session_peer,
+    close_realtime_sessions_for_session, create_io_driver, create_io_driver_with_screen_video,
+    realtime_task_key, remove_realtime_session_if_owned, run_realtime_session_io,
+    runtime_webrtc_config, take_realtime_session_if_owned, with_session_peer,
 };
 pub(crate) use provisional::{
     ensure_provisional_expiry_worker, provisional_deadline, prune_provisional_bindings,

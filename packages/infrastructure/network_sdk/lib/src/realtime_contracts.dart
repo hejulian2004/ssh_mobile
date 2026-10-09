@@ -17,6 +17,12 @@ enum RealtimeSessionState {
 /// High-level remote audio state.
 enum RealtimeAudioState { unavailable, inactive, active, muted, failed }
 
+/// Native negotiation profile for one Realtime session.
+///
+/// The default profile intentionally remains DataChannel-only. Screen sharing
+/// opts into an explicit native H.264 video transceiver before SDP creation.
+enum RealtimeSessionMediaProfile { dataChannelOnly, screenShare }
+
 /// Events emitted by an App/native adapter into [RealtimeClient].
 sealed class RealtimeBackendEvent {
   const RealtimeBackendEvent();
@@ -201,6 +207,8 @@ abstract interface class RealtimeSessionBackend {
   Future<SdkResult<void>> start({
     required String realtimeId,
     required String peerId,
+    RealtimeSessionMediaProfile mediaProfile =
+        RealtimeSessionMediaProfile.dataChannelOnly,
   });
 
   Future<SdkResult<void>> stop({required String realtimeId});
@@ -262,6 +270,8 @@ abstract interface class RealtimeClient {
   RealtimeSession createSession({
     required String realtimeId,
     required String peerId,
+    RealtimeSessionMediaProfile mediaProfile =
+        RealtimeSessionMediaProfile.dataChannelOnly,
   });
 
   /// Releases exactly [session] from the client registry.

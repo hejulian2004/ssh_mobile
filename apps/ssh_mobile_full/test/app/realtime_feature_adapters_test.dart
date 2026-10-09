@@ -1089,6 +1089,7 @@ class _FakeRealtimeGateway implements NetworkRealtimeGateway {
   NativeCommandTicket start({
     required String realtimeId,
     required String peerId,
+    bool screenVideo = false,
   }) {
     final commandId = 'start-${++_sequence}';
     lastStartCommandId = commandId;

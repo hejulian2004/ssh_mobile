@@ -1806,6 +1806,9 @@ async fn prepare_incoming_claim(operation_id: &str) -> PreparedIncomingClaim {
     let shared_session_id = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_owned();
     let mut caller = WebRtcPeer::new(WebRtcConfig::default()).expect("caller peer");
     caller
+        .configure_h264_screen_video(MediaDirection::Sendonly, Some(0x1357_2468))
+        .expect("screen-video transceiver");
+    caller
         .create_data_channel("ssh-mobile-realtime", Default::default())
         .expect("data channel");
     let offer = caller.create_offer().expect("offer");
@@ -1874,6 +1877,36 @@ async fn prepare_incoming_claim(operation_id: &str) -> PreparedIncomingClaim {
         offer_revision,
         claim_token,
     }
+}
+
+#[tokio::test]
+async fn incoming_screen_share_claim_answers_with_h264_video() {
+    let prepared = prepare_incoming_claim("operation-h264-answer").await;
+    claim_incoming_offer(
+        Arc::clone(&prepared.state),
+        ClaimIncomingRealtimeOfferCommand {
+            realtime_id: prepared.realtime_id.clone(),
+            peer_id: "peer-a".into(),
+            claim_token: prepared.claim_token.clone(),
+        },
+    )
+    .await
+    .expect("screen-share claim");
+
+    let answer = prepared
+        .control
+        .signal_calls()
+        .into_iter()
+        .find(|call| call.kind == V2RealtimeSignalKind::Answer)
+        .expect("screen-share claim sends an Answer");
+    let (_, answer_payload) = decode_realtime_signal_payload(&answer.payload)
+        .expect("screen-share Answer uses the shared session envelope");
+    let answer_sdp = String::from_utf8(answer_payload).expect("Answer is valid UTF-8 SDP");
+    assert!(answer_sdp.contains("m=video"));
+    assert!(answer_sdp.contains("H264"));
+
+    prepared.state.task_supervisor.cancel_root();
+    prepared.state.task_supervisor.shutdown().await;
 }
 
 #[tokio::test]
@@ -2480,6 +2513,39 @@ async fn register_realtime_peer(state: &RuntimeState, peer_id: &str) {
 }
 
 #[tokio::test]
+async fn screen_share_start_advertises_h264_video_before_offer() {
+    let (state, _event_rx) = realtime_test_state().await;
+    let control = RecordingControl::new();
+    *state.relay.control.write().await = Some(control.clone());
+    register_realtime_peer(&state, "peer-a").await;
+
+    start_session(
+        Arc::clone(&state),
+        StartRealtimeSessionCommand {
+            realtime_id: "00112233445566778899aabbccddeeff".into(),
+            peer_id: "peer-a".into(),
+            screen_video: true,
+        },
+    )
+    .await
+    .expect("screen-share realtime session");
+
+    let calls = control.signal_calls();
+    assert_eq!(calls.len(), 1);
+    let (_, offer_payload) = decode_realtime_signal_payload(&calls[0].payload)
+        .expect("screen-share offer uses the shared session envelope");
+    let offer_sdp = String::from_utf8(offer_payload).expect("offer is valid UTF-8 SDP");
+    assert!(
+        offer_sdp.contains("m=video"),
+        "screen share must negotiate video"
+    );
+    assert!(
+        offer_sdp.contains("H264"),
+        "screen share must negotiate H.264"
+    );
+}
+
+#[tokio::test]
 async fn signaling_flows_over_v2_control_plane_and_transport_loss_then_reestablishes() {
     let (state, mut event_rx) = realtime_test_state().await;
     let control = RecordingControl::new();
@@ -2500,6 +2566,7 @@ async fn signaling_flows_over_v2_control_plane_and_transport_loss_then_reestabli
         StartRealtimeSessionCommand {
             realtime_id: realtime_id.into(),
             peer_id: "peer-a".into(),
+            screen_video: false,
         },
     )
     .await
@@ -2562,6 +2629,7 @@ async fn signaling_flows_over_v2_control_plane_and_transport_loss_then_reestabli
         StartRealtimeSessionCommand {
             realtime_id: realtime_id.into(),
             peer_id: "peer-a".into(),
+            screen_video: false,
         },
     )
     .await
@@ -2613,6 +2681,7 @@ async fn signaling_lost_mid_negotiation_closes_cleanly_and_re_request_succeeds()
         StartRealtimeSessionCommand {
             realtime_id: realtime_id.into(),
             peer_id: "peer-a".into(),
+            screen_video: false,
         },
     )
     .await
@@ -2635,6 +2704,7 @@ async fn signaling_lost_mid_negotiation_closes_cleanly_and_re_request_succeeds()
         StartRealtimeSessionCommand {
             realtime_id: realtime_id.into(),
             peer_id: "peer-a".into(),
+            screen_video: false,
         },
     )
     .await
@@ -2664,6 +2734,7 @@ async fn start_realtime_cleans_the_driver_when_supervisor_is_stopping() {
         StartRealtimeSessionCommand {
             realtime_id: realtime_id.into(),
             peer_id: "peer-a".into(),
+            screen_video: false,
         },
     )
     .await
@@ -2690,6 +2761,7 @@ async fn duplicate_start_realtime_rejects_without_retaining_a_bound_driver() {
         StartRealtimeSessionCommand {
             realtime_id: realtime_id.into(),
             peer_id: "peer-a".into(),
+            screen_video: false,
         },
     )
     .await
@@ -2720,6 +2792,7 @@ async fn duplicate_start_realtime_rejects_without_retaining_a_bound_driver() {
         StartRealtimeSessionCommand {
             realtime_id: realtime_id.into(),
             peer_id: "peer-a".into(),
+            screen_video: false,
         },
     )
     .await
@@ -3186,6 +3259,7 @@ async fn start_realtime_cancellation_closes_driver_when_supervisor_is_stopping()
         StartRealtimeSessionCommand {
             realtime_id: realtime_id.into(),
             peer_id: "peer-a".into(),
+            screen_video: false,
         },
     )
     .await
@@ -3288,6 +3362,7 @@ async fn realtime_turn_configuration_is_parsed_and_invalid_driver_setup_fails_cl
         StartRealtimeSessionCommand {
             realtime_id: "00112233445566778899aabbccddeeff".into(),
             peer_id: "peer-a".into(),
+            screen_video: false,
         },
         invalid_config,
     )

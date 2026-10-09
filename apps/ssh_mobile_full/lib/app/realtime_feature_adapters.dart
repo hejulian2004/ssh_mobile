@@ -170,10 +170,16 @@ final class AppRealtimeSessionBackend
   Future<SdkResult<void>> start({
     required String realtimeId,
     required String peerId,
+    RealtimeSessionMediaProfile mediaProfile =
+        RealtimeSessionMediaProfile.dataChannelOnly,
   }) => _sendCommand(
     operation: NetworkOperation.connect,
     peerId: peerId,
-    send: (gateway) => gateway.start(realtimeId: realtimeId, peerId: peerId),
+    send: (gateway) => gateway.start(
+      realtimeId: realtimeId,
+      peerId: peerId,
+      screenVideo: mediaProfile == RealtimeSessionMediaProfile.screenShare,
+    ),
   );
 
   @override

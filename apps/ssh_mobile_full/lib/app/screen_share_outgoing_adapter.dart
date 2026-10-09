@@ -109,6 +109,7 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
       session = runtime.realtimeClient.createSession(
         realtimeId: realtimeId,
         peerId: peerId,
+        mediaProfile: RealtimeSessionMediaProfile.screenShare,
       );
       final startResult = await session.start();
       if (startResult is SdkFailure<void>) {

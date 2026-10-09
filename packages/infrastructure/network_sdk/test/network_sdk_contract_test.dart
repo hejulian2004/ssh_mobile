@@ -882,6 +882,8 @@ final class _FakeRealtimeClient implements RealtimeClient {
   RealtimeSession createSession({
     required String realtimeId,
     required String peerId,
+    RealtimeSessionMediaProfile mediaProfile =
+        RealtimeSessionMediaProfile.dataChannelOnly,
   }) {
     createdRealtimeId = realtimeId;
     createdPeerId = peerId;

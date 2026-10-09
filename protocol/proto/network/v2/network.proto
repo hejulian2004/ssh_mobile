@@ -303,6 +303,7 @@ message DisconnectRelayCommand {}
 message StartRealtimeSessionCommand {
   string realtime_id = 1;
   string peer_id = 2;
+  bool screen_video = 3;
 }
 
 message StopRealtimeSessionCommand {

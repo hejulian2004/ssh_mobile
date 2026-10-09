@@ -23,6 +23,8 @@ final class RealtimeClientImpl implements RealtimeClient {
   RealtimeSession createSession({
     required String realtimeId,
     required String peerId,
+    RealtimeSessionMediaProfile mediaProfile =
+        RealtimeSessionMediaProfile.dataChannelOnly,
   }) {
     _ensureUsable();
     _validateRealtimeId(realtimeId);
@@ -36,6 +38,7 @@ final class RealtimeClientImpl implements RealtimeClient {
       client: this,
       realtimeId: realtimeId,
       peerId: peerId,
+      mediaProfile: mediaProfile,
     );
     _sessions[realtimeId] = session;
     return session;
@@ -91,6 +94,7 @@ final class RealtimeClientImpl implements RealtimeClient {
     final session = createSession(
       realtimeId: offer.realtimeId,
       peerId: offer.authenticatedPeerId,
+      mediaProfile: RealtimeSessionMediaProfile.screenShare,
     );
     final result = await incomingBackend.claimIncomingOffer(
       offer: offer,
@@ -198,6 +202,7 @@ final class RealtimeClientImpl implements RealtimeClient {
     return _backend.start(
       realtimeId: session.realtimeId,
       peerId: session.peerId,
+      mediaProfile: session.mediaProfile,
     );
   }
 

@@ -3,7 +3,8 @@ use super::*;
 use crate::events::{emit_realtime_snapshot, emit_realtime_state, RealtimeSessionIdentity};
 use crate::runtime::RuntimeState;
 use network_webrtc::{
-    run_realtime_io, IceServerConfig, RealtimeIoDriver, RealtimeIoEvent, WebRtcConfig, WebRtcError,
+    run_realtime_io, IceServerConfig, MediaDirection, RealtimeIoDriver, RealtimeIoEvent,
+    WebRtcConfig, WebRtcError,
 };
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use tokio::sync::mpsc;
@@ -67,6 +68,24 @@ pub(crate) async fn create_io_driver(
     state: &RuntimeState,
     config: WebRtcConfig,
 ) -> Result<RealtimeIoDriver, WebRtcError> {
+    create_io_driver_inner(state, config, None).await
+}
+
+pub(crate) async fn create_io_driver_with_screen_video(
+    state: &RuntimeState,
+    config: WebRtcConfig,
+    direction: MediaDirection,
+) -> Result<RealtimeIoDriver, WebRtcError> {
+    create_io_driver_inner(state, config, Some(direction)).await
+}
+
+const SCREEN_VIDEO_SSRC: u32 = 0x1357_2468;
+
+async fn create_io_driver_inner(
+    state: &RuntimeState,
+    config: WebRtcConfig,
+    screen_video_direction: Option<MediaDirection>,
+) -> Result<RealtimeIoDriver, WebRtcError> {
     let bind_ip = state
         .lifecycle
         .endpoint
@@ -77,10 +96,16 @@ pub(crate) async fn create_io_driver(
         .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
     let bind_addr = SocketAddr::new(bind_ip, 0);
     let advertised_ip = (!bind_ip.is_unspecified()).then_some(bind_ip);
-    // Generic Realtime sessions stay media-neutral. Phase 2 screen sharing
-    // configures the dedicated H.264 transceiver at the explicit screen-track
-    // integration point instead of changing every DataChannel SDP.
-    let peer = WebRtcPeer::new(config)?;
+    // Generic Realtime sessions stay media-neutral. Screen sharing opts into
+    // one explicit H.264 transceiver before SDP is created or applied.
+    let mut peer = WebRtcPeer::new(config)?;
+    if let Some(direction) = screen_video_direction {
+        let ssrc = match direction {
+            MediaDirection::Sendonly | MediaDirection::Sendrecv => Some(SCREEN_VIDEO_SSRC),
+            MediaDirection::Recvonly => None,
+        };
+        peer.configure_h264_screen_video(direction, ssrc)?;
+    }
     RealtimeIoDriver::bind_with_advertised_ip(peer, bind_addr, advertised_ip).await
 }
 

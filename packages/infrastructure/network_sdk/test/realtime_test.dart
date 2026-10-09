@@ -63,6 +63,24 @@ void main() {
   });
 
   test(
+    'screen-share sessions pass an explicit media profile to native',
+    () async {
+      final backend = _FakeRealtimeBackend();
+      final client = RealtimeClientImpl(backend: backend);
+      final session = client.createSession(
+        realtimeId: '00112233445566778899aabbccddeeff',
+        peerId: 'peer-a',
+        mediaProfile: RealtimeSessionMediaProfile.screenShare,
+      );
+      addTearDown(client.dispose);
+
+      await session.start();
+
+      expect(backend.lastMediaProfile, RealtimeSessionMediaProfile.screenShare);
+    },
+  );
+
+  test(
     'client disposal stops an active native session before closing the backend',
     () async {
       final backend = _FakeRealtimeBackend();
@@ -617,6 +635,7 @@ final class _FakeRealtimeBackend implements RealtimeSessionBackend {
       StreamController<RealtimeBackendEvent>.broadcast();
   int startCalls = 0;
   int stopCalls = 0;
+  RealtimeSessionMediaProfile? lastMediaProfile;
 
   @override
   Stream<RealtimeBackendEvent> get events => _events.stream;
@@ -625,8 +644,11 @@ final class _FakeRealtimeBackend implements RealtimeSessionBackend {
   Future<SdkResult<void>> start({
     required String realtimeId,
     required String peerId,
+    RealtimeSessionMediaProfile mediaProfile =
+        RealtimeSessionMediaProfile.dataChannelOnly,
   }) async {
     startCalls++;
+    lastMediaProfile = mediaProfile;
     return const SdkSuccess<void>(null);
   }
 
