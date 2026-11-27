@@ -1,4 +1,4 @@
-最新更新时间：2026-10-29
+最新更新时间：2026-11-27
 
 # ssh_mobile_full
 
@@ -75,7 +75,9 @@ Keystore 不可导出/逐次认证、CryptoObject 封装与解锁、篡改拒绝
 清理。低 API、真实硬件、录入变更、永久锁定和进程重建仍需对应设备专项验收。
 
 受保护凭据仍由 `connection_core.SecureCredentialRepository` 唯一管理。
-App 工厂注入 `AndroidCredentialCrypto`，能力查询最多等待两秒且不生成凭据密钥。
+App 工厂注入 `AndroidCredentialCrypto`，能力查询最多等待两秒且不生成凭据密钥；
+查询与运行期装配的其余阶段并行执行，但必须在 Runtime 移交前完成，移交后的
+同步 `supportsProtection` 判定与串行版本等价。
 Connection 编辑路由直接借用其可选保护接口，避免普通转发适配器隐藏该能力。
 显式 SSH/SFTP 连接一次解锁完整凭据，随后重新核验目标与 revision；Socket 就绪、
 Host Key 确认和密码认证回调也保留核验。普通后台/工具读取不自动弹出认证或

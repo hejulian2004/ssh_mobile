@@ -1,6 +1,6 @@
 # Performance Acceptance Scenarios
 
-> 最新更新时间：2026-07-26
+> 最新更新时间：2026-11-27
 
 Use these scenarios before and after changes that touch rendering, storage,
 SSH/SFTP, AI streaming, or monitoring. Record device/emulator, build mode,
@@ -44,6 +44,35 @@ commit, and observed regressions.
   every command in the new run uses its captured target binding.
 - Check charts, disk sections, ports, and applications tabs for rebuild jank and
   refresh-button disabled states.
+
+## Cold Start (Android)
+
+- Build the Full App in `profile` mode and run
+  `scripts/powershell/perf/android_cold_start_benchmark.ps1` (native Windows
+  PowerShell 7, one online device/emulator) for the requested iteration count.
+- Record `am_total_ms` (launch command to displayed), `displayed_ms`, and the
+  Dart-side `startup_timings` phases (`run_app_start`, `core_ready`,
+  `runtime_ready`, `home_ready`); the script persists JSON/CSV with device,
+  build mode, commit, and medians.
+- Compare only under identical device, build mode, iteration count, and app
+  data state (whether the power guide has been seen). The metric is a process
+  cold start after `force-stop`, not a post-reboot first launch.
+- A regression is any sustained growth of the medians beyond normal run-to-run
+  noise; record the device, build mode, commit, and observed deltas.
+- Baseline Profile: regenerate with
+  `scripts/powershell/perf/generate_baseline_profile.ps1` (device-side ART
+  rules via `pm dump-profiles`, no root, API 33+); AGP packaging input lives
+  under the app module `src/main/generate/baselineProfiles/`. Known gap
+  (2026-11-27): the AGP toolchain emits binary profiles with magic version
+  1.0.0, which API 37 rejects at install ("no valid profile"), so no baseline
+  gain may be claimed until the emitter produces a platform-accepted version.
+  A dynamic-profile ceiling probe (`cmd package compile -m speed-profile -f
+  <pkg>`, then re-measure with `-SkipInstall` because reinstall resets dexopt)
+  showed no measurable Java-side win on the x86_64 emulator; the startup floor
+  is engine-fixed-cost bound. Release measurement must go through
+  `flutter build` — a bare `:app:assembleRelease` compiles Dart in a mismatched
+  mode and invalidates timings (and today also crashes at provider install via
+  the known R8 `androidx.startup` keep-rule gap).
 
 ## Suggested Metrics
 

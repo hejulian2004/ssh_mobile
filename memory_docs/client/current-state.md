@@ -1,4 +1,4 @@
-> Last updated: 2026-10-29
+> Last updated: 2026-11-27
 
 # Client Current State
 
@@ -67,6 +67,29 @@ picture-in-picture mode. A publish still in flight from before the reclaim
 is not kept.
 Senders and Windows do not enter
 picture-in-picture. Device entry and restoration remain a manual check.
+
+## Cold start (Android)
+
+`scripts/powershell/perf/android_cold_start_benchmark.ps1` measures profile-build
+process cold start (icon tap → startup shell removal). Measured 2026-11-27 on
+emulator `sdk_gphone16k_x86_64` (API 37): `cold_to_home` median ≈2.25s, of which
+native process/engine plus shell first frame ≈1.0s, Dart runtime assembly ≈1.0s,
+and home/power-guide mount ≈0.15s. The Android credential `capability` round trip
+(≈0.7s) now runs concurrently with the Feature/network/telemetry assembly phases
+and is settled before handoff, so it no longer serializes the critical path;
+Feature DB ∥ network composition is the dominant Dart phase (≈0.8–1.2s under
+emulator I/O noise). Lean ssh/terminal apps reach their first frame in a similar
+window, so engine plus shell is the floor on this emulator and emulator numbers
+carry heavy variance (rerun with ≥5 iterations before comparing). This Flutter
+SDK ships no built-in baseline-profile generation; a Baseline Profile would need
+the `androidx.baselineprofile` Gradle plugin plus a generation harness.
+A device-side generator (`scripts/powershell/perf/generate_baseline_profile.ps1`,
+`pm dump-profiles`, no root) and AGP packaging work end to end, but the AGP
+binary profile's magic version 1.0.0 is rejected at install on API 37 and the
+dynamic-profile ceiling probe showed no Java-side win on this emulator. Bare
+`:app:assembleRelease` compiles Dart in a mismatched mode (always use
+`flutter build` for release), and the minified release currently crashes on
+`androidx.startup.InitializationProvider` (missing keep rule, pre-existing).
 
 ## Validation
 

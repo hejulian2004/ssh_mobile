@@ -19,7 +19,12 @@ extension _AppRuntimeFactoryCore on _AppRuntimeFactoryContext {
       runtimeCredentialRepository = suppliedCredentials;
     } else {
       final crypto = AndroidCredentialCrypto();
-      await crypto.initialize();
+      // 能力查询是一次原生往返（低端设备上可达数百毫秒）；这里启动它但不
+      // 阻塞后续装配阶段，create() 在构建 Runtime 前统一等待完成。移交之后
+      // 同步读取的 supportsProtection 语义保持不变：操作路径依旧 fail-closed。
+      credentialCapabilityInitialization = crypto.initialize().then((_) {
+        StartupInstrumentation.instance.recordMark('credential_capability_end');
+      });
       runtimeCredentialRepository = connection_core.SecureCredentialRepository(
         crypto: crypto,
       );

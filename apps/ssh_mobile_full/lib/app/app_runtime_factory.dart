@@ -25,6 +25,7 @@ import '../core/services/data_protection_service.dart';
 import '../services/app_bootstrap_coordinator.dart';
 import '../services/app_log_service.dart';
 import '../services/app_settings.dart';
+import '../utils/startup_instrumentation.dart';
 import '../services/telemetry/app_crash_telemetry_bridge.dart';
 import '../services/telemetry/build_metadata_provider.dart';
 import '../services/telemetry/drift_telemetry_storage.dart';

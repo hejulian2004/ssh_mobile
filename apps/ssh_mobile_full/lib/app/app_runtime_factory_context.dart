@@ -103,6 +103,9 @@ final class _AppRuntimeFactoryContext {
   late final feature_lan_share.LanShareModule lanShareModule;
   late final NetworkFacade networkFacade;
 
+  /// Android 凭据能力查询的后台 Future；与其它装配阶段并行，移交前 await。
+  Future<void>? credentialCapabilityInitialization;
+
   late final TelemetryDatabase telemetryDatabase;
   late final TelemetryClient telemetryClient;
   late final NetworkTelemetryBridge networkTelemetryBridge;
@@ -131,6 +134,7 @@ final class _AppRuntimeFactoryContext {
       logger.info('Application bootstrap started');
 
       await _prepareCoreResources();
+      StartupInstrumentation.instance.recordMark('factory_core_end');
       // Feature database opening and native network setup are independent
       // composition phases. Overlap them after Core is ready so the runtime
       // handoff does not pay both I/O costs serially. Each phase still owns
@@ -140,7 +144,15 @@ final class _AppRuntimeFactoryContext {
         _prepareFeatureModules(),
         _prepareNetworkResources(),
       ]);
+      StartupInstrumentation.instance.recordMark('factory_parallel_end');
       await _prepareTelemetryResources();
+      StartupInstrumentation.instance.recordMark('factory_telemetry_end');
+      // 能力查询自 Core 阶段起与 Feature/网络/遥测并行；Runtime 移交前必须
+      // 已定值，保证任何同步 supportsProtection 判定与串行版本等价。
+      await credentialCapabilityInitialization;
+      StartupInstrumentation.instance.recordMark(
+        'credential_capability_settled',
+      );
 
       final runtime = _buildRuntime();
       cleanup.commit();

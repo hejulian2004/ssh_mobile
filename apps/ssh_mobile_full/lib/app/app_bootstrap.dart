@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
@@ -108,7 +109,16 @@ final class _AppBootstrapShellState extends State<_AppBootstrapShell> {
   bool _startupReady = false;
 
   void _onStartupReady() {
-    if (mounted && !_startupReady) setState(() => _startupReady = true);
+    if (!mounted || _startupReady) return;
+    final probe = StartupInstrumentation.instance;
+    probe.recordHomeReady();
+    if (probe.enabled) {
+      // 单行结构化启动耗时，供设备测量脚本与本地诊断关联冷启动各阶段。
+      debugPrint(
+        'startup_timings ${jsonEncode(probe.snapshot()['timings_ms'])}',
+      );
+    }
+    setState(() => _startupReady = true);
   }
 
   @override
@@ -129,6 +139,7 @@ final class _AppBootstrapShellState extends State<_AppBootstrapShell> {
       setState(() => _error = error);
       return;
     }
+    StartupInstrumentation.instance.recordRuntimeReady();
     setState(() => _runtime = result.runtime);
   }
 

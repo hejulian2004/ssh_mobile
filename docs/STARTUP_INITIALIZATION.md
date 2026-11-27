@@ -1,4 +1,4 @@
-> 最新更新时间：2026-10-11
+> 最新更新时间：2026-11-27
 
 # 应用启动按需初始化架构 (On-demand Startup Initialization Architecture)
 
@@ -77,3 +77,43 @@
   后台事件桥和 tmux 恢复不再登记为启动 initializer，而由首次 SSH/Terminal 使用触发。
 - Telemetry connectivity recovery 也在 Runtime 提交后后台启动，不阻塞首帧或 Runtime
   交接。
+
+## 冷启动测量
+
+- `StartupInstrumentation` 的计时原点在 `AppBootstrap.run` 固定为一次；后续阶段重复
+  调用 `recordMainStart()` 不会重置基准。阶段键：`main_start`(0)、`run_app_start`
+  （启动壳挂载）、`core_ready`（核心偏好加载完成）、`runtime_ready`（`AppRuntime`
+  装配完成并移交启动壳）、`home_ready`（首页或电源引导首帧布局完成、启动壳移除）。
+  `recordMark()` 另记录装配细分：`credential_capability_end`（Android 凭据能力查询
+  完成；查询自 Core 阶段起与 Feature/网络/遥测并行，移交前以
+  `credential_capability_settled` 定值）、`factory_core_end`（Core 资源阶段完成）、
+  `factory_parallel_end`（Feature 数据库 ∥ 网络资源阶段完成）、`factory_telemetry_end`
+  （遥测阶段完成）。
+- Debug/Profile 构建在启动壳移除时通过 `debugPrint` 输出单行
+  `startup_timings {json}`，供设备测量脚本从 logcat 解析并与系统 `Displayed`
+  时刻关联；Release 构建不输出。回归入口为
+  `apps/ssh_mobile_full/test/app/app_bootstrap_startup_timing_test.dart`。
+- 安装重装会重置 dexopt 编译状态；对比 `speed-profile` 等已编译态时用基准脚本的
+  `-SkipInstall`。裸 `gradlew :app:assembleRelease` 不经过 flutter 工具、Dart
+  构建模式错配，不能代表真实 release。
+
+- Android 冷启动基线入口：原生 Windows PowerShell 7 下运行
+  `scripts/powershell/perf/android_cold_start_benchmark.ps1`（默认连接唯一在线设备，
+  默认 profile 构建；本地网络受限时可加 `-UseAliyunMaven` 启用仓库内置 Maven 镜像
+  开关）。口径为“launcher 点击（近似 T0 = Displayed 时刻 − Displayed 时长）→
+  启动壳移除（首页或电源引导就绪）”，输出 JSON/CSV 记录设备、构建模式、
+  commit、逐次数据（含完整 `startup_timings`）与中位数。
+- 测量是进程冷启动（force-stop 后重启），不清空文件系统缓存；对比优化前后必须使用
+  同一设备、同一构建模式、相同迭代数与应用数据状态（是否已过电源引导）。
+
+### Baseline Profile（现状）
+
+- 生成入口：`scripts/powershell/perf/generate_baseline_profile.ps1` 在设备上多次
+  冷启动后，用 `pm dump-profiles`（无需 root，API 33+）导出 ART 热路径规则，写入
+  `apps/ssh_mobile_full/android/app/src/main/generate/baselineProfiles/`
+  （AGP 打包输入目录，产出 `assets/dexopt/baseline.prof`）。
+- 已知缺口（2026-11-27）：当前 AGP 产出的二进制 profile 魔数版本为 1.0.0，被
+  Android 16（API 37）安装期以 "no valid profile" 拒绝，基线档案尚不生效；
+  动态 profile 天花板测量（`cmd package compile -m speed-profile -f <pkg>`）显示
+  Java 侧在本模拟器无可见收益，启动地板在引擎固定成本。上游工具链能产出平台接受
+  的版本后再复测。
