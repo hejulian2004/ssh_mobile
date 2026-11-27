@@ -1,4 +1,4 @@
-> Last updated: 2026-08-31
+> Last updated: 2026-11-27
 
 # Validation Matrix
 
@@ -49,6 +49,13 @@ bash scripts/bash/ci/full_test.sh
 # native Windows PowerShell 7:
 # & .\scripts\powershell\ci\full_test.ps1
 ```
+
+Heavy workspace pools are sharded like the workflow matrix: `sdk-dart-quality-shard-0..1`,
+`workspace-core-quality-shard-0..1`, and `workspace-features-quality-shard-0..3`. Select one
+shard with `--only <shard>` (or `-Only`), or the whole group by its group name. Shards are
+scheduled serially by default; `FULL_TEST_WORKSPACE_SHARDS_PARALLEL=1` runs them together —
+each shard's package scopes are disjoint and Flutter writes only its own package's
+`.dart_tool`/build paths, so parallel shards share no writable path and hit no file locks.
 
 Use `--no-bootstrap`/`-NoBootstrap` for repeat runs. If an explicit local run
 hits host/toolchain/container/permission/resource limits, retain the `GAP` or

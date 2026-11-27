@@ -231,6 +231,39 @@ void main() {
     !appUnitTests.contains('Test native Dart package'),
     'Full App job 不应重复执行 Native Dart SDK 测试',
   );
+  _expect(
+    appUnitTests.contains('test/app/app_shell_keyboard_rebuild_test.dart'),
+    'app-unit-tests 分片必须排除已纳入隔离作业的键盘重建回归文件',
+  );
+
+  // 全量测试 job 必须按 shard matrix 拆成并行分片；每个分片在独立 runner 上
+  // 只写自己包/服务容器的路径，彼此没有共享可写目录，避免文件锁冲突。
+  for (final shardJob in const <String, String>{
+    'front-quality': 'shard_index: [0, 1]',
+    'sdk-dart-quality': 'shard_index: [0, 1]',
+    'relay-quality': 'shard_index: [0, 1]',
+    'architecture-check': 'shard_index: [0, 1]',
+    'workspace-core-quality': 'shard_index: [0, 1]',
+    'workspace-features-quality': 'shard_index: [0, 1, 2, 3]',
+  }.entries) {
+    final job = _jobSection(workflow, shardJob.key);
+    _expect(
+      job.contains('matrix:') && job.contains(shardJob.value),
+      '${shardJob.key} 必须按 shard_index matrix 拆成并行分片',
+    );
+  }
+
+  final appIsolatedTests = _jobSection(workflow, 'app-isolated-tests');
+  _expect(
+    appIsolatedTests.contains('isolated_name: app-shell-keyboard') &&
+        appIsolatedTests.contains(
+          'test/app/app_shell_keyboard_rebuild_test.dart',
+        ) &&
+        appIsolatedTests.contains(
+          r'name: flutter-coverage-isolated-${{ matrix.isolated_name }}',
+        ),
+    'app-isolated-tests 必须按独立 matrix 分片并行运行键盘重建回归文件，并按分片上传覆盖率产物',
+  );
 
   for (final jobName in const [
     'lan-network-v2-targeted',
@@ -311,7 +344,7 @@ void main() {
     r'^\s+- ((?:apps|packages)/[^\s]+)$',
     multiLine: true,
   ).allMatches(pubspec).map((match) => match.group(1)!).toList();
-  _expect(workspaceMembers.length == 30, 'Workspace Member 数量发生漂移');
+  _expect(workspaceMembers.length == 31, 'Workspace Member 数量发生漂移');
   for (final member in workspaceMembers) {
     _expect(
       Directory('${root.path}/$member').existsSync(),
@@ -466,6 +499,7 @@ const _requiredWorkflowMarkers = <String>[
 const _corePackageNames = <String>[
   'app_core',
   'app_ui',
+  'app_ui_liquid_glass',
   'connection_core',
   'ssh_core',
 ];

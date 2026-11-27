@@ -1,10 +1,10 @@
 # Full-test scheduling and reporting helpers. Dot-sourced by full_test.ps1.
 
-function Dispatch([string]$Name){switch -Regex ($Name){'^bootstrap$'{JobBootstrap};'^front-quality$'{JobFront};'^admin-api-contract$'{JobAdmin};'^telemetry-contract$'{JobTelemetry};'^native-network-quality$'{JobNative};'^sdk-dart-quality$'{JobSdk};'^lan-network-v2-targeted$'{JobLanNetworkV2};'^relay-quality$'{JobRelay};'^protocol-v2-contract$'{JobProtocol};'^architecture-check$'{JobArchitecture};'^app-static-quality$'{JobAppStatic};'^workspace-core-quality$'{JobCore};'^workspace-features-quality$'{JobFeatures};'^app-unit-shard-([0-3])$'{JobApp ([int]$Matches[1])};'^app-coverage$'{JobCoverage};'^android-build$'{JobAndroid};'^windows-build$'{JobWindows};'^terminal-smoke-build$'{JobTerminal};'^client-backend-smoke$'{JobE2E};default{throw"Unknown job $Name"}}}
+function Dispatch([string]$Name){switch -Regex ($Name){'^bootstrap$'{JobBootstrap};'^front-quality$'{JobFront};'^admin-api-contract$'{JobAdmin};'^telemetry-contract$'{JobTelemetry};'^native-network-quality$'{JobNative};'^sdk-dart-quality-shard-([0-1])$'{JobSdk ([int]$Matches[1])};'^lan-network-v2-targeted$'{JobLanNetworkV2};'^relay-quality$'{JobRelay};'^protocol-v2-contract$'{JobProtocol};'^architecture-check$'{JobArchitecture};'^app-static-quality$'{JobAppStatic};'^workspace-core-quality-shard-([0-1])$'{JobCore ([int]$Matches[1])};'^workspace-features-quality-shard-([0-3])$'{JobFeatures ([int]$Matches[1])};'^app-unit-shard-([0-3])$'{JobApp ([int]$Matches[1])};'^app-coverage$'{JobCoverage};'^android-build$'{JobAndroid};'^windows-build$'{JobWindows};'^terminal-smoke-build$'{JobTerminal};'^client-backend-smoke$'{JobE2E};default{throw "Unknown job $Name"}}}
 
 $requested=[string[]]@()
 if($Only){$requested=[string[]]@($Only.Split(',')|Where-Object{$_})}
-function Wanted([string]$Name){$requested.Count-eq0-or$Name-in$requested}
+function Wanted([string]$Name){if($requested.Count-eq0){return $true};foreach($item in $requested){if($Name-eq$item-or$Name-like"$item-shard-*"){return $true}};return $false}
 $results=@{};$durations=@{};$selected=[Collections.Generic.List[string]]::new();$start=Get-Date
 function RecordSkip([string]$Name,[string]$Reason){$selected.Add($Name);$results[$Name]=$gap;$durations[$Name]=0;"ENVIRONMENT GAP: $Reason"|Set-Content (Join-Path $LogDir "$Name.log") -Encoding utf8NoBOM;Write-Host "[GAP ] $Name (environment/dependency gap)";Write-Host $Reason}
 function StartJob([string]$Name){
@@ -20,9 +20,17 @@ function Batch([string[]]$Names,[int]$Limit=$Jobs){$queue=[Collections.Generic.Q
 function Invoke-FullTest {
   Write-Host "SSH Mobile native Windows CI`nroot: $root`nlogs: $LogDir"
   if(-not$NoBootstrap){Batch @('bootstrap') 1}
-  Batch @('front-quality','admin-api-contract','telemetry-contract','native-network-quality','sdk-dart-quality','lan-network-v2-targeted','relay-quality','protocol-v2-contract','architecture-check','app-static-quality')
+  Batch @('front-quality','admin-api-contract','telemetry-contract','native-network-quality','lan-network-v2-targeted','relay-quality','protocol-v2-contract','architecture-check','app-static-quality')
   if($WithClientBackendSmoke){Batch @('client-backend-smoke') 1}
-  Batch @('workspace-core-quality') 1;Batch @('workspace-features-quality') 1
+  # Workspace shard 组镜像 CI 的 shard matrix：默认 Limit 1 串行（与历史行为一致，
+  # 避免同一 runner 上多个 Melos/Flutter 池争用 startup lock）；仅
+  # FULL_TEST_WORKSPACE_SHARDS_PARALLEL=1 时并行。各 shard 包 scope 互不相交，
+  # 且 melos 只写所属包的 .dart_tool/build，无共享可写路径。
+  $workspaceParallel=if($Serial){$false}elseif($env:FULL_TEST_WORKSPACE_SHARDS_PARALLEL){$env:FULL_TEST_WORKSPACE_SHARDS_PARALLEL-eq'1'}else{$false}
+  $workspaceLimit=if($workspaceParallel){$Jobs}else{1}
+  Batch @('sdk-dart-quality-shard-0','sdk-dart-quality-shard-1') $workspaceLimit
+  Batch @('workspace-core-quality-shard-0','workspace-core-quality-shard-1') $workspaceLimit
+  Batch @('workspace-features-quality-shard-0','workspace-features-quality-shard-1','workspace-features-quality-shard-2','workspace-features-quality-shard-3') $workspaceLimit
   $appJobs=@(0..($AppShards-1)|ForEach-Object{"app-unit-shard-$_"});Batch $appJobs $(if($parallelShards){$Jobs}else{1})
   Batch @('android-build') 1;Batch @('windows-build') 1;Batch @('terminal-smoke-build') 1
   if(Wanted 'app-coverage'){

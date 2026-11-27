@@ -66,6 +66,12 @@ jobs:
   front-quality:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # 静态检查与构建只在 shard 0 执行一次；vitest 用例按 --shard 二分。
+    # 两个 shard 是独立 runner，不共享任何可写目录，无文件锁冲突。
+    strategy:
+      fail-fast: false
+      matrix:
+        shard_index: [0, 1]
     defaults:
       run:
         working-directory: front
@@ -79,18 +85,24 @@ jobs:
       - name: Install front dependencies
         run: npm ci
       - name: Scan front dependencies
+        if: matrix.shard_index == 0
         run: npm audit --audit-level=high
       - name: Typecheck front
+        if: matrix.shard_index == 0
         run: npm run typecheck
       - name: Typecheck front tests
+        if: matrix.shard_index == 0
         run: npm run typecheck:tests
       - name: Lint front
+        if: matrix.shard_index == 0
         run: npm run lint
       - name: Test front
-        run: npm run test:run
+        run: npm run test:run -- --shard=${{ matrix.shard_index + 1 }}/2
       - name: Build front
+        if: matrix.shard_index == 0
         run: npm run build
       - name: Build front container
+        if: matrix.shard_index == 0
         run: docker build -t ssh-mobile-relay-front:test .
 
   admin-api-contract:
@@ -220,6 +232,12 @@ jobs:
     needs: native-linux-build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # SDK 包按 shard 分组并行；各 shard 只写自己包的 .dart_tool，
+    # 独立 runner 之间不存在共享可写路径。
+    strategy:
+      fail-fast: false
+      matrix:
+        shard_index: [0, 1]
     defaults:
       run:
         working-directory: .
@@ -241,26 +259,26 @@ jobs:
         working-directory: packages/infrastructure/ssh_mobile_network_native
         run: flutter pub get
       - name: Format SDK packages
-        run: >-
-          dart run melos run format
-          --scope=network_sdk
-          --scope=network_transport
-          --scope=realtime_media
-          --scope=ssh_mobile_network_native
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=network_sdk --scope=network_transport' ;;
+            *) scopes='--scope=realtime_media --scope=ssh_mobile_network_native' ;;
+          esac
+          dart run melos run format $scopes
       - name: Analyze SDK packages
-        run: >-
-          dart run melos run analyze
-          --scope=network_sdk
-          --scope=network_transport
-          --scope=realtime_media
-          --scope=ssh_mobile_network_native
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=network_sdk --scope=network_transport' ;;
+            *) scopes='--scope=realtime_media --scope=ssh_mobile_network_native' ;;
+          esac
+          dart run melos run analyze $scopes
       - name: Test SDK packages
-        run: >-
-          dart run melos run test
-          --scope=network_sdk
-          --scope=network_transport
-          --scope=realtime_media
-          --scope=ssh_mobile_network_native
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=network_sdk --scope=network_transport' ;;
+            *) scopes='--scope=realtime_media --scope=ssh_mobile_network_native' ;;
+          esac
+          dart run melos run test $scopes
 
   lan-network-v2-targeted:
     needs: native-linux-build
@@ -300,6 +318,12 @@ jobs:
   relay-quality:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # 两个 shard 在各自 runner 上跑互不相交的 Go 包；MySQL/Redis 服务容器
+    # 随 job 独立创建，互不共享端口与卷，无文件锁冲突。
+    strategy:
+      fail-fast: false
+      matrix:
+        shard_index: [0, 1]
     defaults:
       run:
         working-directory: relay
@@ -363,16 +387,39 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: relay/go.sum
       - name: Check Go formatting
+        if: matrix.shard_index == 0
         run: |
           go fmt ./...
           git diff --exit-code -- .
       - name: Test relay
-        run: go test ./...
+        run: |
+          mapfile -t all_packages < <(go list ./...)
+          packages=()
+          index=0
+          for package in "${all_packages[@]}"; do
+            if (( index % 2 == ${{ matrix.shard_index }} )); then
+              packages+=("$package")
+            fi
+            index=$((index + 1))
+          done
+          go test "${packages[@]}"
       - name: Test relay with race detector
-        run: go test -race ./...
+        run: |
+          mapfile -t all_packages < <(go list ./...)
+          packages=()
+          index=0
+          for package in "${all_packages[@]}"; do
+            if (( index % 2 == ${{ matrix.shard_index }} )); then
+              packages+=("$package")
+            fi
+            index=$((index + 1))
+          done
+          go test -race "${packages[@]}"
       - name: Vet relay
+        if: matrix.shard_index == 0
         run: go vet ./...
       - name: Scan relay vulnerabilities
+        if: matrix.shard_index == 0
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
 
   protocol-v2-contract:
@@ -482,6 +529,11 @@ jobs:
   architecture-check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # 检查器均为只读扫描，两个 shard 在独立 runner 上并行互不影响。
+    strategy:
+      fail-fast: false
+      matrix:
+        shard_index: [0, 1]
     defaults:
       run:
         working-directory: .
@@ -498,35 +550,54 @@ jobs:
       - name: Install workspace dependencies
         run: dart pub get
       - name: Check agent documentation
+        if: matrix.shard_index == 0
         run: dart run tool/check_agent_docs.dart
       - name: Test agent documentation checker
+        if: matrix.shard_index == 0
         run: dart run test/tool/agent_docs_check_test.dart
       - name: Test runtime diagnostic tools
+        if: matrix.shard_index == 0
         run: dart test test/tool/agent_logs_cli_test.dart test/tool/agent_log_store_test.dart test/tool/agent_log_launcher_test.dart test/tool/android_log_collector_test.dart
       - name: Test CI workflow contract
+        if: matrix.shard_index == 0
         run: dart run test/tool/ci_workflow_test.dart
       - name: Test CI production configuration
+        if: matrix.shard_index == 0
         run: dart run test/tool/ci_production_config_test.dart
       - name: Check Dart file sizes and test roots
+        if: matrix.shard_index == 1
         run: dart run tool/check_file_sizes.dart
       - name: Check telemetry contract generated
+        if: matrix.shard_index == 1
         run: dart run tool/check_telemetry_contract_generated.dart
       - name: Test telemetry contract codegen
+        if: matrix.shard_index == 1
         run: dart run test/tool/telemetry_contract_codegen_test.dart
       - name: Check architecture guard
+        if: matrix.shard_index == 1
         run: dart run tool/architecture_check.dart
       - name: Check module dependencies
+        if: matrix.shard_index == 1
         run: dart run tool/check_module_dependencies.dart
       - name: Check resource owners
+        if: matrix.shard_index == 1
         run: dart run tool/check_resource_owners.dart
       - name: Check compatibility import inventory
+        if: matrix.shard_index == 1
         run: dart run tool/compatibility_check.dart
       - name: Check duplicate implementations
+        if: matrix.shard_index == 1
         run: dart run tool/duplicate_implementation_check.dart
 
   workspace-core-quality:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Core 包按 shard 分组并行；各 shard 只写自己包的 .dart_tool，
+    # 独立 runner 之间不存在共享可写路径。
+    strategy:
+      fail-fast: false
+      matrix:
+        shard_index: [0, 1]
     defaults:
       run:
         working-directory: .
@@ -539,37 +610,33 @@ jobs:
       - name: Install workspace dependencies
         run: dart pub get
       - name: Format core packages
-        run: >-
-          dart run melos run format
-          --scope=android_server_widgets
-          --scope=app_core
-          --scope=app_diagnostics
-          --scope=app_ui
-          --scope=connection_core
-          --scope=ssh_core
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=android_server_widgets' ;;
+            *) scopes='--scope=app_core --scope=app_diagnostics --scope=app_ui --scope=app_ui_liquid_glass --scope=connection_core --scope=ssh_core' ;;
+          esac
+          dart run melos run format $scopes
       - name: Analyze core packages
-        run: >-
-          dart run melos run analyze
-          --scope=android_server_widgets
-          --scope=app_core
-          --scope=app_diagnostics
-          --scope=app_ui
-          --scope=connection_core
-          --scope=ssh_core
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=android_server_widgets' ;;
+            *) scopes='--scope=app_core --scope=app_diagnostics --scope=app_ui --scope=app_ui_liquid_glass --scope=connection_core --scope=ssh_core' ;;
+          esac
+          dart run melos run analyze $scopes
       - name: Test core packages
-        run: >-
-          dart run melos run test
-          --scope=android_server_widgets
-          --scope=app_core
-          --scope=app_diagnostics
-          --scope=app_ui
-          --scope=connection_core
-          --scope=ssh_core
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=android_server_widgets' ;;
+            *) scopes='--scope=app_core --scope=app_diagnostics --scope=app_ui --scope=app_ui_liquid_glass --scope=connection_core --scope=ssh_core' ;;
+          esac
+          dart run melos run test $scopes
 
       - name: Measure Android widget Dart coverage
+        if: matrix.shard_index == 0
         working-directory: packages/infrastructure/android_server_widgets
         run: flutter test --no-pub --coverage
       - name: Enforce Android widget Dart per-file coverage
+        if: matrix.shard_index == 0
         working-directory: packages/infrastructure/android_server_widgets
         run: >-
           dart run ../../../apps/ssh_mobile_full/tool/check_coverage.dart
@@ -580,6 +647,13 @@ jobs:
     needs: native-linux-build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # 13 个 Feature 包按测试体量均衡分成 4 片并行；各 shard 只写自己包的
+    # .dart_tool，独立 runner 之间不存在共享可写路径。
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard_index: [0, 1, 2, 3]
     defaults:
       run:
         working-directory: .
@@ -594,53 +668,32 @@ jobs:
       - name: Install workspace dependencies
         run: dart pub get
       - name: Format feature packages
-        run: >-
-          dart run melos run format
-          --scope=feature_ai
-          --scope=feature_connection
-          --scope=feature_developer
-          --scope=feature_lan_share
-          --scope=feature_screen_share
-          --scope=feature_mcp
-          --scope=feature_monitoring
-          --scope=feature_playbook
-          --scope=feature_rag
-          --scope=feature_sftp
-          --scope=feature_system_admin
-          --scope=feature_terminal
-          --scope=feature_webview
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=feature_lan_share' ;;
+            1) scopes='--scope=feature_connection --scope=feature_mcp --scope=feature_playbook --scope=feature_webview' ;;
+            2) scopes='--scope=feature_ai --scope=feature_sftp --scope=feature_system_admin --scope=feature_screen_share' ;;
+            *) scopes='--scope=feature_rag --scope=feature_monitoring --scope=feature_developer --scope=feature_terminal' ;;
+          esac
+          dart run melos run format $scopes
       - name: Analyze feature packages
-        run: >-
-          dart run melos run analyze
-          --scope=feature_ai
-          --scope=feature_connection
-          --scope=feature_developer
-          --scope=feature_lan_share
-          --scope=feature_screen_share
-          --scope=feature_mcp
-          --scope=feature_monitoring
-          --scope=feature_playbook
-          --scope=feature_rag
-          --scope=feature_sftp
-          --scope=feature_system_admin
-          --scope=feature_terminal
-          --scope=feature_webview
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=feature_lan_share' ;;
+            1) scopes='--scope=feature_connection --scope=feature_mcp --scope=feature_playbook --scope=feature_webview' ;;
+            2) scopes='--scope=feature_ai --scope=feature_sftp --scope=feature_system_admin --scope=feature_screen_share' ;;
+            *) scopes='--scope=feature_rag --scope=feature_monitoring --scope=feature_developer --scope=feature_terminal' ;;
+          esac
+          dart run melos run analyze $scopes
       - name: Test feature packages
-        run: >-
-          dart run melos run test
-          --scope=feature_ai
-          --scope=feature_connection
-          --scope=feature_developer
-          --scope=feature_lan_share
-          --scope=feature_screen_share
-          --scope=feature_mcp
-          --scope=feature_monitoring
-          --scope=feature_playbook
-          --scope=feature_rag
-          --scope=feature_sftp
-          --scope=feature_system_admin
-          --scope=feature_terminal
-          --scope=feature_webview
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=feature_lan_share' ;;
+            1) scopes='--scope=feature_connection --scope=feature_mcp --scope=feature_playbook --scope=feature_webview' ;;
+            2) scopes='--scope=feature_ai --scope=feature_sftp --scope=feature_system_admin --scope=feature_screen_share' ;;
+            *) scopes='--scope=feature_rag --scope=feature_monitoring --scope=feature_developer --scope=feature_terminal' ;;
+          esac
+          dart run melos run test $scopes
 
   terminal-smoke-build:
     runs-on: windows-latest
@@ -801,6 +854,7 @@ jobs:
             case "$test_file" in
               test/app/ssh_mobile_app_routes_test.dart|\
               test/app/ssh_mobile_app_shell_test.dart|\
+              test/app/app_shell_keyboard_rebuild_test.dart|\
               test/features/startup/views/startup_screen_test.dart|\
               test/screens/system_admin/system_admin_snapshot_tabs_test.dart|\
               test/services/network/transfer_transport_test.dart|\
@@ -910,6 +964,30 @@ jobs:
     if: needs.change_scope.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # 每个重文件在独立 runner 上并行；带 coverage 的产物仍是 4 个
+    # （startup、system-admin、app-shell、app-routes），门禁计数不变。
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - isolated_name: startup
+            test_file: test/features/startup/views/startup_screen_test.dart
+            with_coverage: true
+          - isolated_name: system-admin
+            test_file: test/screens/system_admin/system_admin_snapshot_tabs_test.dart
+            with_coverage: true
+          - isolated_name: native-transfer
+            test_file: test/services/network/transfer_transport_test.dart
+            with_coverage: false
+          - isolated_name: app-shell
+            test_file: test/app/ssh_mobile_app_shell_test.dart
+            with_coverage: true
+          - isolated_name: app-routes
+            test_file: test/app/ssh_mobile_app_routes_test.dart
+            with_coverage: true
+          - isolated_name: app-shell-keyboard
+            test_file: test/app/app_shell_keyboard_rebuild_test.dart
+            with_coverage: false
     defaults:
       run:
         working-directory: apps/ssh_mobile_full
@@ -935,93 +1013,31 @@ jobs:
         run: flutter pub get
       - name: Configure isolated Flutter build directory
         run: flutter config --build-dir build/ci-test-isolated
-      - name: Run isolated startup coverage test
+      - name: Run isolated client test
         run: |
           set -euo pipefail
+          coverage_args=()
+          if [ '${{ matrix.with_coverage }}' = 'true' ]; then
+            rm -f "coverage/isolated-${{ matrix.isolated_name }}-lcov.info"
+            coverage_args=(--coverage --coverage-path "coverage/isolated-${{ matrix.isolated_name }}-lcov.info")
+          fi
           for attempt in 1 2; do
-            rm -f coverage/isolated-startup-lcov.info
             if timeout --signal=TERM --kill-after=30s 8m \
-              flutter test --no-pub \
-              --coverage --coverage-path coverage/isolated-startup-lcov.info \
+              flutter test --no-pub "${coverage_args[@]}" \
               --reporter compact --fail-fast --timeout 60s --concurrency 1 \
-              test/features/startup/views/startup_screen_test.dart; then
+              '${{ matrix.test_file }}'; then
               break
             else
               status=$?
             fi
             if [ "$attempt" -eq 2 ]; then exit "$status"; fi
-            echo "Startup coverage test failed or timed out; retrying once."
-          done
-      - name: Run isolated system-admin coverage test
-        run: |
-          set -euo pipefail
-          for attempt in 1 2; do
-            rm -f coverage/isolated-system-admin-lcov.info
-            if timeout --signal=TERM --kill-after=30s 8m \
-              flutter test --no-pub \
-              --coverage --coverage-path coverage/isolated-system-admin-lcov.info \
-              --reporter compact --fail-fast --timeout 60s --concurrency 1 \
-              test/screens/system_admin/system_admin_snapshot_tabs_test.dart; then
-              break
-            else
-              status=$?
-            fi
-            if [ "$attempt" -eq 2 ]; then exit "$status"; fi
-            echo "System-admin coverage test failed or timed out; retrying once."
-          done
-      - name: Run isolated transfer test
-        run: |
-          set -euo pipefail
-          for attempt in 1 2; do
-            if timeout --signal=TERM --kill-after=30s 8m \
-              flutter test --no-pub \
-              --reporter compact --fail-fast --timeout 60s --concurrency 1 \
-              test/services/network/transfer_transport_test.dart; then
-              break
-            else
-              status=$?
-            fi
-            if [ "$attempt" -eq 2 ]; then exit "$status"; fi
-            echo "Transfer test failed or timed out; retrying once."
-          done
-      - name: Run isolated App shell coverage test
-        run: |
-          set -euo pipefail
-          for attempt in 1 2; do
-            rm -f coverage/isolated-app-shell-lcov.info
-            if timeout --signal=TERM --kill-after=30s 8m \
-              flutter test --no-pub \
-              --coverage --coverage-path coverage/isolated-app-shell-lcov.info \
-              --reporter compact --fail-fast --timeout 60s --concurrency 1 \
-              test/app/ssh_mobile_app_shell_test.dart; then
-              break
-            else
-              status=$?
-            fi
-            if [ "$attempt" -eq 2 ]; then exit "$status"; fi
-            echo "App shell coverage test failed or timed out; retrying once."
-          done
-      - name: Run isolated App route coverage test
-        run: |
-          set -euo pipefail
-          for attempt in 1 2; do
-            rm -f coverage/isolated-app-routes-lcov.info
-            if timeout --signal=TERM --kill-after=30s 8m \
-              flutter test --no-pub \
-              --coverage --coverage-path coverage/isolated-app-routes-lcov.info \
-              --reporter compact --fail-fast --timeout 60s --concurrency 1 \
-              test/app/ssh_mobile_app_routes_test.dart; then
-              break
-            else
-              status=$?
-            fi
-            if [ "$attempt" -eq 2 ]; then exit "$status"; fi
-            echo "App route coverage test failed or timed out; retrying once."
+            echo "Isolated ${{ matrix.isolated_name }} test failed or timed out; retrying once."
           done
       - name: Upload isolated coverage
+        if: matrix.with_coverage
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: flutter-coverage-isolated
+          name: flutter-coverage-isolated-${{ matrix.isolated_name }}
           path: apps/ssh_mobile_full/coverage/isolated-*.info
           if-no-files-found: error
 

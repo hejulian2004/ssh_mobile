@@ -27,13 +27,37 @@ PRE_JOBS=(
   'admin-api-contract:job_admin_api_contract'
   'telemetry-contract:job_telemetry_contract'
   'native-network-quality:job_native'
-  'sdk-dart-quality:job_sdk'
   'lan-network-v2-targeted:job_lan_network_v2'
   'relay-quality:job_relay'
   'protocol-v2-contract:job_protocol'
   'architecture-check:job_architecture'
   'app-static-quality:job_app_static'
 )
+
+# Workspace shard 组是 Melos/Flutter 测试池。默认串行调度：两个 Melos 池在 WSL
+# 同时启动会争用 Flutter startup lock，比串行更慢；FULL_TEST_WORKSPACE_SHARDS_PARALLEL=1
+# 时才并行——各 shard 的包 scope 互不相交，且各自拥有独立 Flutter config 与
+# build 目录（见 prepare_workspace_shard_flutter_config），没有共享可写路径。
+run_shard_group() {
+  local group="$1" function_prefix="$2" count="$3"
+  local -a specs=()
+  local shard name
+  for ((shard = 0; shard < count; shard++)); do
+    name="$group-shard-$shard"
+    if should_run "$name"; then
+      specs+=("$name:${function_prefix}_$shard")
+    fi
+  done
+  ((${#specs[@]} == 0)) && return 0
+  if ((WORKSPACE_SHARDS_PARALLEL)); then
+    run_batch "${specs[@]}"
+  else
+    local spec
+    for spec in "${specs[@]}"; do
+      run_single "${spec%%:*}" "${spec#*:}"
+    done
+  fi
+}
 
 if ((SKIP_BOOTSTRAP == 0)); then
   run_single bootstrap job_bootstrap
@@ -50,16 +74,13 @@ if ((WITH_CLIENT_BACKEND_SMOKE)) && should_run client-backend-smoke; then
   run_single client-backend-smoke job_client_backend_smoke
 fi
 
-# Each workspace job starts its own Melos/Flutter process pool. Running the two
-# pools together makes Flutter contend for its startup lock in WSL and is
-# slower than keeping the outer CI jobs parallel. Keep this pair deterministic
-# while the independent gates above and below still use --jobs.
-if should_run workspace-core-quality; then
-  run_single workspace-core-quality job_core
-fi
-if should_run workspace-features-quality; then
-  run_single workspace-features-quality job_features
-fi
+# 下面的 workspace shard 组镜像 CI 的 workspace shard matrix。Melos/Flutter 池
+# 默认逐个 shard 串行（WSL startup lock 安全）；只有显式
+# FULL_TEST_WORKSPACE_SHARDS_PARALLEL=1 才并行调度。各 shard 包 scope 互不相交、
+# Flutter config/build 目录独立，无共享可写路径。
+run_shard_group sdk-dart-quality job_sdk_shard 2
+run_shard_group workspace-core-quality job_core_shard 2
+run_shard_group workspace-features-quality job_features_shard 4
 
 APP_JOBS=()
 for ((shard = 0; shard < APP_SHARD_COUNT; shard++)); do
