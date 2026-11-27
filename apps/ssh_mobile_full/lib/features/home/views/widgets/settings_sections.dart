@@ -48,6 +48,11 @@ class _AppearanceSettingsSection extends StatelessWidget {
       AppColorPalette.amber => strings.paletteAmber,
     };
 
+    String visualStyleLabel(AppVisualStyle style) => switch (style) {
+      AppVisualStyle.standard => strings.visualStyleStandard,
+      AppVisualStyle.liquidGlass => strings.visualStyleLiquidGlass,
+    };
+
     return _SettingsSection(
       title: strings.appearance,
       children: [
@@ -140,6 +145,48 @@ class _AppearanceSettingsSection extends StatelessWidget {
             value: appSnapshot.oledDark,
             onChanged: settings.setOledDark,
           ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.bubble_chart_outlined, size: 20),
+          title: Text(strings.visualStyle),
+          subtitle: appSnapshot.visualStyle == AppVisualStyle.liquidGlass
+              ? Text(
+                  strings.visualStyleLiquidGlassHint,
+                  style: Theme.of(context).textTheme.bodySmall,
+                )
+              : null,
+        ),
+        SingleChildScrollView(
+          key: const ValueKey('app-visual-style-selector'),
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final style in AppVisualStyle.values) ...[
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: ChoiceChip(
+                    key: ValueKey('app-visual-style-${style.name}'),
+                    selected: appSnapshot.visualStyle == style,
+                    avatar: Icon(
+                      style == AppVisualStyle.liquidGlass
+                          ? Icons.filter_b_and_w_outlined
+                          : Icons.grid_on_rounded,
+                      size: 16,
+                    ),
+                    label: Text(visualStyleLabel(style)),
+                    onSelected: (selected) {
+                      if (selected) {
+                        settings.setVisualStyle(style);
+                      }
+                    },
+                  ),
+                ),
+                if (style != AppVisualStyle.values.last)
+                  const SizedBox(width: 8),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }

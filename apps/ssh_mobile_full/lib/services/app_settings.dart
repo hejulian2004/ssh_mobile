@@ -15,27 +15,37 @@ export 'package:app_core/app_core.dart' show AppLanguage;
 
 part 'app_strings.dart';
 
+/// App 视觉风格：默认的标准设计体系，或可选的液态玻璃皮肤。
+///
+/// 玻璃皮肤由 `app_ui_liquid_glass` 提供，只是叠加在既有主题上的视觉层；
+/// 切回 [AppVisualStyle.standard] 后渲染路径与未引入皮肤时完全一致。
+enum AppVisualStyle { standard, liquidGlass }
+
 @immutable
 class AppVisualSettingsSnapshot {
   const AppVisualSettingsSnapshot({
     required this.themeMode,
     required this.oledDark,
     required this.colorPalette,
+    this.visualStyle = AppVisualStyle.standard,
   });
 
   final ThemeMode themeMode;
   final bool oledDark;
   final AppColorPalette colorPalette;
+  final AppVisualStyle visualStyle;
 
   @override
   bool operator ==(Object other) =>
       other is AppVisualSettingsSnapshot &&
       other.themeMode == themeMode &&
       other.oledDark == oledDark &&
-      other.colorPalette == colorPalette;
+      other.colorPalette == colorPalette &&
+      other.visualStyle == visualStyle;
 
   @override
-  int get hashCode => Object.hash(themeMode, oledDark, colorPalette);
+  int get hashCode =>
+      Object.hash(themeMode, oledDark, colorPalette, visualStyle);
 }
 
 /// 应用设置 + 国际化字符串服务。
@@ -74,6 +84,7 @@ class AppSettings extends ChangeNotifier {
   static const _mcpServerTokenSecureKey = 'mcp_server_token';
   static const _oledDarkKey = 'oled_dark';
   static const _colorPaletteKey = 'color_palette';
+  static const _visualStyleKey = 'visual_style';
   static const _terminalThemeIdKey = 'terminal_theme_id';
   static const _terminalFontFamilyKey = 'terminal_font_family';
   static const _serverListLayoutModeKey = 'server_list_layout_mode';
@@ -113,6 +124,7 @@ class AppSettings extends ChangeNotifier {
   bool _mcpEnableSse = false;
   bool _oledDark = false;
   AppColorPalette _colorPalette = AppColorPalette.monochrome;
+  AppVisualStyle _visualStyle = AppVisualStyle.standard;
   String _terminalThemeId = 'default';
   String _terminalFontFamily = '';
   String _serverListLayoutMode = 'list';
@@ -147,6 +159,7 @@ class AppSettings extends ChangeNotifier {
     themeMode: _themeMode,
     oledDark: _oledDark,
     colorPalette: _colorPalette,
+    visualStyle: _visualStyle,
   );
   bool get coreLoaded => _coreLoaded;
   bool get initialized => _initialized;
@@ -173,6 +186,7 @@ class AppSettings extends ChangeNotifier {
   bool get mcpEnableSse => _mcpEnableSse;
   bool get oledDark => _oledDark;
   AppColorPalette get colorPalette => _colorPalette;
+  AppVisualStyle get visualStyle => _visualStyle;
   String get terminalThemeId => _terminalThemeId;
   String get terminalFontFamily => _terminalFontFamily;
   String get serverListLayoutMode => _serverListLayoutMode;
@@ -273,6 +287,11 @@ class AppSettings extends ChangeNotifier {
         (palette) => palette.name == colorPaletteName,
         orElse: () => AppColorPalette.monochrome,
       );
+      final visualStyleName = prefs.getString(_visualStyleKey);
+      _visualStyle = AppVisualStyle.values.firstWhere(
+        (style) => style.name == visualStyleName,
+        orElse: () => AppVisualStyle.standard,
+      );
       _terminalThemeId = prefs.getString(_terminalThemeIdKey) ?? 'default';
       _terminalFontFamily = prefs.getString(_terminalFontFamilyKey) ?? '';
       _serverListLayoutMode =
@@ -322,6 +341,7 @@ class AppSettings extends ChangeNotifier {
       _mcpEnableSse = false;
       _oledDark = false;
       _colorPalette = AppColorPalette.monochrome;
+      _visualStyle = AppVisualStyle.standard;
       _terminalThemeId = 'default';
       _terminalFontFamily = '';
       _serverListLayoutMode = 'list';
@@ -720,6 +740,18 @@ class AppSettings extends ChangeNotifier {
     AppLogService.instance.info(
       'Color palette setting updated',
       details: 'palette=${palette.name}',
+    );
+  }
+
+  Future<void> setVisualStyle(AppVisualStyle style) async {
+    if (_visualStyle == style) return;
+    _visualStyle = style;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_visualStyleKey, style.name);
+    AppLogService.instance.info(
+      'Visual style setting updated',
+      details: 'visualStyle=${style.name}',
     );
   }
 

@@ -1,0 +1,24 @@
+name: app_ui_liquid_glass
+description: Opt-in liquid-glass visual skin for app_ui surfaces (theme, surfaces, chrome).
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: '>=3.12.0 <4.0.0'
+  flutter: '>=3.44.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  app_ui:
+    path: ../app_ui
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  shaders:
+    - shaders/liquid_glass.frag

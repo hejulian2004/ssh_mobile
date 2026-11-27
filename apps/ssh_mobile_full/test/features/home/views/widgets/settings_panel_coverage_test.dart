@@ -221,6 +221,44 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('appearance section switches the app visual style', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await pumpHome(tester);
+    await openSettings(tester);
+
+    expect(find.text('Visual Style'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('app-visual-style-selector')),
+      findsOneWidget,
+    );
+    expect(appSettings.visualStyle, AppVisualStyle.standard);
+
+    await tester.tap(
+      find.byKey(const ValueKey('app-visual-style-liquidGlass')),
+    );
+    await tester.pumpAndSettle();
+    expect(appSettings.visualStyle, AppVisualStyle.liquidGlass);
+    expect(
+      find.text(
+        'Translucent surfaces and blur. May use more GPU on low-end devices.',
+      ),
+      findsOneWidget,
+    );
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getString('visual_style'), 'liquidGlass');
+
+    await tester.tap(find.byKey(const ValueKey('app-visual-style-standard')));
+    await tester.pumpAndSettle();
+    expect(appSettings.visualStyle, AppVisualStyle.standard);
+    expect(preferences.getString('visual_style'), 'standard');
+    expect(tester.takeException(), isNull);
+  });
 }
 
 final class _FakeDeveloperDiagnostics extends ChangeNotifier

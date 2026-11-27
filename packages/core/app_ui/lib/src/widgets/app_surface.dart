@@ -6,6 +6,9 @@ import '../theme/app_theme.dart';
 ///
 /// 纯色中性底色背景，去除了多余的色彩渐变与视觉装饰，
 /// 保持高信息密度的开发者工具基底。
+///
+/// 当主题注册了 [AppSurfaceStyle] 皮肤接缝时，底板绘制交给皮肤；页面结构与
+/// 子节点约束不变，未注册皮肤时渲染与本接缝引入前完全一致。
 class AppPageSurface extends StatelessWidget {
   const AppPageSurface({super.key, required this.child});
 
@@ -13,6 +16,9 @@ class AppPageSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final skinned = appSurfaceStyleOf(context)?.pageSurface(context, child);
+    if (skinned != null) return skinned;
+
     final theme = Theme.of(context);
     final background = theme.scaffoldBackgroundColor;
 
@@ -305,6 +311,23 @@ class AppSectionCard extends StatelessWidget {
             ),
           );
 
+    final body = Padding(
+      padding: effectivePadding,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          if (child != null) ...[SizedBox(height: contentGap), child!],
+        ],
+      ),
+    );
+
+    final skinned = appSurfaceStyleOf(
+      context,
+    )?.cardSurface(context, radius: AppTheme.radiusMedium, child: body);
+    if (skinned != null) return skinned;
+
     return Card(
       clipBehavior: Clip.antiAlias,
       elevation: 0,
@@ -316,17 +339,7 @@ class AppSectionCard extends StatelessWidget {
           width: 1,
         ),
       ),
-      child: Padding(
-        padding: effectivePadding,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            header,
-            if (child != null) ...[SizedBox(height: contentGap), child!],
-          ],
-        ),
-      ),
+      child: body,
     );
   }
 }
@@ -422,20 +435,7 @@ class AppEmptyState extends StatelessWidget {
         alignment: Alignment.topLeft,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
-          child: contained
-              ? Container(
-                  margin: const EdgeInsets.all(AppTheme.compactPagePadding),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainer.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                    border: Border.all(
-                      color: colors.outlineVariant.withValues(alpha: 0.6),
-                      width: 1,
-                    ),
-                  ),
-                  child: content,
-                )
-              : content,
+          child: contained ? _containedShell(context, content) : content,
         ),
       );
     }
@@ -443,21 +443,35 @@ class AppEmptyState extends StatelessWidget {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
-        child: contained
-            ? Container(
-                margin: const EdgeInsets.all(AppTheme.compactPagePadding),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainer.withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                  border: Border.all(
-                    color: colors.outlineVariant.withValues(alpha: 0.6),
-                    width: 1,
-                  ),
-                ),
-                child: content,
-              )
-            : content,
+        child: contained ? _containedShell(context, content) : content,
       ),
+    );
+  }
+
+  /// `contained` 变体的底板；皮肤接缝提供玻璃底板时保留相同外边距。
+  Widget _containedShell(BuildContext context, Widget child) {
+    final skinned = appSurfaceStyleOf(
+      context,
+    )?.cardSurface(context, radius: AppTheme.radiusMedium, child: child);
+    if (skinned != null) {
+      return Padding(
+        padding: const EdgeInsets.all(AppTheme.compactPagePadding),
+        child: skinned,
+      );
+    }
+
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.all(AppTheme.compactPagePadding),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainer.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.6),
+          width: 1,
+        ),
+      ),
+      child: child,
     );
   }
 }

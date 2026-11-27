@@ -21,6 +21,8 @@ dependencies:
     path: ../../packages/core/app_core
   app_ui:
     path: ../../packages/core/app_ui
+  app_ui_liquid_glass:
+    path: ../../packages/core/app_ui_liquid_glass
   connection_core:
     path: ../../packages/core/connection_core
   feature_connection:

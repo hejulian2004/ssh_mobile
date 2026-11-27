@@ -11,6 +11,7 @@
 - Feature 专属 Widget、业务模型、页面文案和状态逻辑继续留在所属 Feature。
 - `AppPageSurface`、`AppContentSurface`、`AppToolbar`、`AppDialog`、`AppConfirmDialog`、`AppErrorDialog`、`AppBottomSheet`、`AppEmptyState`、`AppLoadingIndicator`、`AppInlineProgress`、`AppSkeletonizer`、`AppTypography`、`AppSpacing`、`AppStatusColors`、`AppTheme` 和响应式工具在此包统一维护。
 - `AppTheme` 的主题组合入口与控件级构建器分文件维护；两者仍属于同一个私有 library，公共主题 API 不变。
+- `AppSurfaceStyle` 是表面绘制的可选接缝（`pageSurface` / `cardSurface` / `barSurface` / `overlaySurface`），经 `AppSurfaceStyleExtension` 注入 `ThemeData.extensions`。默认无人注入时四个钩子都返回 `null`，组件按本包默认方式绘制；接缝被非空返回值接管时，布局、尺寸、触控热区与语义结构保持不变。本包不知道任何具体皮肤实现，也不依赖它们。
 
 ## New UI Page Checklist（新建 UI 页面规范检查清单）
 

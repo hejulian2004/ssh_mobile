@@ -18,6 +18,12 @@ class AppStrings {
   String get switchToDarkMode => _en ? 'Switch to dark mode' : '切换到深色主题';
   String get oledDarkMode => _en ? 'OLED Black Mode' : 'OLED 纯黑模式';
   String get colorPalette => _en ? 'App Color' : '应用配色';
+  String get visualStyle => _en ? 'Visual Style' : '视觉风格';
+  String get visualStyleStandard => _en ? 'Standard' : '标准';
+  String get visualStyleLiquidGlass => _en ? 'Liquid Glass' : '液态玻璃';
+  String get visualStyleLiquidGlassHint => _en
+      ? 'Translucent surfaces and blur. May use more GPU on low-end devices.'
+      : '通透表面与模糊效果，低端设备上可能更耗 GPU。';
   String get paletteMonochrome => _en ? 'Monochrome' : '黑白灰';
   String get paletteIndigo => _en ? 'Indigo' : '靛蓝';
   String get paletteOcean => _en ? 'Ocean' : '海洋蓝';

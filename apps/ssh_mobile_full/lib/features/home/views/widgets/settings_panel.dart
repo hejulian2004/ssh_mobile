@@ -66,6 +66,7 @@ class _SettingsAppSnapshot {
   final bool isDarkMode;
   final bool oledDark;
   final AppColorPalette colorPalette;
+  final AppVisualStyle visualStyle;
   final bool developerMode;
   final bool developerPanelFloating;
 
@@ -74,6 +75,7 @@ class _SettingsAppSnapshot {
     required this.isDarkMode,
     required this.oledDark,
     required this.colorPalette,
+    required this.visualStyle,
     required this.developerMode,
     required this.developerPanelFloating,
   });
@@ -84,6 +86,7 @@ class _SettingsAppSnapshot {
       isDarkMode: settings.isDarkMode,
       oledDark: settings.oledDark,
       colorPalette: settings.colorPalette,
+      visualStyle: settings.visualStyle,
       developerMode: settings.developerMode,
       developerPanelFloating: settings.developerPanelFloating,
     );
@@ -96,6 +99,7 @@ class _SettingsAppSnapshot {
         other.isDarkMode == isDarkMode &&
         other.oledDark == oledDark &&
         other.colorPalette == colorPalette &&
+        other.visualStyle == visualStyle &&
         other.developerMode == developerMode &&
         other.developerPanelFloating == developerPanelFloating;
   }
@@ -104,7 +108,7 @@ class _SettingsAppSnapshot {
   // Keep the value-object hash compact: selectors compare snapshots by value,
   // while all fields remain part of the stable hash contract.
   // dart format off
-  int get hashCode => Object.hash(language, isDarkMode, oledDark, colorPalette, developerMode, developerPanelFloating);
+  int get hashCode => Object.hash(language, isDarkMode, oledDark, colorPalette, visualStyle, developerMode, developerPanelFloating);
   // dart format on
 }
 

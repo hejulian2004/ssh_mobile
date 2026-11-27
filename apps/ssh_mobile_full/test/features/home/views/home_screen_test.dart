@@ -309,6 +309,87 @@ void main() {
     await disposeHome(tester);
   });
 
+  testWidgets('keyboard frames reuse the tab subtree and toggle the rail', (
+    tester,
+  ) async {
+    // 短屏宽窗口（1000x470，高度低于 compact 断点）走桌面侧栏布局。
+    tester.view.physicalSize = const Size(1000, 470);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+
+    await pumpHome(tester, settle: const Duration(milliseconds: 100));
+
+    // 先切换到 SFTP 标签，让键盘动画必须保留标签索引与已打开页面。
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.byIcon(Icons.folder_open_outlined),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    final stackElement = tester.element(find.byType(IndexedStack));
+
+    final rebuilds = <String, int>{};
+    debugOnRebuildDirtyWidget = (element, _) {
+      final widget = element.widget;
+      final label = switch (widget) {
+        HomeScreen() => 'HomeScreen',
+        IndexedStack() => 'IndexedStack',
+        KeyedSubtree(key: const ValueKey<String>('home-navigation-content')) =>
+          'TabSlot',
+        _ when widget.runtimeType.toString() == '_RetainedNavPage' =>
+          'RetainedNavPage',
+        _ => null,
+      };
+      if (label != null) {
+        rebuilds[label] = (rebuilds[label] ?? 0) + 1;
+      }
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = null);
+
+    // 逐帧把键盘 inset 从 0 增到 300；窗口尺寸保持固定。
+    for (final inset in <double>[40, 110, 180, 240, 300]) {
+      tester.view.viewInsets = FakeViewPadding(bottom: inset);
+      await tester.pump();
+    }
+    expect(tester.takeException(), isNull);
+    // 短屏侧栏在键盘打开时收起，仅保留占位。
+    expect(find.byType(NavigationRail), findsNothing);
+    // 键盘动画期间不重建 HomeScreen、标签容器与已打开页面。
+    expect(rebuilds, isEmpty);
+    expect(tester.element(find.byType(IndexedStack)), same(stackElement));
+    expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 1);
+
+    // 逐帧回到 0；侧栏恢复，标签状态保留。
+    for (final inset in <double>[240, 180, 110, 40, 0]) {
+      tester.view.viewInsets = FakeViewPadding(bottom: inset);
+      await tester.pump();
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(
+      tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
+      1,
+    );
+    expect(tester.element(find.byType(IndexedStack)), same(stackElement));
+    expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 1);
+
+    final strings = AppStrings(appSettings.language);
+    expect(
+      find.descendant(
+        of: find.byType(IndexedStack),
+        matching: find.text(strings.sftpEmptyTitle),
+      ),
+      findsOneWidget,
+    );
+    expect(rebuilds, isEmpty);
+
+    await disposeHome(tester);
+  });
+
   testWidgets('mobile server page exposes the add connection action', (
     tester,
   ) async {

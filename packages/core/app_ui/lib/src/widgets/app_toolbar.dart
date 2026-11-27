@@ -59,6 +59,34 @@ class AppToolbar extends StatelessWidget implements PreferredSizeWidget {
       );
     }
 
+    final content = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        if (leading != null) ...[
+          leading!,
+          const SizedBox(width: AppSpacing.sm),
+        ],
+        if (effectiveTitle != null) ...[
+          Expanded(child: effectiveTitle),
+        ] else ...[
+          const Spacer(),
+        ],
+        if (actions != null && actions!.isNotEmpty) ...[
+          const SizedBox(width: AppSpacing.sm),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: actions!,
+          ),
+        ],
+      ],
+    );
+
+    final skinned = appSurfaceStyleOf(
+      context,
+    )?.barSurface(context, height: height, padding: padding, child: content);
+    if (skinned != null) return skinned;
+
     return Container(
       height: height,
       padding: padding,
@@ -68,28 +96,7 @@ class AppToolbar extends StatelessWidget implements PreferredSizeWidget {
             ? Border(bottom: BorderSide(color: border, width: 1))
             : null,
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          if (leading != null) ...[
-            leading!,
-            const SizedBox(width: AppSpacing.sm),
-          ],
-          if (effectiveTitle != null) ...[
-            Expanded(child: effectiveTitle),
-          ] else ...[
-            const Spacer(),
-          ],
-          if (actions != null && actions!.isNotEmpty) ...[
-            const SizedBox(width: AppSpacing.sm),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: actions!,
-            ),
-          ],
-        ],
-      ),
+      child: content,
     );
   }
 }

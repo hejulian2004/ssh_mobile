@@ -58,6 +58,7 @@ class SettingsViewModel extends ChangeNotifier {
 
   bool get oledDark => _appSettings.oledDark;
   AppColorPalette get colorPalette => _appSettings.colorPalette;
+  AppVisualStyle get visualStyle => _appSettings.visualStyle;
   bool get developerMode => _appSettings.developerMode;
   bool get developerPanelFloating => _appSettings.developerPanelFloating;
 
@@ -67,6 +68,10 @@ class SettingsViewModel extends ChangeNotifier {
 
   Future<void> setColorPalette(AppColorPalette palette) async {
     await _appSettings.setColorPalette(palette);
+  }
+
+  Future<void> setVisualStyle(AppVisualStyle style) async {
+    await _appSettings.setVisualStyle(style);
   }
 
   Future<void> setDeveloperMode(bool value) async {

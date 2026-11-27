@@ -1,4 +1,4 @@
-最新更新时间：2026-09-01
+最新更新时间：2026-11-27
 
 # app_ui 维护约束
 
@@ -39,7 +39,9 @@
   - `content-first`（内容与数据优先）
 - 严禁（Forbidden）：
   - `gradient`（禁止无意义的背景与控件装饰渐变）
-  - `glass effect`（禁止毛玻璃、拟物化模糊或浮夸滤镜）
+  - `glass effect`（默认皮肤禁止毛玻璃、拟物化模糊或浮夸滤镜。唯一例外是用户在
+    设置里显式开启的液态玻璃皮肤：实现只能位于独立包 `app_ui_liquid_glass`，
+    通过本包的 `AppSurfaceStyle` 接缝接入，不得进入本包默认渲染路径）
   - `excessive shadow`（禁止弥散性大阴影与发光效果）
   - `huge radius`（禁止 18px / 26px / 28px 等非规范大圆角）
   - `floating card stack`（禁止无意义的多层卡片嵌套与浮岛堆叠）
@@ -145,6 +147,21 @@
   - **顶栏（Header / Toolbar）**：左侧导航按钮、中间标题与上下文统计、右侧操作按钮的数量与位置必须严格一致。
   - **底栏（Composer / Action Bar）**：必须包裹与真实 UI 相同的 `SafeArea(top: false)`、边框与操作按钮（如工具箱加号、发送按钮），严禁图标类型与交互语义漂移。
   - **气泡与列表卡片**：必须遵循与真实 UI 相同的非对称圆角、时间戳外置/内置规则与间距规范。
+
+### 14. Surface Style Seam（皮肤接缝，默认关闭）
+- `AppSurfaceStyle`（`lib/src/theme/app_surface_style.dart`）是本包唯一的表面绘制
+  接缝，提供 `pageSurface` / `cardSurface` / `barSurface` / `overlaySurface` 四个
+  钩子，全部默认返回 `null`。
+- 组件契约：`AppPageSurface`、`AppSectionCard`、`AppEmptyState`（contained）、
+  `AppToolbar`、`AppDialog`、`AppBottomSheet` 先查
+  `appSurfaceStyleOf(context)`，返回 `null` 时必须按本包默认方式绘制，且
+  **不新增任何布局、尺寸、触控热区或语义差异**。
+- 皮肤经 `AppSurfaceStyleExtension`（`ThemeData.extensions`）注入；本包只读取，
+  永不知道任何具体皮肤实现，也绝不依赖 `app_ui_liquid_glass`。
+- 新增接缝须同时更新契约测试
+  `test/theme/app_surface_style_test.dart`（含「返回 null 时回落默认绘制」）。
+- `AppTheme._applyColorPalette` 会整体替换 `ThemeData.extensions`：任何皮肤扩展
+  必须在 `AppTheme.*ThemeFor(palette:)` **之后**应用，否则会被静默丢弃。
 
 ## 验证（代码变更）
 
