@@ -25,6 +25,7 @@ import '../services/app_settings.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_ui_liquid_glass/app_ui_liquid_glass.dart';
 import '../services/app_log_service.dart';
+import '../utils/startup_instrumentation.dart';
 import 'app_runtime.dart';
 import 'android_system_documents.dart';
 import 'lan_system_notification_host.dart';
@@ -83,6 +84,8 @@ class _SshMobileAppState extends State<SshMobileApp>
   @override
   void initState() {
     super.initState();
+    // 首帧段观测点：Runtime 已移交、App Shell 开始挂载的时刻。
+    StartupInstrumentation.instance.recordMark('app_shell_mounted');
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;

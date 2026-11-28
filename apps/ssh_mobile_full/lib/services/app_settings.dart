@@ -101,6 +101,9 @@ class AppSettings extends ChangeNotifier {
   static const _developerModeKey = 'developer_mode';
   static const _developerPanelFloatingKey = 'developer_panel_floating';
   static const _powerGuideSeenKey = 'power_guide_seen';
+
+  /// 上一次冷启动从原生拿到的电池优化豁免结论，仅供首帧判定使用。
+  static const _powerExemptionExemptKey = 'power_exemption_exempt';
   static const int minSftpLimitBytes = 64 * 1024;
   static const int maxSftpLimitBytes = 2 * 1024 * 1024 * 1024;
   static const int defaultSftpDownloadLimitBytes = 512 * 1024 * 1024;
@@ -142,6 +145,7 @@ class AppSettings extends ChangeNotifier {
   bool _developerMode = false;
   bool _developerPanelFloating = false;
   bool _powerGuideSeen = false;
+  bool? _powerExemptionCached;
   bool _coreLoaded = false;
   bool _initialized = false;
   Future<void>? _coreLoadFuture;
@@ -204,6 +208,9 @@ class AppSettings extends ChangeNotifier {
   bool get developerMode => _developerMode;
   bool get developerPanelFloating => _developerPanelFloating;
   bool get powerGuideSeen => _powerGuideSeen;
+
+  /// 上次启动缓存的电池优化豁免结论；null 表示本机还没有来自原生答复的可信结论。
+  bool? get powerExemptionCached => _powerExemptionCached;
   McpServerSettings get mcpSettings => McpServerSettings(
     enabled: _mcpServerEnabled,
     host: _mcpServerHost,
@@ -328,6 +335,7 @@ class AppSettings extends ChangeNotifier {
       _developerPanelFloating =
           prefs.getBool(_developerPanelFloatingKey) ?? false;
       _powerGuideSeen = prefs.getBool(_powerGuideSeenKey) ?? false;
+      _powerExemptionCached = prefs.getBool(_powerExemptionExemptKey);
       _coreLoaded = true;
     } catch (e, stackTrace) {
       AppLogService.instance.error(
@@ -366,6 +374,7 @@ class AppSettings extends ChangeNotifier {
       _developerMode = false;
       _developerPanelFloating = false;
       _powerGuideSeen = false;
+      _powerExemptionCached = null;
       _coreLoaded = true;
     } finally {
       _coreLoadFuture = null;
@@ -453,6 +462,18 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_powerGuideSeenKey, true);
+  }
+
+  /// 缓存一次确实来自原生答复的电池优化豁免结论，供下一次启动首帧判定使用。
+  ///
+  /// 只保存结论，不代替查询：每次启动仍会向原生复校（`StartupViewModel`），失败时
+  /// 保留上一次结论。该值只描述当前设备当前的系统设置，不参与备份与恢复。
+  Future<void> cachePowerExemption(bool exempt) async {
+    if (_powerExemptionCached == exempt) return;
+    _powerExemptionCached = exempt;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_powerExemptionExemptKey, exempt);
   }
 
   Future<void> setLanDeviceAlias(String alias) async {

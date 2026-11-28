@@ -1,4 +1,4 @@
-最新更新时间：2026-08-24
+最新更新时间：2026-11-28
 
 # feature_playbook
 
@@ -40,6 +40,9 @@ flutter test --no-pub
 - 依赖：`app_core`、`app_ui`、`connection_core`、`ssh_core`、Drift、Provider 和 Flutter。
 - 数据库：`PlaybookModule` 独占 `playbook.db`；命令、名称、描述、输出和敏感历史
   字段必须加密，审批执行通过数据库 revision CAS 防止覆盖并发编辑。
+  Android 上执行器留在当前 isolate（`openPlaybookDatabaseExecutor`）：drift_flutter
+  每库 `Isolate.spawn` 一个 worker 是冷启动地板；文件名与存储位置不变，
+  其它平台仍走 drift_flutter。
 - 生命周期与资源 Owner：Module 负责数据库、Repository、Service；Route Scope 负责
   ViewModel；注入的 SSH、Logger 和 Data Protection 由 AppRuntime 释放。
 - 测试命令：`dart format --output=none --set-exit-if-changed lib test`、

@@ -201,4 +201,140 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     });
   });
+
+  group('battery optimization exemption cache', () {
+    const exemptionKey = 'power_exemption_exempt';
+
+    Future<(AppSettings, StartupViewModel)> createWithCache(
+      Map<String, Object> values,
+    ) async {
+      SharedPreferences.setMockInitialValues(values);
+      final settings = AppSettings();
+      await settings.init();
+      addTearDown(settings.dispose);
+      final viewModel = StartupViewModel(appSettings: settings);
+      viewModels.add(viewModel);
+      return (settings, viewModel);
+    }
+
+    void mockExemptionQuery(Future<bool> Function() reply) {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(powerChannel, (call) async {
+            if (call.method == 'isIgnoringBatteryOptimizations') {
+              return await reply();
+            }
+            return null;
+          });
+    }
+
+    test(
+      'cached exemption settles the first frame without the channel',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        final pending = Completer<bool>();
+        mockExemptionQuery(() => pending.future);
+
+        final (settings, viewModel) = await createWithCache({
+          exemptionKey: true,
+        });
+
+        expect(viewModel.powerStatusChecked, isTrue);
+        expect(viewModel.shouldShowPowerGuide, isFalse);
+        expect(settings.powerExemptionCached, isTrue);
+        pending.complete(true);
+      },
+    );
+
+    test(
+      'cached non-exemption shows the guide without waiting for the channel',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        final pending = Completer<bool>();
+        mockExemptionQuery(() => pending.future);
+
+        final (_, viewModel) = await createWithCache({exemptionKey: false});
+
+        expect(viewModel.powerStatusChecked, isTrue);
+        expect(viewModel.shouldShowPowerGuide, isTrue);
+        pending.complete(true);
+      },
+    );
+
+    test(
+      'without a cache the first frame still waits for the native answer',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        final pending = Completer<bool>();
+        mockExemptionQuery(() => pending.future);
+
+        final (settings, viewModel) = await createWithCache({});
+        final check = viewModel.checkPowerGuideStatus();
+        await Future<void>.delayed(Duration.zero);
+
+        expect(settings.powerExemptionCached, isNull);
+        expect(viewModel.powerStatusChecked, isFalse);
+        expect(viewModel.shouldShowPowerGuide, isFalse);
+
+        pending.complete(true);
+        await check;
+
+        expect(viewModel.powerStatusChecked, isTrue);
+        expect(viewModel.shouldShowPowerGuide, isFalse);
+        expect(settings.powerExemptionCached, isTrue);
+      },
+    );
+
+    test('background revalidation writes the fresh answer', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      mockExemptionQuery(() async => false);
+
+      final (settings, viewModel) = await createWithCache({exemptionKey: true});
+      await viewModel.checkPowerGuideStatus();
+
+      expect(settings.powerExemptionCached, isFalse);
+      expect(viewModel.shouldShowPowerGuide, isTrue);
+    });
+
+    test(
+      'a failed query keeps the previous cache and shows the guide once',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        mockExemptionQuery(() async => throw PlatformException(code: 'boom'));
+
+        final (settings, viewModel) = await createWithCache({
+          exemptionKey: true,
+        });
+        await viewModel.checkPowerGuideStatus();
+
+        expect(settings.powerExemptionCached, isTrue);
+        expect(viewModel.powerStatusChecked, isTrue);
+        expect(viewModel.shouldShowPowerGuide, isTrue);
+      },
+    );
+
+    test(
+      'a cached exemption still schedules the background revalidation',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        final (_, viewModel) = await createWithCache({exemptionKey: true});
+
+        // 缓存已经让首屏判定成立；守卫若误用该判定，复校就再也不会发生。
+        expect(viewModel.powerStatusChecked, isTrue);
+
+        viewModel.schedulePowerGuideCheck(() => {});
+
+        expect(viewModel.powerStatusCheckScheduled, isTrue);
+      },
+    );
+
+    test('a seen power guide is not re-scheduled even with a cache', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      await appSettings.markPowerGuideSeen();
+      final viewModel = createViewModel();
+
+      viewModel.schedulePowerGuideCheck(() => {});
+
+      expect(viewModel.powerStatusCheckScheduled, isFalse);
+    });
+  });
 }

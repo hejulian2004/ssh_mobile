@@ -76,12 +76,21 @@ Keystore 不可导出/逐次认证、CryptoObject 封装与解锁、篡改拒绝
 
 受保护凭据仍由 `connection_core.SecureCredentialRepository` 唯一管理。
 App 工厂注入 `AndroidCredentialCrypto`，能力查询最多等待两秒且不生成凭据密钥；
-查询与运行期装配的其余阶段并行执行，但必须在 Runtime 移交前完成，移交后的
-同步 `supportsProtection` 判定与串行版本等价。
+查询与运行期装配的其余阶段并行执行，但移交不再等这次原生往返，只等它上一次
+落盘结论的播种（一次偏好设置读取，键 `credential_protection.supports_capability`，
+只存一个布尔结论）；本次的权威结论由后台复校覆盖并回写，传输失败或超时不回写，
+以免一次抖动把“不支持”固化到下次启动。播种缺失、存储读取失败或原生传输失败一律
+按不支持处理：Core 在不支持时抛 `unsupported`，从不回退明文，操作路径始终
+fail-closed。
 Connection 编辑路由直接借用其可选保护接口，避免普通转发适配器隐藏该能力。
 显式 SSH/SFTP 连接一次解锁完整凭据，随后重新核验目标与 revision；Socket 就绪、
 Host Key 确认和密码认证回调也保留核验。普通后台/工具读取不自动弹出认证或
 使用旧明文键。已建立会话继续由原 SSH Owner 管理，不提供全局“已解锁”缓存。
+
+启动首屏的电池优化豁免结论采用同一模式：`AppSettings` 保存键
+`power_exemption_exempt`（仅一个布尔结论，描述当前设备当前的系统设置，不参与备份
+恢复），首屏按上次结论直接判定，每次启动仍在首帧之后向原生复校并回写；超时或失败
+不回写，本次按未豁免显示引导。首次安装没有上次结论时行为不变：阻塞等待原生答复。
 
 ## 不负责什么
 

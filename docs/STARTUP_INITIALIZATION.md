@@ -1,4 +1,4 @@
-> 最新更新时间：2026-11-27
+> 最新更新时间：2026-11-28
 
 # 应用启动按需初始化架构 (On-demand Startup Initialization Architecture)
 
@@ -75,20 +75,95 @@
 - Feature 数据库装配与 LAN Module 注册在 Core 完成后并行执行，原生网络配置移到
   首次网络动作；共享 Facade 订阅和原生句柄分阶段释放，SSH
   后台事件桥和 tmux 恢复不再登记为启动 initializer，而由首次 SSH/Terminal 使用触发。
+- Feature 模块装配在 App 侧分「构造与端口登记 → 四个 Module 并行
+  `initialize`+`activate` → 依赖已定值 `service`/`repository` 的适配器装配」三段：
+  模块之间彼此独立，串行 await 只会把各自的成本逐个相加。
+  `AppAiStorageAdapter` 因此借用既有的惰性注入形状取 Playbook 仓库（`Function()`），
+  否则 RAG 的端口登记会被 Playbook 的初始化排在前面。
+- 移交前等待的地板是 Feature 数据库的首次打开，成本归属已用一次性设备探针量清
+  （探针已删除，结论保留）：PathProvider 平台通道 ~10ms、主 isolate 的 sqlite3
+  载入 + 内存库迁移 ~30ms，都不是嫌疑；贵的是 drift_flutter `driftDatabase()`
+  默认走的 `NativeDatabase.createBackgroundConnection` —— 它给**每个库**都
+  `Isolate.spawn` 一个专属 worker isolate，首次派生加 IPC 握手在健康重启后的
+  模拟器上让四个库并行打开合计仍要 ~730ms 且同时收敛（说明它们串行在同一份共享
+  资源上），而同一套迁移改用同 isolate 的 `NativeDatabase` 打开实测接近 0ms。
+  因此继续压 Dart 侧首帧只有两条路：把启动路径上的库换成同 isolate 执行器，
+  或把模块 `initialize` 整体移出移交之前；单纯调整 App 侧顺序已经压不动了。
+- 已选第一条：启动路径上的五个库（connection、playbook、mcp、lan_share、rag）在
+  Android 上改由各 Owner 自己的 `openXDatabaseExecutor` 同 isolate 打开；非 Android
+  分支、文件名与存储位置都不变，各 Owner 的 `*_database_executor_test.dart` 锁住
+  「不派生 worker」和「仍然打开同名文件」两条不变量。实测移交前的库阶段
+  ~830ms → ~65ms，`runtime_ready` 833ms → 283ms（刚重启的模拟器）。RAG 也纳入：
+  它只存元数据（正文与向量不入库），向量相似度计算本来就在 UI isolate，后台
+  isolate 只换来冷启动多等约 1 秒。
+- 换完执行器之后，移交前的阶段在干净模拟器上只剩 ~46ms，与 SharedPreferences 一次
+  读取（~50ms）同量级；此时启动剩余耗时是 CPU 与真实帧工作，而不是等待，再压要动的
+  是遥测链路的触发时机（移到首帧之后）和 home 树本身的构建，不是装配顺序。
+- 试过并在实测后撤回的做法：在 `AppBootstrap.run()` 挂载外壳之前预热
+  `SharedPreferences.getInstance()`（插件内部 memoized，可让 `AppSettings`、遥测设置
+  和凭据能力播种共用同一个 Future）。干净模拟器上 `runtime_ready` 59→63ms、
+  `home_ready` 666→787ms，全在噪声内：健康设备的偏好设置读取本身只要 ~50ms，并且
+  已经在 Core 阶段与模块波次并行，提前 8ms 发起不改变总量；慢设备的prefs 成本是
+  倍数级膨胀，提前几十毫秒也追不回来。没有可测收益就不留这段代码，结论记在这里。
+- 移交之后到首帧就绪之间的实测分解（干净模拟器，中位）：`runtime_ready` 60 →
+  `app_shell_mounted` 63 → `startup_gates_met` 72 → `home_ready` 680。这 608ms **不是
+  home 树构建**：把电池优化豁免那次通道调用摘出关键路径后，`home_ready` 是 92ms
+  （home 树本身只花 ~20ms）。也就是说首帧在等的是一次
+  `BackgroundServiceManager.isIgnoringBatteryOptimizations()` 冷调用（Dart 侧一次
+  `invokeMethod`，Kotlin 侧两行 `PowerManager.isIgnoringBatteryOptimizations`），在这台
+  API 37 x86_64 模拟器上稳定 ~600ms。
+- 同一时刻并行的 `DeviceInfoBuildMetadataProvider.load()` 也要 ~565ms（同样是一次冷
+  通道调用），但它不在关键路径上：把它整段跳过，`home_ready` 纹丝不动（680 → 763，
+  在噪声内）。所以遥测元数据不值得为启动再优化，除非它自己那 565ms 影响别的东西。
+- `powerGuideSeen` 没有任何写入调用点（`StartupViewModel.markPowerGuideSeen()` 在 App
+  内无借用方，电源指导的「继续」按钮走 `enterAppForThisLaunch()`，只影响本次运行），
+  所以这条通道每次冷启都会打，即使结果是「已豁免、指导根本不显示」。
+- 已按「缓存上次结论 + 每次启动后台复校」把它移出首帧关键路径（与 Android 凭据能力
+  同一模式）：`AppSettings` 存 `power_exemption_exempt`（仅在原生确实答复时写入，
+  超时/异常保留上一次结论），`StartupViewModel.powerStatusChecked` 接受该缓存结论，
+  `shouldShowPowerGuide` 在本次查询返回前按缓存预判。语义边界：首次安装无缓存时行为
+  与改动前逐字一致（阻塞等原生答复，失败按未豁免显示引导）；复校每次启动照跑
+  （`schedulePowerGuideCheck` 的守卫看的是「本次是否真的查过」，不是首屏判定）；
+  系统设置翻成未豁免时，引导在下一次启动出现（首帧已经交出，`StartupScreen` 已卸载）；
+  翻成已豁免时，正在显示的引导会当场让位给首页——两个方向都不会把保护状态放宽。
+  实测 `home_ready` 680ms → 92ms。
 - Telemetry connectivity recovery 也在 Runtime 提交后后台启动，不阻塞首帧或 Runtime
   交接。
 
 ## 冷启动测量
+
+- 本轮优化后的稳态（同一台 API 37 x86_64 模拟器、同一 profile 构建、
+  `scripts/powershell/perf/android_cold_start_benchmark.ps1 -Iterations 5` 实测中位）：
+
+  | 阶段 | 会话起点 | 稳态 |
+  | --- | --- | --- |
+  | `factory_parallel_end`（Feature 数据库 ∥ 网络） | 831ms | 49ms |
+  | `runtime_ready` | 833ms | 64ms |
+  | `home_ready` | 1246ms | **90ms** |
+  | `am_total`（系统侧，含进程启动，非 Dart 侧） | — | 2202ms |
+
+  首装首启（无豁免结论缓存）`home_ready` 会回到 ~790ms 量级，因为按设计仍要阻塞等
+  一次原生答复；从第二次启动起进入上表数字。
 
 - `StartupInstrumentation` 的计时原点在 `AppBootstrap.run` 固定为一次；后续阶段重复
   调用 `recordMainStart()` 不会重置基准。阶段键：`main_start`(0)、`run_app_start`
   （启动壳挂载）、`core_ready`（核心偏好加载完成）、`runtime_ready`（`AppRuntime`
   装配完成并移交启动壳）、`home_ready`（首页或电源引导首帧布局完成、启动壳移除）。
   `recordMark()` 另记录装配细分：`credential_capability_end`（Android 凭据能力查询
-  完成；查询自 Core 阶段起与 Feature/网络/遥测并行，移交前以
-  `credential_capability_settled` 定值）、`factory_core_end`（Core 资源阶段完成）、
-  `factory_parallel_end`（Feature 数据库 ∥ 网络资源阶段完成）、`factory_telemetry_end`
-  （遥测阶段完成）。
+  完成；查询自 Core 阶段起与 Feature/网络/遥测并行，**移交不再等它**，移交等的
+  是上次结论播种完成的 `credential_capability_seeded`）、`factory_core_end`
+  （Core 资源阶段完成）、`mod_ssh_ready`/`mod_playbook_ready`/`mod_rag_ready`/
+  `mod_monitoring_ready`/`mod_mcp_ready`/`mod_lan_ready`/`mod_ai_ready`（各 Feature
+  Module 端口登记与 `initialize`+`activate` 完成的时刻，用于归因首次数据库打开
+  落在谁头上）、`factory_parallel_end`（Feature 数据库 ∥ 网络资源阶段完成）、
+  `factory_telemetry_end`
+  （遥测接线阶段完成）、`telemetry_metadata_end` / `telemetry_enrollment_end` /
+   `telemetry_client_end`（移交后遥测装配任务的构建元数据、Relay enrollment、
+   真实客户端挂载完成，均晚于 `runtime_ready`）。首帧段另有三个观测点：
+   `app_shell_mounted`（`SshMobileApp` 首次 `initState`，即 Runtime 交接落地）、
+   `startup_gates_met`（`StartupScreen` 首次满足存储/设置就绪门，此后只剩电源状态与
+   home 构建）、`power_status_end`（电池优化豁免原生通道返回；只在 `powerGuideSeen`
+   为 false 时存在该键）。
 - Debug/Profile 构建在启动壳移除时通过 `debugPrint` 输出单行
   `startup_timings {json}`，供设备测量脚本从 logcat 解析并与系统 `Displayed`
   时刻关联；Release 构建不输出。回归入口为
@@ -96,6 +171,12 @@
 - 安装重装会重置 dexopt 编译状态；对比 `speed-profile` 等已编译态时用基准脚本的
   `-SkipInstall`。裸 `gradlew :app:assembleRelease` 不经过 flutter 工具、Dart
   构建模式错配，不能代表真实 release。
+- 长时间运行的模拟器会整体漂移：同一份代码在连用数天后的 `Displayed` 可以是同期
+  新启动模拟器的近 2 倍，且单次抖动达 ±300ms（迭代中位数仍受影响）。跨天绝对值
+  不可直接比较；A/B 必须同会话、同条件（都重装或都不重装）、同迭代数，优先比较
+  阶段之间的相对耗时，结论存疑时先重启设备再复测。同一次重启还会改变一次性成本：
+  进程内首次 `Isolate.run` 在刚重启时 ~50ms，反复启停后测到 237ms 与 1052ms，
+  所以「某一步变慢」先怀疑设备状态而不是代码。
 
 - Android 冷启动基线入口：原生 Windows PowerShell 7 下运行
   `scripts/powershell/perf/android_cold_start_benchmark.ps1`（默认连接唯一在线设备，

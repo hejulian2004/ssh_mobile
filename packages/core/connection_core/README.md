@@ -1,4 +1,4 @@
-最新更新时间：2026-10-29
+最新更新时间：2026-11-28
 
 # connection_core
 
@@ -20,6 +20,9 @@ Connection/凭据/Host Key 公共契约，以及只保存非敏感连接结构�
   使用版本化、无碰撞编码键，并在首次读取时按“先写新键、再删旧键”迁移历史键。
 - `ConnectionDatabase` 是本 Package 的资源，由 AppRuntime 创建并关闭；它使用
   `connection.sqlite`，不读取或迁移旧统一业务数据库/SharedPreferences 连接数据。
+  Android 上执行器留在当前 isolate（`openConnectionDatabaseExecutor`）：冷启动实测
+  drift_flutter 给每个库 `Isolate.spawn` 一个专属 worker，多个库并行打开会一起停在
+  ~730ms；换执行器不换文件名和存储位置，其它平台仍走 drift_flutter。
 - 本 Package 不依赖任何 Feature，也不暴露 `/src/` 路径给外部调用方。
 - 可选 `CredentialCryptoPort` 由 App 注入平台认证加密能力；
   `SecureCredentialRepository` 仍是唯一凭据存储 Owner。`CredentialProtectionRepository`

@@ -6,6 +6,7 @@ import 'package:ssh_mobile/services/app_settings.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:ssh_mobile/features/home/views/home_screen.dart';
 import 'package:ssh_mobile/app/startup_branding.dart';
+import 'package:ssh_mobile/utils/startup_instrumentation.dart';
 
 class StartupScreen extends StatefulWidget {
   final WidgetBuilder? homeBuilder;
@@ -19,6 +20,7 @@ class StartupScreen extends StatefulWidget {
 
 class _StartupScreenState extends State<StartupScreen> {
   bool _readyReported = false;
+  bool _gatesMetRecorded = false;
 
   void _reportReady() {
     if (_readyReported || widget.onReady == null) return;
@@ -34,6 +36,12 @@ class _StartupScreenState extends State<StartupScreen> {
 
     if (!viewModel.storageInitialized || !viewModel.settingsInitialized) {
       return const _StartupLoadingScreen();
+    }
+
+    // 首帧段观测点：进入就绪判定（之后只剩电源状态与真正的 home 构建）。
+    if (!_gatesMetRecorded) {
+      _gatesMetRecorded = true;
+      StartupInstrumentation.instance.recordMark('startup_gates_met');
     }
 
     if (!viewModel.isAndroidTarget) {

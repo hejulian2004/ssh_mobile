@@ -1,4 +1,4 @@
-最新更新时间：2026-08-30
+最新更新时间：2026-11-28
 
 # feature_rag
 
@@ -33,6 +33,9 @@ App Shell 只能依赖 `package:feature_rag/feature_rag.dart`，不得引用 Pac
 - Public API：`package:feature_rag/feature_rag.dart`，包括 `RagCapability` 和路由 metadata。
 - 依赖：`app_core`、`app_ui`、Flutter、Drift、Provider、文件/网络解析插件和缓存所需 SDK。
 - 数据库：`RagModule` 独占 `rag.db`；只保存元数据，不保存大段正文或大向量。
+  Android 上执行器留在当前 isolate（`openRagDatabaseExecutor`）：库里只有元数据级
+  小查询，向量相似度计算本来就在 UI isolate，drift_flutter 每库派生的 worker 只换来
+  冷启动多等 ~1s；文件名与存储位置不变，其它平台仍走 drift_flutter。
 - 生命周期与资源 Owner：Module 负责数据库、Repository、Cache Store、Service
   关闭屏障和初始化代次；Route Scope 负责 `RagViewModel`；AppRuntime 注入设置、
   日志和 API Key Port。

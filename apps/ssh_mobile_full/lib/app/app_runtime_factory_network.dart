@@ -59,6 +59,7 @@ extension _AppRuntimeFactoryNetwork on _AppRuntimeFactoryContext {
     );
     await lanShareModule.initialize();
     await lanShareModule.activate();
+    StartupInstrumentation.instance.recordMark('mod_lan_ready');
   }
 
   Future<NetworkFacade> _configureSharedNetwork(NetworkRuntime native) async {

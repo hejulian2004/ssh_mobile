@@ -19,7 +19,10 @@ dependencies:
   drift_flutter: ^0.3.1
   flutter:
     sdk: flutter
+  path: ^1.9.1
+  path_provider: ^2.1.6
   provider: ^6.1.5+1
+  sqlite3: ^3.5.1
   ssh_core:
     path: ../../infrastructure/ssh_core
 

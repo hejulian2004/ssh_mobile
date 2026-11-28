@@ -81,7 +81,7 @@ abstract class _TestStorageAdapterBase extends ChangeNotifier
       connectionRepository: connectionRepository,
       credentialRepository: credentialRepository,
       hostKeyRepository: hostKeyRepository,
-      playbookRepository: playbookRepository,
+      playbookRepository: () => playbookRepository,
       aiModule: ai.AiModule(),
       terminalMetadataStore: terminalMetadataStore,
       initializationCheckpoint: initializationCheckpoint,

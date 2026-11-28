@@ -238,6 +238,15 @@ class BackgroundServiceManager {
 
   static Future<bool> isIgnoringBatteryOptimizations() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
+    return await tryIsIgnoringBatteryOptimizations() ?? false;
+  }
+
+  /// 同一次原生查询，但失败时返回 `null` 而不是兜底 `false`。
+  ///
+  /// 首屏结论缓存必须区分「系统确实说未豁免」和「这次没问到」：前者可以落盘，
+  /// 后者会把一次瞬时故障固化成下一次启动时的引导闪现。
+  static Future<bool?> tryIsIgnoringBatteryOptimizations() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
     try {
       return await _powerChannel.invokeMethod<bool>(
             'isIgnoringBatteryOptimizations',
@@ -247,7 +256,7 @@ class BackgroundServiceManager {
       AppLogService.instance.warning(
         '[BackgroundManager] Error checking battery optimizations: $e',
       );
-      return false;
+      return null;
     }
   }
 
