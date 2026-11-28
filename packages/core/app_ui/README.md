@@ -1,4 +1,4 @@
-最新更新时间：2026-09-01
+最新更新时间：2026-11-28
 
 # app_ui
 
@@ -9,7 +9,7 @@
 - 只依赖 Flutter 与 UI 组件库，不依赖任何 Feature、数据库、SSH、网络或应用服务。
 - 通过 `lib/app_ui.dart` 暴露公共 API，调用方不得引用 `lib/src/`。
 - Feature 专属 Widget、业务模型、页面文案和状态逻辑继续留在所属 Feature。
-- `AppPageSurface`、`AppContentSurface`、`AppToolbar`、`AppDialog`、`AppConfirmDialog`、`AppErrorDialog`、`AppBottomSheet`、`AppEmptyState`、`AppLoadingIndicator`、`AppInlineProgress`、`AppSkeletonizer`、`AppTypography`、`AppSpacing`、`AppStatusColors`、`AppTheme` 和响应式工具在此包统一维护。
+- `AppPageSurface`、`AppContentSurface`、`AppToolbar`、`AppDialog`、`AppConfirmDialog`、`AppErrorDialog`、`AppBottomSheet`、`AppEmptyState`、`AppLoadingIndicator`、`AppInlineProgress`、`AppSkeletonizer`、`AppCard` 家族（`AppCard` / `AppCardRow` / `AppStatusDot` / `AppEndpointText` / `AppMetaStrip` / `AppCardActions`）、`AppTypography`、`AppSpacing`、`AppStatusColors`、`AppTheme` 和响应式工具在此包统一维护。
 - `AppTheme` 的主题组合入口与控件级构建器分文件维护；两者仍属于同一个私有 library，公共主题 API 不变。
 - `AppSurfaceStyle` 是表面绘制的可选接缝（`pageSurface` / `cardSurface` / `barSurface` / `overlaySurface`），经 `AppSurfaceStyleExtension` 注入 `ThemeData.extensions`。默认无人注入时四个钩子都返回 `null`，组件按本包默认方式绘制；接缝被非空返回值接管时，布局、尺寸、触控热区与语义结构保持不变。本包不知道任何具体皮肤实现，也不依赖它们。
 
@@ -25,6 +25,52 @@
 6. **`AppLoading`**：数据加载与耗时等待统一使用 `AppLoadingIndicator` / `AppInlineProgress` / `AppSkeletonizer`，禁止在 Feature 中直接使用裸 `CircularProgressIndicator`。
 7. **`AppDialog`**：对话框交互统一使用 `AppDialog` / `AppConfirmDialog` / `AppErrorDialog`，禁止在 Feature 中直接使用 Material `showDialog` + `AlertDialog`。
 8. **`AppSkeletonizer` 1:1 结构一致性**：编写骨架屏必须与真实数据加载就绪后的 UI 保持 1:1 严格的几何结构、内外边距、圆角与响应式断点对齐，优先通过注入 `_kPlaceholder` 假数据复用真实 Widget 树，杜绝页面加载完成后的任何布局抖动（Layout Shift）。
+
+## 卡片体系（`AppCard`，与旧卡片并行）
+
+`AppSectionCard` 等旧卡片**保持原样**，`AppCard` 是并行新增的一套容器；页面按需迁移，
+迁移不得改写旧组件的默认表现（契约测试会锁住旧卡片的 14 号标题与 `Card` 绘制）。
+
+- **角色 `AppCardVariant`**：`group`（描边分块，设置类）/ `panel`（无边面板，靠 header 下发丝线分区）/
+  `list`（`AppCard.rows` = Surface + Row + Divider，AGENTS §7 的高密度形态）/ `tile`（可点条目）。
+  一个容器不再套所有语义。
+- **密度 `AppCardDensity`**：只改内边距与行距（10/8、12/10、16/14 与 6/8/12 行距），
+  **字号永远来自 `AppTypography`**：容器标题 `sectionTitle`(15)、条目标题 `body`·w600(14)、
+  元信息 `metadata`(12)、技术串 `codeSmall`(11) 等宽。
+- **描边只有三档**（`AppCardOutline`）：`hair`（`outlineVariant@0.55`，内嵌元素与行分隔）、
+  `structural`（`outlineVariant@0.8`，Divider）、`emphasis`（`primary@0.45`，选中）。
+  宽度恒为 1，选中与状态**不靠加边框宽度**。新界面体系里**容器默认不描边**：
+  层次靠内容面底色（`surface` vs 页面底）与一层紧阴影（blur 12、ink ≤ 6%），
+  只有选中态才出现一条强调线（AGENTS §15「少线」）。
+- **半径参考 iOS，全站一档 + 同心 + 连续曲率**（AGENTS §9）：tile / group / panel / list
+  一律 `radiusLarge`(12)，内嵌元素 = 容器 − 内边距；容器形状是
+  `AppContinuousBorder`（超椭圆 n=5 近似 iOS continuous corners），不是 `BorderRadius`。
+  两档半径会让卡片间空隙看着不均匀，因此禁止在卡片体系内混用形状。
+- **状态用轨道与色点，且保持黑白灰**（`AppCardStatus` + `AppCardStatusTone`）：
+  tile 左缘 3px 状态轨（选中 4px）+ `AppStatusDot`。强度只走**明度**
+  （idle 浅 → connecting 中并呼吸 → connected 深），warning 用**空心环**而不是彩色，
+  **只有 `error` 允许出现色相**（低饱和赤）。状态通道只能等于主题墨色加透明度，
+  不跟随配色强调色——这是 AGENTS §10.1 记录的对 §10 的有意例外。选中另有 `primary@0.10` 淡底。
+- **端点与元数据**：`AppEndpointText` 分字段渲染 `user / host : port`（等宽 + 表格数字，
+  user 空间不足时前置省略号保住 `@host`）；`AppMetaStrip` 用 1px 竖发丝线分隔，
+  取代全站手抄的 `' · '` 字符串与 7 份状态胶囊配方；`AppCardActions` = 发丝线 + 右对齐动作区。
+- **热区**：可点时整块卡片是热区并有墨渍与 hover 态（旧卡片只有 header 可点）；
+  hover 只改颜色不改几何。静态卡片不产生墨渍也不声明 button 语义。
+- **皮肤接缝**：容器底板仍经 `AppSurfaceStyle.cardSurface` 接管，皮肤开启时布局、
+  尺寸、热区、语义完全不变（契约测试断言皮肤前后卡片外部尺寸逐像素一致）。
+- **新旧界面切换**：`AppUiStyle` / `AppUiStyleExtension` / `appUiStyleOf(context)` 经
+  `ThemeData.extensions` 下发，`AppSectionCard` 在 `build` 内部分支到新 `AppCard`，
+  因此 Feature 的 25 处调用点一行不改即可整体翻面；默认 `legacy`，未注入扩展时
+  渲染与引入新体系之前完全一致（契约测试锁定）。入口：设置 → 外观 → **界面体系**。
+- **`AppUiComponentTheme`**：给「没走 `AppCard` 的存量 Material 组件」用的组件主题
+  （`cardTheme` / `dividerTheme` / `appBarTheme` / `chipTheme`）。App 壳只在
+  `redesigned` 时注入，一处生效全站：
+  裸 `Card` 也拿到全站一档连续曲率、不描边、不吃 M3 的 primary 表面染色，
+  深色显式抬到 `surfaceContainerHighest`；顶栏按 iOS 读法居中标题并用 `pageTitle`
+  字号（其余属性继承）；chip 去描边后靠 `onSurface` 半透明底撑可见性。`legacy` 不注入，
+  既有组件主题（`radiusMedium` + 1px 描边、居左 16px 标题、描边 chip）原样保留。
+- 实机对照页：设置 → 外观 → **新卡片体系预览**（`apps/ssh_mobile_full/lib/widgets/card_gallery_screen.dart`），
+  页内全部为 `*.demo.invalid` 假数据。
 
 ## 生命周期
 

@@ -187,6 +187,69 @@ class _AppearanceSettingsSection extends StatelessWidget {
             ],
           ),
         ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.dashboard_outlined, size: 20),
+          title: Text(strings.uiSystem),
+          // 提示两档都显示：恰恰是「还开着旧界面」的人最需要知道这个开关做什么。
+          subtitle: Text(
+            strings.uiSystemHint,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+        SingleChildScrollView(
+          key: const ValueKey('app-ui-style-selector'),
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final style in AppUiStyle.values) ...[
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: ChoiceChip(
+                    key: ValueKey('app-ui-style-${style.name}'),
+                    selected: appSnapshot.uiStyle == style,
+                    avatar: Icon(
+                      style == AppUiStyle.redesigned
+                          ? Icons.dashboard_rounded
+                          : Icons.crop_square_rounded,
+                      size: 16,
+                    ),
+                    label: Text(
+                      style == AppUiStyle.redesigned
+                          ? strings.uiSystemRedesigned
+                          : strings.uiSystemLegacy,
+                    ),
+                    onSelected: (selected) {
+                      if (selected) {
+                        settings.setUiStyle(style);
+                      }
+                    },
+                  ),
+                ),
+                if (style != AppUiStyle.values.last) const SizedBox(width: 8),
+              ],
+            ],
+          ),
+        ),
+        ListTile(
+          key: const ValueKey('app-card-gallery-entry'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.grid_view_rounded, size: 20),
+          title: Text(strings.cardGallery),
+          subtitle: Text(
+            strings.cardGalleryHint,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => CardGalleryScreen(strings: strings),
+              ),
+            );
+          },
+        ),
       ],
     );
   }

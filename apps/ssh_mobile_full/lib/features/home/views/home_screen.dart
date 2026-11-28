@@ -26,6 +26,7 @@ import 'package:ssh_mobile/app/system_admin_feature_adapters.dart';
 import 'package:ssh_mobile/app/connection_route_scope.dart';
 import 'package:feature_terminal/feature_terminal.dart';
 import 'package:ssh_mobile/features/home/views/widgets/home_navigation_semantics.dart';
+import 'package:ssh_mobile/widgets/card_gallery_screen.dart';
 
 part 'widgets/settings_panel.dart';
 part 'widgets/settings_sections.dart';
@@ -359,6 +360,48 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (glassNavigationBar != null) return glassNavigationBar;
 
+    final navIsDark = Theme.of(context).brightness == Brightness.dark;
+    final navContent = SafeArea(
+      top: false,
+      child: SizedBox(
+        height: mobileMetrics.navigationHeight,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            children: _mobileNavItems(context, mobileMetrics, strings),
+          ),
+        ),
+      ),
+    );
+
+    if (appUiStyleOf(context) == AppUiStyle.redesigned) {
+      // 新界面体系：底栏不再画那条横贯全站的上边框，改用向上一层的阴影抬起自己；
+      // 仍然是扁平底栏，不做浮岛胶囊（AGENTS §8）。
+      // 阴影必须画在 Material **外面**：BoxDecoration 只带 boxShadow 时
+      // drawShadow 会用阴影色把形状内部也填一遍，压在 Material 底色上就是
+      // 一层半透明黑（深色下底栏反而更暗、浅色下发灰，真机像素已验证）。
+      return DecoratedBox(
+        key: const ValueKey('app-bottom-nav-elevation'),
+        decoration: BoxDecoration(
+          boxShadow: [
+            BoxShadow(
+              color: colorScheme.shadow.withValues(
+                alpha: navIsDark ? 0.40 : 0.07,
+              ),
+              blurRadius: 10,
+              offset: const Offset(0, -2),
+            ),
+          ],
+        ),
+        // 深色下把底栏抬到 surfaceContainer：近黑背景上阴影画不出层次，
+        // 只能靠底色，形成 页面 < 底栏 < 卡片面 的三级。
+        child: Material(
+          color: navIsDark ? colorScheme.surfaceContainer : colorScheme.surface,
+          child: navContent,
+        ),
+      );
+    }
+
     return Material(
       color: colorScheme.surface,
       child: Container(
@@ -370,18 +413,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: mobileMetrics.navigationHeight,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                children: _mobileNavItems(context, mobileMetrics, strings),
-              ),
-            ),
-          ),
-        ),
+        child: navContent,
       ),
     );
   }

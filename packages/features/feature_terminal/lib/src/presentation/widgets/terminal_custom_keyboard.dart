@@ -1,3 +1,4 @@
+import 'package:app_ui/app_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
@@ -224,6 +225,8 @@ class _TerminalCustomKeyboardState extends State<TerminalCustomKeyboard> {
   ) {
     final colors = Theme.of(context).colorScheme;
     final selected = _layer == layer;
+    // 新界面体系：键帽不描边，选中与否由底色明度读出（primaryContainer 对比容器底）。
+    final redesigned = appUiStyleOf(context) == AppUiStyle.redesigned;
     return Expanded(
       child: SizedBox(
         height: height,
@@ -244,11 +247,13 @@ class _TerminalCustomKeyboardState extends State<TerminalCustomKeyboard> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
-                side: BorderSide(
-                  color: selected
-                      ? colors.primary.withValues(alpha: 0.28)
-                      : colors.outlineVariant.withValues(alpha: 0.72),
-                ),
+                side: redesigned
+                    ? null
+                    : BorderSide(
+                        color: selected
+                            ? colors.primary.withValues(alpha: 0.28)
+                            : colors.outlineVariant.withValues(alpha: 0.72),
+                      ),
                 backgroundColor: selected
                     ? colors.primaryContainer
                     : colors.surfaceContainerHigh,
@@ -330,6 +335,10 @@ class _TerminalCustomKeyboardState extends State<TerminalCustomKeyboard> {
     bool primary = false,
   }) {
     final colors = Theme.of(context).colorScheme;
+    // 新界面体系：一整排描边键帽正是「线条太杂」的典型来源，这里整条去掉。
+    // 键帽仍由底色明度读出（idle 容器底 / 功能键 secondaryContainer / 激活 primary），
+    // 半径与内边距一律不动，触控热区不受影响。
+    final redesigned = appUiStyleOf(context) == AppUiStyle.redesigned;
     final background = primary || active
         ? colors.primary
         : terminal
@@ -348,11 +357,13 @@ class _TerminalCustomKeyboardState extends State<TerminalCustomKeyboard> {
       shadowColor: colors.shadow.withValues(alpha: 0.22),
       backgroundColor: background,
       foregroundColor: foreground,
-      side: BorderSide(
-        color: primary || active
-            ? colors.primary.withValues(alpha: 0.72)
-            : colors.outlineVariant.withValues(alpha: 0.78),
-      ),
+      side: redesigned
+          ? null
+          : BorderSide(
+              color: primary || active
+                  ? colors.primary.withValues(alpha: 0.72)
+                  : colors.outlineVariant.withValues(alpha: 0.78),
+            ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
     );
   }

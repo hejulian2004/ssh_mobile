@@ -59,6 +59,9 @@ class SettingsViewModel extends ChangeNotifier {
   bool get oledDark => _appSettings.oledDark;
   AppColorPalette get colorPalette => _appSettings.colorPalette;
   AppVisualStyle get visualStyle => _appSettings.visualStyle;
+
+  /// 界面体系：旧界面 / 新界面，经主题扩展下发到全部页面。
+  AppUiStyle get uiStyle => _appSettings.uiStyle;
   bool get developerMode => _appSettings.developerMode;
   bool get developerPanelFloating => _appSettings.developerPanelFloating;
 
@@ -72,6 +75,10 @@ class SettingsViewModel extends ChangeNotifier {
 
   Future<void> setVisualStyle(AppVisualStyle style) async {
     await _appSettings.setVisualStyle(style);
+  }
+
+  Future<void> setUiStyle(AppUiStyle style) async {
+    await _appSettings.setUiStyle(style);
   }
 
   Future<void> setDeveloperMode(bool value) async {

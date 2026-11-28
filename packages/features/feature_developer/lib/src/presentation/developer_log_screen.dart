@@ -327,6 +327,9 @@ class _LogEntryTileState extends State<_LogEntryTile> {
     final level = entry.level;
     final levelColor = _levelColor(context, level);
     final isLong = _isLong(entry.text);
+    // 界面体系开关：新体系少线——级别由等级胶囊本身表达，行不再画左侧状态轨，
+    // 密集表的行分隔保留；旧路径逐像素不变。
+    final redesigned = appUiStyleOf(context) == AppUiStyle.redesigned;
 
     return Material(
       color: Colors.transparent,
@@ -358,10 +361,12 @@ class _LogEntryTileState extends State<_LogEntryTile> {
                 ? colorScheme.primary.withValues(alpha: 0.08)
                 : colorScheme.surface.withValues(alpha: 0.72),
             border: Border(
-              left: BorderSide(
-                color: widget.selected ? colorScheme.primary : levelColor,
-                width: widget.selected ? 3 : 2,
-              ),
+              left: redesigned
+                  ? BorderSide.none
+                  : BorderSide(
+                      color: widget.selected ? colorScheme.primary : levelColor,
+                      width: widget.selected ? 3 : 2,
+                    ),
               bottom: BorderSide(
                 color: colorScheme.outlineVariant.withValues(alpha: 0.7),
               ),
@@ -390,11 +395,16 @@ class _LogEntryTileState extends State<_LogEntryTile> {
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: levelColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: levelColor.withValues(alpha: 0.35),
+                      // 新体系去掉胶囊描边，用略重的底色保住可读性。
+                      color: levelColor.withValues(
+                        alpha: redesigned ? 0.16 : 0.12,
                       ),
+                      borderRadius: BorderRadius.circular(999),
+                      border: redesigned
+                          ? null
+                          : Border.all(
+                              color: levelColor.withValues(alpha: 0.35),
+                            ),
                     ),
                     child: Text(
                       level.labelFor(strings.language),

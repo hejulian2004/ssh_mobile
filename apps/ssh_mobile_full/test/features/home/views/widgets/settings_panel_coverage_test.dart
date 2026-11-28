@@ -73,7 +73,7 @@ void main() {
     appSettings.dispose();
   });
 
-  Future<void> pumpHome(WidgetTester tester) async {
+  Future<void> pumpHome(WidgetTester tester, {ThemeData? theme}) async {
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -96,7 +96,8 @@ void main() {
           ),
         ],
         child: MaterialApp(
-          theme: AppTheme.lightThemeFor(),
+          theme: theme ?? AppTheme.lightThemeFor(),
+          themeAnimationDuration: Duration.zero,
           home: const HomeScreen(),
         ),
       ),
@@ -257,6 +258,79 @@ void main() {
     await tester.pumpAndSettle();
     expect(appSettings.visualStyle, AppVisualStyle.standard);
     expect(preferences.getString('visual_style'), 'standard');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the interface switch groups the settings drawer into faces', (
+    tester,
+  ) async {
+    // 分组之间那 4 条 Divider 属于「交给留白」的分隔：新体系里每个分组各占一张
+    // 内容面，Divider 全部消失；旧抽屉必须逐像素保持原样。
+    Finder groupSeparators() => find.byWidgetPredicate(
+      (widget) => widget is Divider && widget.height == 24,
+    );
+
+    // 抽屉列表是懒建的：给一个足够高的视口，保证 5 个分组与它们之间的分隔都入树。
+    tester.view.physicalSize = const Size(900, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await pumpHome(tester);
+    await openSettings(tester);
+    expect(
+      groupSeparators(),
+      findsNWidgets(4),
+      reason: '旧抽屉必须还是用 Divider 分隔五个分组',
+    );
+
+    final legacyTheme = AppTheme.lightThemeFor();
+    await pumpHome(
+      tester,
+      theme: legacyTheme.copyWith(
+        extensions: const [AppUiStyleExtension(AppUiStyle.redesigned)],
+      ),
+    );
+    await openSettings(tester);
+    expect(groupSeparators(), findsNothing, reason: '少线：分组之间不再画线');
+    expect(
+      find.byKey(const ValueKey('app-card-shell')),
+      findsNWidgets(5),
+      reason: '外观/安全/功能/备份/开发者 各自一张内容面',
+    );
+    expect(find.text('Appearance'), findsOneWidget, reason: '翻面不许丢内容');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('appearance section switches the card system app-wide', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await pumpHome(tester);
+    await openSettings(tester);
+
+    expect(find.text('UI System'), findsOneWidget);
+    expect(find.byKey(const ValueKey('app-ui-style-selector')), findsOneWidget);
+    expect(appSettings.uiStyle, AppUiStyle.legacy);
+
+    await tester.tap(find.byKey(const ValueKey('app-ui-style-redesigned')));
+    await tester.pumpAndSettle();
+    expect(appSettings.uiStyle, AppUiStyle.redesigned);
+    expect(
+      appSettings.visualSettings.uiStyle,
+      AppUiStyle.redesigned,
+      reason: 'App 壳只消费 visualSettings，开关必须进快照',
+    );
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getString('ui_style'), 'redesigned');
+
+    await tester.tap(find.byKey(const ValueKey('app-ui-style-legacy')));
+    await tester.pumpAndSettle();
+    expect(appSettings.uiStyle, AppUiStyle.legacy);
+    expect(preferences.getString('ui_style'), 'legacy');
     expect(tester.takeException(), isNull);
   });
 }

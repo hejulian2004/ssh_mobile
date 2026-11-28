@@ -1,4 +1,4 @@
-最新更新时间：2026-11-27
+最新更新时间：2026-11-28
 
 # app_ui 维护约束
 
@@ -85,6 +85,12 @@
 - Feature 页面严禁直接自定义创建非受控的浮岛 Card、私有 Dialog、私有 Loading 或私有 EmptyState 插画。
 - 必须统一采用 `app_ui` 标准组件体系：
   - **Surface**: `AppPageSurface`（页面主容器）、`AppContentSurface`（内容承载容器）、`AppSurface`。
+  - **Card**: `AppCard`（`group` / `panel` / `list` / `tile` 四角色 + `AppCardDensity`
+    三档密度）、`AppCardRow`、`AppStatusDot`、`AppEndpointText`、`AppMetaStrip`、
+    `AppCardActions`。**与 `AppSectionCard` 等旧卡片并行**：新页面优先用 `AppCard`，
+    但严禁为了统一去改写旧卡片的默认绘制、字号或间距；旧件的表现由契约测试锁定。
+    描边只允许 `AppCardOutline` 三档，状态只允许 `AppCardStatus` + `AppCardStatusTone`
+    （取色规则见 §10.1），禁止再手写第 8 种状态胶囊配方。
   - **Toolbar**: `AppToolbar`（40~48dp 标准高）、`AppToolbarAction`（16~18dp 紧凑操作）、`AppToolbarGroup`（分组与分割线）。
   - **EmptyState**: `AppEmptyState`（信息优先、24~28dp 紧凑小图标、无巨型按钮或插画）。
   - **Loading**: `AppLoadingIndicator`（克制微型加载器）、`AppInlineProgress`（行内紧凑进度条）、`AppSkeletonizer` / `AppSkeletonRow`（骨架屏）。
@@ -112,9 +118,17 @@
   - `radiusXs = 4.0` (微状态点、行内微标签)
   - `radiusSmall = 6.0` (按钮、输入框、Tab 药丸、高亮选中态)
   - `radiusMedium = 8.0` (面板、控制区、标准卡片、对话框)
-  - `radiusLarge = 12.0` (抽屉 BottomSheet、大容器)
+  - `radiusLarge = 12.0` (抽屉 BottomSheet、大容器、**新界面体系的全部容器**)
   - `radiusDialog = 16.0` (大号对话框)
   - `radiusPill = 999.0` (状态 Tag/Badge)
+- **新界面体系的半径规则（参考 iOS，由契约测试锁定）**：
+  - **全站一档**：`AppCard` 的 tile / group / panel / list 一律用 `radiusLarge`。
+    两档半径会让卡片之间的空隙看着不均匀；角色差异交给阴影与留白，不交给半径。
+  - **同心圆角**：内嵌元素半径 = 容器半径 − 内边距（`AppCardMetrics.innerRadius`），
+    下限 `radiusXs`；嵌套处的间隔因此看起来与内边距一致。
+  - **连续曲率**：容器用 `AppContinuousBorder`（超椭圆 n=5 近似 iOS continuous
+    corners），不再用 `BorderRadius.circular`；同半径下更饱满，直边与弧相接处
+    没有曲率突变。禁止在卡片体系内混用普通圆角形状。
 
 ### 10. Status Color Token
 - 统一语义色彩契约（`AppStatusColors`）：
@@ -124,6 +138,19 @@
   - Info -> blue (`0xFF3B82F6` / `0xFF60A5FA`)
   - Neutral -> gray (`0xFF6B7280` / `0xFF9CA3AF`)
 - 严禁各 Feature 自由硬编码私有状态颜色。
+
+### 10.1 卡片状态标度（黑白灰基调下的有意例外）
+- `AppCardStatusTone` 是 `AppCard` 家族唯一的状态取色入口：
+  - 强度走**明度**：idle 浅 → connecting 中（并呼吸）→ connected 深；
+  - 「不对劲但不致命」走**形状**：warning = 空心环，connected = 实心点；
+  - **只有 `error` 允许出现色相**（低饱和赤 `errorLight` / `errorDark`），
+    它是唯一必须跳出灰阶的信号；warning 在文本里靠字重（w600）跳出。
+- 这是 §10 的有意例外：本应用基调是黑白灰，饱和绿/蓝会让「已连接」这类
+  **常态**状态抢注意力。§10 的饱和语义色仍适用于终端输出、监控曲线、
+  日志级别等数据可视化场景。
+- 硬约束（契约测试锁定）：非 error 状态的轨道、色点、文字**只能等于主题
+  墨色加透明度**，不得混入配色强调色；`ExtendedColors.success` 会被
+  `_applyColorPalette` 覆写成配色 `secondary`，因此卡片体系不走 `AppStatusColors.of`。
 
 ### 11. Animation Convergence
 - 动效极简克制：快速（100~150ms）、平稳、低干扰。
@@ -152,7 +179,7 @@
 - `AppSurfaceStyle`（`lib/src/theme/app_surface_style.dart`）是本包唯一的表面绘制
   接缝，提供 `pageSurface` / `cardSurface` / `barSurface` / `overlaySurface` 四个
   钩子，全部默认返回 `null`。
-- 组件契约：`AppPageSurface`、`AppSectionCard`、`AppEmptyState`（contained）、
+- 组件契约：`AppPageSurface`、`AppSectionCard`、`AppCard`、`AppEmptyState`（contained）、
   `AppToolbar`、`AppDialog`、`AppBottomSheet` 先查
   `appSurfaceStyleOf(context)`，返回 `null` 时必须按本包默认方式绘制，且
   **不新增任何布局、尺寸、触控热区或语义差异**。
@@ -162,6 +189,79 @@
   `test/theme/app_surface_style_test.dart`（含「返回 null 时回落默认绘制」）。
 - `AppTheme._applyColorPalette` 会整体替换 `ThemeData.extensions`：任何皮肤扩展
   必须在 `AppTheme.*ThemeFor(palette:)` **之后**应用，否则会被静默丢弃。
+
+### 15. UI System Switch（新旧界面切换，默认旧）
+- `AppUiStyle` / `AppUiStyleExtension` / `appUiStyleOf(context)`（`app_card_tokens.dart`）
+  是**界面体系开关**：`legacy` 保持既有绘制，`redesigned` 走新体系。开关经
+  `ThemeData.extensions` 下发，**共享构件在 `build` 内部分支**，因此
+  `AppSectionCard` 的 25 处 Feature 调用点一行不改就能整体翻面。
+- 默认值是 [AppUiStyle.legacy]：未注入扩展时渲染必须与引入新体系之前完全一致，
+  该不变量由契约测试锁定（`test/widgets/app_card_test.dart`）。
+- 与 §14 的皮肤扩展一样，必须在 `AppTheme.*ThemeFor(palette:)` **之后**应用。
+- 新体系在 `redesigned` 下的画法（「少线」）：
+  - **容器不描边**：层次靠内容面底色（`surface` vs 页面底）与**一层**紧阴影
+    （blur 12、ink ≤ 6%）；弥散大阴影仍受 §2 禁止。
+  - **线条只保留两处**：面板 header 下的发丝线、高密度数据表的行分隔；
+    其余分隔一律交给留白。
+  - **idle 不画状态轨**：轨道只标记真正的事件态。
+  - 只有「选中」这种语义状态才允许出现一条强调线。
+- **阴影必须画在表面之外**（真机像素验证过的坑）：只带 `boxShadow` 的
+  `BoxDecoration` 会让 `drawShadow` 用阴影色把形状**内部**也填一遍，压在已绘制的
+  `Material` 底色上等于盖一层半透明黑（深色下容器反而更暗、浅色下发灰）。
+  写法只能是「外层 DecoratedBox 画阴影 → 内层 Material/Container 画不透明底色」，
+  或同一个 `ShapeDecoration` 同时给 `color` + `shadows`。
+- **深色必须抬底色**：OLED 纯黑下阴影画不出层次，容器底色必须显式高于页面底
+  （`AppCard` 用 `surfaceContainerHighest`，标度：页面 < 底栏 < 卡片面）；
+  契约测试断言面与页面底的 WCAG 相对亮度差 > 0.004。
+- **去线必须换成明度差，并逐底色验证**：`AppUiComponentTheme.chipTheme` 去掉 chip 的
+  1px 描边后，未选中态只能靠底色撑出来。底色**不得**用某个 `surface*` 常量——组件
+  既可能坐在页面底上，也可能坐在内容面或更深的容器上，常量总会撞上同色的一面
+  （契约测试逐面扫过就会抓到）；用 `onSurface` 加透明度叠加，任意底上必然产生明度差
+  （浅色更暗、深色更亮），选中 0.16 强过未选中 0.08。chip 不属容器体系，半径仍
+  `radiusSmall`，其余属性继承既有主题。
+- **分段控件（`SegmentedButton`）**：既有主题给每段各描一条边，相邻描边叠起来就是
+  「段间分隔线」——这是线条杂乱的典型来源。`AppUiComponentTheme.segmentedButtonTheme`
+  把 `side` 置 `none`，整条控件改由墨色叠加读出：未选中 `onSurface@0.06`（相邻段拼成
+  浅色轨道）、选中 `0.16`；选中文字**不得**沿用 `primary`（黑白灰基调），改近中性墨色。
+  尺寸 / 内边距 / 形状一律从既有主题继承，免得触控热区被顺手动掉。
+- **`AppToolbar` 的两态**：旧 = 既有绘制（1px 底线）；新 = 默认**不画**底线（调用方
+  显式传 `borderColor` 时仍尊重意图）、深色抬到 `surfaceContainerHighest`、层次交给
+  **画在表面之外**的一层紧阴影（外层 `DecoratedBox` 阴影 + 内层 `Container` 底色），
+  栏高不变。皮肤仍优先：`appSurfaceStyleOf(context)?.barSurface` 返回非空时直接返回
+  皮肤绘制。由 `test/widgets/app_toolbar_test.dart` 锁定。
+  **结案决定（2026-11-28，用户确认）**：既有裸 `AppBar` **不迁移**到 `AppToolbar`；
+  存量 32 处工具栏的新体系表现由 App 壳注入的 `AppUiComponentTheme.appBarTheme`
+  （标题居中 + `AppTypography.pageTitle`）主题级完成，调用点零改动。`AppToolbar`
+  因此只作为**新页面**的标准工具栏与本包的共享件契约存在，「生产调用点为 0」不是缺陷。
+- **卡片内动作区**：`AppCardActions` 的 `Divider` 属旧绘制；新体系用等量留白（补上线占
+  的 1px），所以去线不改变卡片高度——契约测试断言两态卡高 `closeTo(..., 0.01)`。
+- **骨架微光（`AppSkeletonizer`）**：它没有自己的容器，分层完全由**它盖住的那一面**决定，
+  所以两态差在取色配方上。旧 = `primary` 染色叠加 `surfaceContainerHighest`，光带底取
+  `surface`（深色）——两处都是 §15 禁止的写法（色相漏进黑白灰；常量会撞上同色的一面，
+  深色下新体系的卡片面正是 `surfaceContainerHighest`，骨头直接隐身）。新 = **只调墨量**：
+  `onSurface` 半透明叠加，骨头深、光带浅，盖在页面底 / 内容面 / 抬高的卡片面上都必然
+  产生明度差，且近中性无色相。由 `test/widgets/app_skeletonizer_test.dart` 锁定（旧配方
+  逐字节不变，新配方 `alpha < 1`、`highlight.a < base.a`、通道极差 < 0.12，浅色与深色各扫一遍）。
+  读配方只能经 `ShimmerEffect.colors`（具体子类是私有的，配方为 `[base, highlight, base]`）。
+- **成排的小控件（键帽、工具条按钮）**：每个控件各描一条边，是「线条太杂」的另一大来源
+  （终端底栏一排键帽即为一例）。`redesigned` 下 `ButtonStyle.side` 一律给 `null`，
+  底色仍须**显式给出**（`styleFrom(backgroundColor:)`，靠明度读出 idle / 功能 / 激活），
+  半径与内边距**不动**，免得顺手动掉触控热区。契约测试的可锁不变量是「**声明了底色
+  ⇒ 旧态必须声明描边**」＋两态同尺寸（`terminal_keyboard_ui_style_switch_test.dart`）；
+  别用「所有 `FilledButton` 都有描边」这种断言——同一底栏里本来就有既无底色也无描边的按钮。
+- **内容面里放滚动列表**：不要用 `AppCard`——它把子件放进 `Column`，`ListView`
+  会拿到无界的纵向空间（`viewport was given an unlimited amount of vertical space`）。
+  用外层 `DecoratedBox`（只画阴影）→ 内层 `Material(color:, shape: AppContinuousBorder,
+  clipBehavior: Clip.antiAlias)` 承载列表；骨架屏必须走同一个承载面（§13）。
+- **存量裸 `Card` / 自绘容器**（迁移路径，36 处 `Card(` 在 Feature 包、1 处在 App）：
+  首选 **`AppUiComponentTheme`**（`src/theme/app_ui_component_theme.dart`）——App 壳在
+  `redesigned` 时把它注入 `ThemeData.cardTheme` / `dividerTheme`，一处生效全站，
+  调用点零改动；`legacy` 不注入，`app_ui` 既有 Card 主题（`radiusMedium` + 1px 描边）
+  原样保留，由 `apps/ssh_mobile_full/test/app/app_ui_style_theme_test.dart` 锁住。
+  个别需要覆盖组件默认值时，才在调用点按 `appUiStyleOf(context)` 分支，新体系传
+  `shape: AppContinuousBorder(radius: radiusLarge)` + `color:`（浅色 `surface`，深色
+  `surfaceContainerHighest`）+ `surfaceTintColor: Colors.transparent`（M3 的 elevation
+  会用 primary 染色，黑白灰基调下必须关掉），旧分支**全部传 null** 让默认绘制不变。
 
 ## 验证（代码变更）
 

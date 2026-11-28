@@ -49,10 +49,48 @@ final class _SshMobileAppThemes {
       ).copyWith(visualDensity: VisualDensity.standard),
   };
 
+  /// 界面体系开关：`redesigned` 时在既有主题上叠加 [AppUiStyleExtension]。
+  /// 与液态玻璃同理，必须在 `AppTheme.*ThemeFor(palette:)` 之后叠加
+  /// （palette 解析会整体替换 `ThemeData.extensions`）。派生主题按
+  /// (基础主题, 开关) 记忆化，开关本身仍是离散值，不做逐帧重建。
+  static final Map<int, ThemeData> _uiStyleThemes = {};
+
+  static ThemeData _withUiStyle(ThemeData base, AppUiStyle style) {
+    if (style == AppUiStyle.legacy) return base;
+    return _uiStyleThemes.putIfAbsent(
+      Object.hash(base.hashCode, style),
+      () => base.copyWith(
+        extensions: [
+          ...base.extensions.values.where(
+            (extension) => extension is! AppUiStyleExtension,
+          ),
+          AppUiStyleExtension(style),
+        ],
+        // 新界面体系：让没走 `AppCard` 的存量 Material 组件（全仓裸 `Card(`）
+        // 也落在同一规范上，不必逐处改写调用点；legacy 不注入，Material 默认
+        // 绘制保持不变。
+        cardTheme: AppUiComponentTheme.cardTheme(base.colorScheme),
+        dividerTheme: AppUiComponentTheme.dividerTheme(base.colorScheme),
+        // 顶栏：iOS 读法（标题居中 + pageTitle 字号），其余属性继承既有顶栏主题。
+        appBarTheme: AppUiComponentTheme.appBarTheme(base),
+        // chip：去描边，可见性交给墨色半透明底（任意底色上都可见）。
+        chipTheme: AppUiComponentTheme.chipTheme(base),
+        // 分段控件：去外框与段间分隔线，选中只走明度。
+        segmentedButtonTheme: AppUiComponentTheme.segmentedButtonTheme(base),
+      ),
+    );
+  }
+
+  static ThemeData? _applyUiStyle(ThemeData? base, AppUiStyle style) =>
+      base == null ? null : _withUiStyle(base, style);
+
   /// 当前视觉设置下的浅色 Material 主题。
   static ThemeData? lightThemeFor(AppVisualSettingsSnapshot settings) {
     final glass = settings.visualStyle == AppVisualStyle.liquidGlass;
-    return (glass ? glassLightThemes : lightThemes)[settings.colorPalette];
+    return _applyUiStyle(
+      (glass ? glassLightThemes : lightThemes)[settings.colorPalette],
+      settings.uiStyle,
+    );
   }
 
   /// 当前视觉设置下的深色 Material 主题（含 OLED 纯黑变体）。
@@ -61,7 +99,7 @@ final class _SshMobileAppThemes {
     final map = glass
         ? (settings.oledDark ? glassOledDarkThemes : glassDarkThemes)
         : (settings.oledDark ? oledDarkThemes : darkThemes);
-    return map[settings.colorPalette];
+    return _applyUiStyle(map[settings.colorPalette], settings.uiStyle);
   }
 
   static final Map<AppColorPalette, ShadThemeData> shadLightThemes = {

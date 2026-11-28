@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'app_card.dart';
+import 'app_card_shape.dart';
+import 'app_card_tokens.dart';
 
 /// 跨 Feature 复用的页面背景组件。
 ///
@@ -217,7 +220,7 @@ class AppSectionCard extends StatelessWidget {
     this.onHeaderTap,
     this.expanded,
     this.padding,
-    this.contentGap = 12,
+    this.contentGap,
   }) : assert(
          onHeaderTap == null || expanded != null,
          'expanded must be provided when onHeaderTap is set',
@@ -231,12 +234,40 @@ class AppSectionCard extends StatelessWidget {
   final VoidCallback? onHeaderTap;
   final bool? expanded;
   final EdgeInsetsGeometry? padding;
-  final double contentGap;
+
+  /// header 与内容之间的间距；未指定时旧绘制用 12，新体系用密度刻度。
+  final double? contentGap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+
+    // 卡片体系开关：调用点一行不改，旧组件内部翻面到新 AppCard。
+    if (appUiStyleOf(context) == AppUiStyle.redesigned) {
+      final mappedPadding = padding;
+      return AppCard(
+        variant: AppCardVariant.group,
+        title: title,
+        subtitle: subtitle,
+        icon: icon,
+        trailing: onHeaderTap == null
+            ? trailing
+            : Icon(
+                expanded!
+                    ? Icons.expand_less_rounded
+                    : Icons.expand_more_rounded,
+                size: 18,
+                color: colors.onSurfaceVariant,
+              ),
+        onTap: onHeaderTap,
+        expanded: expanded,
+        padding: mappedPadding is EdgeInsets ? mappedPadding : null,
+        contentGap: contentGap,
+        child: child ?? const SizedBox.shrink(),
+      );
+    }
+
     final effectivePadding = padding ?? const EdgeInsets.all(16);
 
     final headerContent = Row(
@@ -318,7 +349,7 @@ class AppSectionCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           header,
-          if (child != null) ...[SizedBox(height: contentGap), child!],
+          if (child != null) ...[SizedBox(height: contentGap ?? 12), child!],
         ],
       ),
     );
@@ -461,6 +492,30 @@ class AppEmptyState extends StatelessWidget {
     }
 
     final colors = Theme.of(context).colorScheme;
+    if (appUiStyleOf(context) == AppUiStyle.redesigned) {
+      // 少线：空状态不再画边框，靠内容面底色与一层紧阴影分层（AGENTS §15）。
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      return Padding(
+        padding: const EdgeInsets.all(AppTheme.compactPagePadding),
+        child: Container(
+          key: const ValueKey('app-empty-state-shell'),
+          clipBehavior: Clip.antiAlias,
+          decoration: ShapeDecoration(
+            color: isDark ? colors.surfaceContainerHighest : colors.surface,
+            shape: const AppContinuousBorder(radius: AppTheme.radiusLarge),
+            shadows: [
+              BoxShadow(
+                color: colors.shadow.withValues(alpha: isDark ? 0.34 : 0.055),
+                blurRadius: 12,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: child,
+        ),
+      );
+    }
+
     return Container(
       margin: const EdgeInsets.all(AppTheme.compactPagePadding),
       decoration: BoxDecoration(

@@ -65,6 +65,7 @@ void main() {
     SettingsViewModel? settings,
     feature_connection.ConnectionViewModel? connectionViewModel,
     bool pumpAdditionalFrame = true,
+    ThemeData? theme,
     void Function(RouteSettings settings)? onRouteGenerated,
   }) async {
     await tester.pumpWidget(
@@ -77,7 +78,8 @@ void main() {
           ChangeNotifierProvider<SshService>.value(value: sshService),
         ],
         child: MaterialApp(
-          theme: AppTheme.lightThemeFor(),
+          theme: theme ?? AppTheme.lightThemeFor(),
+          themeAnimationDuration: Duration.zero,
           onGenerateRoute: (settings) {
             onRouteGenerated?.call(settings);
             return MaterialPageRoute<void>(
@@ -122,6 +124,62 @@ void main() {
     }
     throw StateError('Home scaffold with a drawer was not found');
   }
+
+  testWidgets(
+    'redesigned nav lifts with a shadow painted outside its surface',
+    (tester) async {
+      // 真机像素验证过的坑：只带 boxShadow 的 BoxDecoration 会让 drawShadow 把
+      // 形状内部也填一遍阴影色，压在 Material 底色上就是一层半透明黑
+      // （深色下底栏反而更暗，浅色下发灰）。阴影必须画在 Material 外面。
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      // 本文件 setUp 默认把平台置为 Windows（桌面用 NavigationRail），
+      // 底栏只在移动端渲染，这里显式回到移动端；文件级 tearDown 会复位。
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final legacyTheme = AppTheme.lightThemeFor();
+      await pumpHome(
+        tester,
+        theme: legacyTheme,
+        settle: const Duration(milliseconds: 100),
+      );
+      expect(
+        find.byKey(const ValueKey('app-bottom-nav-elevation')),
+        findsNothing,
+        reason: '旧底栏必须还是那条 1px 上边框，开关没打开时不许变',
+      );
+      // 先确认这一步本身干净：若旧底栏在本视口就溢出，问题不在这次改动。
+      expect(tester.takeException(), isNull);
+
+      await pumpHome(
+        tester,
+        theme: legacyTheme.copyWith(
+          extensions: const [AppUiStyleExtension(AppUiStyle.redesigned)],
+        ),
+        settle: const Duration(milliseconds: 100),
+      );
+      final elevation = find.byKey(const ValueKey('app-bottom-nav-elevation'));
+      expect(elevation, findsOneWidget);
+      final decoration =
+          tester.widget<DecoratedBox>(elevation).decoration as BoxDecoration;
+      expect(decoration.color, isNull, reason: '阴影壳自己不许带底色');
+      expect(decoration.border, isNull, reason: '新体系底栏不画那条上边框');
+      expect(decoration.boxShadow, hasLength(1));
+      final surface = tester.widget<Material>(
+        find.descendant(of: elevation, matching: find.byType(Material)).first,
+      );
+      expect(
+        surface.type,
+        MaterialType.canvas,
+        reason: '内层必须有不透明底色盖住 drawShadow 的形状填充',
+      );
+
+      // 框架在测试体结束时校验 foundation debug 变量已复位，必须在体内还原。
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
 
   testWidgets('activates only the selected home slot in the first frame', (
     tester,

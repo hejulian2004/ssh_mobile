@@ -28,6 +28,7 @@ class AppVisualSettingsSnapshot {
     required this.oledDark,
     required this.colorPalette,
     this.visualStyle = AppVisualStyle.standard,
+    this.uiStyle = AppUiStyle.legacy,
   });
 
   final ThemeMode themeMode;
@@ -35,17 +36,22 @@ class AppVisualSettingsSnapshot {
   final AppColorPalette colorPalette;
   final AppVisualStyle visualStyle;
 
+  /// 卡片体系：`legacy` 是既有 `AppSectionCard` 绘制，`redesigned` 走新 `AppCard`。
+  /// 开关经主题扩展下发，Feature 调用点不需要改动。
+  final AppUiStyle uiStyle;
+
   @override
   bool operator ==(Object other) =>
       other is AppVisualSettingsSnapshot &&
       other.themeMode == themeMode &&
       other.oledDark == oledDark &&
       other.colorPalette == colorPalette &&
-      other.visualStyle == visualStyle;
+      other.visualStyle == visualStyle &&
+      other.uiStyle == uiStyle;
 
   @override
   int get hashCode =>
-      Object.hash(themeMode, oledDark, colorPalette, visualStyle);
+      Object.hash(themeMode, oledDark, colorPalette, visualStyle, uiStyle);
 }
 
 /// 应用设置 + 国际化字符串服务。
@@ -85,6 +91,7 @@ class AppSettings extends ChangeNotifier {
   static const _oledDarkKey = 'oled_dark';
   static const _colorPaletteKey = 'color_palette';
   static const _visualStyleKey = 'visual_style';
+  static const _uiStyleKey = 'ui_style';
   static const _terminalThemeIdKey = 'terminal_theme_id';
   static const _terminalFontFamilyKey = 'terminal_font_family';
   static const _serverListLayoutModeKey = 'server_list_layout_mode';
@@ -125,6 +132,7 @@ class AppSettings extends ChangeNotifier {
   bool _oledDark = false;
   AppColorPalette _colorPalette = AppColorPalette.monochrome;
   AppVisualStyle _visualStyle = AppVisualStyle.standard;
+  AppUiStyle _uiStyle = AppUiStyle.legacy;
   String _terminalThemeId = 'default';
   String _terminalFontFamily = '';
   String _serverListLayoutMode = 'list';
@@ -160,6 +168,7 @@ class AppSettings extends ChangeNotifier {
     oledDark: _oledDark,
     colorPalette: _colorPalette,
     visualStyle: _visualStyle,
+    uiStyle: _uiStyle,
   );
   bool get coreLoaded => _coreLoaded;
   bool get initialized => _initialized;
@@ -187,6 +196,8 @@ class AppSettings extends ChangeNotifier {
   bool get oledDark => _oledDark;
   AppColorPalette get colorPalette => _colorPalette;
   AppVisualStyle get visualStyle => _visualStyle;
+
+  AppUiStyle get uiStyle => _uiStyle;
   String get terminalThemeId => _terminalThemeId;
   String get terminalFontFamily => _terminalFontFamily;
   String get serverListLayoutMode => _serverListLayoutMode;
@@ -292,6 +303,11 @@ class AppSettings extends ChangeNotifier {
         (style) => style.name == visualStyleName,
         orElse: () => AppVisualStyle.standard,
       );
+      final uiStyleName = prefs.getString(_uiStyleKey);
+      _uiStyle = AppUiStyle.values.firstWhere(
+        (style) => style.name == uiStyleName,
+        orElse: () => AppUiStyle.legacy,
+      );
       _terminalThemeId = prefs.getString(_terminalThemeIdKey) ?? 'default';
       _terminalFontFamily = prefs.getString(_terminalFontFamilyKey) ?? '';
       _serverListLayoutMode =
@@ -342,6 +358,7 @@ class AppSettings extends ChangeNotifier {
       _oledDark = false;
       _colorPalette = AppColorPalette.monochrome;
       _visualStyle = AppVisualStyle.standard;
+      _uiStyle = AppUiStyle.legacy;
       _terminalThemeId = 'default';
       _terminalFontFamily = '';
       _serverListLayoutMode = 'list';
@@ -752,6 +769,18 @@ class AppSettings extends ChangeNotifier {
     AppLogService.instance.info(
       'Visual style setting updated',
       details: 'visualStyle=${style.name}',
+    );
+  }
+
+  Future<void> setUiStyle(AppUiStyle style) async {
+    if (_uiStyle == style) return;
+    _uiStyle = style;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_uiStyleKey, style.name);
+    AppLogService.instance.info(
+      'UI system setting updated',
+      details: 'uiStyle=${style.name}',
     );
   }
 
