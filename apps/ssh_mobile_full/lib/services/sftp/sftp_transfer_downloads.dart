@@ -1,5 +1,15 @@
 part of 'sftp_service_io.dart';
 
+/// 传输进度通知的最小间隔（毫秒）。
+///
+/// 下载与上传的每个 256KB 分块原先各自无条件 `notifyListeners()`：链路上跑满
+/// 带宽时这会是每秒上百次通知，而 `SftpViewModel._forwardServiceChanged`
+/// 又把服务事件无条件转发出去，整页（文件列表 + 进度条）跟着逐块重建。
+/// 字节数仍按块累加进 `_activeTransfer`，只是把"通知"按时间合并；终态、失败、
+/// 取消走循环外的既有路径立即通知，最后一块也立即通知，进度显示不会停在
+/// 最后一次节流点。声明在此是因为 downloads/uploads 两个 part 属于同一库。
+const Duration _sftpProgressNotifyInterval = Duration(milliseconds: 100);
+
 /// Owns bounded downloads for the active session and detached tool calls.
 extension SftpServiceTransferDownloads on SftpService {
   Future<void> _downloadFileImpl(
@@ -45,6 +55,7 @@ extension SftpServiceTransferDownloads on SftpService {
 
       const chunkSize = 256 * 1024; // 256KB chunks
       int offset = 0;
+      var lastProgressNotify = DateTime.now();
 
       while (totalSize == 0 || offset < totalSize) {
         if (_cancelTransferId == transferId) {
@@ -67,7 +78,13 @@ extension SftpServiceTransferDownloads on SftpService {
         offset += chunk.length;
 
         _activeTransfer = transfer.copyWith(bytesTransferred: offset);
-        notifyListeners();
+        final now = DateTime.now();
+        final isLastChunk = totalSize > 0 && offset == totalSize;
+        if (isLastChunk ||
+            now.difference(lastProgressNotify) >= _sftpProgressNotifyInterval) {
+          lastProgressNotify = now;
+          notifyListeners();
+        }
       }
 
       AppLogService.instance.info(
