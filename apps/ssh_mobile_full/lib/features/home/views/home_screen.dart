@@ -19,6 +19,7 @@ import 'package:feature_webview/feature_webview.dart';
 import 'package:ssh_mobile/features/settings/viewmodels/settings_viewmodel.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 import 'package:ssh_mobile/services/ssh_service.dart';
+import 'package:ssh_mobile/utils/picked_file_paths.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_ui_liquid_glass/app_ui_liquid_glass.dart';
 import 'package:ssh_mobile/app/sftp_feature_adapters.dart';
@@ -631,11 +632,14 @@ class _HomeScreenState extends State<HomeScreen> {
     final settingsVm = context.read<SettingsViewModel>();
     try {
       final success = await settingsVm.exportAppData((fileName, bytes) async {
-        return await FilePicker.saveFile(
+        // file_picker 13.x 的 saveFile 返回 `Uri?`（取消为 null）；导出回调仍按
+        // 本地路径字符串约定判定成功。
+        final saved = await FilePicker.saveFile(
           dialogTitle: strings.exportAppData,
           fileName: fileName,
           bytes: Uint8List.fromList(bytes),
         );
+        return saved == null ? null : pickedFileUriToPath(saved);
       });
       if (!context.mounted) return;
       if (success) {

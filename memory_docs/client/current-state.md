@@ -1,4 +1,4 @@
-> Last updated: 2026-11-27
+> Last updated: 2026-11-30
 
 # Client Current State
 
@@ -87,7 +87,8 @@ picture-in-picture. Device entry and restoration remain a manual check.
 
 ## Cold start (Android)
 
-`scripts/powershell/perf/android_cold_start_benchmark.ps1` measures profile-build
+`scripts/powershell/perf/android_cold_start_benchmark.ps1` (Linux/WSL: the
+paired `scripts/bash/perf/android_cold_start_benchmark.sh`) measures profile-build
 process cold start (icon tap → startup shell removal). Measured 2026-11-27 on
 emulator `sdk_gphone16k_x86_64` (API 37): `cold_to_home` median ≈2.0s, of which
 native process/engine plus shell first frame ≈1.0s, Dart runtime assembly ≈1.0s,
@@ -100,7 +101,8 @@ window, so engine plus shell is the floor on this emulator and emulator numbers
 carry heavy variance (rerun with ≥5 iterations before comparing). This Flutter
 SDK ships no built-in baseline-profile generation; a Baseline Profile would need
 the `androidx.baselineprofile` Gradle plugin plus a generation harness.
-A device-side generator (`scripts/powershell/perf/generate_baseline_profile.ps1`,
+A device-side generator (`scripts/powershell/perf/generate_baseline_profile.ps1`
+with `scripts/bash/perf/generate_baseline_profile.sh` as the Bash counterpart,
 `pm dump-profiles`, no root) and AGP packaging work end to end, but the AGP
 binary profile's magic version 1.0.0 is rejected at install on API 37 and the
 dynamic-profile ceiling probe showed no Java-side win on this emulator. Bare

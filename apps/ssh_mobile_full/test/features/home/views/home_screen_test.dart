@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:connection_core/connection_core.dart';
+import 'package:cross_file/cross_file.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:feature_ai/feature_ai.dart' as feature_ai;
 import 'package:feature_connection/feature_connection.dart'
@@ -8,7 +9,11 @@ import 'package:feature_connection/feature_connection.dart'
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+// `AndroidOptions`/`WindowsOptions`/`LinuxOptions`/`WebOptions` 在
+// flutter_secure_storage 与 file_picker 里重名；本测试只用前者的 mock 存储，
+// 冲突的名字让给 picker 覆写签名。
+import 'package:flutter_secure_storage/flutter_secure_storage.dart'
+    hide AndroidOptions, LinuxOptions, WebOptions, WindowsOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -876,50 +881,81 @@ final class _ControlledConnectionRepository implements ConnectionRepository {
   }
 }
 
+/// 假的文件选择/保存平台实现（仅测试用）。file_picker 13.x 起 `pickFile` 与
+/// `pickFiles` 都不再有互相兜底的默认实现，必须显式覆写首页真正调用的 `pickFile`；
+/// `saveFile` 也改成返回 `Uri?`。基类对未覆写的方法抛 `UnimplementedError`，
+/// 因此误用别的方法会立刻暴露。
 final class _HomeFilePicker extends FilePickerPlatform {
   int saveCalls = 0;
   int pickCalls = 0;
   bool throwOnPick = true;
 
   @override
-  Future<FilePickerResult?> pickFiles({
-    FileType type = FileType.any,
-    List<String>? allowedExtensions,
+  Future<PlatformFile?> pickFile({
     String? dialogTitle,
     String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
     Function(FilePickerStatus)? onFileLoading,
     int compressionQuality = 0,
-    bool allowMultiple = false,
-    bool withData = false,
-    bool withReadStream = false,
-    bool lockParentWindow = false,
-    bool readSequential = false,
-    bool cancelUploadOnWindowBlur = true,
-    AndroidSAFOptions? androidSafOptions,
+    AndroidOptions androidOptions = const AndroidOptions(),
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
   }) async {
     pickCalls++;
     if (throwOnPick) {
       throw PlatformException(code: 'cancelled', message: 'test picker');
     }
-    final bytes = Uint8List.fromList(const [123, 125]);
-    return FilePickerResult([
-      PlatformFile(name: 'backup.json', size: bytes.length, bytes: bytes),
-    ]);
+    return _HomePickedBackupFile(Uint8List.fromList(const [123, 125]));
   }
 
   @override
-  Future<String?> saveFile({
-    String? dialogTitle,
+  Future<Uri?> saveFile({
     required String fileName,
-    String? initialDirectory,
-    FileType type = FileType.any,
-    List<String>? allowedExtensions,
     required Uint8List bytes,
-    Function(FilePickerStatus)? onFileLoading,
-    bool lockParentWindow = false,
+    required String mimeType,
+    String? dialogTitle,
+    String? initialDirectory,
+    Function(FilePickerStatus)? onFileSaving,
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
   }) async {
     saveCalls++;
-    return '/tmp/ssh-mobile-backup.json';
+    return Uri.file('/tmp/ssh-mobile-backup.json');
+  }
+}
+
+/// 13.x 的 `PlatformFile` 是抽象基类：备份导入只用到名字与字节，`uri` 指向一个
+/// 不会真的读盘的假路径。
+final class _HomePickedBackupFile extends PlatformFile {
+  _HomePickedBackupFile(this._bytes);
+
+  final Uint8List _bytes;
+
+  @override
+  String get name => 'backup.json';
+
+  @override
+  Uri get uri => Uri.file('/tmp/backup.json');
+
+  @override
+  XFile get xFile => XFile(uri.toFilePath(), name: name);
+
+  @override
+  int? lengthSync() => _bytes.length;
+
+  @override
+  Future<int?> length() async => _bytes.length;
+
+  @override
+  Future<Uint8List> readAsBytes() async => _bytes;
+
+  @override
+  Stream<Uint8List> readAsByteStream() async* {
+    yield _bytes;
   }
 }
 

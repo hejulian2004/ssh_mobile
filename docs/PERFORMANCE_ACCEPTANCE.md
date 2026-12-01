@@ -1,6 +1,6 @@
 # Performance Acceptance Scenarios
 
-> 最新更新时间：2026-11-27
+> 最新更新时间：2026-11-30
 
 Use these scenarios before and after changes that touch rendering, storage,
 SSH/SFTP, AI streaming, or monitoring. Record device/emulator, build mode,
@@ -49,7 +49,10 @@ commit, and observed regressions.
 
 - Build the Full App in `profile` mode and run
   `scripts/powershell/perf/android_cold_start_benchmark.ps1` (native Windows
-  PowerShell 7, one online device/emulator) for the requested iteration count.
+  PowerShell 7) or its Linux/WSL counterpart
+  `scripts/bash/perf/android_cold_start_benchmark.sh` — same options, same
+  JSON/CSV output and exit semantics, kept in sync per the paired-script rule —
+  with one online device/emulator, for the requested iteration count.
 - Record `am_total_ms` (launch command to displayed), `displayed_ms`, and the
   Dart-side `startup_timings` phases (`run_app_start`, `core_ready`,
   `runtime_ready`, `home_ready`); the script persists JSON/CSV with device,
@@ -60,7 +63,8 @@ commit, and observed regressions.
 - A regression is any sustained growth of the medians beyond normal run-to-run
   noise; record the device, build mode, commit, and observed deltas.
 - Baseline Profile: regenerate with
-  `scripts/powershell/perf/generate_baseline_profile.ps1` (device-side ART
+  `scripts/powershell/perf/generate_baseline_profile.ps1` or
+  `scripts/bash/perf/generate_baseline_profile.sh` (device-side ART
   rules via `pm dump-profiles`, no root, API 33+); AGP packaging input lives
   under the app module `src/main/generate/baselineProfiles/`. Known gap
   (2026-11-27): the AGP toolchain emits binary profiles with magic version

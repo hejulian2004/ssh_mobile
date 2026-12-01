@@ -6,9 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../../data/cache/rag_cache_store.dart';
 import '../../../domain/rag_models.dart';
 import '../../../domain/rag_ports.dart';
 import '../viewmodels/rag_knowledge_viewmodel.dart';
+import 'rag_aliyun_settings_dialog.dart';
+import 'rag_screen_strings.dart';
 
 final _kPlaceholderRagDocuments = List.generate(
   4,
@@ -23,48 +26,6 @@ final _kPlaceholderRagDocuments = List.generate(
     chunkCount: 12 + i * 4,
   ),
 );
-
-class _RagStrings {
-  final bool isEn;
-  const _RagStrings(this.isEn);
-
-  String get title => isEn ? 'Ops Knowledge Base' : '运维知识库';
-  String get loadingKnowledge =>
-      isEn ? 'Loading knowledge base...' : '正在加载运维知识库...';
-  String get initFailed =>
-      isEn ? 'Failed to initialize knowledge base' : '知识库初始化失败';
-  String get retry => isEn ? 'Retry' : '重试';
-  String get noDocuments => isEn ? 'No documents uploaded yet' : '暂无上传的运维文档';
-  String get uploadHint => isEn
-      ? 'Tap + to upload a document (PDF, Markdown, Txt, Log)'
-      : '点击右下角 + 按钮上传本地 PDF、Markdown 或文本日志文档';
-  String get documentName => isEn ? 'Document Name' : '文档名称';
-  String get uploadTime => isEn ? 'Uploaded At' : '上传时间';
-  String get size => isEn ? 'Size' : '大小';
-  String get chunks => isEn ? 'Chunks' : '分块数';
-  String get deleteConfirmTitle => isEn ? 'Delete Document' : '删除文档';
-  String deleteConfirmContent(String name) => isEn
-      ? 'Are you sure you want to delete "$name" from the knowledge base?'
-      : '确定要从知识库中删除文档 "$name" 吗？该操作不可恢复。';
-  String get delete => isEn ? 'Delete' : '删除';
-  String get cancel => isEn ? 'Cancel' : '取消';
-  String get uploading => isEn ? 'Uploading & indexing...' : '正在上传并构建索引...';
-  String get errorNoText =>
-      isEn ? 'No valid text found in this document.' : '未在文档中提取到有效文本内容。';
-  String get successAdded =>
-      isEn ? 'Document indexed successfully' : '文档上传并构建索引成功';
-  String get deleteFailed => isEn ? 'Delete failed' : '删除失败';
-  String get errorAdd => isEn ? 'Failed to process document' : '上传/处理文档失败';
-  String get aliyunSettings =>
-      isEn ? 'Aliyun DashScope Settings' : '阿里云 DashScope 设置';
-  String get aliyunHint => isEn
-      ? 'Configure the API Key to enable semantic vector and hybrid search. DashScope keys start with "sk-".'
-      : '配置 API 密钥以启用语义向量与双模混合检索。通义千问 DashScope 密钥通常以 "sk-" 开头。';
-  String get save => isEn ? 'Save' : '保存';
-  String chunkCount(int count) => isEn ? '$count chunks' : '$count 个分块';
-  String uploadedAtLabel(String date) =>
-      isEn ? 'Uploaded at $date' : '上传于 $date';
-}
 
 class RagKnowledgeScreen extends StatefulWidget {
   const RagKnowledgeScreen({super.key});
@@ -84,76 +45,9 @@ class _RagKnowledgeScreenState extends State<RagKnowledgeScreen> {
     });
   }
 
-  Future<void> _showAliyunSettings(
-    BuildContext context,
-    _RagStrings strings,
-    RagKnowledgeViewModel viewModel,
-  ) async {
-    final currentKey = await viewModel.getAliyunApiKey() ?? '';
-    final controller = TextEditingController(text: currentKey);
-    var isObscured = true;
-
-    if (!context.mounted) return;
-
-    try {
-      await showDialog(
-        context: context,
-        builder: (context) => StatefulBuilder(
-          builder: (context, setState) => AlertDialog(
-            title: Text(strings.aliyunSettings),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    strings.aliyunHint,
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: controller,
-                    obscureText: isObscured,
-                    decoration: InputDecoration(
-                      labelText: 'Aliyun DashScope API Key',
-                      hintText: 'apiKey (e.g. sk-...)',
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          isObscured ? Icons.visibility : Icons.visibility_off,
-                        ),
-                        onPressed: () {
-                          setState(() => isObscured = !isObscured);
-                        },
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(strings.cancel),
-              ),
-              ElevatedButton(
-                onPressed: () async {
-                  await viewModel.saveAliyunApiKey(controller.text.trim());
-                  if (context.mounted) Navigator.pop(context);
-                },
-                child: Text(strings.save),
-              ),
-            ],
-          ),
-        ),
-      );
-    } finally {
-      controller.dispose();
-    }
-  }
-
   Future<void> _handleUpload(
     BuildContext context,
-    _RagStrings strings,
+    RagScreenStrings strings,
     RagKnowledgeViewModel viewModel,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -174,6 +68,16 @@ class _RagKnowledgeScreenState extends State<RagKnowledgeScreen> {
       );
 
       if (file == null) return;
+      // 读取前先按缓存策略的既有单文档上限拒绝：内存峰值不再取决于用户
+      // 选了多大的文件。服务层 `policy.maxSourceBytes` 的读后校验保持不变，
+      // 上限同源（RagCachePolicy.defaultMaxSourceBytes），不是新增的数字。
+      // file_picker 13.x 没有 size 字段：优先用选择器已知的长度，取不到再问一次，
+      // 两者都给不出时不臆测，仍交给读后校验兜底。
+      final size = file.lengthSync() ?? await file.length();
+      if (size != null && size > RagCachePolicy.defaultMaxSourceBytes) {
+        messenger.showSnackBar(SnackBar(content: Text(strings.errorTooLarge)));
+        return;
+      }
       final bytes = await file.readAsBytes();
       if (bytes.isEmpty) return;
 
@@ -193,7 +97,7 @@ class _RagKnowledgeScreenState extends State<RagKnowledgeScreen> {
 
   Future<void> _handleDelete(
     BuildContext context,
-    _RagStrings strings,
+    RagScreenStrings strings,
     RagKnowledgeViewModel viewModel,
     RagDocumentMetadata doc,
   ) async {
@@ -232,18 +136,11 @@ class _RagKnowledgeScreenState extends State<RagKnowledgeScreen> {
     }
   }
 
-  String _formatSize(int bytes) {
-    if (bytes >= 1024 * 1024) {
-      return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
-    }
-    return '${(bytes / 1024).toStringAsFixed(1)} KB';
-  }
-
   @override
   Widget build(BuildContext context) {
     final isEnglish = context.select<RagSettingsPort, bool>((s) => s.isEnglish);
     final viewModel = context.watch<RagKnowledgeViewModel>();
-    final strings = _RagStrings(isEnglish);
+    final strings = RagScreenStrings(isEnglish);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -254,7 +151,12 @@ class _RagKnowledgeScreenState extends State<RagKnowledgeScreen> {
           IconButton(
             icon: const Icon(Icons.settings_outlined),
             tooltip: strings.aliyunSettings,
-            onPressed: () => _showAliyunSettings(context, strings, viewModel),
+            onPressed: () => showRagAliyunSettingsDialog(
+              context: context,
+              strings: strings,
+              loadApiKey: viewModel.getAliyunApiKey,
+              saveApiKey: viewModel.saveAliyunApiKey,
+            ),
           ),
         ],
       ),
@@ -302,7 +204,7 @@ class _RagKnowledgeScreenState extends State<RagKnowledgeScreen> {
   Widget _buildBody(
     BuildContext context,
     RagKnowledgeViewModel viewModel,
-    _RagStrings strings,
+    RagScreenStrings strings,
     ThemeData theme,
   ) {
     if (viewModel.isInitialLoading) {
@@ -396,7 +298,7 @@ class _RagKnowledgeScreenState extends State<RagKnowledgeScreen> {
   Widget _buildDocumentList(
     BuildContext context,
     RagKnowledgeViewModel viewModel,
-    _RagStrings strings,
+    RagScreenStrings strings,
     ThemeData theme, {
     required List<RagDocumentMetadata> documents,
     bool isSkeleton = false,
@@ -452,7 +354,7 @@ class _RagKnowledgeScreenState extends State<RagKnowledgeScreen> {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        _formatSize(doc.sizeBytes),
+                        formatRagDocumentSize(doc.sizeBytes),
                         style: theme.textTheme.bodySmall,
                       ),
                       const SizedBox(width: 12),
