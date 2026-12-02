@@ -1,4 +1,4 @@
-最新更新时间：2026-11-28
+最新更新时间：2026-12-02
 
 # app_ui
 
@@ -67,7 +67,10 @@
   `redesigned` 时注入，一处生效全站：
   裸 `Card` 也拿到全站一档连续曲率、不描边、不吃 M3 的 primary 表面染色，
   深色显式抬到 `surfaceContainerHighest`；顶栏按 iOS 读法居中标题并用 `pageTitle`
-  字号（其余属性继承）；chip 去描边后靠 `onSurface` 半透明底撑可见性。`legacy` 不注入，
+  字号（其余属性继承）；chip 去描边后靠 `onSurface` 半透明底撑可见性，并给
+  `showCheckmark: false` 关掉 Material 3 盖在 `avatar` 上的选中圆盘与对勾——本应用的
+  chip 头像只是 15~16px 的装饰图标，那层遮罩比图标大一圈、对勾直接压在图标上，而选中
+  本来就只走明度。`legacy` 不注入（Material 默认表现逐像素不变），
   既有组件主题（`radiusMedium` + 1px 描边、居左 16px 标题、描边 chip）原样保留。
 - 实机对照页：设置 → 外观 → **新卡片体系预览**（`apps/ssh_mobile_full/lib/widgets/card_gallery_screen.dart`），
   页内全部为 `*.demo.invalid` 假数据。

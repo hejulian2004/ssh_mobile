@@ -149,6 +149,85 @@ void main() {
     }
   });
 
+  // Material 3 给「选中且有 avatar」的 chip 在 avatar 方块上盖一层圆形遮罩，
+  // 再压一个对勾（chip.dart `_paintSelectionOverlay`：遮罩直径 = avatar 布局盒，
+  // 本应用里比那个 16px 装饰图标大一整圈）。设置页 / AI 轨迹 / MCP 控制台那些
+  // 开关的 avatar 只是装饰图标，于是选中态看着像「图标上糊了一团玻璃」。
+  // 新体系的选中本来就只走明度，这层遮罩在 redesigned 下必须整体关掉。
+  test(
+    'the redesigned chip never stamps Material selection over its avatar',
+    () {
+      for (final base in [
+        AppTheme.lightThemeFor(),
+        AppTheme.darkThemeFor(),
+        AppTheme.darkThemeFor(oledDark: true),
+      ]) {
+        // 对照基线：既有主题从没管过这个属性，Material 默认就会画遮罩 + 对勾。
+        expect(
+          base.chipTheme.showCheckmark,
+          isNull,
+          reason: 'legacy 必须仍是 Material 默认表现，不随本次改动漂移',
+        );
+
+        final chip = AppUiComponentTheme.chipTheme(base);
+        expect(chip.showCheckmark, isFalse, reason: '选中只走明度：不许在装饰图标上盖圆盘 + 对勾');
+        // 关掉遮罩不许顺手动掉别的：半径、内距、字号仍是既有 chip 规范。
+        expect(chip.side, BorderSide.none);
+        expect(
+          (chip.shape! as RoundedRectangleBorder).borderRadius,
+          BorderRadius.all(Radius.circular(AppTheme.radiusSmall)),
+        );
+        expect(chip.padding, base.chipTheme.padding);
+        expect(chip.labelStyle, base.chipTheme.labelStyle);
+      }
+    },
+  );
+
+  // 只锁主题数值还不够：这里确认这层遮罩确实被**绘制那枚 chip** 收到了
+  // （`ChipTheme.of(context)` → `RawChip.showCheckmark`，Material 就是按它决定
+  // 画不画遮罩 + 对勾），并留下 legacy 对照。
+  testWidgets(
+    'the theme value reaches the chip widget that would paint the scrim',
+    (tester) async {
+      Future<bool?> resolvedWith(ChipThemeData data) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(useMaterial3: true, chipTheme: data),
+            home: Scaffold(
+              body: ChoiceChip(
+                label: const Text('液态玻璃'),
+                avatar: const Icon(Icons.filter_b_and_w_outlined, size: 16),
+                selected: true,
+                onSelected: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final chip =
+            tester
+                    .widgetList<Widget>(
+                      find.byWidgetPredicate((widget) => widget is RawChip),
+                    )
+                    .single
+                as RawChip;
+        return chip.showCheckmark;
+      }
+
+      final base = AppTheme.lightThemeFor();
+      expect(
+        await resolvedWith(base.chipTheme),
+        isTrue,
+        reason: '既有主题下 Material 把选中遮罩解析为 true（对照基线）',
+      );
+      expect(
+        await resolvedWith(AppUiComponentTheme.chipTheme(base)),
+        isFalse,
+        reason: '新体系里这枚 chip 必须收不到遮罩',
+      );
+    },
+  );
+
   // 分段控件：7 处生产调用点（服务器表单 / SFTP 预览 / 端口 / 服务 / 终端键盘…）。
   test('the redesigned segmented control drops outline and separators', () {
     final base = AppTheme.lightThemeFor(palette: AppColorPalette.indigo);

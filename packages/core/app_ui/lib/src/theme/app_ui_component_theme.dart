@@ -51,12 +51,21 @@ abstract final class AppUiComponentTheme {
   /// 常量总会撞上同色的一面（契约测试逐面扫过），叠加墨色则在任意底上必然产生
   /// 明度差——浅色更暗、深色更亮，选中 0.16 强过未选中 0.08。
   /// 半径不属于容器体系，保持 `radiusSmall`；其余继承既有主题。
+  ///
+  /// `showCheckmark: false` 关掉的是 Material 3 自己那层**选中遮罩**：chip 选中且
+  /// 带 `avatar` 时，`chip.dart` 的 `_paintSelectionOverlay` 会按 avatar 的布局盒
+  /// 画一个圆形遮罩，再压一个对勾。本应用的 chip 头像全是 15~16px 的装饰图标
+  /// （设置页视觉风格 / 界面体系 / 应用配色、AI 轨迹筛选、MCP 控制台），遮罩比
+  /// 图标大一整圈、对勾直接压在图标上，选中态就糊成了一团。新体系的选中本来就
+  /// 只走明度（§15），这层装饰既多余又和图标抢位置；已显式传
+  /// `showCheckmark: false` 的调用点（AI 轨迹、服务器表单）行为不变。
   static ChipThemeData chipTheme(ThemeData base) {
     final colors = base.colorScheme;
     return base.chipTheme.copyWith(
       side: BorderSide.none,
       backgroundColor: colors.onSurface.withValues(alpha: 0.08),
       selectedColor: colors.onSurface.withValues(alpha: 0.16),
+      showCheckmark: false,
     );
   }
 

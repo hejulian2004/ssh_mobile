@@ -71,6 +71,11 @@ void main() {
     );
     expect(theme.chipTheme.side!.width, 1);
     expect(
+      theme.chipTheme.showCheckmark,
+      isNull,
+      reason: 'legacy 保持 Material 默认表现（含 avatar 上的选中遮罩），不随新体系漂移',
+    );
+    expect(
       theme.segmentedButtonTheme.style!.side!
           .resolve(const <WidgetState>{})!
           .width,
@@ -118,6 +123,11 @@ void main() {
       reason: '顶栏标题用 pageTitle 字号，而不是旧的 16',
     );
     expect(theme.chipTheme.side, BorderSide.none, reason: 'chip 少线');
+    expect(
+      theme.chipTheme.showCheckmark,
+      isFalse,
+      reason: '选中的 chip 不许在装饰图标上盖 Material 的圆盘遮罩 + 对勾',
+    );
     expect(
       theme.segmentedButtonTheme.style!.side!.resolve(const <WidgetState>{
         WidgetState.selected,

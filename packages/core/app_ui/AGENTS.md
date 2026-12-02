@@ -1,4 +1,4 @@
-最新更新时间：2026-11-28
+最新更新时间：2026-12-02
 
 # app_ui 维护约束
 
@@ -219,6 +219,16 @@
   （契约测试逐面扫过就会抓到）；用 `onSurface` 加透明度叠加，任意底上必然产生明度差
   （浅色更暗、深色更亮），选中 0.16 强过未选中 0.08。chip 不属容器体系，半径仍
   `radiusSmall`，其余属性继承既有主题。
+- **选中不许在头像上盖章**：Material 3 给「选中且有 `avatar`」的 chip 按 avatar 的
+  布局盒画一层圆形选中遮罩，再压一个对勾（`chip.dart` 的 `_paintSelectionOverlay`）。
+  本应用的 chip 头像全是 15~16px 的装饰图标（设置页视觉风格 / 界面体系 / 应用配色、
+  AI 轨迹筛选、MCP 控制台），遮罩比图标大一整圈、对勾直接压在图标上，选中态看着像
+  图标上糊了一团。`AppUiComponentTheme.chipTheme` 因此给 `showCheckmark: false`：
+  选中只走明度（上一条），圆盘与对勾都是多余装饰。连带效果是 `FilterChip` 也失去
+  M3 对勾，选中仍由 0.16 / 0.08 的底色差读出。`legacy` 不注入，Material 默认表现
+  逐像素不变；已显式传 `showCheckmark: false` 的调用点行为不变。
+  由 `test/theme/app_ui_component_theme_test.dart` 与
+  `apps/ssh_mobile_full/test/app/app_ui_style_theme_test.dart` 锁定。
 - **分段控件（`SegmentedButton`）**：既有主题给每段各描一条边，相邻描边叠起来就是
   「段间分隔线」——这是线条杂乱的典型来源。`AppUiComponentTheme.segmentedButtonTheme`
   把 `side` 置 `none`，整条控件改由墨色叠加读出：未选中 `onSurface@0.06`（相邻段拼成
