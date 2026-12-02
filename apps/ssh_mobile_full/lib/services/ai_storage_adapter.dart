@@ -39,7 +39,10 @@ final class AppAiStorageAdapter extends ChangeNotifier
     required ConnectionRepository connectionRepository,
     required CredentialRepository credentialRepository,
     required HostKeyRepository hostKeyRepository,
-    required feature_playbook.PlaybookRepository playbookRepository,
+
+    /// Playbook 仓库的惰性提供者：Module 的仓库要等它自己初始化完成才存在，
+    /// 装配期只登记取法，首次真正使用时再解析（与 [aiRepositoryLoader] 同形）。
+    required feature_playbook.PlaybookRepository Function() playbookRepository,
     required feature_ai.AiModule aiModule,
     required TerminalSessionMetadataStore terminalMetadataStore,
     Future<feature_ai.AiRepository> Function()? aiRepositoryLoader,
@@ -59,7 +62,7 @@ final class AppAiStorageAdapter extends ChangeNotifier
   final ConnectionRepository _connectionRepository;
   final CredentialRepository _credentialRepository;
   final HostKeyRepository _hostKeyRepository;
-  final feature_playbook.PlaybookRepository _playbookRepository;
+  final feature_playbook.PlaybookRepository Function() _playbookRepository;
   final feature_ai.AiModule _aiModule;
   final TerminalSessionMetadataStore _terminalMetadataStore;
   Future<feature_ai.AiRepository> Function()? _aiRepositoryLoader;
@@ -536,20 +539,20 @@ final class AppAiStorageAdapter extends ChangeNotifier
 
   @override
   Future<List<feature_playbook.Playbook>> loadPlaybooks() =>
-      _playbookRepository.loadPlaybooks();
+      _playbookRepository().loadPlaybooks();
 
   @override
   Future<void> savePlaybook(feature_playbook.Playbook playbook) =>
-      _playbookRepository.savePlaybook(playbook);
+      _playbookRepository().savePlaybook(playbook);
 
   Future<void> deletePlaybook(String id) =>
-      _playbookRepository.deletePlaybook(id);
+      _playbookRepository().deletePlaybook(id);
 
   Future<int?> savePlaybookIfRevisionMatches({
     required String playbookId,
     required int expectedRevision,
     required feature_playbook.Playbook playbook,
-  }) => _playbookRepository.savePlaybookIfRevisionMatches(
+  }) => _playbookRepository().savePlaybookIfRevisionMatches(
     playbookId: playbookId,
     expectedRevision: expectedRevision,
     playbook: playbook,

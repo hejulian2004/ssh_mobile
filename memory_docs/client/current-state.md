@@ -1,4 +1,4 @@
-> Last updated: 2026-10-29
+> Last updated: 2026-11-30
 
 # Client Current State
 
@@ -24,6 +24,23 @@ request, or an incoming transfer's terminal state. The plugin is initialized
 once per process. A click opens the existing chat or resumes the app, and
 never accepts a transfer. Delivery after the process has been killed is not
 available.
+
+The Full App has one App-level visual-style preference (`visual_style`, default
+`standard`). `liquidGlass` swaps only the presentation layer:
+`packages/core/app_ui_liquid_glass` transforms the existing per-palette Material
+themes and implements the `AppSurfaceStyle` seam that `app_ui` containers query,
+so structure, touch targets and semantics stay identical and no Feature depends
+on the skin. Edge refraction samples the live backdrop through
+`ImageFilter.shader` and is Impeller-only: the shader models each panel as a
+thick lens (band and displacement scale with the panel's short side) and regrades
+the sampled colour per brightness, while other backends and the
+reduced-rendering profile fall back to tinted blur. Materials come in three
+densities chosen by what sits behind the surface (`chromeTint` bars,
+`sheetTint` overlays, `routeVeil` pushed routes) so extra transparency never
+makes text fight the page behind it. Standard mode renders as it
+did before the seam existed; the screen-share route opts out through
+`LiquidGlassScope(enabled: false)` because live native textures cannot feed a
+grouped backdrop filter.
 
 Feature/Core persistence is split by owner. No shared business DB exists and a
 production DB-open failure never falls back to memory. Telemetry uses isolated
@@ -67,6 +84,36 @@ picture-in-picture mode. A publish still in flight from before the reclaim
 is not kept.
 Senders and Windows do not enter
 picture-in-picture. Device entry and restoration remain a manual check.
+
+## Cold start (Android)
+
+`scripts/powershell/perf/android_cold_start_benchmark.ps1` (Linux/WSL: the
+paired `scripts/bash/perf/android_cold_start_benchmark.sh`) measures profile-build
+process cold start (icon tap → startup shell removal). Measured 2026-11-27 on
+emulator `sdk_gphone16k_x86_64` (API 37): `cold_to_home` median ≈2.0s, of which
+native process/engine plus shell first frame ≈1.0s, Dart runtime assembly ≈1.0s,
+and home/power-guide mount ≈0.15s. The Android credential `capability` round trip
+(≈0.7s) now runs concurrently with the Feature/network/telemetry assembly phases
+and is settled before handoff, so it no longer serializes the critical path;
+Feature DB ∥ network composition is the dominant Dart phase (≈0.8–1.2s under
+emulator I/O noise). Lean ssh/terminal apps reach their first frame in a similar
+window, so engine plus shell is the floor on this emulator and emulator numbers
+carry heavy variance (rerun with ≥5 iterations before comparing). This Flutter
+SDK ships no built-in baseline-profile generation; a Baseline Profile would need
+the `androidx.baselineprofile` Gradle plugin plus a generation harness.
+A device-side generator (`scripts/powershell/perf/generate_baseline_profile.ps1`
+with `scripts/bash/perf/generate_baseline_profile.sh` as the Bash counterpart,
+`pm dump-profiles`, no root) and AGP packaging work end to end, but the AGP
+binary profile's magic version 1.0.0 is rejected at install on API 37 and the
+dynamic-profile ceiling probe showed no Java-side win on this emulator. Bare
+`:app:assembleRelease` compiles Dart in a mismatched mode (always use
+`flutter build` for release). The minified-release crash on
+`androidx.startup.InitializationProvider` (AGP does not merge the AAR consumer
+keep rules here) is fixed by `android/app/proguard-rules.pro` and verified on
+device. Telemetry heavy assembly (Relay enrollment, secure storage, policy
+restore) now runs after the handoff through a `DeferredTelemetryClient` facade
+(2026-11-27: `runtime_ready` −85ms, `home_ready` −43ms median); lazy Feature
+DB open remains the next candidate.
 
 ## Validation
 

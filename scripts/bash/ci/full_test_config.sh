@@ -50,6 +50,7 @@ if [[ -n "${FULL_TEST_APP_TIMEOUT:-}" ]]; then
 fi
 APP_COVERAGE_ENABLED="$DEFAULT_APP_COVERAGE"
 APP_SHARDS_PARALLEL="${FULL_TEST_APP_SHARDS_PARALLEL:-}"
+WORKSPACE_SHARDS_PARALLEL="${FULL_TEST_WORKSPACE_SHARDS_PARALLEL:-0}"
 APP_SHARD_COUNT="$DEFAULT_APP_SHARD_COUNT"
 WORKSPACE_TEST_TIMEOUT="$DEFAULT_WORKSPACE_TEST_TIMEOUT"
 FEATURE_LOOPBACK_ENABLED="${FULL_TEST_FEATURE_LOOPBACK:-0}"
@@ -115,6 +116,8 @@ Examples:
   FULL_TEST_APP_SHARDS_PARALLEL=1 bash scripts/bash/ci/full_test.sh --with-coverage --no-bootstrap
   FULL_TEST_APP_SHARDS_PARALLEL=0 bash scripts/bash/ci/full_test.sh --with-coverage --no-bootstrap
   FULL_TEST_APP_SHARDS=4 FULL_TEST_APP_SHARDS_PARALLEL=1 bash scripts/bash/ci/full_test.sh --with-coverage --no-bootstrap
+  FULL_TEST_WORKSPACE_SHARDS_PARALLEL=1 bash scripts/bash/ci/full_test.sh --no-bootstrap
+  bash scripts/bash/ci/full_test.sh --only workspace-features-quality-shard-2 --no-bootstrap
   bash scripts/bash/ci/full_test.sh --with-client-backend-smoke --no-bootstrap
 
 Exit status:
@@ -300,6 +303,10 @@ if [[ "$APP_SHARDS_PARALLEL" != 0 && "$APP_SHARDS_PARALLEL" != 1 ]]; then
   echo "FULL_TEST_APP_SHARDS_PARALLEL must be 0 or 1: $APP_SHARDS_PARALLEL" >&2
   exit 64
 fi
+if [[ "$WORKSPACE_SHARDS_PARALLEL" != 0 && "$WORKSPACE_SHARDS_PARALLEL" != 1 ]]; then
+  echo "FULL_TEST_WORKSPACE_SHARDS_PARALLEL must be 0 or 1: $WORKSPACE_SHARDS_PARALLEL" >&2
+  exit 64
+fi
 if [[ "$FEATURE_LOOPBACK_ENABLED" != 0 && "$FEATURE_LOOPBACK_ENABLED" != 1 ]]; then
   echo "FULL_TEST_FEATURE_LOOPBACK/loopback option must be 0 or 1: $FEATURE_LOOPBACK_ENABLED" >&2
   exit 64
@@ -397,6 +404,7 @@ printf 'App test attempt timeout: %s\n' "$APP_TIMEOUT"
 printf 'App coverage: %s\n' "$([[ $APP_COVERAGE_ENABLED -eq 1 ]] && echo enabled || echo disabled)"
 printf 'App shard scheduling: %s\n' "$([[ $APP_SHARDS_PARALLEL -eq 1 ]] && echo parallel-with-isolated-builds || echo serial)"
 printf 'App shard count: %s\n' "$APP_SHARD_COUNT"
+printf 'Workspace shard scheduling: %s\n' "$([[ $WORKSPACE_SHARDS_PARALLEL -eq 1 ]] && echo parallel-disjoint-scopes || echo serial)"
 printf 'Workspace package test timeout: %s\n' "$WORKSPACE_TEST_TIMEOUT"
 printf 'Feature loopback tests: %s\n' "$([[ $FEATURE_LOOPBACK_ENABLED -eq 1 ]] && echo enabled || echo skipped-for-WSL)"
 printf 'Client-backend smoke: %s\n' "$([[ $WITH_CLIENT_BACKEND_SMOKE -eq 1 ]] && echo enabled || echo skipped-by-default)"

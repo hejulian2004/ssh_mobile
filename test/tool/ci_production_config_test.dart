@@ -575,13 +575,23 @@ void main() {
             .allMatches(ignored.group(1)!)
             .map((match) => match.group(0)!)
             .toSet()
-            .difference(const {'"RUSTSEC-2026-0387"'})
+            .difference(const {
+              '"RUSTSEC-2026-0387"',
+              '"RUSTSEC-2026-0620"',
+            })
             .isEmpty,
     'Every cargo-audit exception needs a reviewed entry in this test.',
   );
   _expect(
     auditConfig.contains('rtc-dtls') && auditConfig.contains('p256'),
     'cargo-audit exceptions must document the chain that blocks the fix.',
+  );
+  _expect(
+    auditConfig.contains('ed25519-dalek') &&
+        auditConfig.contains('curve25519-dalek = "^4"') &&
+        auditConfig.contains('stable 1.97.1'),
+    'The curve25519-dalek exception must document the ed25519-dalek requirement '
+    'that blocks the fix and the stable toolchain that keeps AVX-512 out.',
   );
 
   stdout.writeln('CI production configuration tests passed.');

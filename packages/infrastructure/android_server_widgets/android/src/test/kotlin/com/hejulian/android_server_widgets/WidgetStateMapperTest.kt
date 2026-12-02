@@ -63,6 +63,45 @@ class WidgetStateMapperTest {
         assertEquals(WidgetStatus.stopped, map(sample(MonitorStatus.stopped), now + 900000).status)
     }
 
+    @Test fun percentTonesFollowTheMonitoringAlertThresholdsAndUnknownStaysNeutral() {
+        fun percentTone(value: Double?) = map(sample().copy(cpuPercent = value, memoryPercent = value))
+        assertEquals(WidgetTone.ok, percentTone(69.9).cpuTone)
+        assertEquals(WidgetTone.elevated, percentTone(70.0).cpuTone)
+        assertEquals(WidgetTone.elevated, percentTone(94.9).cpuTone)
+        assertEquals(WidgetTone.critical, percentTone(95.0).cpuTone)
+        val unknown = percentTone(null)
+        assertEquals(WidgetTone.neutral, unknown.cpuTone)
+        assertEquals(WidgetTone.neutral, unknown.memoryTone)
+        assertEquals("—", unknown.cpu)
+        val memorySharesTheLadder = map(sample().copy(cpuPercent = 12.0, memoryPercent = 97.0))
+        assertEquals(WidgetTone.ok, memorySharesTheLadder.cpuTone)
+        assertEquals(WidgetTone.critical, memorySharesTheLadder.memoryTone)
+    }
+
+    @Test fun statusToneSeparatesLiveAttentionFromQuietStates() {
+        val tones = MonitorStatus.entries.associateWith { map(sample(it)).statusTone }
+        assertEquals(WidgetTone.ok, tones.getValue(MonitorStatus.active))
+        assertEquals(WidgetTone.elevated, tones.getValue(MonitorStatus.waiting))
+        assertEquals(WidgetTone.critical, tones.getValue(MonitorStatus.failed))
+        assertEquals(WidgetTone.critical, tones.getValue(MonitorStatus.stale))
+        assertEquals(WidgetTone.critical, WidgetStateMapper.map("a", null, sample(), now).statusTone)
+        assertEquals(WidgetTone.neutral, tones.getValue(MonitorStatus.notStarted))
+        assertEquals(WidgetTone.neutral, tones.getValue(MonitorStatus.stopped))
+        assertEquals(WidgetTone.neutral, tones.getValue(MonitorStatus.notConfigured))
+    }
+
+    @Test fun expiredAndStoppedStatesKeepLastSampleTonesInsteadOfRecoloringToNeutral() {
+        val lastReadings = sample().copy(cpuPercent = 12.0, memoryPercent = 77.0)
+        val stale = map(lastReadings, now + 900000)
+        assertEquals(WidgetStatus.stale, stale.status)
+        assertEquals(WidgetTone.critical, stale.statusTone)
+        assertEquals(WidgetTone.ok, stale.cpuTone)
+        assertEquals(WidgetTone.elevated, stale.memoryTone)
+        val stopped = map(lastReadings.copy(status = MonitorStatus.stopped), now + 900000)
+        assertEquals(WidgetTone.neutral, stopped.statusTone)
+        assertEquals(WidgetTone.elevated, stopped.memoryTone)
+    }
+
     @Test fun ratesAreBoundedAcrossUnitsAndLocalizationUsesTheChosenTimeZone() {
         val values = listOf(1.0, 1024.0, 1048576.0, 1073741824.0, 1099511627776.0,
             1125899906842624.0, Double.MAX_VALUE)

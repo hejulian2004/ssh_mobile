@@ -18,6 +18,59 @@ class AppStrings {
   String get switchToDarkMode => _en ? 'Switch to dark mode' : '切换到深色主题';
   String get oledDarkMode => _en ? 'OLED Black Mode' : 'OLED 纯黑模式';
   String get colorPalette => _en ? 'App Color' : '应用配色';
+  String get visualStyle => _en ? 'Visual Style' : '视觉风格';
+
+  String get uiSystem => _en ? 'UI System' : '界面体系';
+  String get uiSystemLegacy => _en ? 'Legacy' : '旧界面';
+  String get uiSystemRedesigned => _en ? 'Redesigned' : '新界面';
+  String get uiSystemHint => _en
+      ? 'Cards, lists and toolbars switch to the new system. The old UI stays intact and you can switch back anytime.'
+      : '卡片、列表与工具栏改用新体系；旧界面完整保留，可随时切回。';
+  String get visualStyleStandard => _en ? 'Standard' : '标准';
+  String get visualStyleLiquidGlass => _en ? 'Liquid Glass' : '液态玻璃';
+  String get visualStyleLiquidGlassHint => _en
+      ? 'Translucent surfaces and blur. May use more GPU on low-end devices.'
+      : '通透表面与模糊效果，低端设备上可能更耗 GPU。';
+  // 新卡片体系预览页（app_ui 新增的 AppCard 家族，与既有页面无关）。
+  String get cardGallery => _en ? 'Card system preview' : '新卡片体系预览';
+  String get cardGalleryHint => _en
+      ? 'Uses only the new AppCard components; existing pages are untouched and all data here is fake.'
+      : '只使用新增的 AppCard 组件，现有页面未改动，页面内全部是假数据。';
+  String get cardGalleryTileHint => _en
+      ? 'Tile - whole card is tappable: status rail, monospace endpoint, meta strip, action zone.'
+      : '条目 tile：整块可点，左缘状态轨 + 等宽端点 + 元数据条 + 动作区。';
+  String get cardGalleryGroupHint => _en
+      ? 'Group - framed settings block; rows are split by hairlines instead of nested boxes.'
+      : '分组 group：设置类容器，行用发丝线分隔，而不是再套一层盒子。';
+  String get cardGalleryGroupSampleHint =>
+      _en ? 'Rows share one height scale' : '行高与分隔线来自同一刻度';
+  String get cardGalleryRowHint => _en ? 'metadata line' : '元信息行';
+  String get cardGalleryPanelCaption => _en
+      ? 'Panel - no outer box; hierarchy comes from the hairline under the header.'
+      : '面板 panel：不画外框，层次靠 header 下的发丝线。';
+  String get cardGalleryRowsHint => _en
+      ? 'List - Surface + Row + Divider, the high-density shape for developer tools.'
+      : '行 list：Surface + Row + Divider，开发者工具的高密度形态。';
+  String get cardGalleryAtoms => _en ? 'Atoms' : '信息原子';
+  String get cardGalleryAtomsHint => _en
+      ? 'Status dot and endpoint replace the hand-copied pill recipes.'
+      : '状态点与端点组件，取代各处手抄的状态胶囊配方。';
+  String get cardGalleryCompareHint => _en
+      ? 'Same content: legacy AppSectionCard (unchanged) versus the new AppCard.'
+      : '同样的内容：旧 AppSectionCard（保持原样）与新 AppCard 对照。';
+  String get cardGalleryLegacy => _en ? 'Legacy card' : '旧卡片（未改动）';
+  String get cardGalleryNew => _en ? 'New card' : '新卡片';
+  String get lastSample => _en ? 'Sampled' : '采样于';
+  String get metaUptime => _en ? 'uptime' : '运行';
+  String get metaLatency => _en ? 'latency' : '延迟';
+  String get densityCompact => _en ? 'Compact' : '紧凑';
+  String get densityRegular => _en ? 'Regular' : '标准';
+  String get densityComfortable => _en ? 'Comfortable' : '宽松';
+  String get statusIdle => _en ? 'Idle' : '空闲';
+  String get statusConnecting => _en ? 'Connecting' : '连接中';
+  String get statusConnected => _en ? 'Connected' : '已连接';
+  String get statusWarning => _en ? 'Degraded' : '异常';
+  String get statusError => _en ? 'Unreachable' : '不可达';
   String get paletteMonochrome => _en ? 'Monochrome' : '黑白灰';
   String get paletteIndigo => _en ? 'Indigo' : '靛蓝';
   String get paletteOcean => _en ? 'Ocean' : '海洋蓝';

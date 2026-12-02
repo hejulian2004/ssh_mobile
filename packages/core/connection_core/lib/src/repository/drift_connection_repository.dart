@@ -110,14 +110,19 @@ final class DriftConnectionRepository
     }
     await initialize();
     await _runExclusive(() async {
-      for (final id in ids) {
-        await _database.connectionDao.deleteById(id);
-      }
-      final idSet = ids.toSet();
-      _connections = List.unmodifiable(
-        _connections.where((item) => !idSet.contains(item.id)),
-      );
-      await _rewriteSortOrders();
+      // 整批删除与排序重写共用一个事务：逐条删除会把 N 次 commit 变成 N 次
+      // 目录流广播（Widget 跟着逐次重建）；事务内 drift 的表流只在提交时
+      // 发出一次不可变快照。`_rewriteSortOrders` 自身的事务在此并入外层。
+      await _database.transaction(() async {
+        for (final id in ids) {
+          await _database.connectionDao.deleteById(id);
+        }
+        final idSet = ids.toSet();
+        _connections = List.unmodifiable(
+          _connections.where((item) => !idSet.contains(item.id)),
+        );
+        await _rewriteSortOrders();
+      });
     });
   }
 

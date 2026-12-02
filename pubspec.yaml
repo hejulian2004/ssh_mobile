@@ -11,6 +11,7 @@ workspace:
   - apps/ssh_mobile_terminal
   - packages/core/app_core
   - packages/core/app_ui
+  - packages/core/app_ui_liquid_glass
   - packages/core/connection_core
   - packages/features/feature_connection
   - packages/features/feature_monitoring

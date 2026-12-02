@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
+import 'app_card_tokens.dart';
 
 /// 工具栏子项契约，表示该组件是符合 Design System 规范的工具栏元素。
 abstract interface class AppToolbarItem implements Widget {}
@@ -41,7 +42,6 @@ class AppToolbar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final bg = backgroundColor ?? colors.surface;
     final border = borderColor ?? colors.outlineVariant.withValues(alpha: 0.6);
 
     Widget? effectiveTitle = title;
@@ -59,37 +59,67 @@ class AppToolbar extends StatelessWidget implements PreferredSizeWidget {
       );
     }
 
-    return Container(
+    final content = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        if (leading != null) ...[
+          leading!,
+          const SizedBox(width: AppSpacing.sm),
+        ],
+        if (effectiveTitle != null) ...[
+          Expanded(child: effectiveTitle),
+        ] else ...[
+          const Spacer(),
+        ],
+        if (actions != null && actions!.isNotEmpty) ...[
+          const SizedBox(width: AppSpacing.sm),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: actions!,
+          ),
+        ],
+      ],
+    );
+
+    final skinned = appSurfaceStyleOf(
+      context,
+    )?.barSurface(context, height: height, padding: padding, child: content);
+    if (skinned != null) return skinned;
+
+    final redesigned = appUiStyleOf(context) == AppUiStyle.redesigned;
+    final dark = theme.brightness == Brightness.dark;
+    // 少线：新体系默认不画那条 1px 底线；调用方显式给了 borderColor 就尊重其意图。
+    final drawBottomBorder =
+        showBottomBorder && (!redesigned || borderColor != null);
+    final bar = Container(
       height: height,
       padding: padding,
       decoration: BoxDecoration(
-        color: bg,
-        border: showBottomBorder
+        // 深色（尤其 OLED 纯黑）去掉描边后必须有底色差，否则工具栏融进页面。
+        color: redesigned && dark
+            ? colors.surfaceContainerHighest
+            : (backgroundColor ?? colors.surface),
+        border: drawBottomBorder
             ? Border(bottom: BorderSide(color: border, width: 1))
             : null,
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          if (leading != null) ...[
-            leading!,
-            const SizedBox(width: AppSpacing.sm),
-          ],
-          if (effectiveTitle != null) ...[
-            Expanded(child: effectiveTitle),
-          ] else ...[
-            const Spacer(),
-          ],
-          if (actions != null && actions!.isNotEmpty) ...[
-            const SizedBox(width: AppSpacing.sm),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: actions!,
-            ),
-          ],
+      child: content,
+    );
+    if (!redesigned) return bar;
+    // 层次改由「一层紧阴影」承担，并且画在表面之外：外层只画阴影，
+    // 内层 Container 画不透明底色（AGENTS §15，真机像素验证过的坑）。
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        boxShadow: [
+          BoxShadow(
+            color: colors.shadow.withValues(alpha: dark ? 0.40 : 0.07),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
         ],
       ),
+      child: bar,
     );
   }
 }

@@ -17,7 +17,10 @@ dependencies:
     path: ../../core/app_ui
   drift: ^2.34.3
   drift_flutter: ^0.3.1
+  path: ^1.9.1
+  path_provider: ^2.1.6
   provider: ^6.1.5+1
+  sqlite3: ^3.5.1
 
 dev_dependencies:
   flutter_test:

@@ -15,7 +15,11 @@ extension _SftpFilePaneActions on _FilePane {
     final file = await FilePicker.pickFile();
     if (file == null) return;
 
-    if (file.size > SftpService.maxUploadBytes) {
+    // file_picker 13.x 的 PlatformFile 没有 size 字段：先用选择器已知的长度，
+    // 未知时再要一次；仍然未知就不臆测——这里不拒绝，交给服务层读取时的既有
+    // 上限校验兜底，避免为拿大小先把超限文件整份读进内存。
+    final size = file.lengthSync() ?? await file.length();
+    if (size != null && size > SftpService.maxUploadBytes) {
       messenger.showSnackBar(
         SnackBar(
           content: Text(
@@ -46,7 +50,9 @@ extension _SftpFilePaneActions on _FilePane {
       await sftp.uploadLocalFile(
         localPath: localPath,
         filename: filename,
-        sizeBytes: file.size,
+        // uploadLocalFile 的 sizeBytes 只是展示用的信息位（上传按 localPath 走），
+        // 大小报不出来时不猜一个数。
+        sizeBytes: size ?? 0,
       );
       if (!context.mounted) return;
       messenger.showSnackBar(SnackBar(content: Text(strings.uploadComplete)));
@@ -147,16 +153,31 @@ extension _SftpFilePaneActions on _FilePane {
     }
 
     try {
-      final savedPath = await FilePicker.saveFile(
+      // file_picker 13.x 的 saveFile 返回 `Uri?`。这条非 Android 分支写入本地路径，
+      // 因此只接受 `file` 方案；拿不到可写路径时 fail-closed，沿用既有的
+      // 「目标不可访问」提示，不猜路径。
+      final savedUri = await FilePicker.saveFile(
         dialogTitle: strings.downloadFile,
         fileName: entry.name,
         bytes: Uint8List(0),
       );
-      if (savedPath == null) return;
+      if (savedUri == null) return;
+      final localPath = savedUri.scheme == 'file'
+          ? savedUri.toFilePath()
+          : null;
+      if (localPath == null) {
+        if (!context.mounted) return;
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(strings.downloadFailed(strings.uploadFileNoAccess)),
+          ),
+        );
+        return;
+      }
 
       await sftp.downloadToLocalFile(
         entry: entry,
-        localPath: savedPath,
+        localPath: localPath,
         maxBytes: settings.sftpDownloadLimitBytes,
       );
       if (!context.mounted) return;

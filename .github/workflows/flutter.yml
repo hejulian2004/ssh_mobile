@@ -4,6 +4,19 @@ on:
   push:
     branches:
       - '**'
+  # 每日全量兜底：scope 门禁判错时，最迟第二天由一次无条件全量 run 覆盖。
+  # cron 只用 UTC：18:40 UTC = 次日 02:40 Asia/Singapore（UTC+8，无夏令时），
+  # 即仓库所在时区的凌晨低峰。
+  schedule:
+    - cron: '40 18 * * *'
+  # 手动全量：force_full=true 时忽略 scope 判定，所有 job 一律执行。
+  workflow_dispatch:
+    inputs:
+      force_full:
+        description: 'Ignore the change scope and run every job'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -17,14 +30,25 @@ env:
   RUST_TOOLCHAIN: '1.97.1'
 
 concurrency:
-  group: flutter-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # 按事件分组：每日全量兜底不会 cancel 开发者 push 的验证 run，push 也不会
+  # cancel 正在跑的每日全量 run（否则兜底本身可能被静默取消 = 少跑）。
+  group: flutter-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 jobs:
   change_scope:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       app: ${{ steps.filter.outputs.app }}
+      front: ${{ steps.filter.outputs.front }}
+      relay: ${{ steps.filter.outputs.relay }}
+      native: ${{ steps.filter.outputs.native }}
+      protocol: ${{ steps.filter.outputs.protocol }}
+      terminal: ${{ steps.filter.outputs.terminal }}
+      native_artifact: ${{ steps.filter.outputs.native_artifact }}
+      docs_only: ${{ steps.filter.outputs.docs_only }}
+      full_run: ${{ steps.filter.outputs.full_run }}
       base_sha: ${{ steps.filter.outputs.base_sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -37,8 +61,12 @@ jobs:
           EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           EVENT_BEFORE_SHA: ${{ github.event.before }}
           CURRENT_SHA: ${{ github.sha }}
+          FORCE_FULL: ${{ inputs.force_full }}
         run: |
           set -euo pipefail
+          # 门禁原则：只能"因为不确定而多跑"，绝不能"因为判错而少跑"。
+          # 基线取不到、变更列表为空、schedule 兜底、force_full 输入、以及任何
+          # pattern/grep 异常，一律强制全量，并在 summary 里标出强制原因。
           if [[ "$EVENT_NAME" == "push" ]]; then
             base_sha="$EVENT_BEFORE_SHA"
           else
@@ -50,22 +78,217 @@ jobs:
           if [[ -z "$base_sha" ]]; then
             base_sha="$(git rev-parse "$CURRENT_SHA^" 2>/dev/null || true)"
           fi
+          full_run=false
+          full_reason=''
           if [[ -z "$base_sha" ]] || ! git cat-file -e "$base_sha^{commit}" 2>/dev/null; then
+            # 比较基线不可解析（force push、浅克隆、首提交）：无法判定范围 → 全量。
             changed_files="$(git diff-tree --root --no-commit-id --name-only -r "$CURRENT_SHA")"
+            full_run=true
+            full_reason="比较基线不可解析（base_sha=${base_sha:-<empty>}）"
           else
             changed_files="$(git diff --name-only "$base_sha" "$CURRENT_SHA")"
           fi
-          app=false
+          if [[ "$EVENT_NAME" == "schedule" ]]; then
+            full_run=true
+            full_reason='schedule 每日全量兜底'
+          elif [[ "$FORCE_FULL" == 'true' ]]; then
+            full_run=true
+            full_reason='workflow_dispatch force_full 输入'
+          elif [[ -z "$changed_files" ]]; then
+            # 空变更列表同样是"信息不足"，按全量处理而不是按"无事可做"处理。
+            full_run=true
+            full_reason='变更文件列表为空，无法判定范围'
+          fi
+          # scope_hit：命中返回 0；grep 用法/IO 异常（exit > 1）按命中处理。
+          scope_hit() {
+            local status=0
+            printf '%s\n' "$changed_files" | grep -Eq "$1" || status=$?
+            if (( status > 1 )); then
+              echo "scope pattern 判定异常（grep exit $status, pattern=$1）：按命中处理。" >&2
+              return 0
+            fi
+            return "$status"
+          }
+          # 共享输入：CI/脚本/工具/契约/工作区清单变化会波及所有领域，全部命中。
+          shared_path_pattern='^(\.github/|scripts/|tool/|test/tool/|contracts/|pubspec(\.yaml|\.lock)$|melos\.yaml$|analysis_options\.yaml$|dart_test\.yaml$|build\.yaml$)'
           app_path_pattern='^(apps/ssh_mobile_full/|packages/(core|features|infrastructure)/|native/|protocol/|pubspec(\.yaml|\.lock)$|melos\.yaml$|analysis_options\.yaml$|dart_test\.yaml$|build\.yaml$|tool/|scripts/(bash|powershell)/(ci|coverage)/|\.github/workflows/flutter\.yml$)'
-          if printf '%s\n' "$changed_files" | grep -Eq "$app_path_pattern"; then app=true; fi
-          echo "app=$app" >> "$GITHUB_OUTPUT"
-          echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
+          front_path_pattern='^(front/)'
+          relay_path_pattern='^(relay/)'
+          native_path_pattern='^(native/|protocol/)'
+          protocol_path_pattern='^(protocol/|native/|relay/)'
+          terminal_path_pattern='^(apps/ssh_mobile_terminal/)'
+          docs_path_pattern='(\.md|\.markdown)$|^(\.agents/|docs/|memory_docs/)'
+          app=false
+          front=false
+          relay=false
+          native=false
+          protocol=false
+          terminal=false
+          if scope_hit "$shared_path_pattern"; then
+            shared_hit=true
+          else
+            shared_hit=false
+          fi
+          if [[ "$shared_hit" == true ]] || scope_hit "$app_path_pattern"; then app=true; fi
+          if [[ "$shared_hit" == true ]] || scope_hit "$front_path_pattern"; then front=true; fi
+          if [[ "$shared_hit" == true ]] || scope_hit "$relay_path_pattern"; then relay=true; fi
+          if [[ "$shared_hit" == true ]] || scope_hit "$native_path_pattern"; then native=true; fi
+          if [[ "$shared_hit" == true ]] || scope_hit "$protocol_path_pattern"; then protocol=true; fi
+          if [[ "$shared_hit" == true ]] || scope_hit "$terminal_path_pattern"; then terminal=true; fi
+          if [[ "$full_run" == true ]]; then
+            app=true
+            front=true
+            relay=true
+            native=true
+            protocol=true
+            terminal=true
+          fi
+          # native-linux-build 是 6 个 job 的产物生产者：它的门禁必须是每个消费者
+          # 门禁（只允许 app/relay）的超集，否则生产者被跳过会让消费者的 restore
+          # 步骤在没有产物的情况下假红。
+          native_artifact=false
+          if [[ "$app" == true || "$relay" == true || "$native" == true || "$protocol" == true ]]; then
+            native_artifact=true
+          fi
+          # 纯文档变更：不命中任何构建/测试输入，可以跳过重型 job。判定异常一律
+          # 按"非文档"处理（继续多跑）。
+          docs_only=false
+          if [[ "$full_run" != true ]] && [[ -n "$changed_files" ]]; then
+            non_docs_status=0
+            printf '%s\n' "$changed_files" | grep -Eqv "$docs_path_pattern" || non_docs_status=$?
+            if (( non_docs_status == 1 )); then
+              docs_only=true
+            elif (( non_docs_status > 1 )); then
+              echo "docs-only 判定异常（grep exit $non_docs_status）：按非文档处理。" >&2
+            fi
+          fi
+          {
+            echo "app=$app"
+            echo "front=$front"
+            echo "relay=$relay"
+            echo "native=$native"
+            echo "protocol=$protocol"
+            echo "terminal=$terminal"
+            echo "native_artifact=$native_artifact"
+            echo "docs_only=$docs_only"
+            echo "full_run=$full_run"
+            echo "base_sha=$base_sha"
+          } >> "$GITHUB_OUTPUT"
           echo "Full App scope changed: $app"
           echo "Comparison base: $base_sha"
+          scope_markdown() {
+            if [[ "$2" == true ]]; then
+              printf 'RUN'
+            else
+              printf 'skip'
+            fi
+          }
+          {
+            echo '### 变更范围门禁'
+            echo
+            echo "- 事件：\`$EVENT_NAME\`"
+            echo "- 比较基线：\`${base_sha:-<未解析>}\`"
+            echo "- 变更文件数：$(printf '%s\n' "$changed_files" | sed '/^$/d' | wc -l | tr -d ' ')"
+            if [[ "$full_run" == true ]]; then
+              echo "- **因未知而强制全量**：$full_reason"
+            else
+              echo '- 因未知而强制全量：否（按 path pattern 判定）'
+            fi
+            if [[ "$docs_only" == true ]]; then
+              echo '- **docs-only，已跳过重型 job（每日全量兜底：18:40 UTC = 02:40 Asia/Singapore）**'
+            else
+              echo '- docs-only 跳过：不适用'
+            fi
+            echo
+            echo '| scope | 结果 | 受影响的 job |'
+            echo '| --- | --- | --- |'
+            echo "| app | $(scope_markdown app "$app") | app-static-quality、app-unit-tests、app-isolated-tests、app-coverage、android-build（含 release 体积记录）、windows-build、macos-build、ios-build、workspace-core-quality、workspace-features-quality、sdk-dart-quality、lan-network-v2-targeted、client-backend-e2e |"
+            echo "| front | $(scope_markdown front "$front") | front-quality、admin-api-contract、telemetry-contract |"
+            echo "| relay | $(scope_markdown relay "$relay") | relay-quality、admin-api-contract、telemetry-contract、client-backend-e2e、native-linux-build |"
+            echo "| native | $(scope_markdown native "$native") | native-network-quality、protocol-v2-contract、native-linux-build |"
+            echo "| protocol | $(scope_markdown protocol "$protocol") | native-network-quality、protocol-v2-contract、admin/telemetry 契约 job |"
+            echo "| terminal | $(scope_markdown terminal "$terminal") | terminal-smoke-build |"
+            echo "| native_artifact | $(scope_markdown native_artifact "$native_artifact") | native-linux-build（所有消费者的超集门禁） |"
+            echo
+            echo '> scope 判定只是加速手段；任何遗漏、跳过或超时都不是 PASS，'
+            echo '> 由每日全量 run 兜底覆盖。'
+            echo
+            echo '<details><summary>变更文件（最多 200 条）</summary>'
+            echo
+            echo '```'
+            printf '%s\n' "$changed_files" | sed '/^$/d' | head -n 200
+            echo '```'
+            echo
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # 始终运行的可见记录：即使全部重型 job 被 scope 跳过，这个 run 里也有一条
+  # 明确写着"为什么跳过、什么时候全量兜底"的检查，避免"没有任何检查"的误读。
+  scope_summary:
+    needs: change_scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Publish gate decision
+        env:
+          APP: ${{ needs.change_scope.outputs.app }}
+          FRONT: ${{ needs.change_scope.outputs.front }}
+          RELAY: ${{ needs.change_scope.outputs.relay }}
+          NATIVE: ${{ needs.change_scope.outputs.native }}
+          PROTOCOL: ${{ needs.change_scope.outputs.protocol }}
+          TERMINAL: ${{ needs.change_scope.outputs.terminal }}
+          DOCS_ONLY: ${{ needs.change_scope.outputs.docs_only }}
+          FULL_RUN: ${{ needs.change_scope.outputs.full_run }}
+        run: |
+          set -euo pipefail
+          decision() {
+            if [[ "$1" == 'true' ]]; then
+              printf 'will run'
+            else
+              printf 'will skip'
+            fi
+          }
+          {
+            echo '### 本次 run 的门禁决定'
+            echo
+            echo "| scope | 决定 |"
+            echo '| --- | --- |'
+            echo "| app（Full App / packages / 平台构建 / app-size-build） | $(decision "$APP") |"
+            echo "| front（front-quality、admin-api-contract、telemetry-contract） | $(decision "$FRONT") |"
+            echo "| relay（relay-quality、client-backend-e2e） | $(decision "$RELAY") |"
+            echo "| native（native-network-quality） | $(decision "$NATIVE") |"
+            echo "| protocol（protocol-v2-contract） | $(decision "$PROTOCOL") |"
+            echo "| terminal（terminal-smoke-build） | $(decision "$TERMINAL") |"
+            echo
+            echo "- 始终运行：\`change_scope\`、\`scope_summary\`、\`architecture-check\`（含 CI 契约回归）。"
+            if [[ "$FULL_RUN" == 'true' ]]; then
+              echo '- 因未知或显式要求强制全量：是。'
+            fi
+            if [[ "$DOCS_ONLY" == 'true' ]]; then
+              echo '- **docs-only，已跳过重型 job（每日全量兜底：18:40 UTC = 02:40 Asia/Singapore）**'
+              echo '- 文档本身仍由 architecture-check 的 Agent 文档/尺寸/契约检查器覆盖。'
+            fi
+            echo '- 遗漏、跳过、超时都不是 PASS：本表只是加速手段，兜底是每日全量 run。'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   front-quality:
+    needs: change_scope
+    if: needs.change_scope.outputs.front == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # 静态检查与构建只在 shard 0 执行一次；vitest 用例按 --shard 二分。
+    # 两个 shard 是独立 runner，不共享任何可写目录，无文件锁冲突。
+    strategy:
+      fail-fast: false
+      matrix:
+        shard_index: [0, 1]
+        # Actions 表达式没有算术运算符（`shard_index + 1` 会让整个工作流在校验阶段
+        # 失败、连 job 都不创建），所以 1-based 的 vitest shard 参数由 include 显式给出。
+        include:
+          - shard_index: 0
+            shard: 1/2
+          - shard_index: 1
+            shard: 2/2
     defaults:
       run:
         working-directory: front
@@ -79,21 +302,31 @@ jobs:
       - name: Install front dependencies
         run: npm ci
       - name: Scan front dependencies
+        if: matrix.shard_index == 0
         run: npm audit --audit-level=high
       - name: Typecheck front
+        if: matrix.shard_index == 0
         run: npm run typecheck
       - name: Typecheck front tests
+        if: matrix.shard_index == 0
         run: npm run typecheck:tests
       - name: Lint front
+        if: matrix.shard_index == 0
         run: npm run lint
       - name: Test front
-        run: npm run test:run
-      - name: Build front
-        run: npm run build
+        run: npm run test:run -- --shard=${{ matrix.shard }}
       - name: Build front container
+        if: matrix.shard_index == 0
+        # 生产构建只在 front/Dockerfile 的 build 阶段跑一次：job 内不再重复
+        # `npm run build`（typecheck / typecheck:tests / lint / test 仍是独立门禁，
+        # 构建失败会让本步骤变红；本地聚合 CI 仍直接跑 npm run build）。
+        env:
+          DOCKER_BUILDKIT: '1'
         run: docker build -t ssh-mobile-relay-front:test .
 
   admin-api-contract:
+    needs: change_scope
+    if: needs.change_scope.outputs.front == 'true' || needs.change_scope.outputs.relay == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -114,6 +347,11 @@ jobs:
         run: bash scripts/bash/contracts/admin_api_contract.sh
 
   telemetry-contract:
+    needs: change_scope
+    if: >-
+      needs.change_scope.outputs.front == 'true' ||
+      needs.change_scope.outputs.relay == 'true' ||
+      needs.change_scope.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -140,6 +378,8 @@ jobs:
         run: bash scripts/bash/contracts/telemetry_contract.sh
 
   native-network-quality:
+    needs: change_scope
+    if: needs.change_scope.outputs.native == 'true' || needs.change_scope.outputs.protocol == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -156,9 +396,28 @@ jobs:
           workspaces: "native/network_core -> target"
       - name: Check Rust formatting
         run: cargo fmt --all -- --check
+      # cargo-audit 每次源码改动都要冷编译 2-4 分钟，而它只随版本号变化：
+      # 用一个与 rust-cache 独立的工具目录缓存它（CARGO_INSTALL_ROOT 与
+      # rustup 的 ~/.cargo/bin 分开，避免还原过期 shim）。缓存未命中就照常
+      # 现场安装，扫描本身一个都不能少。
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        id: cargo-audit-bin
+        with:
+          path: ~/.cargo-audit-bin
+          key: cargo-audit-0.22.2-${{ runner.os }}-${{ runner.arch }}
       - name: Scan Rust dependencies
         run: |
-          cargo install cargo-audit --locked --version 0.22.2
+          set -euo pipefail
+          export CARGO_INSTALL_ROOT="$HOME/.cargo-audit-bin"
+          export PATH="$CARGO_INSTALL_ROOT/bin:$PATH"
+          if [[ '${{ steps.cargo-audit-bin.outputs.cache-hit }}' != 'true' ]] ||
+            ! command -v cargo-audit >/dev/null; then
+            cargo install cargo-audit --locked --version 0.22.2
+          fi
+          # 缓存命中也必须证明拿到的是固定版本；缺失或版本不符一律失败，
+          # 绝不因为"缓存里有东西"就静默跳过漏洞扫描。
+          cargo-audit --version
+          cargo-audit --version | grep -q '0\.22\.2'
           cargo audit
       - name: Start local coturn
         run: >-
@@ -180,6 +439,8 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   native-linux-build:
+    needs: change_scope
+    if: needs.change_scope.outputs.native_artifact == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -201,6 +462,10 @@ jobs:
           test -s native/network_core/target/x86_64-unknown-linux-gnu/release/libnetwork_ffi.so
           printf '%s\n' "$GITHUB_SHA" > native/network_core/target/native-build-revision.txt
           sha256sum native/network_core/target/x86_64-unknown-linux-gnu/release/libnetwork_ffi.so > native/network_core/target/native-library.sha256
+      # 上传两棵 release 目录树是被 test/tool/ci_workflow_checks.dart 固定的契约
+      # （Cargo fingerprints + host dependencies 必须随库一起还原，compression-level 1
+      # 是刻意换取上传/下载速度的取舍）。要收敛产物体积必须同步修改那份契约，
+      # 否则 architecture-check 会直接失败。
       - name: Upload native build artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -220,6 +485,12 @@ jobs:
     needs: native-linux-build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # SDK 包按 shard 分组并行；各 shard 只写自己包的 .dart_tool，
+    # 独立 runner 之间不存在共享可写路径。
+    strategy:
+      fail-fast: false
+      matrix:
+        shard_index: [0, 1]
     defaults:
       run:
         working-directory: .
@@ -241,26 +512,26 @@ jobs:
         working-directory: packages/infrastructure/ssh_mobile_network_native
         run: flutter pub get
       - name: Format SDK packages
-        run: >-
-          dart run melos run format
-          --scope=network_sdk
-          --scope=network_transport
-          --scope=realtime_media
-          --scope=ssh_mobile_network_native
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=network_sdk --scope=network_transport' ;;
+            *) scopes='--scope=realtime_media --scope=ssh_mobile_network_native' ;;
+          esac
+          dart run melos run format $scopes
       - name: Analyze SDK packages
-        run: >-
-          dart run melos run analyze
-          --scope=network_sdk
-          --scope=network_transport
-          --scope=realtime_media
-          --scope=ssh_mobile_network_native
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=network_sdk --scope=network_transport' ;;
+            *) scopes='--scope=realtime_media --scope=ssh_mobile_network_native' ;;
+          esac
+          dart run melos run analyze $scopes
       - name: Test SDK packages
-        run: >-
-          dart run melos run test
-          --scope=network_sdk
-          --scope=network_transport
-          --scope=realtime_media
-          --scope=ssh_mobile_network_native
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=network_sdk --scope=network_transport' ;;
+            *) scopes='--scope=realtime_media --scope=ssh_mobile_network_native' ;;
+          esac
+          dart run melos run test $scopes
 
   lan-network-v2-targeted:
     needs: native-linux-build
@@ -298,8 +569,16 @@ jobs:
         run: bash scripts/bash/ci/full_test.sh --no-bootstrap --only lan-network-v2-targeted
 
   relay-quality:
+    needs: change_scope
+    if: needs.change_scope.outputs.relay == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # 两个 shard 在各自 runner 上跑互不相交的 Go 包；MySQL/Redis 服务容器
+    # 随 job 独立创建，互不共享端口与卷，无文件锁冲突。
+    strategy:
+      fail-fast: false
+      matrix:
+        shard_index: [0, 1]
     defaults:
       run:
         working-directory: relay
@@ -363,19 +642,47 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: relay/go.sum
       - name: Check Go formatting
+        if: matrix.shard_index == 0
         run: |
           go fmt ./...
           git diff --exit-code -- .
-      - name: Test relay
-        run: go test ./...
-      - name: Test relay with race detector
-        run: go test -race ./...
+      - name: Test relay (race detector)
+        run: |
+          # 同一批包此前被跑两遍：普通一遍、`-race` 一遍。竞态覆盖是必需门禁，
+          # 普通那遍只是把同一套用例再执行一次（断言完全相同），因此合并为只跑
+          # `-race`：总耗时从「1x + 2x」降到「2x」，覆盖不减一条。
+          # 包列表按 shard 取奇/偶下标，两个 shard 互不相交。
+          mapfile -t all_packages < <(go list ./...)
+          packages=()
+          index=0
+          for package in "${all_packages[@]}"; do
+            if (( index % 2 == ${{ matrix.shard_index }} )); then
+              packages+=("$package")
+            fi
+            index=$((index + 1))
+          done
+          go test -race "${packages[@]}"
       - name: Vet relay
+        if: matrix.shard_index == 0
         run: go vet ./...
+      # govulncheck 每次都要重新拉取漏洞库；缓存只按版本号与依赖摘要变化。
+      # 缓存未命中只是慢，扫描本身照跑，绝不因为缓存状态跳过。
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        if: matrix.shard_index == 0
+        with:
+          path: ~/.cache/govulncheck
+          key: govulncheck-v1.6.0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('relay/go.sum') }}
+          restore-keys: |
+            govulncheck-v1.6.0-${{ runner.os }}-${{ runner.arch }}-
       - name: Scan relay vulnerabilities
+        if: matrix.shard_index == 0
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
 
   protocol-v2-contract:
+    needs: change_scope
+    if: >-
+      needs.change_scope.outputs.native == 'true' ||
+      needs.change_scope.outputs.protocol == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -482,6 +789,11 @@ jobs:
   architecture-check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # 检查器均为只读扫描，两个 shard 在独立 runner 上并行互不影响。
+    strategy:
+      fail-fast: false
+      matrix:
+        shard_index: [0, 1]
     defaults:
       run:
         working-directory: .
@@ -498,35 +810,56 @@ jobs:
       - name: Install workspace dependencies
         run: dart pub get
       - name: Check agent documentation
+        if: matrix.shard_index == 0
         run: dart run tool/check_agent_docs.dart
       - name: Test agent documentation checker
+        if: matrix.shard_index == 0
         run: dart run test/tool/agent_docs_check_test.dart
       - name: Test runtime diagnostic tools
+        if: matrix.shard_index == 0
         run: dart test test/tool/agent_logs_cli_test.dart test/tool/agent_log_store_test.dart test/tool/agent_log_launcher_test.dart test/tool/android_log_collector_test.dart
       - name: Test CI workflow contract
+        if: matrix.shard_index == 0
         run: dart run test/tool/ci_workflow_test.dart
       - name: Test CI production configuration
+        if: matrix.shard_index == 0
         run: dart run test/tool/ci_production_config_test.dart
       - name: Check Dart file sizes and test roots
+        if: matrix.shard_index == 1
         run: dart run tool/check_file_sizes.dart
       - name: Check telemetry contract generated
+        if: matrix.shard_index == 1
         run: dart run tool/check_telemetry_contract_generated.dart
       - name: Test telemetry contract codegen
+        if: matrix.shard_index == 1
         run: dart run test/tool/telemetry_contract_codegen_test.dart
       - name: Check architecture guard
+        if: matrix.shard_index == 1
         run: dart run tool/architecture_check.dart
       - name: Check module dependencies
+        if: matrix.shard_index == 1
         run: dart run tool/check_module_dependencies.dart
       - name: Check resource owners
+        if: matrix.shard_index == 1
         run: dart run tool/check_resource_owners.dart
       - name: Check compatibility import inventory
+        if: matrix.shard_index == 1
         run: dart run tool/compatibility_check.dart
       - name: Check duplicate implementations
+        if: matrix.shard_index == 1
         run: dart run tool/duplicate_implementation_check.dart
 
   workspace-core-quality:
+    needs: change_scope
+    if: needs.change_scope.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Core 包按 shard 分组并行；各 shard 只写自己包的 .dart_tool，
+    # 独立 runner 之间不存在共享可写路径。
+    strategy:
+      fail-fast: false
+      matrix:
+        shard_index: [0, 1]
     defaults:
       run:
         working-directory: .
@@ -539,37 +872,33 @@ jobs:
       - name: Install workspace dependencies
         run: dart pub get
       - name: Format core packages
-        run: >-
-          dart run melos run format
-          --scope=android_server_widgets
-          --scope=app_core
-          --scope=app_diagnostics
-          --scope=app_ui
-          --scope=connection_core
-          --scope=ssh_core
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=android_server_widgets' ;;
+            *) scopes='--scope=app_core --scope=app_diagnostics --scope=app_ui --scope=app_ui_liquid_glass --scope=connection_core --scope=ssh_core' ;;
+          esac
+          dart run melos run format $scopes
       - name: Analyze core packages
-        run: >-
-          dart run melos run analyze
-          --scope=android_server_widgets
-          --scope=app_core
-          --scope=app_diagnostics
-          --scope=app_ui
-          --scope=connection_core
-          --scope=ssh_core
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=android_server_widgets' ;;
+            *) scopes='--scope=app_core --scope=app_diagnostics --scope=app_ui --scope=app_ui_liquid_glass --scope=connection_core --scope=ssh_core' ;;
+          esac
+          dart run melos run analyze $scopes
       - name: Test core packages
-        run: >-
-          dart run melos run test
-          --scope=android_server_widgets
-          --scope=app_core
-          --scope=app_diagnostics
-          --scope=app_ui
-          --scope=connection_core
-          --scope=ssh_core
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=android_server_widgets' ;;
+            *) scopes='--scope=app_core --scope=app_diagnostics --scope=app_ui --scope=app_ui_liquid_glass --scope=connection_core --scope=ssh_core' ;;
+          esac
+          dart run melos run test $scopes
 
       - name: Measure Android widget Dart coverage
+        if: matrix.shard_index == 0
         working-directory: packages/infrastructure/android_server_widgets
         run: flutter test --no-pub --coverage
       - name: Enforce Android widget Dart per-file coverage
+        if: matrix.shard_index == 0
         working-directory: packages/infrastructure/android_server_widgets
         run: >-
           dart run ../../../apps/ssh_mobile_full/tool/check_coverage.dart
@@ -580,6 +909,13 @@ jobs:
     needs: native-linux-build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # 13 个 Feature 包按测试体量均衡分成 4 片并行；各 shard 只写自己包的
+    # .dart_tool，独立 runner 之间不存在共享可写路径。
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard_index: [0, 1, 2, 3]
     defaults:
       run:
         working-directory: .
@@ -594,55 +930,36 @@ jobs:
       - name: Install workspace dependencies
         run: dart pub get
       - name: Format feature packages
-        run: >-
-          dart run melos run format
-          --scope=feature_ai
-          --scope=feature_connection
-          --scope=feature_developer
-          --scope=feature_lan_share
-          --scope=feature_screen_share
-          --scope=feature_mcp
-          --scope=feature_monitoring
-          --scope=feature_playbook
-          --scope=feature_rag
-          --scope=feature_sftp
-          --scope=feature_system_admin
-          --scope=feature_terminal
-          --scope=feature_webview
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=feature_lan_share' ;;
+            1) scopes='--scope=feature_connection --scope=feature_mcp --scope=feature_playbook --scope=feature_webview' ;;
+            2) scopes='--scope=feature_ai --scope=feature_sftp --scope=feature_system_admin --scope=feature_screen_share' ;;
+            *) scopes='--scope=feature_rag --scope=feature_monitoring --scope=feature_developer --scope=feature_terminal' ;;
+          esac
+          dart run melos run format $scopes
       - name: Analyze feature packages
-        run: >-
-          dart run melos run analyze
-          --scope=feature_ai
-          --scope=feature_connection
-          --scope=feature_developer
-          --scope=feature_lan_share
-          --scope=feature_screen_share
-          --scope=feature_mcp
-          --scope=feature_monitoring
-          --scope=feature_playbook
-          --scope=feature_rag
-          --scope=feature_sftp
-          --scope=feature_system_admin
-          --scope=feature_terminal
-          --scope=feature_webview
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=feature_lan_share' ;;
+            1) scopes='--scope=feature_connection --scope=feature_mcp --scope=feature_playbook --scope=feature_webview' ;;
+            2) scopes='--scope=feature_ai --scope=feature_sftp --scope=feature_system_admin --scope=feature_screen_share' ;;
+            *) scopes='--scope=feature_rag --scope=feature_monitoring --scope=feature_developer --scope=feature_terminal' ;;
+          esac
+          dart run melos run analyze $scopes
       - name: Test feature packages
-        run: >-
-          dart run melos run test
-          --scope=feature_ai
-          --scope=feature_connection
-          --scope=feature_developer
-          --scope=feature_lan_share
-          --scope=feature_screen_share
-          --scope=feature_mcp
-          --scope=feature_monitoring
-          --scope=feature_playbook
-          --scope=feature_rag
-          --scope=feature_sftp
-          --scope=feature_system_admin
-          --scope=feature_terminal
-          --scope=feature_webview
+        run: |
+          case '${{ matrix.shard_index }}' in
+            0) scopes='--scope=feature_lan_share' ;;
+            1) scopes='--scope=feature_connection --scope=feature_mcp --scope=feature_playbook --scope=feature_webview' ;;
+            2) scopes='--scope=feature_ai --scope=feature_sftp --scope=feature_system_admin --scope=feature_screen_share' ;;
+            *) scopes='--scope=feature_rag --scope=feature_monitoring --scope=feature_developer --scope=feature_terminal' ;;
+          esac
+          dart run melos run test $scopes
 
   terminal-smoke-build:
+    needs: change_scope
+    if: needs.change_scope.outputs.terminal == 'true'
     runs-on: windows-latest
     timeout-minutes: 25
     defaults:
@@ -801,6 +1118,7 @@ jobs:
             case "$test_file" in
               test/app/ssh_mobile_app_routes_test.dart|\
               test/app/ssh_mobile_app_shell_test.dart|\
+              test/app/app_shell_keyboard_rebuild_test.dart|\
               test/features/startup/views/startup_screen_test.dart|\
               test/screens/system_admin/system_admin_snapshot_tabs_test.dart|\
               test/services/network/transfer_transport_test.dart|\
@@ -910,6 +1228,30 @@ jobs:
     if: needs.change_scope.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # 每个重文件在独立 runner 上并行；带 coverage 的产物仍是 4 个
+    # （startup、system-admin、app-shell、app-routes），门禁计数不变。
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - isolated_name: startup
+            test_file: test/features/startup/views/startup_screen_test.dart
+            with_coverage: true
+          - isolated_name: system-admin
+            test_file: test/screens/system_admin/system_admin_snapshot_tabs_test.dart
+            with_coverage: true
+          - isolated_name: native-transfer
+            test_file: test/services/network/transfer_transport_test.dart
+            with_coverage: false
+          - isolated_name: app-shell
+            test_file: test/app/ssh_mobile_app_shell_test.dart
+            with_coverage: true
+          - isolated_name: app-routes
+            test_file: test/app/ssh_mobile_app_routes_test.dart
+            with_coverage: true
+          - isolated_name: app-shell-keyboard
+            test_file: test/app/app_shell_keyboard_rebuild_test.dart
+            with_coverage: false
     defaults:
       run:
         working-directory: apps/ssh_mobile_full
@@ -935,93 +1277,31 @@ jobs:
         run: flutter pub get
       - name: Configure isolated Flutter build directory
         run: flutter config --build-dir build/ci-test-isolated
-      - name: Run isolated startup coverage test
+      - name: Run isolated client test
         run: |
           set -euo pipefail
+          coverage_args=()
+          if [ '${{ matrix.with_coverage }}' = 'true' ]; then
+            rm -f "coverage/isolated-${{ matrix.isolated_name }}-lcov.info"
+            coverage_args=(--coverage --coverage-path "coverage/isolated-${{ matrix.isolated_name }}-lcov.info")
+          fi
           for attempt in 1 2; do
-            rm -f coverage/isolated-startup-lcov.info
             if timeout --signal=TERM --kill-after=30s 8m \
-              flutter test --no-pub \
-              --coverage --coverage-path coverage/isolated-startup-lcov.info \
+              flutter test --no-pub "${coverage_args[@]}" \
               --reporter compact --fail-fast --timeout 60s --concurrency 1 \
-              test/features/startup/views/startup_screen_test.dart; then
+              '${{ matrix.test_file }}'; then
               break
             else
               status=$?
             fi
             if [ "$attempt" -eq 2 ]; then exit "$status"; fi
-            echo "Startup coverage test failed or timed out; retrying once."
-          done
-      - name: Run isolated system-admin coverage test
-        run: |
-          set -euo pipefail
-          for attempt in 1 2; do
-            rm -f coverage/isolated-system-admin-lcov.info
-            if timeout --signal=TERM --kill-after=30s 8m \
-              flutter test --no-pub \
-              --coverage --coverage-path coverage/isolated-system-admin-lcov.info \
-              --reporter compact --fail-fast --timeout 60s --concurrency 1 \
-              test/screens/system_admin/system_admin_snapshot_tabs_test.dart; then
-              break
-            else
-              status=$?
-            fi
-            if [ "$attempt" -eq 2 ]; then exit "$status"; fi
-            echo "System-admin coverage test failed or timed out; retrying once."
-          done
-      - name: Run isolated transfer test
-        run: |
-          set -euo pipefail
-          for attempt in 1 2; do
-            if timeout --signal=TERM --kill-after=30s 8m \
-              flutter test --no-pub \
-              --reporter compact --fail-fast --timeout 60s --concurrency 1 \
-              test/services/network/transfer_transport_test.dart; then
-              break
-            else
-              status=$?
-            fi
-            if [ "$attempt" -eq 2 ]; then exit "$status"; fi
-            echo "Transfer test failed or timed out; retrying once."
-          done
-      - name: Run isolated App shell coverage test
-        run: |
-          set -euo pipefail
-          for attempt in 1 2; do
-            rm -f coverage/isolated-app-shell-lcov.info
-            if timeout --signal=TERM --kill-after=30s 8m \
-              flutter test --no-pub \
-              --coverage --coverage-path coverage/isolated-app-shell-lcov.info \
-              --reporter compact --fail-fast --timeout 60s --concurrency 1 \
-              test/app/ssh_mobile_app_shell_test.dart; then
-              break
-            else
-              status=$?
-            fi
-            if [ "$attempt" -eq 2 ]; then exit "$status"; fi
-            echo "App shell coverage test failed or timed out; retrying once."
-          done
-      - name: Run isolated App route coverage test
-        run: |
-          set -euo pipefail
-          for attempt in 1 2; do
-            rm -f coverage/isolated-app-routes-lcov.info
-            if timeout --signal=TERM --kill-after=30s 8m \
-              flutter test --no-pub \
-              --coverage --coverage-path coverage/isolated-app-routes-lcov.info \
-              --reporter compact --fail-fast --timeout 60s --concurrency 1 \
-              test/app/ssh_mobile_app_routes_test.dart; then
-              break
-            else
-              status=$?
-            fi
-            if [ "$attempt" -eq 2 ]; then exit "$status"; fi
-            echo "App route coverage test failed or timed out; retrying once."
+            echo "Isolated ${{ matrix.isolated_name }} test failed or timed out; retrying once."
           done
       - name: Upload isolated coverage
+        if: matrix.with_coverage
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: flutter-coverage-isolated
+          name: flutter-coverage-isolated-${{ matrix.isolated_name }}
           path: apps/ssh_mobile_full/coverage/isolated-*.info
           if-no-files-found: error
 
@@ -1080,7 +1360,9 @@ jobs:
     needs: change_scope
     if: needs.change_scope.outputs.app == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # debug APK + 组件测试 + release APK（A-3 体积记录）都在本 job 内串行，
+    # release 构建（R8 + LTO 后的 Rust 产物）实测需要额外几分钟预算。
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: apps/ssh_mobile_full
@@ -1139,6 +1421,38 @@ jobs:
           ./gradlew :realtime_media_android:testDebugUnitTest --no-daemon --console=plain
       - name: Build Android debug APK
         run: flutter build apk --debug --no-pub
+      # A-3：发布构建体积进 CI。今天 CI 只构建 debug APK，包体增长完全没有可见性。
+      # 这里用发布配置（minify/shrink 由 android/app/build.gradle.kts 决定）跑一次
+      # 真实产物构建，把体积写进 run summary 与一个极小的 JSON artifact。
+      # 刻意**不是**硬门禁：没有基线就设阈值只会造成假红；先积累 2-3 周的实测曲线，
+      # 再由人把阈值补成真正的门禁。
+      - name: Build Android release APK (size visibility)
+        run: >-
+          flutter build apk --release --no-pub
+          --split-debug-info=build/symbols --tree-shake-icons
+      - name: Record release APK size
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          test -f "$apk"
+          size=$(stat -c%s "$apk")
+          mkdir -p build/size-report
+          printf '{"artifact":"app-release.apk","bytes":%s,"commit":"%s"}\n' \
+            "$size" "$GITHUB_SHA" > build/size-report/release-apk-size.json
+          {
+            echo '### Release APK 体积（记录用，非硬门禁）'
+            echo
+            echo '| 产物 | 字节 | MiB |'
+            echo '| --- | ---: | ---: |'
+            echo "| \`app-release.apk\` | $size | $(awk -v n="$size" 'BEGIN{printf "%.2f", n/1048576}') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat build/size-report/release-apk-size.json
+      - name: Upload release size report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-release-apk-size
+          path: build/size-report/release-apk-size.json
+          retention-days: 90
       - name: Test Android widget storage and per-file coverage
         working-directory: apps/ssh_mobile_full/android
         run: ./gradlew :android_server_widgets:verifyWidgetCoverage --no-daemon --console=plain

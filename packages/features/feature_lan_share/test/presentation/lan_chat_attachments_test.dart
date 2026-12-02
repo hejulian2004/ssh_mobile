@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:cross_file/cross_file.dart';
 import 'package:feature_lan_share/feature_lan_share.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -111,7 +112,10 @@ void main() {
       await harness.pump(tester, includeDocuments: false);
       await harness.choose(tester, selection.$1);
       expect(picker.type, selection.$2);
-      expect(harness.viewModel.pathSent, '/fixture/picked.bin');
+      expect(
+        harness.viewModel.pathSent,
+        Uri.file(_PickedFixtureFile.fixturePath).toFilePath(),
+      );
       expect(harness.viewModel.documentPeer, isNull);
     });
   }
@@ -397,34 +401,58 @@ final class _Source implements LanDocumentSource {
   }
 }
 
+/// 假的路径选择器。file_picker 13.x 起 `pickFile` 与 `pickFiles` 不再互相兜底，
+/// 必须覆写 `lan_chat_attachments.dart` 真正调用的 `pickFile`；`path` 由 `uri`
+/// 推导（13.x 的行为），所以断言里用同一个 `Uri` 换算，避免只在某一主机上成立。
 final class _PathPicker extends FilePickerPlatform {
   FileType? type;
   bool cancelled = false;
+
   @override
-  Future<FilePickerResult?> pickFiles({
+  Future<PlatformFile?> pickFile({
     String? dialogTitle,
     String? initialDirectory,
     FileType type = FileType.any,
     List<String>? allowedExtensions,
     Function(FilePickerStatus)? onFileLoading,
     int compressionQuality = 0,
-    bool allowMultiple = false,
-    bool withData = false,
-    bool withReadStream = false,
-    bool lockParentWindow = false,
-    bool readSequential = false,
-    bool cancelUploadOnWindowBlur = true,
-    AndroidSAFOptions? androidSafOptions,
+    AndroidOptions androidOptions = const AndroidOptions(),
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
   }) async {
     this.type = type;
-    return cancelled
-        ? null
-        : FilePickerResult([
-            PlatformFile(
-              name: 'picked.bin',
-              size: 1,
-              path: '/fixture/picked.bin',
-            ),
-          ]);
+    return cancelled ? null : _PickedFixtureFile();
+  }
+}
+
+/// 13.x 的 `PlatformFile` 是抽象基类；这里给一个不会真的读盘的固定夹具文件。
+final class _PickedFixtureFile extends PlatformFile {
+  _PickedFixtureFile();
+
+  static const String fixturePath = '/fixture/picked.bin';
+
+  @override
+  String get name => 'picked.bin';
+
+  @override
+  Uri get uri => Uri.file(fixturePath);
+
+  @override
+  XFile get xFile => XFile(uri.toFilePath(), name: name);
+
+  @override
+  int? lengthSync() => 1;
+
+  @override
+  Future<int?> length() async => 1;
+
+  @override
+  Future<Uint8List> readAsBytes() async => Uint8List(1);
+
+  @override
+  Stream<Uint8List> readAsByteStream() async* {
+    yield Uint8List(1);
   }
 }

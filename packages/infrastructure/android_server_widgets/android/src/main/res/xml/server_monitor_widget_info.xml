@@ -1,7 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ordinary samples reach this Widget through the App's existing monitoring loop,
+  so the framework alarm is deliberately disabled. A device reboot must not
+  manufacture a live state: the saved latest sample remains authoritative.
+  The default span asks for one row of three cells because that is the shape the
+  acceptance fixture proves still renders every reading and the sample time;
+  minHeight and minResizeHeight keep a launcher from shrinking the plate below
+  what this layout can show.
+-->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="130dp" android:minHeight="130dp"
-    android:minResizeWidth="130dp" android:minResizeHeight="130dp"
-    android:targetCellWidth="2" android:targetCellHeight="2"
+    android:minWidth="130dp" android:minHeight="104dp"
+    android:minResizeWidth="130dp" android:minResizeHeight="96dp"
+    android:targetCellWidth="3" android:targetCellHeight="1"
     android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
     android:initialLayout="@layout/server_widget_preview_compact"
     android:previewLayout="@layout/server_widget_preview_compact"

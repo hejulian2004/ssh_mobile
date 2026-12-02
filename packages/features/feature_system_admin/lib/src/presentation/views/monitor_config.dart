@@ -28,20 +28,46 @@ class _MonitorConfigPanelV2 extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Container(
+    final redesigned = appUiStyleOf(context) == AppUiStyle.redesigned;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // 新界面体系：监控顶栏不画 1px 分隔线。分层换成明度差（深色必须把面抬到
+    // surfaceContainerHighest，浅色本就是白面浮在灰页上）+ 一层紧阴影，阴影画在
+    // 表面之外，容器自身仍不透明。开关关闭时下面每个参数都与旧代码逐字一致。
+    return DecoratedBox(
+      key: const ValueKey('monitor-config-toolbar-shadow'),
       decoration: BoxDecoration(
-        color: colorScheme.surface,
-        border: Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
+        boxShadow: redesigned
+            ? [
+                BoxShadow(
+                  color: colorScheme.shadow.withValues(
+                    alpha: isDark ? 0.40 : 0.07,
+                  ),
+                  blurRadius: 10,
+                  offset: const Offset(0, 2),
+                ),
+              ]
+            : null,
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isWide = constraints.maxWidth >= 760;
-          if (isWide) {
-            return _buildDesktopToolbar(context, colorScheme);
-          } else {
-            return _buildMobileToolbar(context, colorScheme);
-          }
-        },
+      child: Container(
+        key: const ValueKey('monitor-config-toolbar'),
+        decoration: BoxDecoration(
+          color: redesigned && isDark
+              ? colorScheme.surfaceContainerHighest
+              : colorScheme.surface,
+          border: redesigned
+              ? null
+              : Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 760;
+            if (isWide) {
+              return _buildDesktopToolbar(context, colorScheme);
+            } else {
+              return _buildMobileToolbar(context, colorScheme);
+            }
+          },
+        ),
       ),
     );
   }
@@ -303,17 +329,23 @@ class _MonitorConfigPanelV2 extends StatelessWidget {
               : CrossFadeState.showSecond,
           secondChild: const SizedBox(width: double.infinity),
           firstChild: Container(
+            key: const ValueKey('monitor-config-drawer'),
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
             decoration: BoxDecoration(
+              // 抽屉已经靠抬高的底色与图表分层，新体系不再补一条 1px 顶线。
               color: colorScheme.surfaceContainerHighest.withValues(
                 alpha: 0.15,
               ),
-              border: Border(
-                top: BorderSide(
-                  color: colorScheme.outlineVariant.withValues(alpha: 0.5),
-                ),
-              ),
+              border: appUiStyleOf(context) == AppUiStyle.redesigned
+                  ? null
+                  : Border(
+                      top: BorderSide(
+                        color: colorScheme.outlineVariant.withValues(
+                          alpha: 0.5,
+                        ),
+                      ),
+                    ),
             ),
             child: LayoutBuilder(
               builder: (context, constraints) => SingleChildScrollView(

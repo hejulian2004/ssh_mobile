@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 import '../theme/app_motion.dart';
+import 'app_card_tokens.dart';
 
 /// 统一骨架屏包装组件。
 ///
@@ -48,14 +49,27 @@ class AppSkeletonizer extends StatelessWidget {
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     final scheme = theme.colorScheme;
 
-    final baseColor = Color.alphaBlend(
-      scheme.primary.withValues(alpha: isDark ? 0.04 : 0.025),
-      scheme.surfaceContainerHighest,
-    );
-    final highlightColor = Color.alphaBlend(
-      scheme.primary.withValues(alpha: isDark ? 0.08 : 0.05),
-      isDark ? scheme.surface : Colors.white.withValues(alpha: 0.85),
-    );
+    final Color baseColor;
+    final Color highlightColor;
+    if (appUiStyleOf(context) == AppUiStyle.redesigned) {
+      // 新界面体系：微光只调**墨量**，不带强调色相，也不拿某个 `surface*` 常量当底。
+      // 骨架可能盖在页面底、内容面或抬高的卡片面上——常量总会撞上同色的一面（深色下
+      // 新体系的卡片面正是 surfaceContainerHighest，写死它骨头就直接隐身）。半透明墨色
+      // 叠加在任意底上都必然产生明度差：墨多=骨头，墨少=光带。
+      baseColor = scheme.onSurface.withValues(alpha: isDark ? 0.10 : 0.07);
+      highlightColor = scheme.onSurface.withValues(
+        alpha: isDark ? 0.02 : 0.015,
+      );
+    } else {
+      baseColor = Color.alphaBlend(
+        scheme.primary.withValues(alpha: isDark ? 0.04 : 0.025),
+        scheme.surfaceContainerHighest,
+      );
+      highlightColor = Color.alphaBlend(
+        scheme.primary.withValues(alpha: isDark ? 0.08 : 0.05),
+        isDark ? scheme.surface : Colors.white.withValues(alpha: 0.85),
+      );
+    }
 
     final effect = reduceMotion
         ? SolidColorEffect(color: baseColor)

@@ -29,6 +29,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the interface switch puts the SFTP list on one content face', (
+    tester,
+  ) async {
+    final fixture = await _SftpScreenFixture.create();
+    addTearDown(fixture.dispose);
+
+    // 旧界面：满幅列表，不许因为新体系而多出内容面。
+    // 两段都必须传真实主题，`ThemeData()` 与 app_ui 主题之间的 TextStyle.lerp 会抛。
+    await tester.pumpWidget(fixture.host(theme: AppTheme.lightThemeFor()));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('app-card-shell')),
+      findsNothing,
+      reason: '开关关闭时 SFTP 必须还是原来的满幅列表',
+    );
+    expect(find.text('notes.md'), findsOneWidget);
+
+    await tester.pumpWidget(
+      fixture.host(
+        theme: AppTheme.lightThemeFor().copyWith(
+          extensions: const [AppUiStyleExtension(AppUiStyle.redesigned)],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('app-card-shell')),
+      findsOneWidget,
+      reason: '新界面：文件列表是一张内容面（行内发丝线保留）',
+    );
+    expect(find.text('notes.md'), findsOneWidget, reason: '换面不许丢内容');
+    expect(find.byKey(const ValueKey('sftp-file-toolbar')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('server selector uses the injected connection catalog', (
     tester,
   ) async {
@@ -289,7 +324,7 @@ final class _SftpScreenFixture {
     );
   }
 
-  Widget host() => MultiProvider(
+  Widget host({ThemeData? theme}) => MultiProvider(
     providers: [
       ChangeNotifierProvider<SftpViewModel>.value(value: viewModel),
       ListenableProvider<SftpSettingsPort>.value(value: settings),
@@ -299,7 +334,12 @@ final class _SftpScreenFixture {
         value: const _FakeSftpHostKeyConfirmation(),
       ),
     ],
-    child: const MaterialApp(home: Scaffold(body: SftpScreen())),
+    child: MaterialApp(
+      theme: theme,
+      // 切换界面体系必须在同一帧生效，否则断言会读到动画中间态的主题。
+      themeAnimationDuration: Duration.zero,
+      home: const Scaffold(body: SftpScreen()),
+    ),
   );
 
   Future<void> dispose() async {

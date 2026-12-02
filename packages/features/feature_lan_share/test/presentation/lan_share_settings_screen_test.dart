@@ -1,3 +1,4 @@
+import 'package:app_ui/app_ui.dart';
 import 'package:feature_lan_share/feature_lan_share.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -127,6 +128,53 @@ void main() {
       expect(settings.lanDeviceAlias, 'My New Device');
     },
   );
+
+  // 界面体系开关在「局域网传输 → 设置」上的落点：开关关闭时旧绘制一根线都不许变，
+  // 打开时分区落到统一内容面，且调用点一行未改。
+  testWidgets('the interface switch flips the LAN settings sections', (
+    tester,
+  ) async {
+    final settings = FakeLanShareSettings();
+    final viewModel = _createViewModel(settings);
+    addTearDown(() {
+      viewModel.dispose();
+      settings.dispose();
+    });
+
+    Widget host(AppUiStyle style) => MultiProvider(
+      providers: [
+        ListenableProvider<LanShareSettingsPort>.value(value: settings),
+        ChangeNotifierProvider<LanShareViewModel>.value(value: viewModel),
+      ],
+      child: MaterialApp(
+        themeAnimationDuration: Duration.zero,
+        theme: AppTheme.lightThemeFor().copyWith(
+          extensions: [AppUiStyleExtension(style)],
+        ),
+        home: const LanShareSettingsScreen(),
+      ),
+    );
+
+    await tester.pumpWidget(host(AppUiStyle.legacy));
+    await _pumpSettingsRoute(tester);
+    expect(
+      find.byKey(const ValueKey('app-card-shell')),
+      findsNothing,
+      reason: '局域网设置：开关关闭时不得出现新体系容器',
+    );
+    expect(find.byType(Card), findsWidgets, reason: '局域网设置：开关关闭时必须还是旧卡片绘制');
+
+    await tester.pumpWidget(host(AppUiStyle.redesigned));
+    await _pumpSettingsRoute(tester);
+    expect(
+      find.byKey(const ValueKey('app-card-shell')),
+      findsWidgets,
+      reason: '局域网设置：分区应落到统一内容面，且不改调用点',
+    );
+    expect(find.byType(Card), findsNothing, reason: '局域网设置：翻面之后不该有旧卡片残留');
+    expect(find.byType(LanShareSettingsScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<void> _pumpSettingsRoute(WidgetTester tester) async {

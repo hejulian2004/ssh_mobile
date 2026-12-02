@@ -21,16 +21,23 @@ class WidgetLaunchActivity : Activity() {
         owner.launch {
             try {
                 val connectionId = MonitorSnapshotStorage.instances(this@WidgetLaunchActivity).connectionFor(widgetId)
-                val launch = packageManager.getLaunchIntentForPackage(packageName)
-                if (launch != null) {
-                    launch.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    if (connectionId != null) {
-                        launch.action = WidgetNavigationInbox.ACTION_OPEN_MONITOR
-                        launch.putExtra(WidgetNavigationInbox.EXTRA_CONNECTION_ID, connectionId)
-                        launch.putExtra(WidgetNavigationInbox.EXTRA_REQUEST_ID, UUID.randomUUID().toString())
+                // A plate is only a navigation hint for a server this App still has.
+                // With nothing behind it, choosing a server is the honest destination;
+                // opening the client home would show a screen unrelated to the tap.
+                val directory = MonitorSnapshotStorage.repository(this@WidgetLaunchActivity).servers()
+                val target = if (connectionId != null && directory.any { it.connectionId == connectionId }) {
+                    packageManager.getLaunchIntentForPackage(packageName)?.apply {
+                        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        action = WidgetNavigationInbox.ACTION_OPEN_MONITOR
+                        putExtra(WidgetNavigationInbox.EXTRA_CONNECTION_ID, connectionId)
+                        putExtra(WidgetNavigationInbox.EXTRA_REQUEST_ID, UUID.randomUUID().toString())
                     }
-                    startActivity(launch)
+                } else {
+                    Intent(this@WidgetLaunchActivity, WidgetConfigurationActivity::class.java)
+                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 }
+                target?.let { startActivity(it) }
             } catch (_: Exception) {
                 // A failed local read or missing launcher target cannot start
                 // a connection or expose unvalidated Intent arguments.

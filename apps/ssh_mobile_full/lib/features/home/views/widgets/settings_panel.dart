@@ -20,41 +20,64 @@ class _SettingsPanel extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
 
+    // 界面体系开关：旧抽屉继续用 Divider 分隔分组（逐像素不变）；
+    // 新体系让每个分组各占一张内容面，分隔交给留白，并让条目高亮与容器同心
+    // （AGENTS §9 同心圆角、§15 少线）。
+    final redesigned = appUiStyleOf(context) == AppUiStyle.redesigned;
+    final sections = <Widget>[
+      _AppearanceSettingsSection(
+        appSnapshot: appSnapshot,
+        strings: strings,
+        settings: settings,
+      ),
+      _SecuritySettingsSection(
+        secretSnapshot: secretSnapshot,
+        strings: strings,
+        settings: settings,
+      ),
+      _FeatureSettingsSection(strings: strings),
+      _BackupSettingsSection(
+        strings: strings,
+        onExport: onExport,
+        onImport: onImport,
+      ),
+      _DeveloperSettingsSection(strings: strings, settings: settings),
+    ];
+    final panelChildren = <Widget>[];
+    for (final (index, section) in sections.indexed) {
+      if (index > 0) {
+        panelChildren.add(
+          redesigned
+              ? const SizedBox(height: AppSpacing.lg)
+              : const Divider(height: 24),
+        );
+      }
+      panelChildren.add(
+        redesigned
+            ? AppCard(
+                variant: AppCardVariant.group,
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                child: section,
+              )
+            : section,
+      );
+    }
+
     return ListTileTheme(
       dense: false,
       minLeadingWidth: 28,
       horizontalTitleGap: 10,
       iconColor: colorScheme.onSurfaceVariant,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-      ),
+      shape: redesigned
+          ? const AppContinuousBorder(radius: AppTheme.radiusLarge)
+          : RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+            ),
       child: DefaultTextStyle.merge(
         style: const TextStyle(fontSize: 14),
         child: ListView(
           padding: EdgeInsets.fromLTRB(18, 14, 18, 20 + bottomInset),
-          children: [
-            _AppearanceSettingsSection(
-              appSnapshot: appSnapshot,
-              strings: strings,
-              settings: settings,
-            ),
-            const Divider(height: 24),
-            _SecuritySettingsSection(
-              secretSnapshot: secretSnapshot,
-              strings: strings,
-              settings: settings,
-            ),
-            const Divider(height: 24),
-            _FeatureSettingsSection(strings: strings),
-            const Divider(height: 24),
-            _BackupSettingsSection(
-              strings: strings,
-              onExport: onExport,
-              onImport: onImport,
-            ),
-            const Divider(height: 24),
-            _DeveloperSettingsSection(strings: strings, settings: settings),
-          ],
+          children: panelChildren,
         ),
       ),
     );
@@ -66,6 +89,8 @@ class _SettingsAppSnapshot {
   final bool isDarkMode;
   final bool oledDark;
   final AppColorPalette colorPalette;
+  final AppVisualStyle visualStyle;
+  final AppUiStyle uiStyle;
   final bool developerMode;
   final bool developerPanelFloating;
 
@@ -74,6 +99,8 @@ class _SettingsAppSnapshot {
     required this.isDarkMode,
     required this.oledDark,
     required this.colorPalette,
+    required this.visualStyle,
+    required this.uiStyle,
     required this.developerMode,
     required this.developerPanelFloating,
   });
@@ -84,6 +111,8 @@ class _SettingsAppSnapshot {
       isDarkMode: settings.isDarkMode,
       oledDark: settings.oledDark,
       colorPalette: settings.colorPalette,
+      visualStyle: settings.visualStyle,
+      uiStyle: settings.uiStyle,
       developerMode: settings.developerMode,
       developerPanelFloating: settings.developerPanelFloating,
     );
@@ -96,6 +125,8 @@ class _SettingsAppSnapshot {
         other.isDarkMode == isDarkMode &&
         other.oledDark == oledDark &&
         other.colorPalette == colorPalette &&
+        other.visualStyle == visualStyle &&
+        other.uiStyle == uiStyle &&
         other.developerMode == developerMode &&
         other.developerPanelFloating == developerPanelFloating;
   }
@@ -104,7 +135,7 @@ class _SettingsAppSnapshot {
   // Keep the value-object hash compact: selectors compare snapshots by value,
   // while all fields remain part of the stable hash contract.
   // dart format off
-  int get hashCode => Object.hash(language, isDarkMode, oledDark, colorPalette, developerMode, developerPanelFloating);
+  int get hashCode => Object.hash(language, isDarkMode, oledDark, colorPalette, visualStyle, uiStyle, developerMode, developerPanelFloating);
   // dart format on
 }
 

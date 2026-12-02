@@ -1,3 +1,4 @@
+import 'package:app_ui/app_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -58,5 +59,44 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(settings.terminalFontFamily, 'JetBrains Mono');
+  });
+
+  // 界面体系开关在「终端设置」上的落点：2 处 AppSectionCard 靠共享构件内部翻面，
+  // 调用点不改；开关关闭时旧绘制必须原样。
+  testWidgets('the interface switch flips the terminal settings sections', (
+    tester,
+  ) async {
+    Widget host(AppUiStyle style) =>
+        ListenableProvider<TerminalSettingsPort>.value(
+          value: settings,
+          child: MaterialApp(
+            themeAnimationDuration: Duration.zero,
+            theme: AppTheme.lightThemeFor().copyWith(
+              extensions: [AppUiStyleExtension(style)],
+            ),
+            home: const TerminalSettingsScreen(),
+          ),
+        );
+
+    await tester.pumpWidget(host(AppUiStyle.legacy));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('app-card-shell')),
+      findsNothing,
+      reason: '终端设置：开关关闭时不得出现新体系容器',
+    );
+    expect(find.byType(Card), findsWidgets, reason: '终端设置：开关关闭时必须还是旧卡片绘制');
+
+    await tester.pumpWidget(host(AppUiStyle.redesigned));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('app-card-shell')),
+      findsWidgets,
+      reason: '终端设置：分区应落到统一内容面，且不改调用点',
+    );
+    expect(find.byType(Card), findsNothing, reason: '终端设置：翻面之后不该有旧卡片残留');
+    // 翻面不许丢控件：主题选择器与字体输入框仍在原位。
+    expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
   });
 }

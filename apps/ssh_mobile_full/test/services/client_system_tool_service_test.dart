@@ -1,9 +1,91 @@
+import 'package:cross_file/cross_file.dart';
+import 'package:feature_sftp/feature_sftp.dart' show SftpService;
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:ssh_mobile/services/app_log_service.dart';
 import 'package:ssh_mobile/services/client_system_tool_service.dart';
+
+/// 文件选择上限与实现同源（`SftpService.maxUploadBytes`），测试不另造数字。
+const int _pickedFileLimitBytes = SftpService.maxUploadBytes;
+
+/// 替 `FilePickerPlatform` 记账的假实现：只用于测试，不给生产类加注入缝隙。
+/// 继承 `FilePickerPlatform` 才能通过 `PlatformInterface` 的 token 校验；基类对
+/// 未实现的方法直接抛 `UnimplementedError`，所以这里只覆写被测代码真正调用的
+/// `pickFile`，误用别的方法会立刻失败而不是静默返回假数据。
+class _RecordingFilePickerPlatform extends FilePickerPlatform {
+  _RecordingFilePickerPlatform(this._result);
+
+  final PlatformFile? _result;
+  int pickCalls = 0;
+
+  @override
+  Future<PlatformFile?> pickFile({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    int compressionQuality = 0,
+    AndroidOptions androidOptions = const AndroidOptions(),
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async {
+    pickCalls += 1;
+    return _result;
+  }
+}
+
+/// file_picker 13.x 的 `PlatformFile` 是抽象基类：大小由 `lengthSync`/`length` 报告，
+/// `path` 由 `uri` 推导。测试用它分别构造「选择器报了大小」和「报不出大小」两种情形，
+/// 并用 [readCalls] 直接断言有没有真的读字节。
+final class _FakePickedFile extends PlatformFile {
+  _FakePickedFile({
+    required this.name,
+    required List<int> bytes,
+    required this.declaredLength,
+    required this.localPath,
+  }) : _bytes = Uint8List.fromList(bytes),
+       uri = Uri.file(localPath);
+
+  @override
+  final String name;
+  @override
+  final Uri uri;
+  final String localPath;
+
+  /// `null` 表示选择器报不出大小。
+  final int? declaredLength;
+  final Uint8List _bytes;
+
+  /// 生产代码真的读了几次字节。
+  int readCalls = 0;
+
+  @override
+  XFile get xFile => XFile(uri.toFilePath(), name: name);
+
+  @override
+  int? lengthSync() => declaredLength;
+
+  @override
+  Future<int?> length() async => declaredLength;
+
+  @override
+  Future<Uint8List> readAsBytes() async {
+    readCalls += 1;
+    return _bytes;
+  }
+
+  @override
+  Stream<Uint8List> readAsByteStream() async* {
+    readCalls += 1;
+    yield _bytes;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -167,6 +249,64 @@ void main() {
         service.pickFile(allowedExtensions: const <String>['txt']),
         throwsA(anything),
       );
+    },
+  );
+
+  test('pickFile rejects an oversized pick before reading any bytes', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final original = FilePickerPlatform.instance;
+    addTearDown(() => FilePickerPlatform.instance = original);
+
+    final picked = _FakePickedFile(
+      name: 'huge.bin',
+      bytes: const <int>[0],
+      declaredLength: _pickedFileLimitBytes + 1,
+      localPath: '/picker-test/huge.bin',
+    );
+    FilePickerPlatform.instance = _RecordingFilePickerPlatform(picked);
+
+    await expectLater(
+      service.pickFile(allowedExtensions: const <String>['bin']),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('too large'),
+        ),
+      ),
+    );
+    // 读前就拒绝：一个字节都不许读——这正是这条优化要守住的性质。
+    expect(picked.readCalls, 0);
+  });
+
+  test(
+    'pickFile keeps reading at the limit and when the size is unknown',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      final original = FilePickerPlatform.instance;
+      addTearDown(() => FilePickerPlatform.instance = original);
+
+      final localPath = Uri.file('/picker-test/small.bin').toFilePath();
+      // 上限本身不是"超限"（严格大于才拒绝）；选择器报不出大小（null）时不臆断。
+      // 两种情况都必须照常把内容读回来。
+      for (final declaredLength in <int?>[_pickedFileLimitBytes, null]) {
+        final picked = _FakePickedFile(
+          name: 'small.bin',
+          bytes: const <int>[1, 2, 3],
+          declaredLength: declaredLength,
+          localPath: localPath,
+        );
+        FilePickerPlatform.instance = _RecordingFilePickerPlatform(picked);
+
+        final result = await service.pickFile(
+          allowedExtensions: const <String>['bin'],
+        );
+        expect(result, isNotNull, reason: 'declaredLength=$declaredLength');
+        expect(result!.name, 'small.bin');
+        expect(result.bytes, const <int>[1, 2, 3]);
+        expect(result.localPath, localPath);
+        expect(picked.readCalls, 1, reason: '上限处与大小未知都要真的读取');
+      }
     },
   );
 

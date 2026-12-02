@@ -103,6 +103,14 @@ final class _AppRuntimeFactoryContext {
   late final feature_lan_share.LanShareModule lanShareModule;
   late final NetworkFacade networkFacade;
 
+  /// 上次能力结论的落盘播种：移交前 await，毫秒级，使首屏期间的同步
+  /// `supportsProtection` 判定有已知值可用。
+  Future<void>? credentialCapabilitySeed;
+
+  /// 本次启动的原生能力复校：权威结论，移交后在后台收敛并回写缓存。
+  /// 记录在案供装配路径与诊断引用；Future 本身由 crypto 持有，不会被丢弃。
+  Future<void>? credentialCapabilityRevalidation;
+
   late final TelemetryDatabase telemetryDatabase;
   late final TelemetryClient telemetryClient;
   late final NetworkTelemetryBridge networkTelemetryBridge;
@@ -131,6 +139,7 @@ final class _AppRuntimeFactoryContext {
       logger.info('Application bootstrap started');
 
       await _prepareCoreResources();
+      StartupInstrumentation.instance.recordMark('factory_core_end');
       // Feature database opening and native network setup are independent
       // composition phases. Overlap them after Core is ready so the runtime
       // handoff does not pay both I/O costs serially. Each phase still owns
@@ -140,7 +149,14 @@ final class _AppRuntimeFactoryContext {
         _prepareFeatureModules(),
         _prepareNetworkResources(),
       ]);
+      StartupInstrumentation.instance.recordMark('factory_parallel_end');
       await _prepareTelemetryResources();
+      StartupInstrumentation.instance.recordMark('factory_telemetry_end');
+      // 能力查询自 Core 阶段起与 Feature/网络/遥测并行，但移交不再等它的原生
+      // 往返：只等上次的落盘结论播种，保证首屏期间的同步 supportsProtection
+      // 判定拿到已知值；本次启动的权威结论由后台复校覆盖并回写（Future 由
+      // crypto 自身持有，进程存活期间继续收敛），凭据操作路径始终 fail-closed。
+      await credentialCapabilitySeed;
 
       final runtime = _buildRuntime();
       cleanup.commit();

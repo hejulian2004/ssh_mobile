@@ -1,0 +1,88 @@
+part of 'app_theme.dart';
+
+/// 可选的「表面渲染」接缝：允许外部皮肤在**不修改组件结构**的前提下，
+/// 替换 app_ui 容器的底板绘制（页面底、卡片、栏、浮层）。
+///
+/// 契约要点：
+/// - app_ui 自身与默认主题**永不**注册本接缝，因此默认渲染路径与本接缝引入
+///   之前完全一致（逐像素不变）。
+/// - 每个方法返回 `null` 表示「不适用，使用 app_ui 现有绘制」；返回非空 Widget
+///   表示「由皮肤负责绘制该底板」，组件的结构、尺寸与语义仍由 app_ui 决定。
+/// - 实现方不得改变子节点布局约束：底板必须保持与默认实现相同的外部尺寸
+///   （页面底填满、卡片无 margin、栏高 [AppSurfaceStyle.barSurface] 的 height）。
+/// - 皮肤实现放在独立包（例如 `app_ui_liquid_glass`），不得写回 app_ui。
+/// - 实现方以 `extends AppSurfaceStyle` 接入：未覆写的接缝自动保持默认绘制，
+///   后续 app_ui 新增接缝时不会破坏既有皮肤。
+abstract class AppSurfaceStyle {
+  const AppSurfaceStyle();
+
+  /// 页面底板：替代 `AppPageSurface` 的 `Material(canvas)`。
+  Widget? pageSurface(BuildContext context, Widget child) => null;
+
+  /// 卡片/分区底板：替代 `AppSectionCard` 与内聚空状态容器的 `Card`。
+  ///
+  /// [radius] 是 app_ui 的默认圆角令牌；皮肤可按自身刻度绘制。
+  Widget? cardSurface(
+    BuildContext context, {
+    required double radius,
+    required Widget child,
+  }) => null;
+
+  /// 栏底板：替代 `AppToolbar` 的底框。实现方负责 [height] 与 [padding]。
+  Widget? barSurface(
+    BuildContext context, {
+    required double height,
+    required EdgeInsetsGeometry padding,
+    required Widget child,
+  }) => null;
+
+  /// 浮层底板：替代 `AppDialog` / `AppBottomSheet` 的容器绘制。
+  ///
+  /// [bottomAnchored] 为 true 时浮层贴住屏幕底边（BottomSheet），实现方应只
+  /// 圆角顶部两角。
+  Widget? overlaySurface(
+    BuildContext context, {
+    required double radius,
+    required Widget child,
+    bool bottomAnchored = false,
+  }) => null;
+}
+
+/// 把 [AppSurfaceStyle] 挂到 [ThemeData.extensions] 上，使其自动传播到路由、
+/// Dialog、BottomSheet、Tooltip 与菜单等 Overlay 子树。
+///
+/// 样式对象是行为而非可插值的颜色，因此 [lerp] 不做过渡：切换视觉风格时
+/// 立即整体替换，与 `themeAnimationDuration: Duration.zero` 的根主题策略一致。
+@immutable
+class AppSurfaceStyleExtension
+    extends ThemeExtension<AppSurfaceStyleExtension> {
+  const AppSurfaceStyleExtension({required this.style});
+
+  final AppSurfaceStyle style;
+
+  @override
+  AppSurfaceStyleExtension copyWith({AppSurfaceStyle? style}) {
+    return AppSurfaceStyleExtension(style: style ?? this.style);
+  }
+
+  @override
+  AppSurfaceStyleExtension lerp(
+    ThemeExtension<AppSurfaceStyleExtension>? other,
+    double t,
+  ) {
+    if (other is AppSurfaceStyleExtension) return other;
+    return this;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is AppSurfaceStyleExtension && other.style == style;
+
+  @override
+  int get hashCode => style.hashCode;
+}
+
+/// 组件内部解析接缝的单一入口；未注册皮肤时返回 `null`。
+AppSurfaceStyle? appSurfaceStyleOf(BuildContext context) {
+  return Theme.of(context).extension<AppSurfaceStyleExtension>()?.style;
+}

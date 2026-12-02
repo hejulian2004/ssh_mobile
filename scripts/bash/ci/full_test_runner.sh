@@ -34,7 +34,8 @@ should_run() {
   local requested
   IFS=',' read -r -a requested_jobs <<< "$ONLY_JOBS"
   for requested in "${requested_jobs[@]}"; do
-    if [[ "$requested" == "$name" ]]; then
+    # 组名（如 workspace-core-quality）选择其全部 *-shard-* 分片。
+    if [[ "$requested" == "$name" || "$name" == "$requested"-shard-* ]]; then
       return 0
     fi
   done

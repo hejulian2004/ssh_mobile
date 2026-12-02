@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:app_notifications/app_notifications.dart';
+import 'package:feature_sftp/feature_sftp.dart' as feature_sftp;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +13,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'app_log_service.dart';
 import 'app_settings.dart';
 import 'background_service.dart';
+import '../utils/picked_file_paths.dart';
 
 abstract interface class ClientSystemToolAdapter {
   Map<String, dynamic> getClientTime();
@@ -80,6 +82,17 @@ class ClientSystemToolService implements ClientSystemToolAdapter {
   static final ClientSystemToolService instance = ClientSystemToolService._();
 
   static const String _channelId = 'ssh_mobile_client_tools';
+
+  /// 选择文件时**读取字节之前**的大小上限。
+  ///
+  /// `pickFile` 把整份文件读进内存再交给 AI 客户端工具（备份导入 / SFTP 上传），
+  /// 超过既有上传上限的文件本来就走不完这条路径；先按 picker 报告的大小拒绝，避免
+  /// 为了回一句"文件过大"而先把几十 MB 读进 UI isolate。上限沿用 SFTP 上传上限
+  /// （`feature_sftp` 公开常量，App 侧唯一的"文件可流经本应用"上限），不另造魔法数。
+  /// picker 报不出大小（0/未知，例如部分 content URI）时不臆断，按原路径继续。
+  static const int _maxPickedFileBytes =
+      feature_sftp.SftpService.maxUploadBytes;
+
   static const MethodChannel _systemChannel = MethodChannel(
     'ssh_mobile/client_system',
   );
@@ -496,11 +509,13 @@ class ClientSystemToolService implements ClientSystemToolAdapter {
     required List<int> bytes,
     String? dialogTitle,
   }) async {
-    final savedPath = await FilePicker.saveFile(
+    final savedUri = await FilePicker.saveFile(
       dialogTitle: dialogTitle ?? (AppStrings(AppLanguage.en).downloadFile),
       fileName: fileName,
       bytes: Uint8List.fromList(bytes),
     );
+    // file_picker 13.x 的 saveFile 返回 `Uri?`；工具回执仍报本地路径文本。
+    final savedPath = savedUri == null ? null : pickedFileUriToPath(savedUri);
     return {
       'execution': 'client',
       'target': 'client_device',
@@ -530,6 +545,13 @@ class ClientSystemToolService implements ClientSystemToolAdapter {
       dialogTitle: dialogTitle,
     );
     if (file == null) return null;
+    // 读前校验：file_picker 13.x 的 `PlatformFile` 没有 size 字段，先取选择器已知的
+    // 长度，取不到再问一次；两者都未知时不臆测，交给下面的字节读取兜底。
+    // 消息里不带文件名与路径（本 App 的文档隐私约束），只说明拒绝原因。
+    final declaredSize = file.lengthSync() ?? await file.length();
+    if (declaredSize != null && declaredSize > _maxPickedFileBytes) {
+      throw StateError('Picked file is too large.');
+    }
     final bytes = await file.readAsBytes();
     return ClientPickedFile(
       name: file.name,

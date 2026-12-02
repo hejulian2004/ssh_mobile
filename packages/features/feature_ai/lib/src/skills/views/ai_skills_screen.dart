@@ -116,7 +116,7 @@ class _AiSkillsScreenState extends State<AiSkillsScreen> {
       );
     }
 
-    return ListView.separated(
+    final list = ListView.separated(
       padding: const EdgeInsets.all(AppSpacing.sm),
       itemCount: skills.length,
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.xs),
@@ -161,6 +161,39 @@ class _AiSkillsScreenState extends State<AiSkillsScreen> {
                 },
         );
       },
+    );
+
+    if (appUiStyleOf(context) != AppUiStyle.redesigned) {
+      // 旧体系：列表直接铺在页面底上，逐像素不变。
+      return list;
+    }
+
+    // 新界面体系：列表统一放进内容面（外层只画一层紧阴影，阴影在表面之外；
+    // 内层不透明 Material + 一档连续曲率），骨架与真实列表共用同一个承载面（§13）。
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.all(AppTheme.compactPagePadding),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+          boxShadow: [
+            BoxShadow(
+              color: colorScheme.shadow.withValues(alpha: dark ? 0.34 : 0.055),
+              blurRadius: 12,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Material(
+          key: const ValueKey('ai-skills-face'),
+          color: dark
+              ? colorScheme.surfaceContainerHighest
+              : colorScheme.surface,
+          shape: const AppContinuousBorder(radius: AppTheme.radiusLarge),
+          clipBehavior: Clip.antiAlias,
+          child: list,
+        ),
+      ),
     );
   }
 }

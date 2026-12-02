@@ -20,6 +20,66 @@ void main() {
     expect(find.byType(Material), findsWidgets);
   });
 
+  testWidgets(
+    'the interface switch reframes contained empty states without lines',
+    (tester) async {
+      // 45 处空状态调用点必须跟着界面体系开关走，且旧画法不许被动过。
+      Widget page(ThemeData? theme) => host(
+        const SizedBox(
+          width: 320,
+          child: AppEmptyState(
+            icon: Icons.inbox_rounded,
+            title: 'No servers yet',
+            message: 'Add a server to start a secure terminal session.',
+            contained: true,
+          ),
+        ),
+        theme: theme,
+      );
+
+      await tester.pumpWidget(page(null));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('app-empty-state-shell')), findsNothing);
+      final legacyBordered = tester
+          .widgetList<Container>(
+            find.descendant(
+              of: find.byType(AppEmptyState),
+              matching: find.byType(Container),
+            ),
+          )
+          .where(
+            (box) =>
+                box.decoration is BoxDecoration &&
+                (box.decoration! as BoxDecoration).border != null,
+          );
+      expect(legacyBordered, isNotEmpty, reason: '旧画法必须还是带边框的盒子，开关没打开时不许变');
+
+      await tester.pumpWidget(
+        page(
+          AppTheme.lightThemeFor().copyWith(
+            extensions: const [AppUiStyleExtension(AppUiStyle.redesigned)],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final shell = tester.widget<Container>(
+        find.byKey(const ValueKey('app-empty-state-shell')),
+      );
+      final decoration = shell.decoration! as ShapeDecoration;
+      expect(
+        (decoration.shape as AppContinuousBorder).side,
+        BorderSide.none,
+        reason: '少线：空状态不再画边框，靠内容面与阴影分层',
+      );
+      expect(decoration.shadows, hasLength(1));
+      expect(find.text('No servers yet'), findsOneWidget);
+      expect(
+        find.text('Add a server to start a secure terminal session.'),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('compact empty state keeps content and action visible', (
     tester,
   ) async {

@@ -59,6 +59,7 @@ extension SftpServiceTransferUploads on SftpService {
 
       const chunkSize = 256 * 1024; // 256KB chunks
       int offset = 0;
+      var lastProgressNotify = DateTime.now();
 
       while (offset < totalSize) {
         if (_cancelTransferId == transferId) {
@@ -75,7 +76,12 @@ extension SftpServiceTransferUploads on SftpService {
         offset += chunk.length;
 
         _activeTransfer = transfer.copyWith(bytesTransferred: offset);
-        notifyListeners();
+        final elapsed = DateTime.now().difference(lastProgressNotify);
+        if (elapsed >= _sftpProgressNotifyInterval ||
+            (totalSize > 0 && offset == totalSize)) {
+          lastProgressNotify = DateTime.now();
+          notifyListeners();
+        }
       }
 
       _directoryCache.invalidate(

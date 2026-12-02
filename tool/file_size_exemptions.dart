@@ -57,6 +57,13 @@ const fileSizeExemptions = <String, FileSizeExemption>{
         reviewedOn: '2026-09-02',
         expiresOn: '2027-03-31',
       ),
+  'apps/ssh_mobile_full/lib/features/home/views/widgets/settings_sections.dart':
+      FileSizeExemption(
+        owner: 'module-maintainer',
+        reason: 'Existing settings sections; split by section responsibility.',
+        reviewedOn: '2026-12-02',
+        expiresOn: '2027-03-31',
+      ),
   'apps/ssh_mobile_full/lib/services/ai_storage/ai_settings_ops.dart':
       FileSizeExemption(
         owner: 'module-maintainer',
@@ -112,6 +119,18 @@ const fileSizeExemptions = <String, FileSizeExemption>{
         reviewedOn: '2026-09-02',
         expiresOn: '2027-03-31',
       ),
+  'packages/core/app_ui/lib/src/widgets/app_card.dart': FileSizeExemption(
+    owner: 'module-maintainer',
+    reason: 'Existing AppCard family; split card shell and row into own files.',
+    reviewedOn: '2026-12-02',
+    expiresOn: '2027-03-31',
+  ),
+  'packages/core/app_ui/lib/src/widgets/app_surface.dart': FileSizeExemption(
+    owner: 'module-maintainer',
+    reason: 'Existing surface catalog; split header/section/empty-state roles.',
+    reviewedOn: '2026-12-02',
+    expiresOn: '2027-03-31',
+  ),
   'packages/core/app_ui/lib/src/widgets/app_server_selector.dart':
       FileSizeExemption(
         owner: 'module-maintainer',

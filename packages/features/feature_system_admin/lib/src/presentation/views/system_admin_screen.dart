@@ -878,6 +878,35 @@ class _AdminListSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    if (appUiStyleOf(context) == AppUiStyle.redesigned) {
+      // 新界面体系：同一壳服务 端口/服务/用户/会话 四个 Tab，
+      // 去掉 1px 边框，靠内容面底色 + 一层紧阴影与 iOS 连续曲率分层。
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      const shape = AppContinuousBorder(radius: AppTheme.radiusLarge);
+      return DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: shape,
+          shadows: [
+            BoxShadow(
+              color: colorScheme.shadow.withValues(
+                alpha: isDark ? 0.34 : 0.055,
+              ),
+              blurRadius: 12,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Material(
+          color: isDark
+              ? colorScheme.surfaceContainerHighest
+              : colorScheme.surface,
+          shape: shape,
+          clipBehavior: Clip.antiAlias,
+          child: child,
+        ),
+      );
+    }
+
     return Material(
       color: colorScheme.surface,
       shape: RoundedRectangleBorder(

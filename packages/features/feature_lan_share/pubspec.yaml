@@ -23,7 +23,7 @@ dependencies:
   disk_space_2: ^1.0.13
   drift: ^2.34.3
   drift_flutter: ^0.3.1
-  file_picker: ^12.0.0-beta.7
+  file_picker: ^13.4.1
   flutter_secure_storage: ^10.3.1
   gal: ^2.3.3
   gpt_markdown: ^1.1.8
@@ -36,12 +36,15 @@ dependencies:
   provider: ^6.1.5+1
   qr_flutter: ^4.1.0
   share_handler: ^0.0.25
+  sqlite3: ^3.5.1
   uuid: ^4.6.0
   webview_flutter: ^4.14.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # 测试里的假 PlatformFile 需要实现 PlatformFile.xFile（XFile 来自 cross_file）。
+  cross_file: ^0.3.5
   build_runner: ^2.15.1
   drift_dev: ^2.34.5
   flutter_lints: ^6.0.0

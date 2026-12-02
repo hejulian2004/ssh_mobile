@@ -457,4 +457,57 @@ void _verifyFullTestScripts(Directory root) {
     powerShellJobs.contains("'typecheck:tests'"),
     'full_test_jobs.ps1 必须运行 Front test TypeScript gate',
   );
+
+  // 全量测试的 Feature/Core/SDK 池与 CI workflow 的 shard matrix 同步拆分；
+  // 本地默认串行调度，仅在 FULL_TEST_WORKSPACE_SHARDS_PARALLEL=1 时并行，
+  // 且各 shard 的包作用域互不相交，不共享可写路径。
+  _expect(
+    bashJobs.contains('features_shard_scopes') &&
+        bashJobs.contains('job_features_shard') &&
+        bashJobs.contains('job_core_shard') &&
+        bashJobs.contains('job_sdk_shard'),
+    'full_test_jobs.sh 必须提供与 CI matrix 对应的 shard 作用域分区函数',
+  );
+  _expect(
+    powerShellJobs.contains(r'function JobSdk([int]$Shard)') &&
+        powerShellJobs.contains(r'function JobCore([int]$Shard)') &&
+        powerShellJobs.contains(r'function JobFeatures([int]$Shard)'),
+    'full_test_jobs.ps1 必须提供与 CI matrix 对应的 shard 参数化 job',
+  );
+  // 本地聚合 CI 与 CI matrix 同步拆分：bash 入口用 run_shard_group 声明每个
+  // shard 组，PowerShell 调度（full_test.ps1 + full_test_runner.ps1）以显式
+  // Batch 名单暴露同名分片；并行调度默认关闭，只由
+  // FULL_TEST_WORKSPACE_SHARDS_PARALLEL 显式开启（文件锁安全优先）。
+  final powerShellScheduling =
+      powerShellFullTest +
+      File(
+        '${root.path}/scripts/powershell/ci/full_test_runner.ps1',
+      ).readAsStringSync();
+  final bashConfig = File(
+    '${root.path}/scripts/bash/ci/full_test_config.sh',
+  ).readAsStringSync();
+  for (final group in const <String, String>{
+    'sdk-dart-quality': 'job_sdk_shard 2',
+    'workspace-core-quality': 'job_core_shard 2',
+    'workspace-features-quality': 'job_features_shard 4',
+  }.entries) {
+    _expect(
+      bashFullTest.contains('run_shard_group ${group.key} ${group.value}'),
+      'full_test.sh 必须通过 run_shard_group 暴露 ${group.key} 分片 job',
+    );
+    final scopeCount = int.parse(group.value.split(' ').last);
+    final shardNames = List<String>.generate(
+      scopeCount,
+      (index) => "'${group.key}-shard-$index'",
+    ).join(',');
+    _expect(
+      powerShellScheduling.contains('Batch @($shardNames)'),
+      'PowerShell 调度必须以同名分片 job 暴露 ${group.key}（与 bash 同步）',
+    );
+  }
+  _expect(
+    bashConfig.contains('FULL_TEST_WORKSPACE_SHARDS_PARALLEL') &&
+        powerShellScheduling.contains('FULL_TEST_WORKSPACE_SHARDS_PARALLEL'),
+    '本地 workspace shard 并行调度必须由 FULL_TEST_WORKSPACE_SHARDS_PARALLEL 显式开启',
+  );
 }

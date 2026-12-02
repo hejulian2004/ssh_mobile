@@ -1,4 +1,4 @@
-最新更新时间：2026-10-29
+最新更新时间：2026-11-28
 
 # feature_lan_share
 
@@ -160,6 +160,8 @@ Control 只暴露 V2 pairing/upload contract。
 - 依赖：`app_core`、`app_ui`、`network_sdk` 及 LAN 直接插件。运行时准备走
   `LanShareNetworkRuntimePort`，不依赖 `network_transport`。
 - 数据库：`LanShareModule` 独占 `lan_share.db`，只存历史和非秘密配对 metadata。
+  Android 上执行器留在当前 isolate（`openLanShareDatabaseExecutor`）：drift_flutter 每库
+  `Isolate.spawn` 一个 worker 是冷启动地板；文件名与存储位置不变，其它平台仍走 drift_flutter。
 - 生命周期与资源 Owner：Module 负责数据库、历史 Repository、Receiver、TrustStore
   和 `LanNativePeerRegistry`；Receiver 内部 Relay Owner 负责 Relay Timer、credential
   client 和事件订阅，Module 仍负责等待两者关闭及 WebSocket/HTTPS 资源；

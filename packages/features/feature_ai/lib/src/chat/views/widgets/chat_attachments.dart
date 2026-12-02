@@ -41,8 +41,10 @@ class ChatAttachmentPicker {
     AiChatViewModel viewModel,
   ) async {
     try {
-      final result = await FilePicker.pickFiles(type: FileType.image);
-      if (result == null || result.files.isEmpty) return;
+      // file_picker 13.x：pickFiles 直接返回 List，取消时是空列表（FilePickerResult
+      // 已不存在）。
+      final files = await FilePicker.pickFiles(type: FileType.image);
+      if (files.isEmpty) return;
 
       final settings = await viewModel.loadAiConnectionSettings();
       final maxBytes =
@@ -54,13 +56,15 @@ class ChatAttachmentPicker {
         viewModel.pendingAttachments,
       );
 
-      for (final file in result.files) {
+      for (final file in files) {
         if (viewModel.pendingAttachments.length >=
             AiAttachmentBudget.maxAttachmentCount) {
           break;
         }
-        if (file.size == 0) continue;
-        if (file.size > maxBytes || file.size > remainingBytes) {
+        final declaredSize = await _declaredSize(file);
+        if (declaredSize == 0) continue;
+        if (declaredSize != null &&
+            (declaredSize > maxBytes || declaredSize > remainingBytes)) {
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -107,8 +111,8 @@ class ChatAttachmentPicker {
     AiChatViewModel viewModel,
   ) async {
     try {
-      final result = await FilePicker.pickFiles();
-      if (result == null || result.files.isEmpty) return;
+      final files = await FilePicker.pickFiles();
+      if (files.isEmpty) return;
 
       final settings = await viewModel.loadAiConnectionSettings();
       final maxBytes =
@@ -120,13 +124,15 @@ class ChatAttachmentPicker {
         viewModel.pendingAttachments,
       );
 
-      for (final file in result.files) {
+      for (final file in files) {
         if (viewModel.pendingAttachments.length >=
             AiAttachmentBudget.maxAttachmentCount) {
           break;
         }
-        if (file.size == 0) continue;
-        if (file.size > maxBytes || file.size > remainingBytes) {
+        final declaredSize = await _declaredSize(file);
+        if (declaredSize == 0) continue;
+        if (declaredSize != null &&
+            (declaredSize > maxBytes || declaredSize > remainingBytes)) {
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -166,6 +172,12 @@ class ChatAttachmentPicker {
       );
     }
   }
+
+  /// file_picker 13.x 的 `PlatformFile` 不再有 `size` 字段：先取选择器已经报出的
+  /// 长度（`lengthSync()`），拿不到再问一次（`length()`）。返回 `null` 只表示
+  /// 「大小未知」，调用方不得据此臆测大小——此时仍按读到的字节数走既有上限校验。
+  static Future<int?> _declaredSize(PlatformFile file) async =>
+      file.lengthSync() ?? await file.length();
 
   static String _guessMimeType(
     String fileName, {

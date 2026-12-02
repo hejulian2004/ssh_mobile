@@ -7,6 +7,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:animations/animations.dart';
 
+part 'app_surface_style.dart';
 part 'app_theme_extensions.dart';
 part 'app_theme_components.dart';
 part 'app_theme_variants.dart';

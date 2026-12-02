@@ -69,6 +69,45 @@ final _kPlaceholderSftpEntries = [
   ),
 ];
 
+/// 界面体系开关下的文件列表承载面。
+///
+/// 新体系把列表放进**一张内容面**（iOS inset-grouped 的读法）：外层留白 + 内容面
+/// 负责分层，行内的发丝线仍作为密集表的行分隔保留（AGENTS §15「线条只保留两处」）。
+/// 旧体系原样返回满幅列表，逐像素不变。
+///
+/// 这里不用 `AppCard`：它把子件放进 Column，会让 `ListView` 拿到无界的纵向空间。
+/// 阴影画在表面之外——外层 `DecoratedBox` 画阴影，内层 `Material` 画不透明底色。
+///
+/// 骨架屏必须走同一个承载面，否则骨架消失时会产生布局跳变（AGENTS §13）。
+Widget _sftpListSurface({required BuildContext context, required Widget list}) {
+  if (appUiStyleOf(context) != AppUiStyle.redesigned) return list;
+  final theme = Theme.of(context);
+  final colors = theme.colorScheme;
+  final dark = theme.brightness == Brightness.dark;
+  return Padding(
+    padding: const EdgeInsets.all(AppSpacing.md),
+    child: DecoratedBox(
+      key: const ValueKey('app-card-shell'),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+        boxShadow: [
+          BoxShadow(
+            color: colors.shadow.withValues(alpha: dark ? 0.34 : 0.055),
+            blurRadius: 12,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: dark ? colors.surfaceContainerHighest : colors.surface,
+        shape: const AppContinuousBorder(radius: AppTheme.radiusLarge),
+        clipBehavior: Clip.antiAlias,
+        child: list,
+      ),
+    ),
+  );
+}
+
 class _SftpEntryList extends StatelessWidget {
   final SftpStrings strings;
   final SftpViewModel sftp;
@@ -117,44 +156,51 @@ class _SftpEntryList extends StatelessWidget {
       );
     }
 
-    return ListView.builder(
-      scrollCacheExtent: const ScrollCacheExtent.pixels(900.0),
-      padding: EdgeInsets.fromLTRB(
-        12 * scale,
-        12 * scale,
-        12 * scale,
-        28 * scale + MediaQuery.viewPaddingOf(context).bottom,
+    // 新体系下面本身已提供左右留白，列表内边距相应收起，避免双层缩进。
+    final inset = appUiStyleOf(context) == AppUiStyle.redesigned
+        ? 0.0
+        : 12 * scale;
+    return _sftpListSurface(
+      context: context,
+      list: ListView.builder(
+        scrollCacheExtent: const ScrollCacheExtent.pixels(900.0),
+        padding: EdgeInsets.fromLTRB(
+          inset,
+          12 * scale,
+          inset,
+          28 * scale + MediaQuery.viewPaddingOf(context).bottom,
+        ),
+        itemCount: entries.length,
+        itemBuilder: (context, index) {
+          final entry = entries[index];
+          final meta = entryMeta(strings, entry);
+          return RepaintBoundary(
+            key: ValueKey('${entry.connectionId}:${entry.path}'),
+            child: Builder(
+              builder: (innerContext) {
+                return _SftpEntryTile(
+                  strings: strings,
+                  entry: entry,
+                  meta: meta,
+                  busy: busy,
+                  useHero: entries.length <= 100,
+                  onTap: busy
+                      ? null
+                      : entry.isDirectory
+                      ? () => sftp.openPath(entry.path)
+                      : () => onEntryAction(innerContext, 'view', entry),
+                  onLongPress: busy
+                      ? null
+                      : () => _showContextMenu(innerContext, entry),
+                  onSelected: (action) =>
+                      onEntryAction(innerContext, action, entry),
+                  menuBuilder: (_) => _buildMenuItems(innerContext, entry),
+                );
+              },
+            ),
+          );
+        },
       ),
-      itemCount: entries.length,
-      itemBuilder: (context, index) {
-        final entry = entries[index];
-        final meta = entryMeta(strings, entry);
-        return RepaintBoundary(
-          key: ValueKey('${entry.connectionId}:${entry.path}'),
-          child: Builder(
-            builder: (innerContext) {
-              return _SftpEntryTile(
-                strings: strings,
-                entry: entry,
-                meta: meta,
-                busy: busy,
-                useHero: entries.length <= 100,
-                onTap: busy
-                    ? null
-                    : entry.isDirectory
-                    ? () => sftp.openPath(entry.path)
-                    : () => onEntryAction(innerContext, 'view', entry),
-                onLongPress: busy
-                    ? null
-                    : () => _showContextMenu(innerContext, entry),
-                onSelected: (action) =>
-                    onEntryAction(innerContext, action, entry),
-                menuBuilder: (_) => _buildMenuItems(innerContext, entry),
-              );
-            },
-          ),
-        );
-      },
     );
   }
 
@@ -250,35 +296,42 @@ class _SftpDirectoryLoadingState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scale = mobileUiScaleOf(context);
+    final inset = appUiStyleOf(context) == AppUiStyle.redesigned
+        ? 0.0
+        : 12 * scale;
     return AppSkeletonizer(
       key: const ValueKey('sftp-directory-loading'),
       enabled: true,
       semanticsLabel: strings.loadingDirectory,
-      child: ListView.builder(
-        physics: const NeverScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(
-          12 * scale,
-          12 * scale,
-          12 * scale,
-          28 * scale + MediaQuery.viewPaddingOf(context).bottom,
+      // 与真实列表同一承载面：骨架消失时不产生布局跳变。
+      child: _sftpListSurface(
+        context: context,
+        list: ListView.builder(
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            inset,
+            12 * scale,
+            inset,
+            28 * scale + MediaQuery.viewPaddingOf(context).bottom,
+          ),
+          itemCount: _kPlaceholderSftpEntries.length,
+          itemBuilder: (context, index) {
+            final entry = _kPlaceholderSftpEntries[index];
+            return _SftpEntryTile(
+              strings: strings,
+              entry: entry,
+              meta: entry.isDirectory
+                  ? 'Directory · 4 KB'
+                  : '12.4 KB · 2026-09-01',
+              busy: true,
+              useHero: false,
+              onTap: null,
+              onLongPress: null,
+              onSelected: (_) {},
+              menuBuilder: (_) => const [],
+            );
+          },
         ),
-        itemCount: _kPlaceholderSftpEntries.length,
-        itemBuilder: (context, index) {
-          final entry = _kPlaceholderSftpEntries[index];
-          return _SftpEntryTile(
-            strings: strings,
-            entry: entry,
-            meta: entry.isDirectory
-                ? 'Directory · 4 KB'
-                : '12.4 KB · 2026-09-01',
-            busy: true,
-            useHero: false,
-            onTap: null,
-            onLongPress: null,
-            onSelected: (_) {},
-            menuBuilder: (_) => const [],
-          );
-        },
       ),
     );
   }
