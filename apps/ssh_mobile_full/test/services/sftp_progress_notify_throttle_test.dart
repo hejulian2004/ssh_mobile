@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:connection_core/connection_core.dart';
-import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
