@@ -1,4 +1,4 @@
-Last updated: 2026-10-29
+Last updated: 2026-12-02
 
 # android_server_widgets
 
@@ -35,11 +35,29 @@ An empty directory offers to open SSH Mobile to add a connection. Configuration
 starts cancelled and reports success only after persisting the chosen instance
 and requesting its first Glance update. Cancelling changes no instance mapping.
 
-Responsive layouts cover compact 2×2 and expanded 4×2 home-screen grids. These
-are launcher grid descriptions; the layouts respond to actual available dp.
-Both show CPU, memory, total network throughput, total disk I/O and sample time;
-the expanded layout also shows CPU/memory progress. They follow system light or
-dark mode. Names may truncate; metrics remain visible with larger fonts.
+The default placement is one wide strip (three cells across, one cell deep) and it
+also serves a taller two-row cell or a 130dp square; those are launcher grid
+descriptions, and the layouts respond to actual available dp. Every form shows
+CPU, memory, total network throughput, total disk I/O and sample time.
+Names may truncate; metrics remain visible with larger fonts.
+The picker thumbnail and the layout shown before the first update reuse the
+compact preview, and a launcher draws that in its own box rather than at the
+placed size, so the thumbnail is only an approximation of the plate.
+
+The plate is the App's liquid-glass material translated into RemoteViews: a
+tinted translucent surface, a top rim highlight, a bottom inner shadow and a 1dp
+hairline, at that ladder's 20dp radius. RemoteViews cannot sample a backdrop, so
+the plate has no blur or refraction and its tint stays opaque enough to read over
+a bright wallpaper; a device below API 24 gets the plain tint from `drawable/`
+because platform gradients there ignore alpha stops. Readings and the status lamp
+follow the App's alert ramp — green below 70%, amber from 70%, coral from 95%,
+neutral ink with an empty rail when a reading is unknown — and colour is never
+the only signal: the status word states the same fact in words. Text scales to the
+cell after the launcher's own plate inset is subtracted, so a one-cell strip keeps
+all four readings and the absolute time; a cell that cannot carry the rails at the
+current text scale drops the rails before it drops a reading or the sample time.
+Glance truncates any container above ten children, so a new row belongs
+inside a nested container rather than beside the root column's others.
 
 Each instance selects its own server. Deleting an instance removes only its
 mapping and never stops monitoring or removes another instance's data. Import
@@ -49,7 +67,12 @@ state. Configuration and rendering only read the safe native cache.
 Clicking opens the existing Flutter client through a private native launch
 Activity. The App route host waits for startup and validates the ID again;
 missing servers return to the home route. Intent hints never start SSH,
-monitoring or a remote action.
+monitoring or a remote action. A plate with no server behind it — never
+configured, or bound to a server this App no longer has — opens the server
+selection for that instance instead of a client home that has nothing of this
+Widget to show, and it still carries only its own Widget ID. That routing reads
+the native instance and directory caches, so it is device-validated with the
+other Activity calls and never authorizes anything by itself.
 
 After a successful snapshot write, the native dispatcher explicitly updates
 Glance instances mapped to changed servers. Its pure planner coalesces ordinary
@@ -169,15 +192,19 @@ adb -s <development-emulator> shell am instrument -w com.example.ssh_mobile.test
 ```
 
 The fixture checks provider discovery, native configuration cancel/select,
-compact/expanded cached rendering, the 130 dp minimum at font scale 2,
-larger-font night rendering, instance
-isolation/deletion and launching the existing Flutter Activity. It captures
+compact/expanded cached rendering, the 130 dp minimum at font scale 2, the
+271 × 104 dp one-cell strip, larger-font night rendering, instance
+isolation/deletion, launching the existing Flutter Activity, and that a plate
+whose server has left the directory opens server selection instead. It captures
 only its synthetic host views to the App's external cache, including
 `widget-fixture-compact.png`, `widget-fixture-compact-minimum-large-font.png`,
-`widget-fixture-expanded-mid-grid.png` and `widget-fixture-expanded-large-night.png`.
-The 260 dp expanded case also checks both progress bars. The active composition
+`widget-fixture-expanded-mid-grid.png`, `widget-fixture-strip-default.png`
+and `widget-fixture-expanded-large-night.png`.
+The 260 dp expanded and one-cell strip cases also check both progress bars. The active composition
 must retain its CPU reading through the fifteen-second ordinary-sample budget,
 then display the next persisted sample and an immediate failure/recovery state.
+A failed case reports the fixed assertion text plus the static names of the
+checks that already passed, and a cleanup refusal never hides the first failure.
 Device font scale and night mode are
 temporarily changed on the selected development emulator and restored in cleanup.
 It runs cached rendering before opening any Flutter Activity. This complements

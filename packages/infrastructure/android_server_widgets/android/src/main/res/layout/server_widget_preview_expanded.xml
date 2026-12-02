@@ -1,19 +1,53 @@
+<!-- Picker thumbnail for the wide form: rails plus the four readings. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:padding="12dp"
+    android:orientation="vertical" android:padding="18dp"
     android:background="@drawable/server_widget_surface">
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="@string/server_widget_preview_title" android:textColor="@color/server_widget_text"
-        android:textSize="14sp" android:textStyle="bold" android:maxLines="1" />
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-            android:text="CPU    —" android:textColor="@color/server_widget_blue" android:textSize="14sp" />
-        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-            android:text="RAM    —" android:textColor="@color/server_widget_cyan" android:textSize="14sp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="@string/server_widget_preview_title" android:textColor="@color/server_widget_text"
+            android:textSize="12sp" android:textStyle="bold" android:letterSpacing="0.02"
+            android:maxLines="1" android:ellipsize="end" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:paddingStart="6dp" android:text="@string/server_widget_signal"
+            android:textColor="@color/server_widget_muted" android:textSize="10sp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:paddingStart="5dp" android:text="@string/server_widget_status_not_configured"
+            android:textColor="@color/server_widget_muted" android:textSize="10sp" android:maxLines="1" />
     </LinearLayout>
+    <Space android:layout_width="match_parent" android:layout_height="7dp" />
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="NET    —      I/O    —" android:textColor="@color/server_widget_text" android:textSize="12sp" />
+        android:text="@string/server_widget_cpu" android:textColor="@color/server_widget_muted"
+        android:textSize="11sp" android:letterSpacing="0.07" />
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="@string/server_widget_status_not_configured"
-        android:textColor="@color/server_widget_muted" android:textSize="10sp" />
+        android:text="@string/server_widget_unknown" android:textColor="@color/server_widget_text"
+        android:textSize="16sp" android:textStyle="bold" />
+    <ProgressBar android:layout_width="match_parent" android:layout_height="3dp"
+        android:layout_marginTop="3dp" android:minHeight="3dp" android:max="100" android:progress="0"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:progressTint="@color/server_widget_ok"
+        android:progressBackgroundTint="@color/server_widget_track" />
+    <Space android:layout_width="match_parent" android:layout_height="7dp" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/server_widget_memory" android:textColor="@color/server_widget_muted"
+        android:textSize="11sp" android:letterSpacing="0.07" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/server_widget_unknown" android:textColor="@color/server_widget_text"
+        android:textSize="16sp" android:textStyle="bold" />
+    <ProgressBar android:layout_width="match_parent" android:layout_height="3dp"
+        android:layout_marginTop="3dp" android:minHeight="3dp" android:max="100" android:progress="0"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:progressTint="@color/server_widget_ok"
+        android:progressBackgroundTint="@color/server_widget_track" />
+    <Space android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="@string/server_widget_network" android:textColor="@color/server_widget_muted"
+            android:textSize="10sp" android:letterSpacing="0.07" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="@string/server_widget_disk" android:textColor="@color/server_widget_muted"
+            android:textSize="10sp" android:letterSpacing="0.07" />
+    </LinearLayout>
 </LinearLayout>

@@ -1,4 +1,4 @@
-Last updated: 2026-10-29
+Last updated: 2026-12-02
 
 # android_server_widgets maintenance contract
 
@@ -35,12 +35,17 @@ Last updated: 2026-10-29
   Glance composition owns both DataStore Flow collections and the native
   configuration callback; cancel/unregister them on composition disposal.
   Font-scale changes must recompose live responsive variants, without a Timer
-  or a process-global UI observer.
+  or a process-global UI observer. Glance silently truncates any container above
+  ten children, so nested composables emit one container, not several siblings;
+  RemoteViews text supports neither overflow modes nor letter spacing, so fit
+  text by size and weight only.
 - Persist only the selected ID for each real Widget instance. Cancellation does
   not configure it; deletion removes only that mapping. Revalidate the safe
   directory on save and the App's current Connection directory on navigation.
   Imported configuration invalidates old selections. A click is a navigation
-  hint only and never authorizes a connection, command or monitoring start.
+  hint only and never authorizes a connection, command or monitoring start; with
+  no server behind the instance it opens selection instead of a client home that
+  cannot show this Widget.
 - A persisted snapshot requires an explicit Glance update. Use the pure refresh
   planner for targeted fifteen-second sample coalescing and immediate state,
   first-sample, name and deletion updates. Active Flow collection applies the

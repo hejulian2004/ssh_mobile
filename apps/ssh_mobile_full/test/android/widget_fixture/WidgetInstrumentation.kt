@@ -70,9 +70,12 @@ class WidgetInstrumentation : Instrumentation() {
             })
             finish(Activity.RESULT_OK, results)
         } catch (failure: Throwable) {
-            // Report only the fixed assertion text, never platform exception detail.
+            // Report only the fixed assertion text and the static identifiers of the
+            // checks that already passed, never platform exception detail.
             val fixtureLine = failure.stackTrace.firstOrNull { it.className == javaClass.name }?.lineNumber
-            results.putString("stream", "Widget fixture failed: ${if (failure is AssertionError) failure.message else failure.javaClass.simpleName} at fixture line $fixtureLine\n")
+            val completed = results.keySet().sorted().joinToString(",")
+            results.putString("stream", "Widget fixture failed: ${if (failure is AssertionError) failure.message else failure.javaClass.simpleName}" +
+                " at fixture line $fixtureLine; completed=$completed\n")
             finish(Activity.RESULT_CANCELED, results)
         }
     }
@@ -130,6 +133,7 @@ class WidgetInstrumentation : Instrumentation() {
         val ids = mutableListOf<Int>()
         val ownedIds = mutableSetOf<Int>()
         var session: String? = null
+        var bodyFailure: Throwable? = null
         try {
             runOnMainSync { host.startListening() }
             repeat(3) {
@@ -203,6 +207,9 @@ class WidgetInstrumentation : Instrumentation() {
             verifyLayout(host, manager, info, ids[0], 130, 130, 2f, false, "compact-minimum-large-font")
             verifyLayout(host, manager, info, ids[0], 260, 150, 1.5f, false, "expanded-mid-grid")
             verifyLayout(host, manager, info, ids[0], 320, 150, 1.5f, true, "expanded-large-night")
+            // The default placement is one wide strip: this is the shape a launcher
+            // gives a 3×1 cell, and it must keep both rails and all four readings.
+            verifyLayout(host, manager, info, ids[0], 271, 104, 1f, false, "strip-default")
             check(instances.connectionFor(ids[1]) == servers[1].connectionId, "Independent widget keeps its server")
             results.putString("cached_render_no_flutter", "PASS")
             results.putString(if (preserveSystemConfiguration) "compact_expanded_current_configuration" else "compact_expanded_large_font", "PASS")
@@ -242,6 +249,75 @@ class WidgetInstrumentation : Instrumentation() {
             check(repository.snapshotFor(servers[0].connectionId) != null, "Deleting a widget preserves server data")
             results.putString("multi_instance_delete", "PASS")
 
+            // A plate whose server is gone has nothing honest to navigate to, so its
+            // click must offer the picker for that instance and must not carry a
+            // server identity the directory no longer has.
+            val goneIds = mutableListOf<Int>()
+            runOnMainSync {
+                val id = host.allocateAppWidgetId()
+                check(manager.bindAppWidgetIdIfAllowed(id, provider), "Fixture host can bind another instance")
+                goneIds.add(id)
+            }
+            try {
+                val select = startActivitySync(Intent(app, WidgetConfigurationActivity::class.java)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, goneIds[0]).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                awaitCondition("Plate can select the removable server") {
+                    var ready = false
+                    runOnMainSync { ready = (select.findViewById<ListView>(android.R.id.list)?.adapter?.count ?: 0) == 2 }
+                    ready
+                }
+                runOnMainSync {
+                    val list = select.findViewById<ListView>(android.R.id.list)
+                    list.performItemClick(list.adapter.getView(0, null, list) as TextView, 0, list.adapter.getItemId(0))
+                }
+                awaitCondition("Plate configuration finishes") { select.isFinishing }
+                check(instances.connectionFor(goneIds[0]) == servers[0].connectionId, "Plate binds the removable server")
+                lateinit var goneView: AppWidgetHostView
+                runOnMainSync { goneView = host.createView(targetContext, goneIds[0], info) }
+                WidgetUpdateDispatcher.refreshChanged(app, setOf(servers[0].connectionId), immediate = true)
+                val staleStatus = targetContext.getString(
+                    com.hejulian.android_server_widgets.R.string.server_widget_status_stale)
+                awaitCondition("Plate renders its bound sample", timeoutMillis = 30_000) {
+                    var ready = false
+                    runOnMainSync { ready = textViews(goneView).any { it.text.toString() == staleStatus } }
+                    ready
+                }
+                // The directory loses that server. The plate keeps its last sample
+                // and says the server is gone; it never claims to still monitor it.
+                repository.synchronize(session, 6, listOf(servers[1]),
+                    snapshots.filter { it.connectionId == servers[1].connectionId }, emptyMap(), true)
+                WidgetUpdateDispatcher.refreshChanged(app, setOf(servers[0].connectionId), immediate = true)
+                val withoutServer = listOf(
+                    com.hejulian.android_server_widgets.R.string.server_widget_status_removed,
+                    com.hejulian.android_server_widgets.R.string.server_widget_status_not_configured,
+                ).map { targetContext.getString(it) }
+                awaitCondition("Plate renders its server-gone state", timeoutMillis = 30_000) {
+                    var ready = false
+                    runOnMainSync { ready = textViews(goneView).any { it.text.toString() in withoutServer } }
+                    ready
+                }
+                val watcher = addMonitor("com.hejulian.android_server_widgets.WidgetConfigurationActivity", null, false)
+                try {
+                    runOnMainSync {
+                        val target = clickTarget(goneView)
+                            ?: throw AssertionError("Server-gone Glance root has a clickable action")
+                        check(target.performClick(), "Server-gone plate click dispatches its PendingIntent")
+                    }
+                    val configured = watcher.waitForActivityWithTimeout(20_000)
+                        ?: throw AssertionError("Server-gone widget click opens server configuration")
+                    check(configured.intent.getStringExtra(WidgetNavigationInbox.EXTRA_CONNECTION_ID) == null,
+                        "A plate without a server carries no server identity")
+                    check(configured.intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) == goneIds[0],
+                        "Configuration opens for the clicked instance only")
+                    runOnMainSync { configured.finish() }
+                    results.putString("click_server_gone_configuration", "PASS")
+                } finally {
+                    removeMonitor(watcher)
+                }
+            } finally {
+                runOnMainSync { goneIds.forEach(host::deleteAppWidgetId) }
+            }
+
             // Done last: cached rendering and configuration above never need a
             // Flutter Activity or Engine. A click now opens the existing client.
             val clickView = verifyLayout(host, manager, info, ids[0], 260, 150, 1f, false, "click-target-b", "43%")
@@ -270,7 +346,10 @@ class WidgetInstrumentation : Instrumentation() {
                 removeMonitor(opened)
                 runOnMainSync { visibleHost.finish() }
             }
-        } finally {
+        } catch (failure: Throwable) {
+            bodyFailure = failure
+        }
+        try {
             if (!preserveSystemConfiguration) {
                 shell("settings put system font_scale $formerFontScale")
                 shell("cmd uimode night ${when (formerNightMode) { UiModeManager.MODE_NIGHT_AUTO -> "auto"; UiModeManager.MODE_NIGHT_YES -> "yes"; else -> "no" }}")
@@ -286,7 +365,13 @@ class WidgetInstrumentation : Instrumentation() {
             // never weaken production's rejection of our obsolete token.
             if (session != null) cleanupFixture()
             uiAutomation.dropShellPermissionIdentity()
+        } catch (failure: Throwable) {
+            val primary = bodyFailure
+            if (primary == null) bodyFailure = failure else primary.addSuppressed(failure)
         }
+        // Restoration and the refusal to clear a real directory happen either way,
+        // while the first assertion to fail stays the reported one.
+        bodyFailure?.let { throw it }
         results.putString("fixture_cleanup", "PASS")
     }
 

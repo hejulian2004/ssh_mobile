@@ -1,19 +1,44 @@
+<!-- Placed-state and picker thumbnail. Same panel language as the live Glance
+     render, with unknown readings, so a not-yet-updated Widget never looks alive. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:padding="12dp"
+    android:orientation="vertical" android:padding="16dp"
     android:background="@drawable/server_widget_surface">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="@string/server_widget_preview_title" android:textColor="@color/server_widget_text"
+            android:textSize="12sp" android:textStyle="bold" android:letterSpacing="0.02"
+            android:maxLines="1" android:ellipsize="end" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:paddingStart="6dp" android:text="@string/server_widget_signal"
+            android:textColor="@color/server_widget_muted" android:textSize="8.5sp" />
+    </LinearLayout>
+    <Space android:layout_width="match_parent" android:layout_height="5dp" />
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="@string/server_widget_preview_title" android:textColor="@color/server_widget_text"
-        android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+        android:text="@string/server_widget_cpu" android:textColor="@color/server_widget_muted"
+        android:textSize="8.5sp" android:letterSpacing="0.07" />
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="CPU    —" android:textColor="@color/server_widget_blue" android:textSize="12sp" />
+        android:text="@string/server_widget_unknown" android:textColor="@color/server_widget_text"
+        android:textSize="14sp" android:textStyle="bold" />
+    <Space android:layout_width="match_parent" android:layout_height="4dp" />
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="RAM    —" android:textColor="@color/server_widget_cyan" android:textSize="12sp" />
+        android:text="@string/server_widget_memory_short" android:textColor="@color/server_widget_muted"
+        android:textSize="8.5sp" android:letterSpacing="0.07" />
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="NET    —" android:textColor="@color/server_widget_text" android:textSize="12sp" />
+        android:text="@string/server_widget_unknown" android:textColor="@color/server_widget_text"
+        android:textSize="14sp" android:textStyle="bold" />
+    <Space android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="@string/server_widget_network_short" android:textColor="@color/server_widget_muted"
+            android:textSize="8sp" android:letterSpacing="0.07" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="@string/server_widget_disk_short" android:textColor="@color/server_widget_muted"
+            android:textSize="8sp" android:letterSpacing="0.07" />
+    </LinearLayout>
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="I/O    —" android:textColor="@color/server_widget_text" android:textSize="12sp" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="@string/server_widget_status_not_configured"
-        android:textColor="@color/server_widget_muted" android:textSize="10sp" android:maxLines="1" />
+        android:text="@string/server_widget_status_not_configured" android:textColor="@color/server_widget_muted"
+        android:textSize="8sp" android:maxLines="1" android:ellipsize="end" />
 </LinearLayout>

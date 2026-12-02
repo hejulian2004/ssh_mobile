@@ -26,4 +26,6 @@
     <string name="server_widget_status_removed">Server removed</string>
     <string name="server_widget_preview_title">SSH Mobile</string>
     <string name="server_widget_unknown">—</string>
+    <!-- Status lamp glyph: a shape drawn with type, never translatable copy. -->
+    <string name="server_widget_signal" translatable="false">●</string>
 </resources>
