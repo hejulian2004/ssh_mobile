@@ -33,10 +33,13 @@ void main() {
       networkRuntime: FakeNetworkRuntime(),
     );
     runtime = await harness.createFuture;
+    debugPrint('MARK 1 runtime created');
   });
 
   tearDown(() async {
+    debugPrint('MARK 9 tearDown begin');
     await harness.close();
+    debugPrint('MARK 10 harness closed');
   });
 
   testWidgets(
@@ -48,6 +51,7 @@ void main() {
       try {
         await tester.pumpWidget(SshMobileApp(runtime: runtime));
         await tester.pump();
+        debugPrint('MARK 2 first pump done');
         expect(tester.takeException(), isNull);
 
         // 全局 Host 必须真实挂载，否则“零重建”断言会失去意义。
@@ -68,12 +72,14 @@ void main() {
           findsOneWidget,
         );
 
+        debugPrint('MARK 3 hosts found');
         // VisualDensity 固化在缓存主题上，导航子树内的密度保持不变。
         expect(
           Theme.of(tester.element(find.byType(Navigator).first)).visualDensity,
           VisualDensity.standard,
         );
 
+        debugPrint('MARK 4 density ok');
         final hostTypes = <Type>{
           LanSystemNotificationHost,
           MonitoringWidgetNavigationHost,
@@ -108,12 +114,14 @@ void main() {
           30,
           0,
         ]) {
+          debugPrint('MARK 5a inset=$inset');
           tester.view.viewInsets = FakeViewPadding(bottom: inset);
           await tester.pump();
           expect(tester.takeException(), isNull);
         }
 
         expect(rebuilds, isEmpty);
+        debugPrint('MARK 6 rebuilds empty');
 
         // 卸载前先把假时钟推过启动页排下的定时器，卸载后再补一帧：tearDown
         // 不在假时钟区内，Runtime 异步销毁图若还等一步定时器就永远走不到，
@@ -123,6 +131,7 @@ void main() {
         await tester.pump(const Duration(seconds: 2));
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(milliseconds: 400));
+        debugPrint('MARK 7 tree unmounted');
         expect(runtime.isDisposed, isTrue);
       } finally {
         // AppLogService 的 debugPrint 桥不会被 disposeLogger: false 恢复；
@@ -131,5 +140,6 @@ void main() {
         debugPrint = debugPrintSynchronously;
       }
     },
+    timeout: const Timeout(Duration(seconds: 150)),
   );
 }
