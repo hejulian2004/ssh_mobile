@@ -20,7 +20,12 @@ export 'src/chat/services/ai_chat_run_metrics_recorder.dart';
 export 'src/chat/services/ai_chat_run_state_reconciler.dart';
 export 'src/chat/services/ai_chat_status_translator.dart';
 export 'src/chat/services/ai_chat_token_estimator.dart';
+export 'src/chat/services/agent_run_executor_router.dart';
+export 'src/chat/services/client_tool_bridge.dart';
+export 'src/chat/services/cloud_agent_run_executor.dart';
 export 'src/chat/services/llm_chat_service.dart';
+export 'src/chat/services/local_agent_run_executor.dart';
+export 'src/domain/cloud_agent_port.dart';
 export 'src/chat/services/plan_approval_eligibility.dart';
 export 'src/chat/services/plan_command_parser.dart';
 export 'src/chat/viewmodels/ai_chat_viewmodel.dart'

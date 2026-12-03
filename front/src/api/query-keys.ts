@@ -9,4 +9,8 @@ export const queryKeys = {
     diagnostics: (filter?: Record<string, unknown>) => ['telemetry', 'diagnostics', filter] as const,
     settings: ['telemetry', 'settings'] as const,
   },
+  cloudAgent: {
+    accounts: ['cloud-agent', 'accounts'] as const,
+    sandboxes: ['cloud-agent', 'sandboxes'] as const,
+  },
 };

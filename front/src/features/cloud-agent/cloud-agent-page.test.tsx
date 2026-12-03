@@ -1,0 +1,92 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { cloudAgentApi } from '../../api/cloud-agent';
+import { ToastProvider } from '../../components/toast';
+import { CloudAgentPage } from './cloud-agent-page';
+
+vi.mock('../../api/cloud-agent', async () => {
+  const actual = await vi.importActual<typeof import('../../api/cloud-agent')>(
+    '../../api/cloud-agent',
+  );
+  return {
+    ...actual,
+    cloudAgentApi: {
+      listAccounts: vi.fn(),
+      listSandboxes: vi.fn(),
+      stopSandbox: vi.fn(),
+      destroySandbox: vi.fn(),
+      updatePolicy: vi.fn(),
+    },
+  };
+});
+
+function renderPage() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <CloudAgentPage />
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe('CloudAgentPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(cloudAgentApi.listAccounts).mockResolvedValue({
+      accounts: [
+        {
+          account_id: 'acct-1',
+          email: 'alice@example.com',
+          max_active_runs: 2,
+          egress_mode: 'blacklist',
+          created_at: '2026-12-03T00:00:00Z',
+        },
+      ],
+    });
+    vi.mocked(cloudAgentApi.listSandboxes).mockResolvedValue({
+      sandboxes: [
+        {
+          sandbox_id: 'sb-acct-1',
+          account_id: 'acct-1',
+          state: 'running',
+          egress_mode: 'blacklist',
+          active_runs: 1,
+          last_active_at: '2026-12-03T12:00:00Z',
+        },
+      ],
+    });
+    vi.mocked(cloudAgentApi.stopSandbox).mockResolvedValue({ status: 'stopped' });
+    vi.mocked(cloudAgentApi.destroySandbox).mockResolvedValue({ status: 'destroyed' });
+    vi.mocked(cloudAgentApi.updatePolicy).mockResolvedValue({ updated: true });
+  });
+
+  it('renders accounts and sandboxes and triggers stop, destroy, and egress toggle', async () => {
+    renderPage();
+
+    expect(await screen.findByText('alice@example.com')).toBeInTheDocument();
+    expect(screen.getByText('running')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '切换为 whitelist' }));
+    await waitFor(() => {
+      expect(cloudAgentApi.updatePolicy).toHaveBeenCalledWith('acct-1', {
+        max_active_runs: 2,
+        egress_mode: 'whitelist',
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '强制停止' }));
+    await waitFor(() => {
+      expect(cloudAgentApi.stopSandbox).toHaveBeenCalledWith('acct-1');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '销毁卷' }));
+    await waitFor(() => {
+      expect(cloudAgentApi.destroySandbox).toHaveBeenCalledWith('acct-1', true);
+    });
+  });
+});

@@ -6,9 +6,29 @@ library;
 
 import 'package:app_core/app_core.dart';
 
+export 'package:ai_agent_core/ai_agent_core.dart'
+    show
+        AgentApprovalDecision,
+        AgentApprovalDecisionKind,
+        AgentExecutionTarget,
+        AgentRunCompletedEvent,
+        AgentRunControl,
+        AgentRunEvent,
+        AgentRunExecutor,
+        AgentRunRequest,
+        AgentRunState,
+        AgentStateChangedEvent,
+        AgentTargetSnapshot,
+        AgentTextChunkEvent,
+        AgentTraceRunEvent;
 export 'src/application/ai_module.dart';
+export 'src/chat/services/agent_run_executor_router.dart';
+export 'src/chat/services/client_tool_bridge.dart';
+export 'src/chat/services/cloud_agent_run_executor.dart';
+export 'src/chat/services/local_agent_run_executor.dart';
 export 'src/domain/ai_models.dart';
 export 'src/domain/ai_ports.dart';
+export 'src/domain/cloud_agent_port.dart';
 export 'src/domain/ai_webview_models.dart';
 export 'src/agent/agent_model_profile.dart';
 export 'src/agent/multi_agent_coordinator.dart';

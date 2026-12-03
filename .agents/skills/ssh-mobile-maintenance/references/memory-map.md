@@ -1,4 +1,4 @@
-> Last updated: 2026-10-23
+> Last updated: 2026-12-03
 
 # Memory Map
 
@@ -37,7 +37,7 @@ regression/performance work.
 | `apps/ssh_mobile_full/**`, `apps/ssh_mobile_ssh/**`, `apps/ssh_mobile_network/**`, `apps/ssh_mobile_terminal/**`, `packages/core/**`, `packages/features/**` | Client default + nearest App/Feature contract |
 | `packages/infrastructure/ssh_core/**` | Client default; architecture for Manager/Pool/Lease/public-contract changes |
 | App Shell/startup/navigation/settings/logging/backup/platform | Client; [startup design](../../../../docs/STARTUP_INITIALIZATION.md) when startup changes |
-| AI/Agent/Skills/LLM/tools/App AI adapters | [AI Memory](../../../../memory_docs/client/features/ai.md) + AI contract |
+| AI/Agent/Skills/LLM/tools/App AI adapters | [AI Memory](../../../../memory_docs/client/features/ai.md) + AI contract + `packages/core/ai_agent_core/` (shared pure-Dart core); Cloud Agent execution adds [ADR-038](../../../../docs/adr/ADR-038-cloud-agent-execution.md), [Cloud Agent Architecture](../../../../docs/architecture/CLOUD_AGENT_ARCHITECTURE.md), and [Cloud Agent V1 Contract](../../../../protocol/CLOUD_AGENT_V1_CONTRACT.md) |
 | SFTP UI/service/preview/cache/history/App adapters | [SFTP Memory](../../../../memory_docs/client/features/sftp.md) + SFTP contract |
 | LAN discovery/pairing/share/Receiver/Web Share/App adapters | [LAN Share Memory](../../../../memory_docs/client/features/lan-share.md) + LAN contract |
 | MCP server/policy/approval/console/activity/App adapters | [MCP Memory](../../../../memory_docs/client/features/mcp.md) + MCP contract |
