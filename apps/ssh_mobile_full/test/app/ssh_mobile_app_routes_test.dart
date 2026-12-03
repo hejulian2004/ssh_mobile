@@ -62,7 +62,14 @@ void main() {
     WidgetTester tester,
     Future<void> Function() body,
   ) async {
-    await body();
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1;
+    try {
+      await body();
+    } finally {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    }
   }
 
   Future<void> pumpApp(WidgetTester tester) async {
