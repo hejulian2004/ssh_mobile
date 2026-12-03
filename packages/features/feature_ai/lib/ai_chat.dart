@@ -31,6 +31,7 @@ export 'src/chat/services/plan_command_parser.dart';
 export 'src/chat/viewmodels/ai_chat_viewmodel.dart'
     hide buildApprovedPlanExecutionContext;
 export 'src/chat/views/llm_chat_screen.dart';
+export 'src/chat/views/widgets/agent_execution_target_toggle.dart';
 export 'src/chat/views/widgets/ai_strings.dart';
 export 'src/chat/views/widgets/attachment_image_thumbnail.dart';
 export 'src/chat/views/widgets/history_action_sheet.dart';

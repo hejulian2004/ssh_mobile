@@ -14,6 +14,8 @@ vi.mock('../../api/cloud-agent', async () => {
     cloudAgentApi: {
       listAccounts: vi.fn(),
       listSandboxes: vi.fn(),
+      getRetention: vi.fn(),
+      updateRetention: vi.fn(),
       stopSandbox: vi.fn(),
       destroySandbox: vi.fn(),
       updatePolicy: vi.fn(),
@@ -60,6 +62,12 @@ describe('CloudAgentPage', () => {
         },
       ],
     });
+    vi.mocked(cloudAgentApi.getRetention).mockResolvedValue({
+      auto_delete_after_days: 0,
+    });
+    vi.mocked(cloudAgentApi.updateRetention).mockResolvedValue({
+      auto_delete_after_days: 30,
+    });
     vi.mocked(cloudAgentApi.stopSandbox).mockResolvedValue({ status: 'stopped' });
     vi.mocked(cloudAgentApi.destroySandbox).mockResolvedValue({ status: 'destroyed' });
     vi.mocked(cloudAgentApi.updatePolicy).mockResolvedValue({ updated: true });
@@ -70,6 +78,15 @@ describe('CloudAgentPage', () => {
 
     expect(await screen.findByText('alice@example.com')).toBeInTheDocument();
     expect(screen.getByText('running')).toBeInTheDocument();
+    expect(screen.getByText(/默认不自动删除/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/自动删除天数/), {
+      target: { value: '30' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存删除策略' }));
+    await waitFor(() => {
+      expect(cloudAgentApi.updateRetention).toHaveBeenCalledWith(30);
+    });
 
     fireEvent.click(screen.getByRole('button', { name: '切换为 whitelist' }));
     await waitFor(() => {

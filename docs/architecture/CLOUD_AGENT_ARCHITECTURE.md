@@ -69,9 +69,9 @@ flowchart LR
 - **计算节点（独立 4C8G 起步）**：
   - 单 Sandbox 配额：1 vCPU / 2GiB RAM / 10GiB 持久化卷 / 256 pids。
   - 空闲 Sandbox（仅 Dart AOT `agent_sandbox_server` 常驻）预计 40–80MiB 内存；活跃执行期按超卖比 2–3x 估算，单台 4C8G 节点约承载 8–12 个并发活跃 Sandbox。具体实测数据将在阶段 2 前的 Linux gVisor 原型验证后回填。
-- **回收策略**（均可配置）：
+- **回收策略**（管理员可配置）：
   - 空闲 15 分钟无活跃 run → 停止容器，保留工作区卷。
-  - 90 天未活跃 → 发出清理通知，30 天后销毁卷。
+  - **自动删除默认关闭**（`auto_delete_after_days = 0`，永不自动删除）；管理员可通过管理台 `/cloud-agent` 或 `/internal/agent/v1/retention` 配置自动删除天数（`> 0` 时定期清理超期未活跃 Sandbox 与卷）。
 
 ## 5. 运维 Runbook 要点（预留）
 

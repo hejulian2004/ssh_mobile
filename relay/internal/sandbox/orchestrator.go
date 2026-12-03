@@ -18,19 +18,69 @@ type Orchestrator struct {
 	egressNetwork string
 	now           func() time.Time
 
-	mu      sync.RWMutex
-	records map[string]SandboxInfo
+	mu                  sync.RWMutex
+	records             map[string]SandboxInfo
+	autoDeleteAfterDays int
 }
 
 // NewOrchestrator creates a compute-node Sandbox orchestrator.
+// By default autoDeleteAfterDays is 0 (never auto-delete).
 func NewOrchestrator(driver SandboxDriver, defaultImage, egressNetwork string) *Orchestrator {
 	return &Orchestrator{
-		driver:        driver,
-		defaultImage:  defaultImage,
-		egressNetwork: egressNetwork,
-		now:           func() time.Time { return time.Now().UTC() },
-		records:       make(map[string]SandboxInfo),
+		driver:              driver,
+		defaultImage:        defaultImage,
+		egressNetwork:       egressNetwork,
+		now:                 func() time.Time { return time.Now().UTC() },
+		records:             make(map[string]SandboxInfo),
+		autoDeleteAfterDays: DefaultAutoDeleteAfterDays,
 	}
+}
+
+// GetRetentionPolicy returns the current admin-configured retention policy.
+func (o *Orchestrator) GetRetentionPolicy() RetentionPolicy {
+	o.mu.RLock()
+	defer o.mu.RUnlock()
+	return RetentionPolicy{AutoDeleteAfterDays: o.autoDeleteAfterDays}
+}
+
+// SetAutoDeleteAfterDays updates automatic deletion retention in days.
+// 0 disables automatic deletion (default); negative values are rejected.
+func (o *Orchestrator) SetAutoDeleteAfterDays(days int) error {
+	if days < 0 || days > 3650 {
+		return errors.New("auto_delete_after_days must be between 0 (never) and 3650")
+	}
+	o.mu.Lock()
+	o.autoDeleteAfterDays = days
+	o.mu.Unlock()
+	return nil
+}
+
+// PurgeExpired destroys inactive Sandboxes older than autoDeleteAfterDays.
+// When autoDeleteAfterDays == 0 (default), no Sandbox is ever deleted.
+func (o *Orchestrator) PurgeExpired(ctx context.Context) (int, error) {
+	o.mu.RLock()
+	days := o.autoDeleteAfterDays
+	if days <= 0 {
+		o.mu.RUnlock()
+		return 0, nil
+	}
+	cutoff := o.now().Add(-time.Duration(days) * 24 * time.Hour)
+	var expired []string
+	for id, rec := range o.records {
+		if rec.ActiveRuns == 0 && rec.LastActiveAt.Before(cutoff) {
+			expired = append(expired, id)
+		}
+	}
+	o.mu.RUnlock()
+
+	deleted := 0
+	for _, id := range expired {
+		if err := o.Destroy(ctx, id, true); err != nil {
+			return deleted, err
+		}
+		deleted++
+	}
+	return deleted, nil
 }
 
 // Ensure guarantees a running Sandbox for accountID, reusing an existing warm
@@ -171,6 +221,26 @@ func (o *Orchestrator) Handler(internalToken string) http.Handler {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"sandboxes": o.List()})
+	}))
+
+	mux.HandleFunc("/internal/sandboxes/retention", requireAuth(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			writeJSON(w, http.StatusOK, o.GetRetentionPolicy())
+		case http.MethodPost:
+			var req RetentionPolicy
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				http.Error(w, "invalid json", http.StatusBadRequest)
+				return
+			}
+			if err := o.SetAutoDeleteAfterDays(req.AutoDeleteAfterDays); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			writeJSON(w, http.StatusOK, o.GetRetentionPolicy())
+		default:
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		}
 	}))
 
 	mux.HandleFunc("/internal/sandboxes/ensure", requireAuth(func(w http.ResponseWriter, r *http.Request) {

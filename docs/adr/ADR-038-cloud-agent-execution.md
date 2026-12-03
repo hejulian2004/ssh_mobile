@@ -48,7 +48,8 @@ Accepted（设计冻结，分阶段落地）。
 ### 5. 共享纯 Dart Agent 核心与自建 gVisor 沙箱
 
 - 从 `packages/features/feature_ai` 抽出纯 Dart 包 `packages/core/ai_agent_core`（零 Flutter 依赖），由客户端与云端 `apps/agent_sandbox_server`（Dart AOT）共享同一套 tool loop、预算、安全审计、脱敏与计划校验逻辑。
-- 计算节点一期采用 Docker + gVisor（`runsc`，`systrap` 平台），每账号 1 容器 + 1 持久化卷（默认 1 vCPU / 2GiB RAM / 10GiB 卷 / 256 pids，空闲 15 分钟停机保留卷，90 天未用通知、30 天后清理）。
+- 计算节点一期采用 Docker + gVisor（`runsc`，`systrap` 平台），每账号 1 容器 + 1 持久化卷（默认 1 vCPU / 2GiB RAM / 10GiB 卷 / 256 pids，空闲 15 分钟停机保留卷；**自动删除默认关闭（`auto_delete_after_days = 0`，永不自动删除）**，由管理员按需在管理台配置自动删除天数）。
+- 客户端交互简化：用户在聊天界面**只需一个「本地 / 云端」切换按钮**即可选择执行模式，底层 Sandbox 生命周期、认证与回调全部对用户屏蔽。
 - `sandbox-orchestrator` 通过 `SandboxDriver` 接口隔离运行时实现，预留向 Firecracker / Kata Containers 演进路径。
 - Sandbox 出网默认走专用 bridge + egress 代理（放行公网，黑名单拦截 RFC1918、链路本地、`169.254.169.254`、后端内网与 SMTP 25 端口，支持单账号切换白名单模式）。
 

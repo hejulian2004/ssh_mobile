@@ -17,14 +17,23 @@ const (
 )
 
 // Default per-account Sandbox resource bounds from ADR-038.
+// DefaultAutoDeleteAfterDays is 0 (disabled): Sandboxes and workspace volumes
+// are NOT automatically deleted unless an administrator explicitly configures
+// a positive retention period.
 const (
-	DefaultCPUQuotaCores    = 1.0
-	DefaultMemoryLimitMB    = 2048
-	DefaultVolumeQuotaGB    = 10
-	DefaultPidsLimit        = 256
-	DefaultIdleStopAfter    = 15 * time.Minute
-	DefaultVolumeExpireDays = 120 // 90d inactive + 30d grace
+	DefaultCPUQuotaCores       = 1.0
+	DefaultMemoryLimitMB       = 2048
+	DefaultVolumeQuotaGB       = 10
+	DefaultPidsLimit           = 256
+	DefaultIdleStopAfter       = 15 * time.Minute
+	DefaultAutoDeleteAfterDays = 0
 )
+
+// RetentionPolicy holds administrator-configurable Sandbox deletion settings.
+// AutoDeleteAfterDays == 0 disables automatic deletion (default).
+type RetentionPolicy struct {
+	AutoDeleteAfterDays int `json:"auto_delete_after_days"`
+}
 
 var validAccountID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 

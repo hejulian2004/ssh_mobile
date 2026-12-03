@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   cloudAgentApi,
@@ -10,6 +11,7 @@ import { useToast } from '../../components/toast';
 export function CloudAgentPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const [draftDays, setDraftDays] = useState<string | null>(null);
 
   const accountsQuery = useQuery({
     queryKey: queryKeys.cloudAgent.accounts,
@@ -23,10 +25,31 @@ export function CloudAgentPage() {
     refetchInterval: 15_000,
   });
 
+  const retentionQuery = useQuery({
+    queryKey: queryKeys.cloudAgent.retention,
+    queryFn: ({ signal }) => cloudAgentApi.getRetention(signal),
+  });
+
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.cloudAgent.accounts });
     void queryClient.invalidateQueries({ queryKey: queryKeys.cloudAgent.sandboxes });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.cloudAgent.retention });
   };
+
+  const retentionMutation = useMutation({
+    mutationFn: (days: number) => cloudAgentApi.updateRetention(days),
+    onSuccess: (data) => {
+      setDraftDays(null);
+      toast.push(
+        data.auto_delete_after_days === 0
+          ? '已设为默认不自动删除 Sandbox。'
+          : `已设为闲置 ${data.auto_delete_after_days} 天后自动删除 Sandbox。`,
+        'success',
+      );
+      invalidate();
+    },
+    onError: () => toast.push('保存自动删除策略失败。', 'error'),
+  });
 
   const stopMutation = useMutation({
     mutationFn: (accountId: string) => cloudAgentApi.stopSandbox(accountId),
@@ -65,6 +88,18 @@ export function CloudAgentPage() {
     onError: () => toast.push('更新账号策略失败。', 'error'),
   });
 
+  const currentDays = retentionQuery.data?.auto_delete_after_days ?? 0;
+  const inputValue = draftDays ?? String(currentDays);
+
+  const handleSaveRetention = () => {
+    const parsed = Number.parseInt(inputValue, 10);
+    if (Number.isNaN(parsed) || parsed < 0 || parsed > 3650) {
+      toast.push('请输入 0（不自动删除）到 3650 之间的整数天数。', 'error');
+      return;
+    }
+    retentionMutation.mutate(parsed);
+  };
+
   const accounts = accountsQuery.data?.accounts ?? [];
   const sandboxes = sandboxesQuery.data?.sandboxes ?? [];
   const sandboxByAccount = new Map(sandboxes.map((s) => [s.account_id, s]));
@@ -74,9 +109,29 @@ export function CloudAgentPage() {
       <header className="page-header">
         <div>
           <h1>云端 Agent 沙箱</h1>
-          <p>管理每账号独立 gVisor Sandbox 状态、出网策略与紧急强停/销毁。</p>
+          <p>管理每账号独立 gVisor Sandbox 状态、自动删除策略、出网策略与强停/销毁。</p>
         </div>
       </header>
+
+      <div className="panel" aria-label="Sandbox 自动删除策略">
+        <h2>Sandbox 自动删除策略</h2>
+        <p>
+          当前策略：
+          {currentDays === 0 ? '默认不自动删除' : `闲置 ${currentDays} 天后自动删除`}
+        </p>
+        <label htmlFor="sandbox-auto-delete-days">自动删除天数（0 = 不自动删除）</label>
+        <input
+          id="sandbox-auto-delete-days"
+          type="number"
+          min={0}
+          max={3650}
+          value={inputValue}
+          onChange={(e) => setDraftDays(e.target.value)}
+        />
+        <button type="button" onClick={handleSaveRetention}>
+          保存删除策略
+        </button>
+      </div>
 
       {accountsQuery.isPending ? (
         <p>正在加载云端 Agent 账号与沙箱状态…</p>

@@ -12,5 +12,6 @@ export const queryKeys = {
   cloudAgent: {
     accounts: ['cloud-agent', 'accounts'] as const,
     sandboxes: ['cloud-agent', 'sandboxes'] as const,
+    retention: ['cloud-agent', 'retention'] as const,
   },
 };

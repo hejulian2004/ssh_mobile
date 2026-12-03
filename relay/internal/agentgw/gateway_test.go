@@ -379,3 +379,53 @@ func TestGatewayEmptyInternalTokenFailsClosed(t *testing.T) {
 		t.Fatalf("expected 401 when internal token is empty, got %d", res.StatusCode)
 	}
 }
+
+func TestGatewayAdminRetentionEndpoint(t *testing.T) {
+	store := NewMemoryStore()
+	orch := sandbox.NewOrchestrator(&stubDriver{items: map[string]sandbox.SandboxInfo{}}, "img:1", "net")
+	gw := NewGateway(store, orch, []byte("0123456789abcdef0123456789abcdef"), "adm-tok")
+	srv := httptest.NewServer(gw.Handler())
+	defer srv.Close()
+
+	// Default is 0 (never auto-delete).
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/internal/agent/v1/retention", nil)
+	req.Header.Set("Authorization", "Bearer adm-tok")
+	res, _ := http.DefaultClient.Do(req)
+	var pol sandbox.RetentionPolicy
+	_ = json.NewDecoder(res.Body).Decode(&pol)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || pol.AutoDeleteAfterDays != 0 {
+		t.Fatalf("expected default 0, got status=%d days=%d", res.StatusCode, pol.AutoDeleteAfterDays)
+	}
+
+	// Update to 90 days.
+	setReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/internal/agent/v1/retention", bytes.NewBufferString(`{"auto_delete_after_days":90}`))
+	setReq.Header.Set("Authorization", "Bearer adm-tok")
+	setRes, _ := http.DefaultClient.Do(setReq)
+	setRes.Body.Close()
+	if setRes.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200, got %d", setRes.StatusCode)
+	}
+	if orch.GetRetentionPolicy().AutoDeleteAfterDays != 90 {
+		t.Fatalf("expected orchestrator retention=90")
+	}
+
+	// Bad json / negative / unsupported method rejected.
+	for _, tc := range []struct {
+		method string
+		body   string
+		want   int
+	}{
+		{http.MethodPost, "{bad", http.StatusBadRequest},
+		{http.MethodPost, `{"auto_delete_after_days":-5}`, http.StatusBadRequest},
+		{http.MethodDelete, "", http.StatusMethodNotAllowed},
+	} {
+		r, _ := http.NewRequest(tc.method, srv.URL+"/internal/agent/v1/retention", bytes.NewBufferString(tc.body))
+		r.Header.Set("Authorization", "Bearer adm-tok")
+		resp, _ := http.DefaultClient.Do(r)
+		resp.Body.Close()
+		if resp.StatusCode != tc.want {
+			t.Fatalf("%s %s: want %d got %d", tc.method, tc.body, tc.want, resp.StatusCode)
+		}
+	}
+}

@@ -38,6 +38,7 @@ export 'src/data/repositories/ai_repository.dart';
 export 'src/application/ai_chat_runtime_factory.dart';
 export 'src/presentation/ai_feature_scope.dart';
 export 'src/chat/views/llm_chat_screen.dart';
+export 'src/chat/views/widgets/agent_execution_target_toggle.dart';
 export 'src/chat/viewmodels/ai_chat_viewmodel.dart'
     hide buildApprovedPlanExecutionContext;
 export 'src/skills/views/ai_skill_edit_screen.dart';

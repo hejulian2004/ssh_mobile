@@ -36,12 +36,27 @@ const actionResultSchema = z.object({
   updated: z.boolean().optional(),
 });
 
+export const retentionPolicySchema = z.object({
+  auto_delete_after_days: z.number().int().min(0),
+});
+export type RetentionPolicy = z.infer<typeof retentionPolicySchema>;
+
 export const cloudAgentApi = {
   listAccounts: (signal?: AbortSignal) =>
     request('/api/admin/v1/agent/accounts', accountsListSchema, { signal }),
 
   listSandboxes: (signal?: AbortSignal) =>
     request('/api/admin/v1/agent/sandboxes', sandboxesListSchema, { signal }),
+
+  getRetention: (signal?: AbortSignal) =>
+    request('/api/admin/v1/agent/retention', retentionPolicySchema, { signal }),
+
+  updateRetention: (autoDeleteAfterDays: number) =>
+    request('/api/admin/v1/agent/retention', retentionPolicySchema, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ auto_delete_after_days: autoDeleteAfterDays }),
+    }),
 
   stopSandbox: (accountId: string) =>
     request(

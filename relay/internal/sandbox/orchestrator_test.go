@@ -318,3 +318,65 @@ func TestOrchestratorEmptyTokenFailsClosed(t *testing.T) {
 		t.Fatalf("expected 401 when internal token is empty, got %d", res.StatusCode)
 	}
 }
+
+func TestOrchestratorRetentionDefaultNeverDeleteAndAdminConfig(t *testing.T) {
+	driver := newFakeDriver()
+	orch := NewOrchestrator(driver, "img:1", "net")
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	orch.now = func() time.Time { return now }
+
+	// Default policy is 0 (never auto-delete).
+	if pol := orch.GetRetentionPolicy(); pol.AutoDeleteAfterDays != 0 {
+		t.Fatalf("expected default auto_delete_after_days=0, got %d", pol.AutoDeleteAfterDays)
+	}
+	_, _ = orch.Ensure(context.Background(), "alice", EgressModeBlacklist)
+
+	// Even after 500 days, PurgeExpired deletes nothing when disabled.
+	now = now.Add(500 * 24 * time.Hour)
+	deleted, err := orch.PurgeExpired(context.Background())
+	if err != nil || deleted != 0 {
+		t.Fatalf("expected 0 deleted under default never-delete policy, got deleted=%d err=%v", deleted, err)
+	}
+	if len(orch.List()) != 1 {
+		t.Fatal("alice sandbox must still exist under default policy")
+	}
+
+	// Admin configures 30-day auto-delete via HTTP.
+	srv := httptest.NewServer(orch.Handler("tok"))
+	defer srv.Close()
+
+	// Negative days rejected.
+	badReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/internal/sandboxes/retention", bytes.NewBufferString(`{"auto_delete_after_days":-1}`))
+	badReq.Header.Set("Authorization", "Bearer tok")
+	badRes, _ := http.DefaultClient.Do(badReq)
+	badRes.Body.Close()
+	if badRes.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 on negative days, got %d", badRes.StatusCode)
+	}
+
+	// Set 30 days.
+	setReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/internal/sandboxes/retention", bytes.NewBufferString(`{"auto_delete_after_days":30}`))
+	setReq.Header.Set("Authorization", "Bearer tok")
+	setRes, _ := http.DefaultClient.Do(setReq)
+	setRes.Body.Close()
+	if setRes.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 setting retention, got %d", setRes.StatusCode)
+	}
+
+	// GET returns 30.
+	getReq, _ := http.NewRequest(http.MethodGet, srv.URL+"/internal/sandboxes/retention", nil)
+	getReq.Header.Set("Authorization", "Bearer tok")
+	getRes, _ := http.DefaultClient.Do(getReq)
+	var pol RetentionPolicy
+	_ = json.NewDecoder(getRes.Body).Decode(&pol)
+	getRes.Body.Close()
+	if pol.AutoDeleteAfterDays != 30 {
+		t.Fatalf("expected 30, got %d", pol.AutoDeleteAfterDays)
+	}
+
+	// Now PurgeExpired deletes expired alice sandbox + volume.
+	deleted, err = orch.PurgeExpired(context.Background())
+	if err != nil || deleted != 1 || !driver.destroyed["alice"] {
+		t.Fatalf("expected alice purged after enabling 30d retention: deleted=%d err=%v", deleted, err)
+	}
+}

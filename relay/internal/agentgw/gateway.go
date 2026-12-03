@@ -21,6 +21,8 @@ type SandboxClient interface {
 	Stop(ctx context.Context, accountID string) error
 	Destroy(ctx context.Context, accountID string, deleteVolume bool) error
 	List() []sandbox.SandboxInfo
+	GetRetentionPolicy() sandbox.RetentionPolicy
+	SetAutoDeleteAfterDays(days int) error
 }
 
 // Gateway owns account auth, device binding, per-account quota, and Sandbox
@@ -87,6 +89,7 @@ func (g *Gateway) Handler() http.Handler {
 	mux.HandleFunc("/internal/agent/v1/accounts", g.requireInternal(g.handleAdminListAccounts))
 	mux.HandleFunc("/internal/agent/v1/accounts/", g.requireInternal(g.handleAdminAccountAction))
 	mux.HandleFunc("/internal/agent/v1/sandboxes", g.requireInternal(g.handleAdminListSandboxes))
+	mux.HandleFunc("/internal/agent/v1/retention", g.requireInternal(g.handleAdminRetention))
 	return mux
 }
 
@@ -283,6 +286,26 @@ func (g *Gateway) handleAdminListAccounts(w http.ResponseWriter, r *http.Request
 
 func (g *Gateway) handleAdminListSandboxes(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"sandboxes": g.sandboxes.List()})
+}
+
+func (g *Gateway) handleAdminRetention(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, g.sandboxes.GetRetentionPolicy())
+	case http.MethodPost:
+		var req sandbox.RetentionPolicy
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid json", http.StatusBadRequest)
+			return
+		}
+		if err := g.sandboxes.SetAutoDeleteAfterDays(req.AutoDeleteAfterDays); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, http.StatusOK, g.sandboxes.GetRetentionPolicy())
+	default:
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
 }
 
 func (g *Gateway) handleAdminAccountAction(w http.ResponseWriter, r *http.Request) {

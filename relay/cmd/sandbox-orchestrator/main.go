@@ -62,6 +62,9 @@ func main() {
 				if _, err := orch.ReapIdle(ctx, sandbox.DefaultIdleStopAfter); err != nil {
 					log.Printf("reap idle error: %v", err)
 				}
+				if _, err := orch.PurgeExpired(ctx); err != nil {
+					log.Printf("purge expired error: %v", err)
+				}
 			}
 		}
 	}()
