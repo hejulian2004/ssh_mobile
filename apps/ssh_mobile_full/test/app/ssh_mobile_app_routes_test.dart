@@ -44,9 +44,9 @@ void main() {
     harness = await newRuntimeHarness(
       disposeLogger: false,
       // Route aggregation is UI coverage; do not start a native transport
-      // per test and leave its asynchronous teardown overlapping the next
-      // route tree in this Flutter tester process.
+      // or background startup initializers per test.
       networkRuntime: FakeNetworkRuntime(),
+      startPendingInitialization: false,
     );
     runtime = await harness.createFuture;
   });

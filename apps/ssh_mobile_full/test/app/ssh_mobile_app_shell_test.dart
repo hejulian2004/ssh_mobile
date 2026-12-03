@@ -25,10 +25,10 @@ void main() {
     harness = await newRuntimeHarness(
       disposeLogger: false,
       // These tests exercise the shell and lifecycle observer, not native
-      // transport startup. Keep the widget process isolated from the native
-      // runtime; the normal initialization barrier is still started so the
-      // shell's post-frame services do not race Runtime teardown.
+      // transport or background startup initializers; keep the widget process
+      // isolated from racing async initialization during Runtime teardown.
       networkRuntime: FakeNetworkRuntime(),
+      startPendingInitialization: false,
     );
     runtime = await harness.createFuture;
   });

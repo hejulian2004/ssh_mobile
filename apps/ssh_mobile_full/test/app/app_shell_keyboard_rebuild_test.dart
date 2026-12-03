@@ -29,8 +29,9 @@ void main() {
     harness = await newRuntimeHarness(
       disposeLogger: false,
       // 与 ssh_mobile_app_shell_test.dart 相同：键盘重建回归验证 Shell
-      // 与全局 Host，不启动原生传输，避免与 Runtime 销毁竞争。
+      // 与全局 Host，不启动原生传输与后台启动初始化，避免与 Runtime 销毁竞争。
       networkRuntime: FakeNetworkRuntime(),
+      startPendingInitialization: false,
     );
     runtime = await harness.createFuture;
   });
