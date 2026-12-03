@@ -46,10 +46,10 @@ void main() {
     _expect(workflow.contains(marker), 'CI 缺少必要入口：$marker');
   }
 
-  _expect(workflow.contains("      - '**'"), 'CI 必须对所有分支 push 触发');
+  _expect(workflow.contains('pull_request:'), 'CI 必须在发起或更新 PR 时触发');
   _expect(
-    !workflow.contains('pull_request:'),
-    'CI 不应为同一提交重复注册 pull_request 流程',
+    !workflow.contains("      - '**'"),
+    'CI 不应在平时开发分支推送时触发，仅保留 main push 与 pull_request',
   );
   _expect(
     !workflow.contains('package-quality:'),

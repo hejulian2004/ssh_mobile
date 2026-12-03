@@ -229,8 +229,13 @@ final class RuntimeHarness {
   late final Future<AppRuntime> createFuture;
 
   Future<void> close() async {
-    // ConnectionDatabase.dispose 幂等，重复调用安全。
-    await connectionDatabase.dispose();
+    // ConnectionDatabase.dispose 幂等，重复调用安全；内存测试库若已被
+    // SshMobileApp.dispose() 在 FakeAsync 区域内启动异步关闭，bounded wait
+    // 可避免 tearDown 在根 Zone 无限等待。
+    await connectionDatabase.dispose().timeout(
+      const Duration(seconds: 5),
+      onTimeout: () {},
+    );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_pathProviderChannel, null);
     try {
