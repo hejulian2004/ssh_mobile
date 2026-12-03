@@ -55,17 +55,7 @@ void main() {
   }
 
   Future<void> disposeTree(WidgetTester tester) async {
-    // Drive the fake clock past every timer the shell scheduled (the startup
-    // page's battery-exemption guard) before unmounting, then hand the teardown
-    // graph one more frame. tearDown runs outside the fake-async zone, so a
-    // teardown step still waiting on a timer would never run and
-    // RuntimeHarness.close() would block forever on
-    // ConnectionDatabase.dispose(). Same discipline as
-    // test/app/app_ui_style_theme_test.dart.
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pump(const Duration(seconds: 2));
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(milliseconds: 400));
     expect(runtime.isDisposed, isTrue);
     // The shell's State.dispose already starts the AppRuntime teardown. Do
     // not await that Future here: the widget test intentionally exercises the

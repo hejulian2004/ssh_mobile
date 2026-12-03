@@ -113,16 +113,8 @@ void main() {
   }
 
   Future<void> disposeTree(WidgetTester tester) async {
-    // Push the fake clock past any timer the route tree scheduled and give the
-    // Runtime teardown one more frame: tearDown runs outside the fake-async
-    // zone, so an unfinished timer-driven teardown step makes
-    // RuntimeHarness.close() wait forever on ConnectionDatabase.dispose().
-    // Same discipline as test/app/app_ui_style_theme_test.dart.
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pump(const Duration(seconds: 2));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
     // The AppLogService singleton installs a debugPrint bridge; with
     // disposeLogger: false the runtime never restores it. The test binding
     // asserts foundation debug variables are unchanged, so restore the

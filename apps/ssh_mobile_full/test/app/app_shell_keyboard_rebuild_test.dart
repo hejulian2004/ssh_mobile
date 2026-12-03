@@ -115,14 +115,7 @@ void main() {
 
         expect(rebuilds, isEmpty);
 
-        // 卸载前先把假时钟推过启动页排下的定时器，卸载后再补一帧：tearDown
-        // 不在假时钟区内，Runtime 异步销毁图若还等一步定时器就永远走不到，
-        // RuntimeHarness.close() 会一直卡在 ConnectionDatabase.dispose()。
-        // 与 app_ui_style_theme_test.dart 的收尾纪律一致。
-        await tester.pump(const Duration(seconds: 2));
-        await tester.pump(const Duration(seconds: 2));
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump(const Duration(milliseconds: 400));
         expect(runtime.isDisposed, isTrue);
       } finally {
         // AppLogService 的 debugPrint 桥不会被 disposeLogger: false 恢复；
