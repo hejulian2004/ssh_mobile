@@ -24,8 +24,8 @@ func (noopDriver) Ensure(_ context.Context, spec sandbox.SandboxSpec) (sandbox.S
 		EgressMode: spec.EgressMode,
 	}, nil
 }
-func (noopDriver) Stop(_ context.Context, _ string) error                   { return nil }
-func (noopDriver) Destroy(_ context.Context, _ string, _ bool) error        { return nil }
+func (noopDriver) Stop(_ context.Context, _ string) error            { return nil }
+func (noopDriver) Destroy(_ context.Context, _ string, _ bool) error { return nil }
 func (noopDriver) Status(_ context.Context, _ string) (sandbox.SandboxInfo, bool, error) {
 	return sandbox.SandboxInfo{}, false, nil
 }

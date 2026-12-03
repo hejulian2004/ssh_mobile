@@ -235,8 +235,8 @@ type errDriver struct {
 func (e errDriver) Ensure(context.Context, SandboxSpec) (SandboxInfo, error) {
 	return SandboxInfo{}, e.err
 }
-func (e errDriver) Stop(context.Context, string) error              { return e.err }
-func (e errDriver) Destroy(context.Context, string, bool) error     { return e.err }
+func (e errDriver) Stop(context.Context, string) error          { return e.err }
+func (e errDriver) Destroy(context.Context, string, bool) error { return e.err }
 func (e errDriver) Status(context.Context, string) (SandboxInfo, bool, error) {
 	return SandboxInfo{}, false, e.err
 }
