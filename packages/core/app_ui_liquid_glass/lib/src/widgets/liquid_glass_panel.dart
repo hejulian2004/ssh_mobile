@@ -119,7 +119,59 @@ class LiquidGlassPanel extends StatelessWidget {
     BorderRadius borderRadius,
     double radiusValue,
   ) {
-    // 透镜参数依赖元素自身尺寸（带宽与位移按短边取值），因此在布局期取尺寸。
+    Widget buildClipped(ui.ImageFilter? filter) {
+      final stack = Stack(
+        children: <Widget>[
+          if (filter != null)
+            Positioned.fill(
+              child: BackdropFilter.grouped(
+                filter: filter,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          Positioned.fill(
+            child: DecoratedBox(decoration: BoxDecoration(color: tint)),
+          ),
+          Positioned.fill(
+            child: CustomPaint(
+              painter: LiquidGlassSpecularPainter(
+                spec: spec,
+                borderRadius: borderRadius,
+                topAnchored: bottomAnchored,
+                symmetric: symmetricSpecular,
+              ),
+            ),
+          ),
+          if (padding == null)
+            child
+          else
+            Padding(padding: padding!, child: child),
+        ],
+      );
+      if (!bottomAnchored && radiusValue > 0) {
+        return ClipPath(
+          clipper: ShapeBorderClipper(
+            shape: AppContinuousBorder(radius: radiusValue),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: stack,
+        );
+      }
+      return ClipRRect(
+        borderRadius: borderRadius,
+        clipBehavior: Clip.antiAlias,
+        child: stack,
+      );
+    }
+
+    // 只有开启折射时才需要在布局期读取短边尺寸；卡片（blur: false）与纯模糊
+    // 不包 LayoutBuilder，避免在 IntrinsicHeight/IntrinsicWidth 子树中触发断言。
+    if (!blur || !_canRefract(spec)) {
+      return buildClipped(
+        blur ? LiquidGlassFilters.blur(spec.blurSigma) : null,
+      );
+    }
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final ui.ImageFilter? filter = _backdropFilter(
@@ -128,48 +180,7 @@ class LiquidGlassPanel extends StatelessWidget {
           radiusValue,
           constraints.biggest,
         );
-        final stack = Stack(
-          children: <Widget>[
-            if (filter != null)
-              Positioned.fill(
-                child: BackdropFilter.grouped(
-                  filter: filter,
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            Positioned.fill(
-              child: DecoratedBox(decoration: BoxDecoration(color: tint)),
-            ),
-            Positioned.fill(
-              child: CustomPaint(
-                painter: LiquidGlassSpecularPainter(
-                  spec: spec,
-                  borderRadius: borderRadius,
-                  topAnchored: bottomAnchored,
-                  symmetric: symmetricSpecular,
-                ),
-              ),
-            ),
-            if (padding == null)
-              child
-            else
-              Padding(padding: padding!, child: child),
-          ],
-        );
-        if (!bottomAnchored && radiusValue > 0) {
-          return ClipPath(
-            clipper: ShapeBorderClipper(
-              shape: AppContinuousBorder(radius: radiusValue),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: stack,
-          );
-        }
-        return ClipRRect(
-          borderRadius: borderRadius,
-          clipBehavior: Clip.antiAlias,
-          child: stack,
-        );
+        return buildClipped(filter);
       },
     );
   }

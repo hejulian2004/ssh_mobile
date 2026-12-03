@@ -151,5 +151,37 @@ void main() {
         isNull,
       );
     });
+
+    testWidgets(
+      'non-blur card panels support IntrinsicHeight without LayoutBuilder',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: _glassTheme(),
+            builder: (context, child) =>
+                LiquidGlassBackdrop(enabled: true, child: child!),
+            home: const Scaffold(
+              body: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: AppSectionCard(title: 'Left', child: Text('a')),
+                    ),
+                    Expanded(
+                      child: AppSectionCard(title: 'Right', child: Text('b')),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Left'), findsOneWidget);
+        expect(find.text('Right'), findsOneWidget);
+      },
+    );
   });
 }
