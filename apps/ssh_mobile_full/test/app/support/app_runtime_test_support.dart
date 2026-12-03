@@ -273,6 +273,11 @@ Future<RuntimeHarness> newRuntimeHarness({
   final connectionDatabase = ConnectionDatabase.forTesting(
     NativeDatabase.memory(),
   );
+  // Pre-open the in-memory Drift database in the root async zone (setUp) so
+  // Drift's _openingLock (onCreate / beforeOpen) is released before any
+  // testWidgets FakeAsync zone touches it; otherwise tearDown's close() can
+  // deadlock waiting on an _openingLock held by a dead FakeAsync zone.
+  await connectionDatabase.customSelect('SELECT 1').get();
   final ragCacheDirectory = await Directory.systemTemp.createTemp(
     'app-runtime-rag-',
   );
