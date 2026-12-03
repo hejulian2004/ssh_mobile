@@ -1,4 +1,4 @@
-最新更新时间：2026-08-24
+最新更新时间：2026-12-03
 
 # feature_ai
 
@@ -43,7 +43,7 @@ flutter test
 - 职责：提供 AI chat、Agent、Skills、LLM provider/runtime、工具编排和 `ai.db`。
 - 不负责：SSH、SFTP、RAG、MCP、WebView、日志或设置的具体 App 实现。
 - Public API：`package:feature_ai/feature_ai.dart` 及分类公共出口；不得引用 `src/`。
-- 依赖：`app_core`、`app_ui`、`connection_core`、`feature_playbook`、`ssh_core`、
+- 依赖：`ai_agent_core`、`app_core`、`app_ui`、`connection_core`、`feature_playbook`、`ssh_core`、
   Flutter/Provider、Drift 和 AI 直接插件。
 - 数据库：`AiModule` 独占 `ai.db`，正文/trace/metrics 等敏感字段写入前加密。
 - 生命周期与资源 Owner：Module 负责数据库/Repository 并阻止初始化迟到复活；Route

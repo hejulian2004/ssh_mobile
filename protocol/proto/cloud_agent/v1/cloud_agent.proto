@@ -1,0 +1,191 @@
+syntax = "proto3";
+
+package cloud_agent.v1;
+
+option go_package = "ssh_mobile/relay/internal/agentgw/v1;agentgwv1";
+
+// Wire framing on GET /v3/agent/ws (WSS binary frames):
+//   [u32 big-endian length][protobuf bytes]
+// Client -> Server sends ClientFrame; Server -> Client sends ServerFrame.
+// version MUST be 1; unknown oneof tags are ignored for forward compatibility.
+
+message ClientFrame {
+  uint32 version = 1;
+  string run_id = 2;
+  oneof kind {
+    RunStart run_start = 10;
+    ApprovalDecision approval_decision = 11;
+    ClientToolResult client_tool_result = 12;
+    CancelRun cancel_run = 13;
+    ResumeRun resume_run = 14;
+    ProvideKey provide_key = 15;
+    Ping ping = 16;
+  }
+}
+
+message ServerFrame {
+  uint32 version = 1;
+  uint64 seq = 2;
+  string run_id = 3;
+  int64 timestamp_ms = 4;
+  oneof kind {
+    Ready ready = 10;
+    TextDelta text_delta = 11;
+    TraceEvent trace_event = 12;
+    ApprovalRequest approval_request = 13;
+    ClientToolCall client_tool_call = 14;
+    RunStateChanged run_state_changed = 15;
+    RunCompleted run_completed = 16;
+    ProtocolError protocol_error = 17;
+    Pong pong = 18;
+  }
+}
+
+message Ready {
+  string account_id = 1;
+  string sandbox_id = 2;
+  uint32 heartbeat_interval_s = 3;
+  uint32 awaiting_client_timeout_s = 4;
+}
+
+message RunStart {
+  string chat_id = 1;
+  string model = 2;
+  string provider_base_url = 3;
+  string api_format = 4;
+  // Ephemeral BYOK secret; held in Sandbox process memory only, never persisted or logged.
+  string api_key = 5;
+  string user_request = 6;
+  string messages_json = 7;
+  repeated string allowed_tools = 8;
+  repeated TargetBindingSnapshot target_bindings = 9;
+  repeated string memory_sources = 10;
+  bool plan_mode = 11;
+  bool has_approved_plan = 12;
+  string approved_plan_json = 13;
+  bool force_context_compression = 14;
+  string language = 15;
+}
+
+// Non-secret immutable snapshot of a remote SSH target for approval binding.
+message TargetBindingSnapshot {
+  string connection_id = 1;
+  string display_name = 2;
+  string host_fingerprint = 3;
+  string host_label = 4;
+}
+
+message ApprovalRequest {
+  string approval_id = 1;
+  string tool_name = 2;
+  string arguments_json = 3;
+  string reason = 4;
+  string risk_level = 5;
+  TargetBindingSnapshot target_snapshot = 6;
+  int64 expires_at_ms = 7;
+}
+
+enum ApprovalDecisionKind {
+  APPROVAL_DECISION_KIND_UNSPECIFIED = 0;
+  APPROVAL_DECISION_KIND_APPROVE_ONCE = 1;
+  APPROVAL_DECISION_KIND_APPROVE_SESSION = 2;
+  APPROVAL_DECISION_KIND_DENY = 3;
+}
+
+message ApprovalDecision {
+  string approval_id = 1;
+  ApprovalDecisionKind decision = 2;
+  string denial_reason = 3;
+}
+
+message ClientToolCall {
+  string call_id = 1;
+  string tool_name = 2;
+  string arguments_json = 3;
+  TargetBindingSnapshot target_snapshot = 4;
+  uint32 timeout_ms = 5;
+}
+
+message ClientToolResult {
+  string call_id = 1;
+  bool ok = 2;
+  // Must be redacted by client-side ToolSecretPolicy before transmission.
+  string output = 3;
+  string error_code = 4;
+  string error_message = 5;
+}
+
+message CancelRun {
+  string reason = 1;
+}
+
+message ResumeRun {
+  string chat_id = 1;
+  uint64 last_seq = 2;
+}
+
+message ProvideKey {
+  // Ephemeral BYOK secret re-supplied after Sandbox restart/recovery.
+  string api_key = 1;
+  string provider_base_url = 2;
+  string api_format = 3;
+}
+
+message TextDelta {
+  string chunk = 1;
+}
+
+message TraceEvent {
+  string event_type = 1;
+  string payload_json = 2;
+}
+
+enum RunState {
+  RUN_STATE_UNSPECIFIED = 0;
+  RUN_STATE_STARTING = 1;
+  RUN_STATE_RUNNING = 2;
+  RUN_STATE_AWAITING_CLIENT = 3;
+  RUN_STATE_AWAITING_KEY = 4;
+  RUN_STATE_COMPLETED = 5;
+  RUN_STATE_CANCELLED = 6;
+  RUN_STATE_FAILED = 7;
+}
+
+message RunStateChanged {
+  RunState state = 1;
+  string detail = 2;
+  int64 deadline_ms = 3;
+}
+
+message RunCompleted {
+  string final_outcome = 1;
+  string stats_json = 2;
+  string error_code = 3;
+  string error_message = 4;
+}
+
+enum ProtocolErrorCode {
+  PROTOCOL_ERROR_CODE_UNSPECIFIED = 0;
+  PROTOCOL_ERROR_CODE_MALFORMED_FRAME = 1;
+  PROTOCOL_ERROR_CODE_UNSUPPORTED_VERSION = 2;
+  PROTOCOL_ERROR_CODE_UNAUTHORIZED = 3;
+  PROTOCOL_ERROR_CODE_QUOTA_EXCEEDED = 4;
+  PROTOCOL_ERROR_CODE_SANDBOX_UNAVAILABLE = 5;
+  PROTOCOL_ERROR_CODE_RUN_NOT_FOUND = 6;
+  PROTOCOL_ERROR_CODE_RATE_LIMITED = 7;
+}
+
+message ProtocolError {
+  ProtocolErrorCode code = 1;
+  string message = 2;
+  bool fatal = 3;
+}
+
+message Ping {
+  int64 client_time_ms = 1;
+}
+
+message Pong {
+  int64 client_time_ms = 1;
+  int64 server_time_ms = 2;
+}
