@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:connection_core/connection_core.dart';
+import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:feature_ai/feature_ai.dart' as feature_ai;
 import 'package:feature_lan_share/feature_lan_share.dart' as feature_lan_share;
@@ -271,13 +272,14 @@ Future<RuntimeHarness> newRuntimeHarness({
   }
   SharedPreferences.setMockInitialValues(preferences);
   FlutterSecureStorage.setMockInitialValues(secureStorage);
-  final connectionDatabase = ConnectionDatabase.forTesting(
+  DatabaseConnection memoryDb() => DatabaseConnection(
     NativeDatabase.memory(),
+    closeStreamsSynchronously: true,
   );
+  final connectionDatabase = ConnectionDatabase.forTesting(memoryDb());
   // Pre-open the in-memory Drift database in the root async zone (setUp) so
   // Drift's _openingLock (onCreate / beforeOpen) is released before any
-  // testWidgets FakeAsync zone touches it; otherwise tearDown's close() can
-  // deadlock waiting on an _openingLock held by a dead FakeAsync zone.
+  // testWidgets FakeAsync zone touches it.
   await connectionDatabase.customSelect('SELECT 1').get();
   final ragCacheDirectory = await Directory.systemTemp.createTemp(
     'app-runtime-rag-',
@@ -296,22 +298,17 @@ Future<RuntimeHarness> newRuntimeHarness({
     networkRuntime: networkRuntime,
     lanShareDatabaseFactory:
         lanShareDatabaseFactory ??
-        () => feature_lan_share.LanShareDatabase.forTesting(
-          NativeDatabase.memory(),
-        ),
-    aiDatabaseFactory: () =>
-        feature_ai.AiDatabase.forTesting(NativeDatabase.memory()),
+        () => feature_lan_share.LanShareDatabase.forTesting(memoryDb()),
+    aiDatabaseFactory: () => feature_ai.AiDatabase.forTesting(memoryDb()),
     lanShareReceiverEnabled: false,
     startPendingInitialization: startPendingInitialization,
     playbookDatabaseFactory: () =>
-        feature_playbook.PlaybookDatabase.forTesting(NativeDatabase.memory()),
-    ragDatabaseFactory: () =>
-        feature_rag.RagDatabase.forTesting(NativeDatabase.memory()),
+        feature_playbook.PlaybookDatabase.forTesting(memoryDb()),
+    ragDatabaseFactory: () => feature_rag.RagDatabase.forTesting(memoryDb()),
     ragCacheStoreFactory: () => feature_rag.RagCacheStore(
       directoryFactory: () async => ragCacheDirectory,
     ),
-    mcpDatabaseFactory: () =>
-        feature_mcp.McpDatabase.forTesting(NativeDatabase.memory()),
+    mcpDatabaseFactory: () => feature_mcp.McpDatabase.forTesting(memoryDb()),
     disposeLogger: disposeLogger,
     lifecycleObserver: lifecycleObserver,
   );
