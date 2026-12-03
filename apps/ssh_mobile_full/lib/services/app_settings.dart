@@ -15,9 +15,9 @@ export 'package:app_core/app_core.dart' show AppLanguage;
 
 part 'app_strings.dart';
 
-/// App 视觉风格：默认的标准设计体系，或可选的液态玻璃皮肤。
+/// App 视觉风格：默认的液态玻璃主视觉，或可切换的标准设计体系（无障碍/低端机兜底）。
 ///
-/// 玻璃皮肤由 `app_ui_liquid_glass` 提供，只是叠加在既有主题上的视觉层；
+/// 玻璃皮肤由 `app_ui_liquid_glass` 提供，叠加在既有主题的视觉层上；
 /// 切回 [AppVisualStyle.standard] 后渲染路径与未引入皮肤时完全一致。
 enum AppVisualStyle { standard, liquidGlass }
 
@@ -27,7 +27,7 @@ class AppVisualSettingsSnapshot {
     required this.themeMode,
     required this.oledDark,
     required this.colorPalette,
-    this.visualStyle = AppVisualStyle.standard,
+    this.visualStyle = AppVisualStyle.liquidGlass,
     this.uiStyle = AppUiStyle.legacy,
   });
 
@@ -134,7 +134,7 @@ class AppSettings extends ChangeNotifier {
   bool _mcpEnableSse = false;
   bool _oledDark = false;
   AppColorPalette _colorPalette = AppColorPalette.monochrome;
-  AppVisualStyle _visualStyle = AppVisualStyle.standard;
+  AppVisualStyle _visualStyle = AppVisualStyle.liquidGlass;
   AppUiStyle _uiStyle = AppUiStyle.legacy;
   String _terminalThemeId = 'default';
   String _terminalFontFamily = '';
@@ -308,7 +308,7 @@ class AppSettings extends ChangeNotifier {
       final visualStyleName = prefs.getString(_visualStyleKey);
       _visualStyle = AppVisualStyle.values.firstWhere(
         (style) => style.name == visualStyleName,
-        orElse: () => AppVisualStyle.standard,
+        orElse: () => AppVisualStyle.liquidGlass,
       );
       final uiStyleName = prefs.getString(_uiStyleKey);
       _uiStyle = AppUiStyle.values.firstWhere(
@@ -365,7 +365,7 @@ class AppSettings extends ChangeNotifier {
       _mcpEnableSse = false;
       _oledDark = false;
       _colorPalette = AppColorPalette.monochrome;
-      _visualStyle = AppVisualStyle.standard;
+      _visualStyle = AppVisualStyle.liquidGlass;
       _uiStyle = AppUiStyle.legacy;
       _terminalThemeId = 'default';
       _terminalFontFamily = '';

@@ -42,15 +42,10 @@ extension _SshMobileAppRoutes on _SshMobileAppState {
         .select<AppSettings, AppVisualSettingsSnapshot>(
           (settings) => settings.visualSettings,
         );
-    final darkMode = visualSettings.themeMode == ThemeMode.dark;
-    final palette = visualSettings.colorPalette;
-
     return ScrollConfiguration(
       behavior: const ShadScrollBehavior(),
       child: ShadTheme(
-        data: darkMode
-            ? _SshMobileAppThemes.shadDarkThemes[palette]!
-            : _SshMobileAppThemes.shadLightThemes[palette]!,
+        data: _SshMobileAppThemes.shadThemeFor(visualSettings),
         child: ShadMouseAreaSurface(
           child: ShadMouseCursorProvider(
             child: MaterialApp(
@@ -198,7 +193,9 @@ extension _SshMobileAppRoutes on _SshMobileAppState {
                       builder: (_) => connection == null
                           ? _createHomeRouteScopeForState(const HomeScreen())
                           : Scaffold(
-                              appBar: AppBar(title: Text(connection.name)),
+                              appBar: AppPageAppBar(
+                                title: Text(connection.name),
+                              ),
                               body: AppSystemAdminModuleScope(
                                 child: system_admin.SystemAdminScreen(
                                   monitoringConnectionId: connection.id,

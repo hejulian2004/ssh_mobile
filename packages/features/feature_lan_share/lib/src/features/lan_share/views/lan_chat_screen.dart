@@ -538,113 +538,96 @@ class _LanChatScreenState extends State<LanChatScreen> {
                         ),
                       )
                     else
-                      Container(
+                      AppComposerContainer(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8.0,
                           vertical: 8.0,
                         ),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).cardColor,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.05),
-                              blurRadius: 4,
-                              offset: const Offset(0, -2),
-                            ),
-                          ],
-                        ),
-                        child: SafeArea(
-                          top: false,
-                          child: Row(
-                            children: [
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.add_circle_outline_rounded,
-                                ),
-                                color: Theme.of(context).colorScheme.primary,
-                                onPressed:
-                                    (isOnline ||
-                                        (peerState
-                                                ?.trust
-                                                ?.authorization
-                                                .relay ==
-                                            true))
-                                    ? () => _showAttachmentOptions(
-                                        context,
-                                        strings,
-                                        vm,
-                                        widget.targetDeviceId,
-                                        onlineDevice,
-                                      )
-                                    : null,
+                        child: Row(
+                          children: [
+                            IconButton(
+                              icon: const Icon(
+                                Icons.add_circle_outline_rounded,
                               ),
-                              Expanded(
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .surfaceContainerHighest
-                                        .withValues(alpha: 0.5),
-                                    borderRadius: BorderRadius.circular(24.0),
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16.0,
-                                  ),
-                                  child: TextField(
-                                    controller: _textController,
-                                    enabled: isOnline,
-                                    minLines: 1,
-                                    maxLines: 4,
-                                    keyboardType: TextInputType.multiline,
-                                    textInputAction: TextInputAction.newline,
-                                    decoration: InputDecoration(
-                                      hintText: isOnline
-                                          ? strings.lanShareChatInputHint
-                                          : (strings.isEnglish
-                                                ? 'Text unavailable offline'
-                                                : '文本消息仅局域网内可用'),
-                                      filled: false,
-                                      fillColor: Colors.transparent,
-                                      border: InputBorder.none,
-                                      enabledBorder: InputBorder.none,
-                                      focusedBorder: InputBorder.none,
-                                      isDense: true,
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                            vertical: 8.0,
-                                          ),
+                              color: Theme.of(context).colorScheme.primary,
+                              onPressed:
+                                  (isOnline ||
+                                      (peerState?.trust?.authorization.relay ==
+                                          true))
+                                  ? () => _showAttachmentOptions(
+                                      context,
+                                      strings,
+                                      vm,
+                                      widget.targetDeviceId,
+                                      onlineDevice,
+                                    )
+                                  : null,
+                            ),
+                            Expanded(
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHighest
+                                      .withValues(alpha: 0.5),
+                                  borderRadius: BorderRadius.circular(24.0),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16.0,
+                                ),
+                                child: TextField(
+                                  controller: _textController,
+                                  enabled: isOnline,
+                                  minLines: 1,
+                                  maxLines: 4,
+                                  keyboardType: TextInputType.multiline,
+                                  textInputAction: TextInputAction.newline,
+                                  decoration: InputDecoration(
+                                    hintText: isOnline
+                                        ? strings.lanShareChatInputHint
+                                        : (strings.isEnglish
+                                              ? 'Text unavailable offline'
+                                              : '文本消息仅局域网内可用'),
+                                    filled: false,
+                                    fillColor: Colors.transparent,
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    isDense: true,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      vertical: 8.0,
                                     ),
                                   ),
                                 ),
                               ),
-                              IconButton(
-                                icon: const Icon(Icons.send_rounded),
-                                color: isOnline
-                                    ? Theme.of(context).colorScheme.primary
-                                    : Theme.of(context).disabledColor,
-                                onPressed: isOnline && onlineDevice != null
-                                    ? () async {
-                                        final val = _textController.text.trim();
-                                        if (val.isNotEmpty) {
-                                          _textController.clear();
-                                          final result = await lanUiIgnored(
-                                            vm.sendText(onlineDevice, val),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.send_rounded),
+                              color: isOnline
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Theme.of(context).disabledColor,
+                              onPressed: isOnline && onlineDevice != null
+                                  ? () async {
+                                      final val = _textController.text.trim();
+                                      if (val.isNotEmpty) {
+                                        _textController.clear();
+                                        final result = await lanUiIgnored(
+                                          vm.sendText(onlineDevice, val),
+                                        );
+                                        if (result.failure?.kind ==
+                                                LanUiFailureKind
+                                                    .authenticationFailed &&
+                                            context.mounted) {
+                                          _showE2ENotSupportedError(
+                                            context,
+                                            strings,
                                           );
-                                          if (result.failure?.kind ==
-                                                  LanUiFailureKind
-                                                      .authenticationFailed &&
-                                              context.mounted) {
-                                            _showE2ENotSupportedError(
-                                              context,
-                                              strings,
-                                            );
-                                          }
                                         }
                                       }
-                                    : null,
-                              ),
-                            ],
-                          ),
+                                    }
+                                  : null,
+                            ),
+                          ],
                         ),
                       ),
                   ],

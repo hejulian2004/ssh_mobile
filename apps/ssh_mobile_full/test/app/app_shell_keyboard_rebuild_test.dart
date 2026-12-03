@@ -29,8 +29,9 @@ void main() {
     harness = await newRuntimeHarness(
       disposeLogger: false,
       // 与 ssh_mobile_app_shell_test.dart 相同：键盘重建回归验证 Shell
-      // 与全局 Host，不启动原生传输，避免与 Runtime 销毁竞争。
+      // 与全局 Host，不启动原生传输与后台启动初始化，避免与 Runtime 销毁竞争。
       networkRuntime: FakeNetworkRuntime(),
+      startPendingInitialization: false,
     );
     runtime = await harness.createFuture;
   });
@@ -42,9 +43,6 @@ void main() {
   testWidgets(
     'keyboard inset frames do not rebuild the global app-root hosts',
     (tester) async {
-      // 与 ssh_mobile_app_shell_test.dart 相同：foundation debug 变量必须在
-      // 用例主体结束前复位（绑定在主体返回后立即校验），不能留到 tearDown。
-      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       try {
         await tester.pumpWidget(SshMobileApp(runtime: runtime));
         await tester.pump();
@@ -115,12 +113,18 @@ void main() {
 
         expect(rebuilds, isEmpty);
 
+        // 卸载前先把假时钟推过启动页排下的定时器，卸载后再补一帧：tearDown
+        // 不在假时钟区内，Runtime 异步销毁图若还等一步定时器就永远走不到，
+        // RuntimeHarness.close() 会一直卡在 ConnectionDatabase.dispose()。
+        // 与 app_ui_style_theme_test.dart 的收尾纪律一致。
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pump(const Duration(seconds: 2));
         await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 400));
         expect(runtime.isDisposed, isTrue);
       } finally {
         // AppLogService 的 debugPrint 桥不会被 disposeLogger: false 恢复；
-        // 按绑定要求还原 widget 测试默认的同步骤打印回调与平台覆盖。
-        debugDefaultTargetPlatformOverride = null;
+        // 按绑定要求还原 widget 测试默认的同步骤打印回调。
         debugPrint = debugPrintSynchronously;
       }
     },

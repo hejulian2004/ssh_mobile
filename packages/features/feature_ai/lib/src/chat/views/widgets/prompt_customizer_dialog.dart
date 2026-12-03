@@ -325,7 +325,7 @@ class _PromptCustomizerDialogState extends State<PromptCustomizerDialog> {
       },
       child: Dialog.fullscreen(
         child: Scaffold(
-          appBar: AppBar(
+          appBar: AppPageAppBar(
             title: Text(
               en ? 'Customize AI Prompts' : '自定义 AI 提示词',
               maxLines: 1,

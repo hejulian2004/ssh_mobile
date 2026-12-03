@@ -172,7 +172,7 @@ class _AiAttachmentImagePreviewPage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
         title: Text(fileName, maxLines: 1, overflow: TextOverflow.ellipsis),

@@ -522,7 +522,7 @@ class _LlmSettingsScreenState extends State<LlmSettingsScreen> {
         if (!didPop) unawaited(_requestClose(strings));
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: AppPageAppBar(
           leading: IconButton(
             key: const ValueKey<String>('llm-settings-close'),
             tooltip: strings.close,

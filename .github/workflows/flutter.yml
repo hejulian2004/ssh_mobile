@@ -1,9 +1,14 @@
 name: Flutter
 
 on:
+  # 仅在合并到 main 时触发 push 校验，平时开发分支推送不触发 CI；
+  # 发起/更新指向 main 的 PR 时由 pull_request 触发，避免同一提交重复跑两遍。
   push:
     branches:
-      - '**'
+      - main
+  pull_request:
+    branches:
+      - main
   # 每日全量兜底：scope 门禁判错时，最迟第二天由一次无条件全量 run 覆盖。
   # cron 只用 UTC：18:40 UTC = 次日 02:40 Asia/Singapore（UTC+8，无夏令时），
   # 即仓库所在时区的凌晨低峰。
@@ -47,6 +52,7 @@ jobs:
       protocol: ${{ steps.filter.outputs.protocol }}
       terminal: ${{ steps.filter.outputs.terminal }}
       native_artifact: ${{ steps.filter.outputs.native_artifact }}
+      platform_build: ${{ steps.filter.outputs.platform_build }}
       docs_only: ${{ steps.filter.outputs.docs_only }}
       full_run: ${{ steps.filter.outputs.full_run }}
       base_sha: ${{ steps.filter.outputs.base_sha }}
@@ -61,6 +67,7 @@ jobs:
           EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           EVENT_BEFORE_SHA: ${{ github.event.before }}
           CURRENT_SHA: ${{ github.sha }}
+          GITHUB_REF: ${{ github.ref }}
           FORCE_FULL: ${{ inputs.force_full }}
         run: |
           set -euo pipefail
@@ -150,6 +157,15 @@ jobs:
           if [[ "$app" == true || "$relay" == true || "$native" == true || "$protocol" == true ]]; then
             native_artifact=true
           fi
+          # 四端原生构建（Android/iOS/macOS/Windows）仅在 main 基线、全量兜底
+          # 或原生/平台/构建配置变更时触发；纯 Dart/UI PR 跳过以缩短反馈周期。
+          platform_build_path_pattern='^(apps/ssh_mobile_full/(android|ios|macos|windows)/|packages/infrastructure/(android_server_widgets|realtime_media|realtime_media_android|realtime_media_windows|ssh_mobile_network_native)/|native/|pubspec(\.yaml|\.lock)$)'
+          platform_build=false
+          if [[ "$full_run" == true || "$GITHUB_REF" == "refs/heads/main" ]]; then
+            platform_build=true
+          elif [[ "$app" == true ]] && scope_hit "$platform_build_path_pattern"; then
+            platform_build=true
+          fi
           # 纯文档变更：不命中任何构建/测试输入，可以跳过重型 job。判定异常一律
           # 按"非文档"处理（继续多跑）。
           docs_only=false
@@ -170,6 +186,7 @@ jobs:
             echo "protocol=$protocol"
             echo "terminal=$terminal"
             echo "native_artifact=$native_artifact"
+            echo "platform_build=$platform_build"
             echo "docs_only=$docs_only"
             echo "full_run=$full_run"
             echo "base_sha=$base_sha"
@@ -1227,7 +1244,9 @@ jobs:
     needs: [change_scope, native-linux-build]
     if: needs.change_scope.outputs.app == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 单步 22 分钟 × 2 次重试 + 依赖安装，job 上限必须留够，否则 job 级取消会
+    # 再次取代测试框架自己的结论（main 上的历史 run 就是这样被吞掉的）。
+    timeout-minutes: 50
     # 每个重文件在独立 runner 上并行；带 coverage 的产物仍是 4 个
     # （startup、system-admin、app-shell、app-routes），门禁计数不变。
     strategy:
@@ -1286,14 +1305,20 @@ jobs:
             coverage_args=(--coverage --coverage-path "coverage/isolated-${{ matrix.isolated_name }}-lcov.info")
           fi
           for attempt in 1 2; do
-            if timeout --signal=TERM --kill-after=30s 8m \
+            started=$SECONDS
+            # 墙钟必须大于 flutter_test 的用例默认超时（10 分钟）：此前这里是 8 分钟，
+            # 进程在测试框架打印任何结论之前就被砍掉，job 日志只剩沉默，超时与挂死
+            # 无法区分。放宽到 22 分钟，让失败以可判读的形式打印出来。
+            if timeout --signal=TERM --kill-after=30s 22m \
               flutter test --no-pub "${coverage_args[@]}" \
               --reporter compact --fail-fast --timeout 60s --concurrency 1 \
               '${{ matrix.test_file }}'; then
+              echo "Isolated ${{ matrix.isolated_name }} passed in $((SECONDS - started))s."
               break
             else
               status=$?
             fi
+            echo "Isolated ${{ matrix.isolated_name }} attempt $attempt ended with status $status after $((SECONDS - started))s."
             if [ "$attempt" -eq 2 ]; then exit "$status"; fi
             echo "Isolated ${{ matrix.isolated_name }} test failed or timed out; retrying once."
           done
@@ -1358,7 +1383,7 @@ jobs:
 
   android-build:
     needs: change_scope
-    if: needs.change_scope.outputs.app == 'true'
+    if: needs.change_scope.outputs.platform_build == 'true'
     runs-on: ubuntu-latest
     # debug APK + 组件测试 + release APK（A-3 体积记录）都在本 job 内串行，
     # release 构建（R8 + LTO 后的 Rust 产物）实测需要额外几分钟预算。
@@ -1462,7 +1487,7 @@ jobs:
 
   windows-build:
     needs: change_scope
-    if: needs.change_scope.outputs.app == 'true'
+    if: needs.change_scope.outputs.platform_build == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -1498,7 +1523,7 @@ jobs:
 
   macos-build:
     needs: change_scope
-    if: needs.change_scope.outputs.app == 'true'
+    if: needs.change_scope.outputs.platform_build == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     defaults:
@@ -1536,7 +1561,7 @@ jobs:
 
   ios-build:
     needs: change_scope
-    if: needs.change_scope.outputs.app == 'true'
+    if: needs.change_scope.outputs.platform_build == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     defaults:

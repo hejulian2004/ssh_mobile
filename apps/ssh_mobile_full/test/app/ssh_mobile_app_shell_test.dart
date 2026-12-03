@@ -25,10 +25,10 @@ void main() {
     harness = await newRuntimeHarness(
       disposeLogger: false,
       // These tests exercise the shell and lifecycle observer, not native
-      // transport startup. Keep the widget process isolated from the native
-      // runtime; the normal initialization barrier is still started so the
-      // shell's post-frame services do not race Runtime teardown.
+      // transport or background startup initializers; keep the widget process
+      // isolated from racing async initialization during Runtime teardown.
       networkRuntime: FakeNetworkRuntime(),
+      startPendingInitialization: false,
     );
     runtime = await harness.createFuture;
   });
@@ -41,12 +41,7 @@ void main() {
     WidgetTester tester,
     Future<void> Function() body,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
-      await body();
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    await body();
   }
 
   Future<void> pumpApp(WidgetTester tester) async {
@@ -55,7 +50,17 @@ void main() {
   }
 
   Future<void> disposeTree(WidgetTester tester) async {
+    // Drive the fake clock past every timer the shell scheduled (the startup
+    // page's battery-exemption guard) before unmounting, then hand the teardown
+    // graph one more frame. tearDown runs outside the fake-async zone, so a
+    // teardown step still waiting on a timer would never run and
+    // RuntimeHarness.close() would block forever on
+    // ConnectionDatabase.dispose(). Same discipline as
+    // test/app/app_ui_style_theme_test.dart.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
     await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 400));
     expect(runtime.isDisposed, isTrue);
     // The shell's State.dispose already starts the AppRuntime teardown. Do
     // not await that Future here: the widget test intentionally exercises the

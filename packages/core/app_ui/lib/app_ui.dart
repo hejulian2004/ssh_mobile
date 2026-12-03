@@ -14,6 +14,7 @@ export 'src/widgets/app_card_atoms.dart';
 export 'src/widgets/app_card_shape.dart';
 export 'src/widgets/app_card_tokens.dart';
 export 'src/widgets/app_dialog.dart';
+export 'src/widgets/app_glass_chrome.dart';
 export 'src/widgets/app_loading.dart';
 export 'src/widgets/app_server_selector.dart';
 export 'src/widgets/app_skeletonizer.dart';

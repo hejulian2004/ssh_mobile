@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:connection_core/connection_core.dart';
+import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
+import 'package:feature_ai/feature_ai.dart' as feature_ai;
 import 'package:feature_lan_share/feature_lan_share.dart' as feature_lan_share;
 import 'package:feature_mcp/feature_mcp.dart' as feature_mcp;
 import 'package:feature_playbook/feature_playbook.dart' as feature_playbook;
@@ -227,8 +229,13 @@ final class RuntimeHarness {
   late final Future<AppRuntime> createFuture;
 
   Future<void> close() async {
-    // ConnectionDatabase.dispose 幂等，重复调用安全。
-    await connectionDatabase.dispose();
+    // ConnectionDatabase.dispose 幂等，重复调用安全；内存测试库若已被
+    // SshMobileApp.dispose() 在 FakeAsync 区域内启动异步关闭，bounded wait
+    // 可避免 tearDown 在根 Zone 无限等待。
+    await connectionDatabase.dispose().timeout(
+      const Duration(seconds: 5),
+      onTimeout: () {},
+    );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_pathProviderChannel, null);
     try {
@@ -270,9 +277,15 @@ Future<RuntimeHarness> newRuntimeHarness({
   }
   SharedPreferences.setMockInitialValues(preferences);
   FlutterSecureStorage.setMockInitialValues(secureStorage);
-  final connectionDatabase = ConnectionDatabase.forTesting(
+  DatabaseConnection memoryDb() => DatabaseConnection(
     NativeDatabase.memory(),
+    closeStreamsSynchronously: true,
   );
+  final connectionDatabase = ConnectionDatabase.forTesting(memoryDb());
+  // Pre-open the in-memory Drift database in the root async zone (setUp) so
+  // Drift's _openingLock (onCreate / beforeOpen) is released before any
+  // testWidgets FakeAsync zone touches it.
+  await connectionDatabase.customSelect('SELECT 1').get();
   final ragCacheDirectory = await Directory.systemTemp.createTemp(
     'app-runtime-rag-',
   );
@@ -290,20 +303,17 @@ Future<RuntimeHarness> newRuntimeHarness({
     networkRuntime: networkRuntime,
     lanShareDatabaseFactory:
         lanShareDatabaseFactory ??
-        () => feature_lan_share.LanShareDatabase.forTesting(
-          NativeDatabase.memory(),
-        ),
+        () => feature_lan_share.LanShareDatabase.forTesting(memoryDb()),
+    aiDatabaseFactory: () => feature_ai.AiDatabase.forTesting(memoryDb()),
     lanShareReceiverEnabled: false,
     startPendingInitialization: startPendingInitialization,
     playbookDatabaseFactory: () =>
-        feature_playbook.PlaybookDatabase.forTesting(NativeDatabase.memory()),
-    ragDatabaseFactory: () =>
-        feature_rag.RagDatabase.forTesting(NativeDatabase.memory()),
+        feature_playbook.PlaybookDatabase.forTesting(memoryDb()),
+    ragDatabaseFactory: () => feature_rag.RagDatabase.forTesting(memoryDb()),
     ragCacheStoreFactory: () => feature_rag.RagCacheStore(
       directoryFactory: () async => ragCacheDirectory,
     ),
-    mcpDatabaseFactory: () =>
-        feature_mcp.McpDatabase.forTesting(NativeDatabase.memory()),
+    mcpDatabaseFactory: () => feature_mcp.McpDatabase.forTesting(memoryDb()),
     disposeLogger: disposeLogger,
     lifecycleObserver: lifecycleObserver,
   );

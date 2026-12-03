@@ -238,12 +238,6 @@ void main() {
       find.byKey(const ValueKey('app-visual-style-selector')),
       findsOneWidget,
     );
-    expect(appSettings.visualStyle, AppVisualStyle.standard);
-
-    await tester.tap(
-      find.byKey(const ValueKey('app-visual-style-liquidGlass')),
-    );
-    await tester.pumpAndSettle();
     expect(appSettings.visualStyle, AppVisualStyle.liquidGlass);
     expect(
       find.text(
@@ -251,13 +245,19 @@ void main() {
       ),
       findsOneWidget,
     );
-    final preferences = await SharedPreferences.getInstance();
-    expect(preferences.getString('visual_style'), 'liquidGlass');
 
     await tester.tap(find.byKey(const ValueKey('app-visual-style-standard')));
     await tester.pumpAndSettle();
     expect(appSettings.visualStyle, AppVisualStyle.standard);
+    final preferences = await SharedPreferences.getInstance();
     expect(preferences.getString('visual_style'), 'standard');
+
+    await tester.tap(
+      find.byKey(const ValueKey('app-visual-style-liquidGlass')),
+    );
+    await tester.pumpAndSettle();
+    expect(appSettings.visualStyle, AppVisualStyle.liquidGlass);
+    expect(preferences.getString('visual_style'), 'liquidGlass');
     expect(tester.takeException(), isNull);
   });
 

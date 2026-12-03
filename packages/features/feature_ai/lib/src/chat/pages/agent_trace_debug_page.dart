@@ -133,7 +133,7 @@ class _AgentTraceDebugPageState extends State<AgentTraceDebugPage> {
     );
     final strings = AiStrings(language);
     return Scaffold(
-      appBar: AppBar(title: Text(strings.agentTraceTitle)),
+      appBar: AppPageAppBar(title: Text(strings.agentTraceTitle)),
       body: AppPageSurface(
         child: FutureBuilder<_TraceDebugData>(
           future: _future,

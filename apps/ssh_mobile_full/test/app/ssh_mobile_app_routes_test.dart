@@ -44,9 +44,9 @@ void main() {
     harness = await newRuntimeHarness(
       disposeLogger: false,
       // Route aggregation is UI coverage; do not start a native transport
-      // per test and leave its asynchronous teardown overlapping the next
-      // route tree in this Flutter tester process.
+      // or background startup initializers per test.
       networkRuntime: FakeNetworkRuntime(),
+      startPendingInitialization: false,
     );
     runtime = await harness.createFuture;
   });
@@ -62,13 +62,13 @@ void main() {
     WidgetTester tester,
     Future<void> Function() body,
   ) async {
-    // The Startup screen only schedules its battery-exemption timer on
-    // Android; force Windows so no pending timer survives the test.
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1;
     try {
       await body();
     } finally {
-      debugDefaultTargetPlatformOverride = null;
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
     }
   }
 
@@ -113,8 +113,16 @@ void main() {
   }
 
   Future<void> disposeTree(WidgetTester tester) async {
+    // Push the fake clock past any timer the route tree scheduled and give the
+    // Runtime teardown one more frame: tearDown runs outside the fake-async
+    // zone, so an unfinished timer-driven teardown step makes
+    // RuntimeHarness.close() wait forever on ConnectionDatabase.dispose().
+    // Same discipline as test/app/app_ui_style_theme_test.dart.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     // The AppLogService singleton installs a debugPrint bridge; with
     // disposeLogger: false the runtime never restores it. The test binding
     // asserts foundation debug variables are unchanged, so restore the
@@ -149,6 +157,11 @@ void main() {
       );
 
       await pushRoute(tester, AppShellRouteNames.performance);
+      expectRoute(tester, HomeScreen);
+      await popRoute(tester);
+      expectRoute(tester, StartupScreen);
+
+      await pushRoute(tester, AppShellRouteNames.monitoringDetails);
       expectRoute(tester, HomeScreen);
       await popRoute(tester);
       expectRoute(tester, StartupScreen);
