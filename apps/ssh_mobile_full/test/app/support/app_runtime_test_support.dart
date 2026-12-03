@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:connection_core/connection_core.dart';
 import 'package:drift/native.dart';
+import 'package:feature_ai/feature_ai.dart' as feature_ai;
 import 'package:feature_lan_share/feature_lan_share.dart' as feature_lan_share;
 import 'package:feature_mcp/feature_mcp.dart' as feature_mcp;
 import 'package:feature_playbook/feature_playbook.dart' as feature_playbook;
@@ -298,6 +299,8 @@ Future<RuntimeHarness> newRuntimeHarness({
         () => feature_lan_share.LanShareDatabase.forTesting(
           NativeDatabase.memory(),
         ),
+    aiDatabaseFactory: () =>
+        feature_ai.AiDatabase.forTesting(NativeDatabase.memory()),
     lanShareReceiverEnabled: false,
     startPendingInitialization: startPendingInitialization,
     playbookDatabaseFactory: () =>
