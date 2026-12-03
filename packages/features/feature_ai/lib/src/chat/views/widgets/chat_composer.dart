@@ -241,6 +241,14 @@ class _ChatComposerState extends State<_ChatComposer> {
           ),
           child: AppComposerContainer(
             safeAreaBottom: false,
+            fallbackDecoration: BoxDecoration(
+              color: colorScheme.surface.withValues(alpha: 0.96),
+              border: Border(
+                top: BorderSide(
+                  color: colorScheme.outline.withValues(alpha: 0.56),
+                ),
+              ),
+            ),
             padding: EdgeInsets.fromLTRB(
               horizontalPadding,
               verticalPadding,

@@ -221,6 +221,7 @@ class AppComposerContainer extends StatelessWidget {
     ),
     this.radius = AppTheme.radiusDialog,
     this.safeAreaBottom = true,
+    this.fallbackDecoration,
   });
 
   final Widget child;
@@ -228,6 +229,7 @@ class AppComposerContainer extends StatelessWidget {
   final EdgeInsetsGeometry floatingMargin;
   final double radius;
   final bool safeAreaBottom;
+  final BoxDecoration? fallbackDecoration;
 
   @override
   Widget build(BuildContext context) {
@@ -243,12 +245,16 @@ class AppComposerContainer extends StatelessWidget {
 
     final colors = Theme.of(context).colorScheme;
     final bar = DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(
-          top: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.8)),
-        ),
-      ),
+      decoration:
+          fallbackDecoration ??
+          BoxDecoration(
+            color: colors.surface,
+            border: Border(
+              top: BorderSide(
+                color: colors.outlineVariant.withValues(alpha: 0.8),
+              ),
+            ),
+          ),
       child: safeAreaBottom ? SafeArea(top: false, child: padded) : padded,
     );
     return bar;
