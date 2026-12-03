@@ -64,7 +64,7 @@ class TerminalHistoryPage extends StatelessWidget {
     final viewModel = context.watch<TerminalHistoryViewModel>();
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         leading: IconButton(
           key: const ValueKey('terminal-history-back'),
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,

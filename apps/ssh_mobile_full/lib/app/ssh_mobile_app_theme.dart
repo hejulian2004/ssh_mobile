@@ -57,9 +57,11 @@ final class _SshMobileAppThemes {
 
   static ThemeData _withUiStyle(ThemeData base, AppUiStyle style) {
     if (style == AppUiStyle.legacy) return base;
-    return _uiStyleThemes.putIfAbsent(
-      Object.hash(base.hashCode, style),
-      () => base.copyWith(
+    return _uiStyleThemes.putIfAbsent(Object.hash(base.hashCode, style), () {
+      final glassSpec = base.extension<LiquidGlassSpecExtension>()?.spec;
+      final redesignedCard = AppUiComponentTheme.cardTheme(base.colorScheme);
+      final redesignedAppBar = AppUiComponentTheme.appBarTheme(base);
+      return base.copyWith(
         extensions: [
           ...base.extensions.values.where(
             (extension) => extension is! AppUiStyleExtension,
@@ -67,18 +69,35 @@ final class _SshMobileAppThemes {
           AppUiStyleExtension(style),
         ],
         // 新界面体系：让没走 `AppCard` 的存量 Material 组件（全仓裸 `Card(`）
-        // 也落在同一规范上，不必逐处改写调用点；legacy 不注入，Material 默认
-        // 绘制保持不变。
-        cardTheme: AppUiComponentTheme.cardTheme(base.colorScheme),
-        dividerTheme: AppUiComponentTheme.dividerTheme(base.colorScheme),
-        // 顶栏：iOS 读法（标题居中 + pageTitle 字号），其余属性继承既有顶栏主题。
-        appBarTheme: AppUiComponentTheme.appBarTheme(base),
+        // 也落在同一规范上，不必逐处改写调用点；液态玻璃模式下保留玻璃着色与
+        // 连续曲率，避免被实色组件主题覆写。
+        cardTheme: glassSpec == null
+            ? redesignedCard
+            : base.cardTheme.copyWith(
+                color: glassSpec.cardTint,
+                surfaceTintColor: Colors.transparent,
+                elevation: 0,
+                shape: AppContinuousBorder(radius: glassSpec.cardRadius),
+              ),
+        dividerTheme: glassSpec == null
+            ? AppUiComponentTheme.dividerTheme(base.colorScheme)
+            : base.dividerTheme,
+        // 顶栏：iOS 读法（标题居中 + pageTitle 字号），玻璃模式下保留半透明底色。
+        appBarTheme: glassSpec == null
+            ? redesignedAppBar
+            : redesignedAppBar.copyWith(
+                backgroundColor: glassSpec.chromeTint,
+                surfaceTintColor: Colors.transparent,
+                elevation: 0,
+                scrolledUnderElevation: 0,
+                shadowColor: Colors.transparent,
+              ),
         // chip：去描边，可见性交给墨色半透明底（任意底色上都可见）。
         chipTheme: AppUiComponentTheme.chipTheme(base),
         // 分段控件：去外框与段间分隔线，选中只走明度。
         segmentedButtonTheme: AppUiComponentTheme.segmentedButtonTheme(base),
-      ),
-    );
+      );
+    });
   }
 
   static ThemeData? _applyUiStyle(ThemeData? base, AppUiStyle style) =>
@@ -110,42 +129,80 @@ final class _SshMobileAppThemes {
     for (final palette in AppColorPalette.values)
       palette: buildShadTheme(palette, Brightness.dark),
   };
+  static final Map<AppColorPalette, ShadThemeData> shadGlassLightThemes = {
+    for (final palette in AppColorPalette.values)
+      palette: buildShadTheme(
+        palette,
+        Brightness.light,
+        visualStyle: AppVisualStyle.liquidGlass,
+      ),
+  };
+  static final Map<AppColorPalette, ShadThemeData> shadGlassDarkThemes = {
+    for (final palette in AppColorPalette.values)
+      palette: buildShadTheme(
+        palette,
+        Brightness.dark,
+        visualStyle: AppVisualStyle.liquidGlass,
+      ),
+  };
+
+  /// 当前视觉设置下的 Shad 主题。
+  static ShadThemeData shadThemeFor(AppVisualSettingsSnapshot settings) {
+    final dark = settings.themeMode == ThemeMode.dark;
+    final glass = settings.visualStyle == AppVisualStyle.liquidGlass;
+    final map = glass
+        ? (dark ? shadGlassDarkThemes : shadGlassLightThemes)
+        : (dark ? shadDarkThemes : shadLightThemes);
+    return map[settings.colorPalette]!;
+  }
 
   static ShadThemeData buildShadTheme(
     AppColorPalette palette,
-    Brightness brightness,
-  ) {
+    Brightness brightness, {
+    AppVisualStyle visualStyle = AppVisualStyle.standard,
+  }) {
     final dark = brightness == Brightness.dark;
-    final materialTheme = dark
+    final baseMaterialTheme = dark
         ? AppTheme.darkThemeFor(palette: palette)
         : AppTheme.lightThemeFor(palette: palette);
+    final materialTheme = visualStyle == AppVisualStyle.liquidGlass
+        ? (dark
+              ? LiquidGlassTheme.dark(base: baseMaterialTheme, palette: palette)
+              : LiquidGlassTheme.light(
+                  base: baseMaterialTheme,
+                  palette: palette,
+                ))
+        : baseMaterialTheme;
+    final glassSpec = materialTheme.extension<LiquidGlassSpecExtension>()?.spec;
     final colors = materialTheme.colorScheme;
     final base = dark
         ? const ShadVioletColorScheme.dark()
         : const ShadVioletColorScheme.light();
     return ShadThemeData(
       brightness: brightness,
-      radius: const BorderRadius.all(Radius.circular(AppTheme.radiusSmall)),
+      radius: BorderRadius.all(
+        Radius.circular(glassSpec?.cardRadius ?? AppTheme.radiusSmall),
+      ),
       colorScheme: base.copyWith(
         background: materialTheme.scaffoldBackgroundColor,
         foreground: colors.onSurface,
-        card: colors.surface,
+        card: glassSpec?.cardTint ?? colors.surface,
         cardForeground: colors.onSurface,
-        popover: colors.surface,
+        popover: glassSpec?.sheetTint ?? colors.surface,
         popoverForeground: colors.onSurface,
         primary: colors.primary,
         primaryForeground: colors.onPrimary,
-        secondary: colors.surfaceContainer,
+        secondary: glassSpec?.cardTint ?? colors.surfaceContainer,
         secondaryForeground: colors.onSurface,
-        muted: colors.surfaceContainer,
+        muted: glassSpec?.pageVeil ?? colors.surfaceContainer,
         mutedForeground: colors.onSurfaceVariant,
         accent: Color.alphaBlend(
           colors.primary.withValues(alpha: 0.14),
-          colors.surfaceContainer,
+          glassSpec?.cardTint ?? colors.surfaceContainer,
         ),
         accentForeground: colors.onSurface,
-        border: colors.outline,
-        input: colors.outline,
+        border: glassSpec?.hairline ?? colors.outline,
+        input: glassSpec?.hairline ?? colors.outline,
         ring: colors.primary,
         selection: colors.primary.withValues(alpha: 0.2),
       ),

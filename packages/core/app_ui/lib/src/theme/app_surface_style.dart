@@ -46,6 +46,30 @@ abstract class AppSurfaceStyle {
     required Widget child,
     bool bottomAnchored = false,
   }) => null;
+
+  /// 顶栏背景：作为 `AppPageAppBar` 的 `flexibleSpace`，提供滚动穿透模糊与发丝高光。
+  Widget? appBarBackground(BuildContext context) => null;
+
+  /// 悬浮操作按钮底板：替代 `AppFloatingActionButton` 的容器绘制。
+  Widget? floatingActionSurface(
+    BuildContext context, {
+    required double radius,
+    required Widget child,
+  }) => null;
+
+  /// 底部浮岛输入栏底板：替代 `AppComposerContainer` 的容器绘制。
+  Widget? composerSurface(
+    BuildContext context, {
+    required double radius,
+    required Widget child,
+  }) => null;
+
+  /// 侧边抽屉底板：替代 `AppDrawerContainer` 的容器绘制。
+  Widget? drawerSurface(
+    BuildContext context, {
+    required double radius,
+    required Widget child,
+  }) => null;
 }
 
 /// 把 [AppSurfaceStyle] 挂到 [ThemeData.extensions] 上，使其自动传播到路由、

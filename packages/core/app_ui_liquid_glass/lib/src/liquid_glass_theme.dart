@@ -171,6 +171,33 @@ abstract final class LiquidGlassTheme {
           border: Border.all(color: spec.hairline),
         ),
       ),
+      snackBarTheme: base.snackBarTheme.copyWith(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: spec.sheetTint,
+        contentTextStyle: base.textTheme.bodyMedium?.copyWith(
+          color: scheme.onSurface,
+        ),
+        elevation: 0,
+        shape: AppContinuousBorder(
+          radius: spec.cardRadius,
+          side: BorderSide(color: spec.hairline, width: 1),
+        ),
+      ),
+      inputDecorationTheme: base.inputDecorationTheme.copyWith(
+        filled: true,
+        fillColor: spec.cardTint,
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(spec.cardRadius),
+          borderSide: BorderSide(color: spec.hairline, width: 1),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(spec.cardRadius),
+          borderSide: BorderSide(
+            color: spec.accent.withValues(alpha: 0.65),
+            width: 1.5,
+          ),
+        ),
+      ),
     );
 
     return _withSkin(glassed, spec);

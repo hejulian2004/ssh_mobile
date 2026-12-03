@@ -11,7 +11,7 @@ extension _LanPairingContent on _LanPairingScreenState {
     final colors = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: Text(strings.lanSharePinPairing),
         backgroundColor: Colors.transparent,
         elevation: 0,

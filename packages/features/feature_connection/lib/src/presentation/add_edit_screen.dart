@@ -286,7 +286,7 @@ class _AddEditScreenState extends State<AddEditScreen>
         : null;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: Text(isEditing ? strings.editConnection : strings.addConnection),
       ),
       bottomNavigationBar: Padding(

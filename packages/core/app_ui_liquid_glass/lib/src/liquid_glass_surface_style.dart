@@ -41,7 +41,7 @@ class LiquidGlassSurfaceStyle extends AppSurfaceStyle {
     );
   }
 
-  /// 顶栏：贴边满宽，因此不用浮岛圆角，只做着色 + 底部发丝线。
+  /// 顶栏：贴边满宽，接入共享 backdrop 模糊/折射与底部发丝线。
   @override
   Widget? barSurface(
     BuildContext context, {
@@ -51,14 +51,22 @@ class LiquidGlassSurfaceStyle extends AppSurfaceStyle {
   }) {
     final spec = LiquidGlassTheme.maybeOf(context);
     if (spec == null) return null;
-    return Container(
+    return SizedBox(
       height: height,
-      padding: padding,
-      decoration: BoxDecoration(
-        color: spec.chromeTint,
-        border: Border(bottom: BorderSide(color: spec.hairline, width: 1)),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: spec.hairline, width: 1)),
+        ),
+        child: LiquidGlassPanel(
+          radius: 0,
+          blur: true,
+          refraction: true,
+          elevated: false,
+          padding: padding,
+          tintOverride: spec.chromeTint,
+          child: child,
+        ),
       ),
-      child: child,
     );
   }
 
@@ -75,6 +83,84 @@ class LiquidGlassSurfaceStyle extends AppSurfaceStyle {
       radius: _atLeast(radius, spec.panelRadius),
       blur: true,
       bottomAnchored: bottomAnchored,
+      tintOverride: spec.sheetTint,
+      child: child,
+    );
+  }
+
+  /// AppBar 背景：贴顶满宽共享 backdrop 折射模糊 + 底部发丝线，支撑滚动穿透效果。
+  @override
+  Widget? appBarBackground(BuildContext context) {
+    final spec = LiquidGlassTheme.maybeOf(context);
+    if (spec == null) return null;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: spec.hairline, width: 1)),
+      ),
+      child: LiquidGlassPanel(
+        radius: 0,
+        blur: true,
+        refraction: true,
+        elevated: false,
+        tintOverride: spec.chromeTint,
+        child: const SizedBox.expand(),
+      ),
+    );
+  }
+
+  /// 悬浮操作按钮：折射玻璃胶囊 + 对称受光 + 外阴影。
+  @override
+  Widget? floatingActionSurface(
+    BuildContext context, {
+    required double radius,
+    required Widget child,
+  }) {
+    final spec = LiquidGlassTheme.maybeOf(context);
+    if (spec == null) return null;
+    return LiquidGlassPanel(
+      radius: _atLeast(radius, spec.panelRadius),
+      blur: true,
+      refraction: true,
+      elevated: true,
+      symmetricSpecular: true,
+      tintOverride: spec.sheetTint,
+      child: child,
+    );
+  }
+
+  /// 浮岛输入栏：折射玻璃条承载输入框与工具操作。
+  @override
+  Widget? composerSurface(
+    BuildContext context, {
+    required double radius,
+    required Widget child,
+  }) {
+    final spec = LiquidGlassTheme.maybeOf(context);
+    if (spec == null) return null;
+    return LiquidGlassPanel(
+      radius: _atLeast(radius, spec.barRadius),
+      blur: true,
+      refraction: true,
+      elevated: true,
+      tintOverride: spec.sheetTint,
+      child: child,
+    );
+  }
+
+  /// 侧边抽屉：厚一档玻璃材质保证成段设置项可读性。
+  @override
+  Widget? drawerSurface(
+    BuildContext context, {
+    required double radius,
+    required Widget child,
+  }) {
+    final spec = LiquidGlassTheme.maybeOf(context);
+    if (spec == null) return null;
+    return LiquidGlassPanel(
+      radius: _atLeast(radius, spec.panelRadius),
+      blur: true,
+      refraction: true,
+      elevated: true,
       tintOverride: spec.sheetTint,
       child: child,
     );

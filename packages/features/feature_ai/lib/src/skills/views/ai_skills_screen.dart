@@ -51,7 +51,7 @@ class _AiSkillsScreenState extends State<AiSkillsScreen> {
     final isLoading = viewModel.loading && viewModel.skills.isEmpty;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: Text(strings.title),
         actions: [
           IconButton(

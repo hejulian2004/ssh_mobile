@@ -94,7 +94,7 @@ class _LanShareSettingsScreenState extends State<LanShareSettingsScreen> {
     final deviceId = settings.lanDeviceId;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: Text(strings.lanShareSettings),
         leading: IconButton(
           tooltip: strings.close,

@@ -188,22 +188,26 @@ class _SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final strings = AppStrings(context.read<AppSettings>().language);
+    final hasGlassBar =
+        appSurfaceStyleOf(context)?.appBarBackground(context) != null;
     return Scaffold(
-      appBar: AppBar(
+      backgroundColor: hasGlassBar ? Colors.transparent : null,
+      appBar: AppPageAppBar(
         title: Text(strings.settings),
         leading: IconButton(
           tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
           icon: const Icon(Icons.close_rounded),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
-        backgroundColor: colorScheme.surface.withValues(alpha: 0.92),
-        shape: Border(
-          bottom: BorderSide(color: colorScheme.outline.withValues(alpha: 0.7)),
-        ),
+        backgroundColor: hasGlassBar
+            ? Colors.transparent
+            : colorScheme.surface.withValues(alpha: 0.92),
       ),
-      body: AppPageSurface(
-        child: _SettingsPanel(onExport: onExport, onImport: onImport),
-      ),
+      body: hasGlassBar
+          ? _SettingsPanel(onExport: onExport, onImport: onImport)
+          : AppPageSurface(
+              child: _SettingsPanel(onExport: onExport, onImport: onImport),
+            ),
     );
   }
 }

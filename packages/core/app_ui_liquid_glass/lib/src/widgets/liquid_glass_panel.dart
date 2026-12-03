@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:app_ui/app_ui.dart';
 import 'package:flutter/material.dart';
 
 import '../liquid_glass_spec.dart';
@@ -127,37 +128,47 @@ class LiquidGlassPanel extends StatelessWidget {
           radiusValue,
           constraints.biggest,
         );
+        final stack = Stack(
+          children: <Widget>[
+            if (filter != null)
+              Positioned.fill(
+                child: BackdropFilter.grouped(
+                  filter: filter,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            Positioned.fill(
+              child: DecoratedBox(decoration: BoxDecoration(color: tint)),
+            ),
+            Positioned.fill(
+              child: CustomPaint(
+                painter: LiquidGlassSpecularPainter(
+                  spec: spec,
+                  borderRadius: borderRadius,
+                  topAnchored: bottomAnchored,
+                  symmetric: symmetricSpecular,
+                ),
+              ),
+            ),
+            if (padding == null)
+              child
+            else
+              Padding(padding: padding!, child: child),
+          ],
+        );
+        if (!bottomAnchored && radiusValue > 0) {
+          return ClipPath(
+            clipper: ShapeBorderClipper(
+              shape: AppContinuousBorder(radius: radiusValue),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: stack,
+          );
+        }
         return ClipRRect(
           borderRadius: borderRadius,
           clipBehavior: Clip.antiAlias,
-          child: Stack(
-            children: <Widget>[
-              if (filter != null)
-                Positioned.fill(
-                  child: BackdropFilter.grouped(
-                    filter: filter,
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-              Positioned.fill(
-                child: DecoratedBox(decoration: BoxDecoration(color: tint)),
-              ),
-              Positioned.fill(
-                child: CustomPaint(
-                  painter: LiquidGlassSpecularPainter(
-                    spec: spec,
-                    borderRadius: borderRadius,
-                    topAnchored: bottomAnchored,
-                    symmetric: symmetricSpecular,
-                  ),
-                ),
-              ),
-              if (padding == null)
-                child
-              else
-                Padding(padding: padding!, child: child),
-            ],
-          ),
+          child: stack,
         );
       },
     );

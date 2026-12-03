@@ -138,14 +138,14 @@ class _HomeScreenState extends State<HomeScreen> {
         _selectedIndex == _serverPage &&
             useMobileBottomNavigation &&
             hasConnections
-        ? FloatingActionButton(
+        ? AppFloatingActionButton(
             onPressed: () => Navigator.pushNamed(
               context,
               '/add',
               arguments: context.read<ConnectionViewModel>(),
             ),
             tooltip: strings.addConnection,
-            child: const Icon(Icons.add),
+            icon: const Icon(Icons.add),
           )
         : null;
 
@@ -235,12 +235,74 @@ class _HomeScreenState extends State<HomeScreen> {
       onPressed: () => _openSettings(context),
     );
 
+    final navigationRail = NavigationRail(
+      backgroundColor: Colors.transparent,
+      extended: extended,
+      minWidth: isDesktopPlatform ? 60 : 72,
+      minExtendedWidth: 200,
+      labelType: extended
+          ? null
+          : (compactHeight || isNarrowDesktop)
+          ? NavigationRailLabelType.none
+          : NavigationRailLabelType.all,
+      selectedIndex: _selectedIndex,
+      onDestinationSelected: _switchNavigationPage,
+      leading: (compactHeight || isNarrowDesktop)
+          ? const SizedBox(height: 4)
+          : _buildRailBrand(context, extended),
+      trailing: (compactHeight || isNarrowDesktop)
+          ? Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: settingsButton,
+            )
+          : Expanded(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: settingsButton,
+                ),
+              ),
+            ),
+      destinations: [
+        NavigationRailDestination(
+          icon: const Icon(Icons.dns_outlined, size: 20),
+          selectedIcon: const Icon(Icons.dns_rounded, size: 20),
+          label: Text(strings.servers),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.folder_open_outlined, size: 20),
+          selectedIcon: const Icon(Icons.folder_open_rounded, size: 20),
+          label: Text(strings.sftp),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.psychology_outlined, size: 20),
+          selectedIcon: const Icon(Icons.psychology_rounded, size: 20),
+          label: _buildAiLabel(context, _selectedIndex == _aiPage),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.monitor_heart_outlined, size: 20),
+          selectedIcon: const Icon(Icons.monitor_heart_rounded, size: 20),
+          label: Text(strings.admin),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.radar_outlined, size: 20),
+          selectedIcon: const Icon(Icons.radar_rounded, size: 20),
+          label: Text(strings.lanShare),
+        ),
+      ],
+    );
+
+    final glassRailActive = LiquidGlassTheme.isActive(context);
+
     return Row(
       children: [
         if (!useRailNavigation)
           const SizedBox.shrink()
         else if (compactKeyboardLayout)
           const SizedBox(width: 60)
+        else if (glassRailActive)
+          LiquidGlassRail(child: navigationRail)
         else
           Container(
             decoration: BoxDecoration(
@@ -252,66 +314,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-            child: NavigationRail(
-              backgroundColor: Colors.transparent,
-              extended: extended,
-              minWidth: isDesktopPlatform ? 60 : 72,
-              minExtendedWidth: 200,
-              labelType: extended
-                  ? null
-                  : (compactHeight || isNarrowDesktop)
-                  ? NavigationRailLabelType.none
-                  : NavigationRailLabelType.all,
-              selectedIndex: _selectedIndex,
-              onDestinationSelected: _switchNavigationPage,
-              leading: (compactHeight || isNarrowDesktop)
-                  ? const SizedBox(height: 4)
-                  : _buildRailBrand(context, extended),
-              trailing: (compactHeight || isNarrowDesktop)
-                  ? Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: settingsButton,
-                    )
-                  : Expanded(
-                      child: Align(
-                        alignment: Alignment.bottomCenter,
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: settingsButton,
-                        ),
-                      ),
-                    ),
-              destinations: [
-                NavigationRailDestination(
-                  icon: const Icon(Icons.dns_outlined, size: 20),
-                  selectedIcon: const Icon(Icons.dns_rounded, size: 20),
-                  label: Text(strings.servers),
-                ),
-                NavigationRailDestination(
-                  icon: const Icon(Icons.folder_open_outlined, size: 20),
-                  selectedIcon: const Icon(Icons.folder_open_rounded, size: 20),
-                  label: Text(strings.sftp),
-                ),
-                NavigationRailDestination(
-                  icon: const Icon(Icons.psychology_outlined, size: 20),
-                  selectedIcon: const Icon(Icons.psychology_rounded, size: 20),
-                  label: _buildAiLabel(context, _selectedIndex == _aiPage),
-                ),
-                NavigationRailDestination(
-                  icon: const Icon(Icons.monitor_heart_outlined, size: 20),
-                  selectedIcon: const Icon(
-                    Icons.monitor_heart_rounded,
-                    size: 20,
-                  ),
-                  label: Text(strings.admin),
-                ),
-                NavigationRailDestination(
-                  icon: const Icon(Icons.radar_outlined, size: 20),
-                  selectedIcon: const Icon(Icons.radar_rounded, size: 20),
-                  label: Text(strings.lanShare),
-                ),
-              ],
-            ),
+            child: navigationRail,
           ),
         contentSlot,
       ],
@@ -507,13 +510,11 @@ class _HomeScreenState extends State<HomeScreen> {
       viewportWidth: viewportWidth,
       desktop: desktop,
     );
-    return SizedBox(
+    return AppDrawerContainer(
       width: width,
-      child: Drawer(
-        child: _SettingsPage(
-          onExport: () => _exportAppData(context, strings),
-          onImport: () => _importAppData(context, strings),
-        ),
+      child: _SettingsPage(
+        onExport: () => _exportAppData(context, strings),
+        onImport: () => _importAppData(context, strings),
       ),
     );
   }
@@ -574,8 +575,10 @@ class _HomeScreenState extends State<HomeScreen> {
             runtimeFactory: context.read<feature_ai.AiChatRuntimeFactory>(),
             clientHealthAdvisor: context.read<feature_ai.AiHealthPort>(),
           ),
-          webViewScreenBuilder: (context, chatId) =>
-              ClientWebViewScreen(chatId: chatId),
+          webViewScreenBuilder: (context, chatId) => LiquidGlassScope(
+            enabled: false,
+            child: ClientWebViewScreen(chatId: chatId),
+          ),
           onHistoryVisibilityChanged: (visible) {
             if (_aiHistoryVisible == visible) return;
             setState(() => _aiHistoryVisible = visible);

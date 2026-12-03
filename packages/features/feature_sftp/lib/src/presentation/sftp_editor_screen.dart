@@ -141,7 +141,7 @@ class _SftpEditorScreenState extends State<SftpEditorScreen> {
       canPop: !_hasUnsavedChanges && !_saving,
       onPopInvokedWithResult: (didPop, _) => _handlePop(didPop, strings),
       child: Scaffold(
-        appBar: AppBar(
+        appBar: AppPageAppBar(
           leading: IconButton(
             key: const ValueKey('sftp-editor-back'),
             tooltip: MaterialLocalizations.of(context).backButtonTooltip,

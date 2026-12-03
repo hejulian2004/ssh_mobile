@@ -145,4 +145,55 @@ void main() {
         .where((material) => material.color == spec!.pageVeil);
     expect(materials, isNotEmpty);
   });
+
+  testWidgets('wide shell wraps NavigationRail in LiquidGlassRail when glass', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final base = AppTheme.lightThemeFor(palette: AppColorPalette.indigo);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AppSettings>.value(value: appSettings),
+          ChangeNotifierProvider<SettingsViewModel>.value(
+            value: settingsViewModel,
+          ),
+          ChangeNotifierProvider<SshService>.value(value: sshService),
+        ],
+        child: MaterialApp(
+          theme: LiquidGlassTheme.light(
+            base: base,
+            palette: AppColorPalette.indigo,
+          ),
+          home: LiquidGlassBackdrop(
+            enabled: true,
+            child: AppConnectionRouteScope(
+              connectionRepository: storage.connectionRepository,
+              credentialRepository: storage.credentialRepository,
+              hostKeyRepository: storage.hostKeyRepository,
+              runtimePort: AppConnectionRuntimeAdapter(
+                sshServiceFactory: () => sshService,
+              ),
+              verificationPort: AppConnectionVerificationAdapter(
+                credentialRepository: storage.credentialRepository,
+                hostKeyRepository: storage.hostKeyRepository,
+                logger: AppLogService.instance,
+              ),
+              child: const HomeScreen(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byType(LiquidGlassRail), findsOneWidget);
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -41,7 +41,7 @@ class _TerminalSettingsScreenState extends State<TerminalSettingsScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: Text(strings.terminalAppearance),
         leading: IconButton(
           tooltip: strings.close,

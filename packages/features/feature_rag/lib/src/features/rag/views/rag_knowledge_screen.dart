@@ -144,7 +144,7 @@ class _RagKnowledgeScreenState extends State<RagKnowledgeScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: Text(strings.title),
         elevation: 0,
         actions: [

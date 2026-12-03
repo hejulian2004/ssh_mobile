@@ -50,7 +50,7 @@ class TerminalScreenAppBar extends StatelessWidget
     final status = _statusPresentation(context, colorScheme);
     final closeColor = colorScheme.error;
 
-    return AppBar(
+    return AppPageAppBar(
       key: const ValueKey('terminal-app-bar'),
       toolbarHeight: preferredSize.height,
       surfaceTintColor: Colors.transparent,

@@ -31,3 +31,4 @@ export 'src/perf/liquid_glass_profile.dart';
 export 'src/widgets/liquid_glass_backdrop.dart';
 export 'src/widgets/liquid_glass_nav_bar.dart';
 export 'src/widgets/liquid_glass_panel.dart';
+export 'src/widgets/liquid_glass_rail.dart';

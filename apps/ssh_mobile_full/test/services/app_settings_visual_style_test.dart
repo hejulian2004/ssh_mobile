@@ -9,43 +9,43 @@ import 'package:ssh_mobile/services/app_settings.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('visual style defaults to the standard design system', () async {
+  test('visual style defaults to liquidGlass', () async {
     SharedPreferences.setMockInitialValues({});
     final settings = AppSettings();
     addTearDown(settings.dispose);
 
     await settings.ensureCoreLoaded();
 
-    expect(settings.visualStyle, AppVisualStyle.standard);
-    expect(settings.visualSettings.visualStyle, AppVisualStyle.standard);
+    expect(settings.visualStyle, AppVisualStyle.liquidGlass);
+    expect(settings.visualSettings.visualStyle, AppVisualStyle.liquidGlass);
   });
 
   test('persisted visual style is restored on next launch', () async {
-    SharedPreferences.setMockInitialValues({'visual_style': 'liquidGlass'});
+    SharedPreferences.setMockInitialValues({'visual_style': 'standard'});
     final restored = AppSettings();
     addTearDown(restored.dispose);
     await restored.ensureCoreLoaded();
 
-    expect(restored.visualStyle, AppVisualStyle.liquidGlass);
+    expect(restored.visualStyle, AppVisualStyle.standard);
     expect(
       restored.visualSettings,
       const AppVisualSettingsSnapshot(
         themeMode: ThemeMode.light,
         oledDark: false,
         colorPalette: AppColorPalette.monochrome,
-        visualStyle: AppVisualStyle.liquidGlass,
+        visualStyle: AppVisualStyle.standard,
       ),
     );
   });
 
-  test('an unknown persisted visual style falls back to standard', () async {
+  test('an unknown persisted visual style falls back to liquidGlass', () async {
     SharedPreferences.setMockInitialValues({'visual_style': 'neumorphism'});
     final settings = AppSettings();
     addTearDown(settings.dispose);
 
     await settings.ensureCoreLoaded();
 
-    expect(settings.visualStyle, AppVisualStyle.standard);
+    expect(settings.visualStyle, AppVisualStyle.liquidGlass);
   });
 
   test(
@@ -58,19 +58,19 @@ void main() {
 
       var notifications = 0;
       settings.addListener(() => notifications++);
-      await settings.setVisualStyle(AppVisualStyle.liquidGlass);
+      await settings.setVisualStyle(AppVisualStyle.standard);
 
       expect(notifications, 1);
       final preferences = await SharedPreferences.getInstance();
-      expect(preferences.getString('visual_style'), 'liquidGlass');
+      expect(preferences.getString('visual_style'), 'standard');
 
       // 幂等：重复设置不再广播。
-      await settings.setVisualStyle(AppVisualStyle.liquidGlass);
+      await settings.setVisualStyle(AppVisualStyle.standard);
       expect(notifications, 1);
 
-      await settings.setVisualStyle(AppVisualStyle.standard);
+      await settings.setVisualStyle(AppVisualStyle.liquidGlass);
       expect(notifications, 2);
-      expect(preferences.getString('visual_style'), 'standard');
+      expect(preferences.getString('visual_style'), 'liquidGlass');
     },
   );
 
@@ -90,7 +90,7 @@ void main() {
     );
     expect(builds, 1);
 
-    await settings.setVisualStyle(AppVisualStyle.liquidGlass);
+    await settings.setVisualStyle(AppVisualStyle.standard);
     await tester.pump();
     expect(builds, 2);
 
@@ -105,16 +105,16 @@ void main() {
       oledDark: true,
       colorPalette: AppColorPalette.ocean,
     );
-    const glass = AppVisualSettingsSnapshot(
+    const standard = AppVisualSettingsSnapshot(
       themeMode: ThemeMode.dark,
       oledDark: true,
       colorPalette: AppColorPalette.ocean,
-      visualStyle: AppVisualStyle.liquidGlass,
+      visualStyle: AppVisualStyle.standard,
     );
 
-    expect(base, isNot(glass));
-    expect(base.visualStyle, AppVisualStyle.standard);
-    expect(base.hashCode, isNot(glass.hashCode));
+    expect(base, isNot(standard));
+    expect(base.visualStyle, AppVisualStyle.liquidGlass);
+    expect(base.hashCode, isNot(standard.hashCode));
   });
 }
 

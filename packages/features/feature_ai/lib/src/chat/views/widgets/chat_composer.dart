@@ -239,53 +239,44 @@ class _ChatComposerState extends State<_ChatComposer> {
               textScale: mediaQuery.textScaler.scale(14) / 14,
             ),
           ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: colorScheme.surface.withValues(alpha: 0.96),
-              border: Border(
-                top: BorderSide(
-                  color: colorScheme.outline.withValues(alpha: 0.56),
-                ),
-              ),
+          child: AppComposerContainer(
+            safeAreaBottom: false,
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              verticalPadding,
+              horizontalPadding,
+              verticalPadding,
             ),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                verticalPadding,
-                horizontalPadding,
-                verticalPadding,
-              ),
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                heightFactor: 1,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 960),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Flexible(
-                        fit: FlexFit.loose,
-                        child: SingleChildScrollView(
-                          physics: const ClampingScrollPhysics(),
-                          child: _buildAuxiliaryContent(
-                            context: context,
-                            snapshot: snapshot,
-                            activeChat: activeChat,
-                            viewModel: viewModel,
-                            state: state,
-                            strings: strings,
-                          ),
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 960),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Flexible(
+                      fit: FlexFit.loose,
+                      child: SingleChildScrollView(
+                        physics: const ClampingScrollPhysics(),
+                        child: _buildAuxiliaryContent(
+                          context: context,
+                          snapshot: snapshot,
+                          activeChat: activeChat,
+                          viewModel: viewModel,
+                          state: state,
+                          strings: strings,
                         ),
                       ),
-                      _buildInputSurface(
-                        colorScheme: colorScheme,
-                        strings: strings,
-                        state: state,
-                        sending: snapshot.sending,
-                      ),
-                    ],
-                  ),
+                    ),
+                    _buildInputSurface(
+                      colorScheme: colorScheme,
+                      strings: strings,
+                      state: state,
+                      sending: snapshot.sending,
+                    ),
+                  ],
                 ),
               ),
             ),
