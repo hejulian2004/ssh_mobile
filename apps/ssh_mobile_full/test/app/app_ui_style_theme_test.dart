@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssh_mobile/app/app_runtime.dart';
 import 'package:ssh_mobile/app/ssh_mobile_app.dart';
+import 'package:ssh_mobile/services/app_settings.dart';
 
 import 'package:app_ui/app_ui.dart';
 
@@ -155,4 +156,26 @@ void main() {
     );
     await disposeTree(tester);
   });
+
+  testWidgets(
+    'standard visual style covers standard light, dark, oled, and redesigned themes',
+    (tester) async {
+      await runtime.appSettings.setVisualStyle(AppVisualStyle.standard);
+      await runtime.appSettings.setUiStyle(AppUiStyle.redesigned);
+      runtime.appSettings.setThemeMode(ThemeMode.dark);
+      await runtime.appSettings.setOledDark(true);
+      final darkTheme = await shellTheme(tester);
+
+      expect(darkTheme.brightness, Brightness.dark);
+      expect(darkTheme.cardTheme.shape, isA<AppContinuousBorder>());
+
+      await runtime.appSettings.setOledDark(false);
+      runtime.appSettings.setThemeMode(ThemeMode.light);
+      final lightTheme = await shellTheme(tester);
+      expect(lightTheme.brightness, Brightness.light);
+      expect(lightTheme.cardTheme.shape, isA<AppContinuousBorder>());
+
+      await disposeTree(tester);
+    },
+  );
 }

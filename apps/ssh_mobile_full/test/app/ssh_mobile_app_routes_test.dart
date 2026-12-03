@@ -161,6 +161,11 @@ void main() {
       await popRoute(tester);
       expectRoute(tester, StartupScreen);
 
+      await pushRoute(tester, AppShellRouteNames.monitoringDetails);
+      expectRoute(tester, HomeScreen);
+      await popRoute(tester);
+      expectRoute(tester, StartupScreen);
+
       await disposeTree(tester);
     });
   });
