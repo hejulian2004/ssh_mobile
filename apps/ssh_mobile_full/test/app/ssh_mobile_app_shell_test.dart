@@ -41,12 +41,7 @@ void main() {
     WidgetTester tester,
     Future<void> Function() body,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
-      await body();
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    await body();
   }
 
   Future<void> pumpApp(WidgetTester tester) async {

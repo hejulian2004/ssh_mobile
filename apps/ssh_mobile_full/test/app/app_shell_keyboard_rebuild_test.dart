@@ -43,9 +43,6 @@ void main() {
   testWidgets(
     'keyboard inset frames do not rebuild the global app-root hosts',
     (tester) async {
-      // 与 ssh_mobile_app_shell_test.dart 相同：foundation debug 变量必须在
-      // 用例主体结束前复位（绑定在主体返回后立即校验），不能留到 tearDown。
-      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       try {
         await tester.pumpWidget(SshMobileApp(runtime: runtime));
         await tester.pump();
@@ -127,8 +124,7 @@ void main() {
         expect(runtime.isDisposed, isTrue);
       } finally {
         // AppLogService 的 debugPrint 桥不会被 disposeLogger: false 恢复；
-        // 按绑定要求还原 widget 测试默认的同步骤打印回调与平台覆盖。
-        debugDefaultTargetPlatformOverride = null;
+        // 按绑定要求还原 widget 测试默认的同步骤打印回调。
         debugPrint = debugPrintSynchronously;
       }
     },

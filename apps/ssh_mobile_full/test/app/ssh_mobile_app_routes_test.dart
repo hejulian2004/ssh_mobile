@@ -62,14 +62,7 @@ void main() {
     WidgetTester tester,
     Future<void> Function() body,
   ) async {
-    // The Startup screen only schedules its battery-exemption timer on
-    // Android; force Windows so no pending timer survives the test.
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
-      await body();
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    await body();
   }
 
   Future<void> pumpApp(WidgetTester tester) async {
