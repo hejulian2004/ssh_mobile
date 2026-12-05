@@ -8,12 +8,12 @@ import 'dart:async';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:network_sdk/network_sdk.dart';
-import 'package:network_transport/network_transport.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../data/database/lan_share_database.dart';
 import '../../../data/repositories/lan_share_history_repository.dart';
 import '../../../domain/lan_share_ports.dart';
+import '../../../domain/lan_discovery_bridge.dart';
 import '../../../services/lan_share/lan_discovery_service.dart';
 import '../../../services/lan_share/lan_native_transfer_coordinator.dart';
 import '../../../services/lan_share/lan_peer_trust.dart';
@@ -23,10 +23,11 @@ import '../../../services/lan_share/lan_storage_service.dart';
 import '../../../services/lan_share/lan_transfer_service.dart';
 import '../../../services/relay/relay_enrollment_service.dart';
 import '../viewmodels/lan_share_viewmodel.dart';
+import '../viewmodels/lan_ui_outcome.dart';
 import 'lan_native_peer_registry.dart';
 import 'lan_relay_coordinator.dart';
 
-export 'lan_relay_coordinator.dart' show LanRelayStatus;
+export 'lan_relay_coordinator.dart' show LanRelayLinkState, LanRelayStatus;
 
 part 'lan_receiver_coordinator_incoming.dart';
 part 'lan_receiver_coordinator_lifecycle.dart';
@@ -47,8 +48,10 @@ final class LanReceiverCoordinator extends ChangeNotifier {
     required this.networkRuntime,
     this.localAddressSelectionPort =
         const LanShareSingleCandidateLocalAddressSelection(),
+    this.discoveryBridge,
     LanPeerTrustStore? peerTrustStore,
     this.initializeNetwork = true,
+    this.startReceiverOnInitialization = true,
     this.transferServiceOverride,
     this.discoveryServiceOverride,
     this.storageServiceOverride,
@@ -76,11 +79,12 @@ final class LanReceiverCoordinator extends ChangeNotifier {
   /// Module 所有的历史 Repository。
   final LanShareHistoryRepository historyRepository;
 
-  /// App Scope 唯一网络运行时，用于按需准备 native runtime Capability。
-  final NetworkRuntime networkRuntime;
+  /// App Scope 网络运行时端口，只准备 runtime 与 WebSocket Relay。
+  final LanShareNetworkRuntimePort networkRuntime;
 
   /// App-selected route-aware Automatic local IPv4 selector.
   final LanShareLocalAddressSelectionPort localAddressSelectionPort;
+  final LanShareDiscoveryBridgePort? discoveryBridge;
 
   /// Module-owned atomic trust store. The Coordinator only consumes it and
   /// never treats discovery/reachability as trust.
@@ -94,6 +98,9 @@ final class LanReceiverCoordinator extends ChangeNotifier {
 
   /// 测试中可关闭监听器和原生网络初始化，但仍保留服务装配流程。
   final bool initializeNetwork;
+
+  /// Whether initialization also starts listening, or page entry does so later.
+  final bool startReceiverOnInitialization;
 
   /// 可选的 LAN 传输服务覆盖；缺省时由初始化流程内部构造真实服务。
   ///
@@ -112,6 +119,7 @@ final class LanReceiverCoordinator extends ChangeNotifier {
   LanStorageService? _lanStorageService;
   LanTransferService? _transferService;
   LanRelayCoordinator? _relayCoordinator;
+  RelayEnrollmentService? _enrollmentService;
   LanNativeTransferCoordinator? _nativeTransferCoordinator;
   NetworkFacade? _networkFacade;
   bool _receiverActive = false;
@@ -122,7 +130,6 @@ final class LanReceiverCoordinator extends ChangeNotifier {
   StreamSubscription<LanPairingRequest>? _pairingInviteSubscription;
   StreamSubscription<LanDiscoveredPeer>? _announcedPeerSubscription;
   StreamSubscription<List<LanDiscoveredPeer>>? _discoveredPeersSubscription;
-  StreamSubscription<LanDiscoveredPeer>? _handshakeSuccessSubscription;
   StreamSubscription<IncomingTransferOffer>? _nativeOfferSubscription;
   final StreamController<IncomingTransferOffer> _incomingTransferController =
       StreamController<IncomingTransferOffer>.broadcast();
@@ -157,9 +164,19 @@ final class LanReceiverCoordinator extends ChangeNotifier {
   /// 初始化完成后返回唯一 LAN 传输服务。
   LanTransferService? get transferService => _transferService;
 
-  /// 初始化完成后返回 Relay enrollment 服务。
-  LanRelayEnrollmentPort? get relayEnrollmentService =>
-      _relayCoordinator?.enrollmentService;
+  /// enrollment 门禁准备完成后返回共享服务。
+  LanRelayEnrollmentPort? get relayEnrollmentService => _enrollmentService;
+
+  /// Prepare only the durable enrollment gate, without keys or listeners.
+  Future<LanRelayEnrollmentPort> ensureRelayEnrollment() async {
+    if (_disposed) throw StateError('LAN receiver coordinator is disposed.');
+    await appSettings.ensureLanIdentity();
+    if (_disposed) throw StateError('LAN receiver coordinator is disposed.');
+    return _enrollmentService ??= RelayEnrollmentService(
+      currentDeviceId: appSettings.lanDeviceId,
+      bootstrapClient: bootstrapClient,
+    );
+  }
 
   /// 当前是否已启用原生 Relay 配置。
   bool get nativeRelayActive => _relayCoordinator?.nativeRelayActive ?? false;
@@ -189,6 +206,19 @@ final class LanReceiverCoordinator extends ChangeNotifier {
   /// 接收器初始化后发布原生传入传输申请。
   Stream<IncomingTransferOffer> get nativeIncomingTransferOffers =>
       _incomingTransferController.stream;
+
+  /// 页面审批使用的传入申请。传输对象留在协调器。
+  Stream<LanPageIncomingOffer> get pageIncomingOffers =>
+      nativeIncomingTransferOffers.map(
+        (offer) => LanPageIncomingOffer(
+          transferId: offer.transferId,
+          peerId: offer.peerId,
+          fileName: offer.fileName,
+          fileSize: offer.fileSize,
+          accept: () => lanUiIgnored(acceptNativeIncomingTransfer(offer)),
+          reject: () => lanUiIgnored(rejectNativeIncomingTransfer(offer)),
+        ),
+      );
 
   /// Flutter 兼容入口；正式 Module 会等待 [close] 完成。
   @override

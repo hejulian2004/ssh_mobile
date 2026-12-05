@@ -287,6 +287,17 @@ pub(crate) async fn send_stream_with_opener(
             return Err(error);
         }
     };
+    // 帧上限一致性（曾被怀疑"64 KiB 分块撞上 48 KiB 载体上限"）：这个 match 选的是
+    // "哪条链路承载字节"，不是"用多大的块"。QUIC 路由直接把数据写进 QUIC 双向流
+    // （`quic_send_bytes` → `SendStream::write_all`），QUIC 流是字节流、没有单帧
+    // 上限；`network_quic::MAX_CHANNEL_FRAME_BYTES`（48 KiB）约束的是 Delivery 的
+    // channel 消息（`MAX_DELIVERY_MESSAGE_PAYLOAD_BYTES = 48 KiB - 1024`），与
+    // StreamBytes 帧不在同一条车道。下面的 `MAX_STREAM_FRAME_BYTES`（64 KiB）分块
+    // 只服务非 QUIC 载体：Direct 通用传输的单帧上限是 4 MiB
+    // （`network_transport::MAX_STREAM_FRAME_BYTES`），Relay 数据帧是 512 KiB
+    // （`MAX_RELAY_DATA_FRAME_BYTES`），两者都远大于 64 KiB 加上 SME1 信封开销，
+    // 因此不存在被 `FrameTooLarge` 拒的边界。每个分块仍各自占一个 seq（下方
+    // `seq + chunks`），不得改成多块共享一个 seq。
     let result = match lease.profile().transport() {
         RouteTransport::Quic => {
             if !lease.is_active() {

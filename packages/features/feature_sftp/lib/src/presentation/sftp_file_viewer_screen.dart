@@ -198,7 +198,7 @@ class _SftpFileViewerScreenState extends State<SftpFileViewerScreen> {
         theme.appBarTheme.titleTextStyle ?? theme.textTheme.titleLarge;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         leading: IconButton(
           key: const ValueKey('sftp-viewer-back'),
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,

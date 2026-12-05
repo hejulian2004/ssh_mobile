@@ -16,7 +16,7 @@ class LanTextSelectionScreen extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: Text(strings.lanShareSelectToCopy),
         centerTitle: true,
       ),

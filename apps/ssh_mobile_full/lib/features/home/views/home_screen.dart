@@ -19,17 +19,22 @@ import 'package:feature_webview/feature_webview.dart';
 import 'package:ssh_mobile/features/settings/viewmodels/settings_viewmodel.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 import 'package:ssh_mobile/services/ssh_service.dart';
+import 'package:ssh_mobile/utils/picked_file_paths.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:app_ui_liquid_glass/app_ui_liquid_glass.dart';
 import 'package:ssh_mobile/app/sftp_feature_adapters.dart';
 import 'package:ssh_mobile/app/system_admin_feature_adapters.dart';
 import 'package:ssh_mobile/app/connection_route_scope.dart';
 import 'package:feature_terminal/feature_terminal.dart';
 import 'package:ssh_mobile/features/home/views/widgets/home_navigation_semantics.dart';
+import 'package:ssh_mobile/features/home/views/widgets/apple_glass_navigation.dart';
+import 'package:ssh_mobile/widgets/card_gallery_screen.dart';
 
 part 'widgets/settings_panel.dart';
 part 'widgets/settings_sections.dart';
 part 'widgets/server_list_pane.dart';
 part 'widgets/server_connection_widgets.dart';
+part 'widgets/home_shell_navigation.dart';
 
 class HomeScreen extends StatefulWidget {
   final int initialIndex;
@@ -75,13 +80,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final useRailNavigation = isDesktop || windowClass.isExpandedOrLarger;
     final useMobileBottomNavigation = !useRailNavigation;
 
-    final mediaQuery = MediaQuery.of(context);
-    final compactKeyboardLayout =
-        useRailNavigation &&
-        usesCompactKeyboardLayoutFor(
-          viewportHeight: mediaQuery.size.height,
-          keyboardInset: mediaQuery.viewInsets.bottom,
-        );
+    // 键盘 inset 只在下方包裹 Scaffold 的局部 Builder 中读取；这里不订阅
+    // viewInsets，键盘动画期间 HomeScreen 自身不重建。
     final isBusy = context.select<SettingsViewModel, bool>(
       (vm) => vm.isImporting || vm.isExporting,
     );
@@ -120,6 +120,36 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
     );
 
+    // 标签容器在局部 Builder 之外构建；键盘帧里 Scaffold 重建时沿用同一个
+    // 实例，updateChild 直接短路，IndexedStack 与已打开页面被整树复用。
+    final contentSlot = Expanded(
+      child: KeyedSubtree(
+        key: const ValueKey<String>('home-navigation-content'),
+        child: content,
+      ),
+    );
+    // 抽屉、底部导航与悬浮按钮同样在本 Builder 外构建，键盘动画不重建它们。
+    final drawer = _buildSettingsDrawer(context, strings);
+    final bottomNavigationBar =
+        !useMobileBottomNavigation ||
+            (_selectedIndex == _aiPage && _aiHistoryVisible)
+        ? null
+        : _buildBottomNavigation(context, strings);
+    final floatingActionButton =
+        _selectedIndex == _serverPage &&
+            useMobileBottomNavigation &&
+            hasConnections
+        ? AppFloatingActionButton(
+            onPressed: () => Navigator.pushNamed(
+              context,
+              '/add',
+              arguments: context.read<ConnectionViewModel>(),
+            ),
+            tooltip: strings.addConnection,
+            icon: const Icon(Icons.add),
+          )
+        : null;
+
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final overlayStyle = SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -133,339 +163,51 @@ class _HomeScreenState extends State<HomeScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle,
       child: AppPageSurface(
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          key: _scaffoldKey,
-          extendBody: useMobileBottomNavigation,
-          drawer: _buildSettingsDrawer(context, strings),
-          drawerEnableOpenDragGesture: _selectedIndex == _serverPage,
-          body: SafeArea(
-            bottom: false,
-            child: Stack(
-              children: [
-                _buildAdaptiveShell(
-                  context,
-                  content,
-                  strings,
-                  useRailNavigation: useRailNavigation,
-                  isDesktopPlatform: isDesktop,
-                  compactKeyboardLayout: compactKeyboardLayout,
-                ),
-                if (isBusy)
-                  ColoredBox(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.surface.withValues(alpha: 0.72),
-                    child: _buildLoadingState(),
-                  ),
-              ],
-            ),
-          ),
-          floatingActionButton:
-              _selectedIndex == _serverPage &&
-                  useMobileBottomNavigation &&
-                  hasConnections
-              ? FloatingActionButton(
-                  onPressed: () => Navigator.pushNamed(
-                    context,
-                    '/add',
-                    arguments: context.read<ConnectionViewModel>(),
-                  ),
-                  tooltip: strings.addConnection,
-                  child: const Icon(Icons.add),
-                )
-              : null,
-          bottomNavigationBar:
-              !useMobileBottomNavigation ||
-                  (_selectedIndex == _aiPage && _aiHistoryVisible)
-              ? null
-              : _buildBottomNavigation(context, strings),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAdaptiveShell(
-    BuildContext context,
-    Widget content,
-    AppStrings strings, {
-    required bool useRailNavigation,
-    required bool isDesktopPlatform,
-    required bool compactKeyboardLayout,
-  }) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final size = MediaQuery.sizeOf(context);
-    final width = size.width;
-    final extended = isDesktopPlatform && width >= AppBreakpoints.wideDesktop;
-    final compactHeight = usesCompactRailForHeight(size.height);
-    final isNarrowDesktop = isDesktopPlatform && width < AppBreakpoints.desktop;
-
-    final settingsButton = IconButton(
-      tooltip: strings.settings,
-      icon: const Icon(Icons.settings_outlined, size: 20),
-      style: IconButton.styleFrom(
-        minimumSize: Size.square(isDesktopPlatform ? 40 : 48),
-        foregroundColor: colorScheme.onSurfaceVariant,
-        hoverColor: colorScheme.surfaceContainerHighest,
-      ),
-      onPressed: () => _openSettings(context),
-    );
-
-    return Row(
-      children: [
-        if (!useRailNavigation)
-          const SizedBox.shrink()
-        else if (compactKeyboardLayout)
-          const SizedBox(width: 60)
-        else
-          Container(
-            decoration: BoxDecoration(
-              color: colorScheme.surface,
-              border: Border(
-                right: BorderSide(
-                  color: colorScheme.outlineVariant.withValues(alpha: 0.8),
-                  width: 1,
-                ),
-              ),
-            ),
-            child: NavigationRail(
+        child: Builder(
+          builder: (shellContext) {
+            // 这是唯一的键盘 inset 读取点：只驱动短屏侧栏的紧凑布局切换，
+            // 重建范围止步于本 Builder 生成的 Scaffold 外壳与侧栏分支。
+            final compactKeyboardLayout =
+                useRailNavigation &&
+                usesCompactKeyboardLayoutFor(
+                  viewportHeight: MediaQuery.sizeOf(shellContext).height,
+                  keyboardInset: MediaQuery.viewInsetsOf(shellContext).bottom,
+                );
+            return Scaffold(
               backgroundColor: Colors.transparent,
-              extended: extended,
-              minWidth: isDesktopPlatform ? 60 : 72,
-              minExtendedWidth: 200,
-              labelType: extended
-                  ? null
-                  : (compactHeight || isNarrowDesktop)
-                  ? NavigationRailLabelType.none
-                  : NavigationRailLabelType.all,
-              selectedIndex: _selectedIndex,
-              onDestinationSelected: _switchNavigationPage,
-              leading: (compactHeight || isNarrowDesktop)
-                  ? const SizedBox(height: 4)
-                  : _buildRailBrand(context, extended),
-              trailing: (compactHeight || isNarrowDesktop)
-                  ? Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: settingsButton,
-                    )
-                  : Expanded(
-                      child: Align(
-                        alignment: Alignment.bottomCenter,
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: settingsButton,
-                        ),
+              key: _scaffoldKey,
+              extendBody: useMobileBottomNavigation,
+              drawer: drawer,
+              drawerEnableOpenDragGesture: _selectedIndex == _serverPage,
+              body: SafeArea(
+                bottom: false,
+                child: Stack(
+                  children: [
+                    _buildAdaptiveShell(
+                      shellContext,
+                      contentSlot,
+                      strings,
+                      useRailNavigation: useRailNavigation,
+                      isDesktopPlatform: isDesktop,
+                      compactKeyboardLayout: compactKeyboardLayout,
+                    ),
+                    if (isBusy)
+                      ColoredBox(
+                        color: Theme.of(
+                          shellContext,
+                        ).colorScheme.surface.withValues(alpha: 0.72),
+                        child: _buildLoadingState(),
                       ),
-                    ),
-              destinations: [
-                NavigationRailDestination(
-                  icon: const Icon(Icons.dns_outlined, size: 20),
-                  selectedIcon: const Icon(Icons.dns_rounded, size: 20),
-                  label: Text(strings.servers),
+                  ],
                 ),
-                NavigationRailDestination(
-                  icon: const Icon(Icons.folder_open_outlined, size: 20),
-                  selectedIcon: const Icon(Icons.folder_open_rounded, size: 20),
-                  label: Text(strings.sftp),
-                ),
-                NavigationRailDestination(
-                  icon: const Icon(Icons.psychology_outlined, size: 20),
-                  selectedIcon: const Icon(Icons.psychology_rounded, size: 20),
-                  label: _buildAiLabel(context, _selectedIndex == _aiPage),
-                ),
-                NavigationRailDestination(
-                  icon: const Icon(Icons.monitor_heart_outlined, size: 20),
-                  selectedIcon: const Icon(
-                    Icons.monitor_heart_rounded,
-                    size: 20,
-                  ),
-                  label: Text(strings.admin),
-                ),
-                NavigationRailDestination(
-                  icon: const Icon(Icons.radar_outlined, size: 20),
-                  selectedIcon: const Icon(Icons.radar_rounded, size: 20),
-                  label: Text(strings.lanShare),
-                ),
-              ],
-            ),
-          ),
-        Expanded(
-          child: KeyedSubtree(
-            key: const ValueKey<String>('home-navigation-content'),
-            child: content,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildRailBrand(BuildContext context, bool extended) {
-    final colors = Theme.of(context).colorScheme;
-    final mark = Icon(Icons.terminal_rounded, color: colors.primary, size: 22);
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
-      child: extended
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                mark,
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Text(
-                    'SSH Mobile',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: colors.onSurface,
-                    ),
-                  ),
-                ),
-              ],
-            )
-          : mark,
-    );
-  }
-
-  Widget _buildBottomNavigation(BuildContext context, AppStrings strings) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final mobileMetrics = mobileUiMetricsOf(context);
-
-    return Material(
-      color: colorScheme.surface,
-      child: Container(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(
-              color: colorScheme.outlineVariant.withValues(alpha: 0.8),
-              width: 1,
-            ),
-          ),
-        ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: mobileMetrics.navigationHeight,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                children: [
-                  _buildNavItem(
-                    context: context,
-                    mobileMetrics: mobileMetrics,
-                    icon: const Icon(Icons.dns_outlined, size: 20),
-                    selectedIcon: const Icon(Icons.dns_rounded, size: 20),
-                    label: strings.servers,
-                    index: _serverPage,
-                  ),
-                  _buildNavItem(
-                    context: context,
-                    mobileMetrics: mobileMetrics,
-                    icon: const Icon(Icons.folder_open_outlined, size: 20),
-                    selectedIcon: const Icon(
-                      Icons.folder_open_rounded,
-                      size: 20,
-                    ),
-                    label: strings.sftp,
-                    index: _sftpPage,
-                  ),
-                  _buildNavItem(
-                    context: context,
-                    mobileMetrics: mobileMetrics,
-                    icon: const Icon(Icons.psychology_outlined, size: 20),
-                    selectedIcon: const Icon(
-                      Icons.psychology_rounded,
-                      size: 20,
-                    ),
-                    label: 'AI',
-                    index: _aiPage,
-                  ),
-                  _buildNavItem(
-                    context: context,
-                    mobileMetrics: mobileMetrics,
-                    icon: const Icon(Icons.monitor_heart_outlined, size: 20),
-                    selectedIcon: const Icon(
-                      Icons.monitor_heart_rounded,
-                      size: 20,
-                    ),
-                    label: strings.admin,
-                    index: _adminPage,
-                  ),
-                  _buildNavItem(
-                    context: context,
-                    mobileMetrics: mobileMetrics,
-                    icon: const Icon(Icons.radar_outlined, size: 20),
-                    selectedIcon: const Icon(Icons.radar_rounded, size: 20),
-                    label: strings.lanShare,
-                    index: _logPage,
-                  ),
-                ],
               ),
-            ),
-          ),
+              floatingActionButton: floatingActionButton,
+              bottomNavigationBar: bottomNavigationBar,
+            );
+          },
         ),
       ),
     );
-  }
-
-  Widget _buildNavItem({
-    required BuildContext context,
-    required MobileUiMetrics mobileMetrics,
-    required Widget icon,
-    required Widget selectedIcon,
-    required String label,
-    required int index,
-  }) {
-    final isSelected = _selectedIndex == index;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Expanded(
-      child: HomeNavigationSemantics(
-        semanticsKey: ValueKey<String>('home-nav-$index'),
-        label: label,
-        selected: isSelected,
-        onTap: () => _switchNavigationPage(index),
-        child: TactileFeedback(
-          onTap: () => _switchNavigationPage(index),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconTheme(
-                data: IconThemeData(
-                  color: isSelected
-                      ? colorScheme.primary
-                      : colorScheme.onSurfaceVariant,
-                  size: mobileMetrics.navigationIconSize,
-                ),
-                child: isSelected ? selectedIcon : icon,
-              ),
-              const SizedBox(height: 3),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: isSelected
-                      ? colorScheme.primary
-                      : colorScheme.onSurfaceVariant,
-                  fontSize: mobileMetrics.navigationLabelSize,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  letterSpacing: 0,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAiLabel(BuildContext context, bool isSelected) {
-    return const Text('AI');
   }
 
   void _switchNavigationPage(int index) {
@@ -499,13 +241,11 @@ class _HomeScreenState extends State<HomeScreen> {
       viewportWidth: viewportWidth,
       desktop: desktop,
     );
-    return SizedBox(
+    return AppDrawerContainer(
       width: width,
-      child: Drawer(
-        child: _SettingsPage(
-          onExport: () => _exportAppData(context, strings),
-          onImport: () => _importAppData(context, strings),
-        ),
+      child: _SettingsPage(
+        onExport: () => _exportAppData(context, strings),
+        onImport: () => _importAppData(context, strings),
       ),
     );
   }
@@ -566,8 +306,10 @@ class _HomeScreenState extends State<HomeScreen> {
             runtimeFactory: context.read<feature_ai.AiChatRuntimeFactory>(),
             clientHealthAdvisor: context.read<feature_ai.AiHealthPort>(),
           ),
-          webViewScreenBuilder: (context, chatId) =>
-              ClientWebViewScreen(chatId: chatId),
+          webViewScreenBuilder: (context, chatId) => LiquidGlassScope(
+            enabled: false,
+            child: ClientWebViewScreen(chatId: chatId),
+          ),
           onHistoryVisibilityChanged: (visible) {
             if (_aiHistoryVisible == visible) return;
             setState(() => _aiHistoryVisible = visible);
@@ -624,11 +366,14 @@ class _HomeScreenState extends State<HomeScreen> {
     final settingsVm = context.read<SettingsViewModel>();
     try {
       final success = await settingsVm.exportAppData((fileName, bytes) async {
-        return await FilePicker.saveFile(
+        // file_picker 13.x 的 saveFile 返回 `Uri?`（取消为 null）；导出回调仍按
+        // 本地路径字符串约定判定成功。
+        final saved = await FilePicker.saveFile(
           dialogTitle: strings.exportAppData,
           fileName: fileName,
           bytes: Uint8List.fromList(bytes),
         );
+        return saved == null ? null : pickedFileUriToPath(saved);
       });
       if (!context.mounted) return;
       if (success) {

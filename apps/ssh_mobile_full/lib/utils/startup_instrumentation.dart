@@ -11,11 +11,15 @@ class StartupInstrumentation {
   final Map<String, int> _serviceConstructCounts = {};
   final Map<String, int> _serviceEnsureCounts = {};
   final Map<String, int> _resourceCounts = {};
+  bool _mainStartRecorded = false;
 
   bool get enabled => kDebugMode || kProfileMode;
 
   void recordMainStart() {
     if (!enabled) return;
+    // 启动原点固定为进程入口；后续阶段重复调用不得重置计时基准。
+    if (_mainStartRecorded) return;
+    _mainStartRecorded = true;
     _stopwatch.reset();
     _stopwatch.start();
     _timings['main_start'] = 0;
@@ -31,9 +35,20 @@ class StartupInstrumentation {
     _timings['core_ready'] = _stopwatch.elapsedMilliseconds;
   }
 
+  void recordRuntimeReady() {
+    if (!enabled) return;
+    _timings['runtime_ready'] = _stopwatch.elapsedMilliseconds;
+  }
+
   void recordHomeReady() {
     if (!enabled) return;
     _timings['home_ready'] = _stopwatch.elapsedMilliseconds;
+  }
+
+  /// 记录任意装配阶段（如 `factory_core_end`）相对启动原点的耗时。
+  void recordMark(String key) {
+    if (!enabled) return;
+    _timings[key] = _stopwatch.elapsedMilliseconds;
   }
 
   void recordServiceConstructed(String name) {
@@ -76,6 +91,7 @@ class StartupInstrumentation {
   void reset() {
     _stopwatch.stop();
     _stopwatch.reset();
+    _mainStartRecorded = false;
     _timings.clear();
     _serviceConstructCounts.clear();
     _serviceEnsureCounts.clear();

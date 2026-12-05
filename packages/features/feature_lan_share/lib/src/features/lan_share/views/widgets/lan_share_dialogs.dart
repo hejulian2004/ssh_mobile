@@ -32,20 +32,28 @@ extension _LanShareDialogActions on _LanShareScreenState {
                 Navigator.pop(ctx);
                 if (!mounted) return;
                 if (!state.isTrusted) {
-                  final pairingResult = await vm.requestPairing(dev);
+                  final pairingResult = await lanUiIgnored(
+                    vm.requestPairing(dev),
+                  );
                   if (!mounted) return;
-                  if (pairingResult is NetworkFailure<void>) {
-                    _showRequestFailure(context, pairingResult, strings);
+                  if (pairingResult.failure != null) {
+                    _showRequestFailure(
+                      context,
+                      pairingResult.failure!,
+                      strings,
+                    );
                   }
                   return;
                 }
                 for (final path in filePaths) {
-                  final sendResult = await vm.sendFile(
-                    peerId: dev.deviceId,
-                    filePath: path,
-                    discovery: dev,
+                  final sendResult = await lanUiIgnored(
+                    vm.sendFile(
+                      peerId: dev.deviceId,
+                      filePath: path,
+                      discovery: dev,
+                    ),
                   );
-                  if (sendResult is NetworkFailure && mounted) {
+                  if (sendResult.failure != null && mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(content: Text(strings.lanShareOffline)),
                     );
@@ -67,15 +75,29 @@ extension _LanShareDialogActions on _LanShareScreenState {
     LanShareViewModel vm,
   ) async {
     if (!vm.isWebShareActive) {
-      final result = await vm.toggleWebShare();
-      if (result is NetworkFailure<void> && context.mounted) {
-        final message = vm.webShareAddressSelectionMessage;
-        if (message != null) {
-          ScaffoldMessenger.of(
+      final result = await lanUiIgnored(vm.toggleWebShare());
+      if (result.failure != null && context.mounted) {
+        final selection = vm.webShareAddressSelectionResult;
+        if (selection is LanShareLocalAddressAmbiguous &&
+            selection.candidates.isNotEmpty) {
+          await _showIpSelectorDialog(
             context,
-          ).showSnackBar(SnackBar(content: Text(message)));
+            {
+              for (final candidate in selection.candidates)
+                candidate.address: candidate.interfaceName,
+            },
+            vm,
+            startWebShareOnSelect: true,
+          );
+        } else {
+          final message = vm.webShareAddressSelectionMessage;
+          if (message != null) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(message)));
+          }
+          return;
         }
-        return;
       }
     }
     if (!context.mounted) return;
@@ -174,15 +196,18 @@ extension _LanShareDialogActions on _LanShareScreenState {
   }
 
   /// 请求设备配对，并把网络失败转换成界面提示。
-  Future<NetworkResult<void>> _requestPairingWithFeedback(
+  Future<LanUiOutcome<void>> _requestPairingWithFeedback(
     BuildContext context,
     LanShareViewModel vm,
     LanDiscoveredPeer device,
     LanShareStrings strings,
   ) async {
-    final result = await vm.requestPairing(device);
-    if (result is NetworkFailure<void> && context.mounted) {
-      _showRequestFailure(context, result, strings);
+    final result = await lanUiIgnored(vm.requestPairing(device));
+    final failure = result.failure;
+    if (failure != null &&
+        failure.kind != LanUiFailureKind.cancelled &&
+        context.mounted) {
+      _showRequestFailure(context, failure, strings);
     }
     return result;
   }
@@ -190,10 +215,10 @@ extension _LanShareDialogActions on _LanShareScreenState {
   /// 展示配对或连接请求返回的具体失败原因。
   void _showRequestFailure(
     BuildContext context,
-    NetworkFailure<void> failure,
+    LanUiFailure failure,
     LanShareStrings strings,
   ) {
-    final message = failure.error.message.trim();
+    final message = failure.message.trim();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message.isEmpty ? strings.lanShareOffline : message),
@@ -205,7 +230,7 @@ extension _LanShareDialogActions on _LanShareScreenState {
   Future<String?> _showManualAddDialog(
     BuildContext context,
     LanShareStrings strings,
-  ) async {
+  ) {
     final isEn = context.read<LanShareViewModel>().appSettings.isEnglish;
     final title = isEn ? 'Connect to Device' : '连接到设备';
     final description = isEn
@@ -217,24 +242,26 @@ extension _LanShareDialogActions on _LanShareScreenState {
     final cancelLabel = strings.cancel;
     final confirmLabel = isEn ? 'Connect' : '连接';
 
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => _ManualAddDialog(
-        title: title,
-        description: description,
-        hint: hint,
-        cancelLabel: cancelLabel,
-        confirmLabel: confirmLabel,
-      ),
+    return LanManualAddDialog.show(
+      context,
+      title: title,
+      description: description,
+      hint: hint,
+      cancelLabel: cancelLabel,
+      confirmLabel: confirmLabel,
     );
   }
 
   /// 展示本机 LAN 地址选择器并更新 WebShare 地址覆盖值。
-  void _showIpSelectorDialog(
+  ///
+  /// [startWebShareOnSelect] 用于网页快传入口：用户点选一个具体地址后继续启动
+  /// 会话。自动选择仍然只记录覆盖值，多地址时选择器保持打开。
+  Future<void> _showIpSelectorDialog(
     BuildContext context,
     Map<String, String> ipMap,
-    LanShareViewModel vm,
-  ) {
+    LanShareViewModel vm, {
+    bool startWebShareOnSelect = false,
+  }) {
     final isEn = vm.appSettings.isEnglish;
     final desktop =
         isDesktopTargetPlatform() ||
@@ -243,8 +270,8 @@ extension _LanShareDialogActions on _LanShareScreenState {
     bool isRefreshing = false;
 
     Future<void> applyOverride(BuildContext dialogContext, String? ip) async {
-      final result = await vm.updateWebShareAddressOverride(ip);
-      if (result is NetworkFailure<void>) {
+      final result = await lanUiIgnored(vm.updateWebShareAddressOverride(ip));
+      if (result.failure != null) {
         final message = vm.webShareAddressSelectionMessage;
         if (message != null && context.mounted) {
           ScaffoldMessenger.of(
@@ -252,6 +279,18 @@ extension _LanShareDialogActions on _LanShareScreenState {
           ).showSnackBar(SnackBar(content: Text(message)));
         }
         return;
+      }
+      if (startWebShareOnSelect && ip != null && !vm.isWebShareActive) {
+        final started = await lanUiIgnored(vm.toggleWebShare());
+        if (started.failure != null) {
+          final message = vm.webShareAddressSelectionMessage;
+          if (message != null && context.mounted) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(message)));
+          }
+          return;
+        }
       }
       if (dialogContext.mounted) Navigator.pop(dialogContext);
     }
@@ -301,7 +340,7 @@ extension _LanShareDialogActions on _LanShareScreenState {
     }
 
     if (desktop) {
-      showDialog(
+      return showDialog<void>(
         context: context,
         builder: (ctx) {
           return StatefulBuilder(
@@ -366,8 +405,8 @@ extension _LanShareDialogActions on _LanShareScreenState {
                                   : () async {
                                       setDialogState(() => isRefreshing = true);
                                       try {
-                                        final updated =
-                                            await LanDiscoveryService.getLocalIpInterfaces();
+                                        final updated = await vm
+                                            .localIpInterfaces();
                                         if (ctx.mounted) {
                                           setDialogState(() {
                                             currentIpMap = updated;
@@ -413,115 +452,112 @@ extension _LanShareDialogActions on _LanShareScreenState {
           );
         },
       );
-    } else {
-      showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        builder: (ctx) {
-          return StatefulBuilder(
-            builder: (ctx, setDialogState) {
-              final colors = Theme.of(ctx).colorScheme;
-              final textTheme = Theme.of(ctx).textTheme;
-
-              return SafeArea(
-                child: Container(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(ctx).height * 0.75,
-                  ),
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 36,
-                          height: 4,
-                          margin: const EdgeInsets.only(bottom: 12),
-                          decoration: BoxDecoration(
-                            color: colors.outlineVariant,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  isEn
-                                      ? 'Select LAN IP Address'
-                                      : '选择局域网 IP 地址',
-                                  style: textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 17,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  isEn
-                                      ? 'Pick the preferred network card'
-                                      : '选择用于局域网扫描与传输的网卡',
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            icon: isRefreshing
-                                ? AppLoadingIndicator(
-                                    size: 18,
-                                    strokeWidth: 2,
-                                    color: colors.primary,
-                                  )
-                                : const Icon(Icons.refresh_rounded),
-                            tooltip: isEn ? 'Refresh' : '刷新网卡',
-                            onPressed: isRefreshing
-                                ? null
-                                : () async {
-                                    setDialogState(() => isRefreshing = true);
-                                    try {
-                                      final updated =
-                                          await LanDiscoveryService.getLocalIpInterfaces();
-                                      if (ctx.mounted) {
-                                        setDialogState(() {
-                                          currentIpMap = updated;
-                                          isRefreshing = false;
-                                        });
-                                      }
-                                    } catch (_) {
-                                      if (ctx.mounted) {
-                                        setDialogState(
-                                          () => isRefreshing = false,
-                                        );
-                                      }
-                                    }
-                                  },
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Flexible(
-                        child: SingleChildScrollView(
-                          child: buildIpList(ctx, setDialogState),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          );
-        },
-      );
     }
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final colors = Theme.of(ctx).colorScheme;
+            final textTheme = Theme.of(ctx).textTheme;
+
+            return SafeArea(
+              child: Container(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(ctx).height * 0.75,
+                ),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: colors.outlineVariant,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isEn ? 'Select LAN IP Address' : '选择局域网 IP 地址',
+                                style: textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 17,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                isEn
+                                    ? 'Pick the preferred network card'
+                                    : '选择用于局域网扫描与传输的网卡',
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: isRefreshing
+                              ? AppLoadingIndicator(
+                                  size: 18,
+                                  strokeWidth: 2,
+                                  color: colors.primary,
+                                )
+                              : const Icon(Icons.refresh_rounded),
+                          tooltip: isEn ? 'Refresh' : '刷新网卡',
+                          onPressed: isRefreshing
+                              ? null
+                              : () async {
+                                  setDialogState(() => isRefreshing = true);
+                                  try {
+                                    final updated = await vm
+                                        .localIpInterfaces();
+                                    if (ctx.mounted) {
+                                      setDialogState(() {
+                                        currentIpMap = updated;
+                                        isRefreshing = false;
+                                      });
+                                    }
+                                  } catch (_) {
+                                    if (ctx.mounted) {
+                                      setDialogState(
+                                        () => isRefreshing = false,
+                                      );
+                                    }
+                                  }
+                                },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: buildIpList(ctx, setDialogState),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   Widget _buildIpSelectorCardItem({
@@ -733,82 +769,6 @@ class _ChatSession {
     required this.lastMessage,
     required this.isOnline,
   });
-}
-
-/// Owns the manual address editor for the complete lifetime of its dialog
-/// route, including the route's dismissal animation.
-class _ManualAddDialog extends StatefulWidget {
-  const _ManualAddDialog({
-    required this.title,
-    required this.description,
-    required this.hint,
-    required this.cancelLabel,
-    required this.confirmLabel,
-  });
-
-  final String title;
-  final String description;
-  final String hint;
-  final String cancelLabel;
-  final String confirmLabel;
-
-  @override
-  State<_ManualAddDialog> createState() => _ManualAddDialogState();
-}
-
-class _ManualAddDialogState extends State<_ManualAddDialog> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.description,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _controller,
-              autofocus: true,
-              decoration: InputDecoration(
-                hintText: widget.hint,
-                border: const OutlineInputBorder(),
-              ),
-              onSubmitted: (value) => Navigator.pop(context, value.trim()),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(widget.cancelLabel),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, _controller.text.trim()),
-          child: Text(widget.confirmLabel),
-        ),
-      ],
-    );
-  }
 }
 
 /// 展示固定 HTTPS WebShare 地址、PIN 和剩余有效时间。

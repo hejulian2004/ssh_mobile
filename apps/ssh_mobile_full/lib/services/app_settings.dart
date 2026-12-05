@@ -15,27 +15,43 @@ export 'package:app_core/app_core.dart' show AppLanguage;
 
 part 'app_strings.dart';
 
+/// App 视觉风格：默认的液态玻璃主视觉，或可切换的标准设计体系（无障碍/低端机兜底）。
+///
+/// 玻璃皮肤由 `app_ui_liquid_glass` 提供，叠加在既有主题的视觉层上；
+/// 切回 [AppVisualStyle.standard] 后渲染路径与未引入皮肤时完全一致。
+enum AppVisualStyle { standard, liquidGlass }
+
 @immutable
 class AppVisualSettingsSnapshot {
   const AppVisualSettingsSnapshot({
     required this.themeMode,
     required this.oledDark,
     required this.colorPalette,
+    this.visualStyle = AppVisualStyle.liquidGlass,
+    this.uiStyle = AppUiStyle.legacy,
   });
 
   final ThemeMode themeMode;
   final bool oledDark;
   final AppColorPalette colorPalette;
+  final AppVisualStyle visualStyle;
+
+  /// 卡片体系：`legacy` 是既有 `AppSectionCard` 绘制，`redesigned` 走新 `AppCard`。
+  /// 开关经主题扩展下发，Feature 调用点不需要改动。
+  final AppUiStyle uiStyle;
 
   @override
   bool operator ==(Object other) =>
       other is AppVisualSettingsSnapshot &&
       other.themeMode == themeMode &&
       other.oledDark == oledDark &&
-      other.colorPalette == colorPalette;
+      other.colorPalette == colorPalette &&
+      other.visualStyle == visualStyle &&
+      other.uiStyle == uiStyle;
 
   @override
-  int get hashCode => Object.hash(themeMode, oledDark, colorPalette);
+  int get hashCode =>
+      Object.hash(themeMode, oledDark, colorPalette, visualStyle, uiStyle);
 }
 
 /// 应用设置 + 国际化字符串服务。
@@ -74,6 +90,8 @@ class AppSettings extends ChangeNotifier {
   static const _mcpServerTokenSecureKey = 'mcp_server_token';
   static const _oledDarkKey = 'oled_dark';
   static const _colorPaletteKey = 'color_palette';
+  static const _visualStyleKey = 'visual_style';
+  static const _uiStyleKey = 'ui_style';
   static const _terminalThemeIdKey = 'terminal_theme_id';
   static const _terminalFontFamilyKey = 'terminal_font_family';
   static const _serverListLayoutModeKey = 'server_list_layout_mode';
@@ -83,6 +101,9 @@ class AppSettings extends ChangeNotifier {
   static const _developerModeKey = 'developer_mode';
   static const _developerPanelFloatingKey = 'developer_panel_floating';
   static const _powerGuideSeenKey = 'power_guide_seen';
+
+  /// 上一次冷启动从原生拿到的电池优化豁免结论，仅供首帧判定使用。
+  static const _powerExemptionExemptKey = 'power_exemption_exempt';
   static const int minSftpLimitBytes = 64 * 1024;
   static const int maxSftpLimitBytes = 2 * 1024 * 1024 * 1024;
   static const int defaultSftpDownloadLimitBytes = 512 * 1024 * 1024;
@@ -113,6 +134,8 @@ class AppSettings extends ChangeNotifier {
   bool _mcpEnableSse = false;
   bool _oledDark = false;
   AppColorPalette _colorPalette = AppColorPalette.monochrome;
+  AppVisualStyle _visualStyle = AppVisualStyle.liquidGlass;
+  AppUiStyle _uiStyle = AppUiStyle.legacy;
   String _terminalThemeId = 'default';
   String _terminalFontFamily = '';
   String _serverListLayoutMode = 'list';
@@ -122,6 +145,7 @@ class AppSettings extends ChangeNotifier {
   bool _developerMode = false;
   bool _developerPanelFloating = false;
   bool _powerGuideSeen = false;
+  bool? _powerExemptionCached;
   bool _coreLoaded = false;
   bool _initialized = false;
   Future<void>? _coreLoadFuture;
@@ -147,6 +171,8 @@ class AppSettings extends ChangeNotifier {
     themeMode: _themeMode,
     oledDark: _oledDark,
     colorPalette: _colorPalette,
+    visualStyle: _visualStyle,
+    uiStyle: _uiStyle,
   );
   bool get coreLoaded => _coreLoaded;
   bool get initialized => _initialized;
@@ -173,12 +199,18 @@ class AppSettings extends ChangeNotifier {
   bool get mcpEnableSse => _mcpEnableSse;
   bool get oledDark => _oledDark;
   AppColorPalette get colorPalette => _colorPalette;
+  AppVisualStyle get visualStyle => _visualStyle;
+
+  AppUiStyle get uiStyle => _uiStyle;
   String get terminalThemeId => _terminalThemeId;
   String get terminalFontFamily => _terminalFontFamily;
   String get serverListLayoutMode => _serverListLayoutMode;
   bool get developerMode => _developerMode;
   bool get developerPanelFloating => _developerPanelFloating;
   bool get powerGuideSeen => _powerGuideSeen;
+
+  /// 上次启动缓存的电池优化豁免结论；null 表示本机还没有来自原生答复的可信结论。
+  bool? get powerExemptionCached => _powerExemptionCached;
   McpServerSettings get mcpSettings => McpServerSettings(
     enabled: _mcpServerEnabled,
     host: _mcpServerHost,
@@ -273,6 +305,16 @@ class AppSettings extends ChangeNotifier {
         (palette) => palette.name == colorPaletteName,
         orElse: () => AppColorPalette.monochrome,
       );
+      final visualStyleName = prefs.getString(_visualStyleKey);
+      _visualStyle = AppVisualStyle.values.firstWhere(
+        (style) => style.name == visualStyleName,
+        orElse: () => AppVisualStyle.liquidGlass,
+      );
+      final uiStyleName = prefs.getString(_uiStyleKey);
+      _uiStyle = AppUiStyle.values.firstWhere(
+        (style) => style.name == uiStyleName,
+        orElse: () => AppUiStyle.legacy,
+      );
       _terminalThemeId = prefs.getString(_terminalThemeIdKey) ?? 'default';
       _terminalFontFamily = prefs.getString(_terminalFontFamilyKey) ?? '';
       _serverListLayoutMode =
@@ -293,6 +335,7 @@ class AppSettings extends ChangeNotifier {
       _developerPanelFloating =
           prefs.getBool(_developerPanelFloatingKey) ?? false;
       _powerGuideSeen = prefs.getBool(_powerGuideSeenKey) ?? false;
+      _powerExemptionCached = prefs.getBool(_powerExemptionExemptKey);
       _coreLoaded = true;
     } catch (e, stackTrace) {
       AppLogService.instance.error(
@@ -322,6 +365,8 @@ class AppSettings extends ChangeNotifier {
       _mcpEnableSse = false;
       _oledDark = false;
       _colorPalette = AppColorPalette.monochrome;
+      _visualStyle = AppVisualStyle.liquidGlass;
+      _uiStyle = AppUiStyle.legacy;
       _terminalThemeId = 'default';
       _terminalFontFamily = '';
       _serverListLayoutMode = 'list';
@@ -329,6 +374,7 @@ class AppSettings extends ChangeNotifier {
       _developerMode = false;
       _developerPanelFloating = false;
       _powerGuideSeen = false;
+      _powerExemptionCached = null;
       _coreLoaded = true;
     } finally {
       _coreLoadFuture = null;
@@ -416,6 +462,18 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_powerGuideSeenKey, true);
+  }
+
+  /// 缓存一次确实来自原生答复的电池优化豁免结论，供下一次启动首帧判定使用。
+  ///
+  /// 只保存结论，不代替查询：每次启动仍会向原生复校（`StartupViewModel`），失败时
+  /// 保留上一次结论。该值只描述当前设备当前的系统设置，不参与备份与恢复。
+  Future<void> cachePowerExemption(bool exempt) async {
+    if (_powerExemptionCached == exempt) return;
+    _powerExemptionCached = exempt;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_powerExemptionExemptKey, exempt);
   }
 
   Future<void> setLanDeviceAlias(String alias) async {
@@ -720,6 +778,30 @@ class AppSettings extends ChangeNotifier {
     AppLogService.instance.info(
       'Color palette setting updated',
       details: 'palette=${palette.name}',
+    );
+  }
+
+  Future<void> setVisualStyle(AppVisualStyle style) async {
+    if (_visualStyle == style) return;
+    _visualStyle = style;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_visualStyleKey, style.name);
+    AppLogService.instance.info(
+      'Visual style setting updated',
+      details: 'visualStyle=${style.name}',
+    );
+  }
+
+  Future<void> setUiStyle(AppUiStyle style) async {
+    if (_uiStyle == style) return;
+    _uiStyle = style;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_uiStyleKey, style.name);
+    AppLogService.instance.info(
+      'UI system setting updated',
+      details: 'uiStyle=${style.name}',
     );
   }
 

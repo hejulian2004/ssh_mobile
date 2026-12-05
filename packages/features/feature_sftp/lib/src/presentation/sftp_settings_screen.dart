@@ -14,7 +14,7 @@ class SftpSettingsScreen extends StatelessWidget {
     final settings = context.watch<SftpSettingsPort>();
     final strings = SftpStrings(settings.language);
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: Text(strings.sftpSettings),
         leading: IconButton(
           tooltip: strings.close,

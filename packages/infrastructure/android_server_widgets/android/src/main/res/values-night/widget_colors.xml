@@ -1,0 +1,20 @@
+<resources>
+    <!-- Night: the same glass on a darker base, with a brighter rim so the plate
+         still reads as a lit edge instead of a black hole. -->
+    <color name="server_widget_surface">#DB070D18</color>
+    <color name="server_widget_stroke">#33FFFFFF</color>
+    <color name="server_widget_rim">#59FFFFFF</color>
+    <color name="server_widget_inner">#66000000</color>
+    <color name="server_widget_text">#EEF4FF</color>
+    <color name="server_widget_muted">#9DB3D2</color>
+    <color name="server_widget_track">#33FFFFFF</color>
+    <color name="server_widget_ok">#4ED8A8</color>
+    <color name="server_widget_elevated">#FFC46B</color>
+    <color name="server_widget_critical">#FF8A80</color>
+    <style name="ServerWidgetConfigurationTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/server_widget_ok</item>
+        <item name="android:windowBackground">#FF000000</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

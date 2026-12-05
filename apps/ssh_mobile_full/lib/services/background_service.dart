@@ -4,8 +4,8 @@ import 'dart:convert';
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:app_notifications/app_notifications.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'app_log_service.dart';
 
@@ -238,6 +238,15 @@ class BackgroundServiceManager {
 
   static Future<bool> isIgnoringBatteryOptimizations() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
+    return await tryIsIgnoringBatteryOptimizations() ?? false;
+  }
+
+  /// 同一次原生查询，但失败时返回 `null` 而不是兜底 `false`。
+  ///
+  /// 首屏结论缓存必须区分「系统确实说未豁免」和「这次没问到」：前者可以落盘，
+  /// 后者会把一次瞬时故障固化成下一次启动时的引导闪现。
+  static Future<bool?> tryIsIgnoringBatteryOptimizations() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
     try {
       return await _powerChannel.invokeMethod<bool>(
             'isIgnoringBatteryOptimizations',
@@ -247,7 +256,7 @@ class BackgroundServiceManager {
       AppLogService.instance.warning(
         '[BackgroundManager] Error checking battery optimizations: $e',
       );
-      return false;
+      return null;
     }
   }
 
@@ -300,22 +309,21 @@ class BackgroundServiceManager {
   }
 
   static Future<void> _createNotificationChannel() async {
-    const channel = AndroidNotificationChannel(
-      _channelId,
-      'SSH connection',
+    final ready = await AppNotificationCenter.shared.ensureInitialized(
+      identity: AppNotificationIdentity.full,
+    );
+    if (!ready) {
+      throw StateError('notification center is not initialized');
+    }
+    await AppNotificationCenter.shared.ensureAndroidChannel(
+      id: _channelId,
+      name: 'SSH connection',
       description: 'Keeps active SSH sessions alive in a foreground service.',
-      importance: Importance.low,
+      highPriority: false,
       playSound: false,
       enableVibration: false,
       showBadge: false,
     );
-
-    final plugin = FlutterLocalNotificationsPlugin();
-    await plugin
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >()
-        ?.createNotificationChannel(channel);
   }
 
   static Future<void> _acquirePowerLocks() async {
@@ -717,6 +725,32 @@ final class _BackgroundSshRuntime {
             86400,
           );
       final peerId = data['peerId'] as String?;
+      final config = ConnectionConfig(
+        id: connectionId ?? sessionId,
+        name: name,
+        host: host,
+        port: port,
+        username: username,
+        authMethod: AuthMethod.fromName(authMethod),
+        hostKeyFingerprint: data['hostKeyFingerprint'] as String?,
+        hostKeyAlgorithm: data['hostKeyAlgorithm'] as String?,
+        hostKeyTrustedAt: DateTime.tryParse(
+          data['hostKeyTrustedAt'] as String? ?? '',
+        ),
+      );
+      final credentials = SshCredentials(
+        password: password,
+        privateKey: privateKey,
+      );
+      // The background isolate does not go through
+      // SshClientFactory.connectClient when it constructs the client itself.
+      // Keep the same fail-closed credential contract before opening a socket
+      // or invoking a test seam.
+      SshClientFactory.validateAuthSecrets(
+        config: config,
+        password: credentials.password,
+        privateKey: credentials.privateKey,
+      );
       late final SSHClient client;
       final sessionFactory = _sessionFactory;
       if (sessionFactory != null) {
@@ -735,23 +769,6 @@ final class _BackgroundSshRuntime {
           details: 'sessionId=$sessionId host=$host:$port',
         );
 
-        final config = ConnectionConfig(
-          id: connectionId ?? sessionId,
-          name: name,
-          host: host,
-          port: port,
-          username: username,
-          authMethod: AuthMethod.fromName(authMethod),
-          hostKeyFingerprint: data['hostKeyFingerprint'] as String?,
-          hostKeyAlgorithm: data['hostKeyAlgorithm'] as String?,
-          hostKeyTrustedAt: DateTime.tryParse(
-            data['hostKeyTrustedAt'] as String? ?? '',
-          ),
-        );
-        final credentials = SshCredentials(
-          password: password,
-          privateKey: privateKey,
-        );
         final hostKeyPolicy = SshHostKeyPolicy();
 
         final identities = await SshClientFactory.identitiesFor(

@@ -28,8 +28,12 @@ class AppTypography {
   });
 
   /// 从当前 BuildContext 构建统一排版样式。
-  factory AppTypography.of(BuildContext context) {
-    final theme = Theme.of(context);
+  factory AppTypography.of(BuildContext context) =>
+      AppTypography.fromTheme(Theme.of(context));
+
+  /// 从 [ThemeData] 构建统一排版样式：给没有 BuildContext 的主题装配使用
+  /// （例如把 `pageTitle` 写进 `AppBarTheme.titleTextStyle`）。
+  factory AppTypography.fromTheme(ThemeData theme) {
     final colors = theme.colorScheme;
     final onSurface = colors.onSurface;
     final onSurfaceVariant = colors.onSurfaceVariant;

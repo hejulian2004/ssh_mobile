@@ -62,6 +62,7 @@ void main() {
     required SystemAdminViewModel adminVm,
     required PerformanceMonitorViewModel monitorVm,
     double textScale = 1,
+    String? monitoringConnectionId,
   }) {
     return MultiProvider(
       providers: [
@@ -85,10 +86,62 @@ void main() {
             child: child!,
           );
         },
-        home: const SystemAdminScreen(),
+        home: SystemAdminScreen(monitoringConnectionId: monitoringConnectionId),
       ),
     );
   }
+
+  testWidgets(
+    'widget focus shows only its server without changing sampling or connecting',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final adminVm = StubSystemAdminViewModel();
+      final monitorVm = StubPerformanceMonitorViewModel();
+      adminVm.connections = [
+        ...fakeConnections,
+        ConnectionConfig(
+          id: 'conn_456',
+          name: 'Second Server',
+          host: 'example.invalid',
+          username: 'fixture-user',
+        ),
+      ];
+      monitorVm.isRunning = true;
+      monitorVm.selectedConnectionIds = {'conn_123', 'conn_456'};
+      monitorVm.monitoringConnectionIds = {'conn_123', 'conn_456'};
+      for (final id in monitorVm.monitoringConnectionIds) {
+        monitorVm.sampleOverrides[id] = [
+          PerformanceSample(
+            connectionId: id,
+            time: DateTime.utc(2026, 10, 29),
+            cpuPercent: 42,
+            memoryPercent: 63,
+            diskBytesPerSecond: 2048,
+            networkBytesPerSecond: 1024,
+          ),
+        ];
+      }
+      await tester.pumpWidget(
+        buildTestableWidget(
+          adminVm: adminVm,
+          monitorVm: monitorVm,
+          monitoringConnectionId: 'conn_123',
+        ),
+      );
+      // The running monitor deliberately animates its live indicator forever.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('Test Server 42'), findsWidgets);
+      expect(find.textContaining('Second Server '), findsNothing);
+      expect(monitorVm.selectedConnectionIds, {'conn_123', 'conn_456'});
+      expect(monitorVm.monitoringConnectionIds, {'conn_123', 'conn_456'});
+      expect(adminVm.connectIfNeededCalls, 0);
+      expect(monitorVm.fetchPortsCalls, isEmpty);
+    },
+  );
 
   testWidgets(
     'SystemAdminScreen displays empty state when no server selected',
@@ -793,6 +846,274 @@ void main() {
     await tester.tap(servicesTab);
     await tester.pumpAndSettle();
     expect(find.text('快照模式'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  // 界面体系开关在「系统运维管理」上的落点：端口/服务/用户/会话 四个 Tab 共用同一个
+  // 列表壳 _AdminListSurface。旧态它只是一个带边框的 Material；新态换成内容面底色 +
+  // 一层紧阴影 + 连续曲率，且不改任何 Tab 的调用点。
+  testWidgets('the interface switch flips the admin list surfaces', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final adminVm = StubSystemAdminViewModel();
+    final monitorVm = StubPerformanceMonitorViewModel();
+    // Tab 栏只在「已选中一台服务器」后出现，与既有 Tab 测试同一前置。
+    adminVm.connections = fakeConnections;
+    adminVm.selectConnection('conn_123');
+    // 让会话列表停在加载态：骨架与真实列表共用同一个壳（§13 骨架同壳）。
+    adminVm.loadingSessions = true;
+    addTearDown(adminVm.dispose);
+    addTearDown(monitorVm.dispose);
+
+    // 这张屏的骨架微光是无限动画，IndexedStack 让它在第一帧就挂着：
+    // 任何 pumpAndSettle 都不会收敛，只能有界泵帧。
+    Future<void> settle(WidgetTester t) async {
+      await t.pump();
+      for (var i = 0; i < 4; i++) {
+        await t.pump(const Duration(milliseconds: 120));
+      }
+    }
+
+    Widget host(AppUiStyle style) => MultiProvider(
+      providers: [
+        ListenableProvider<admin.SystemAdminSettingsPort>.value(
+          value: settingsAdapter,
+        ),
+        ChangeNotifierProvider<SystemAdminViewModel>.value(value: adminVm),
+        ListenableProvider<admin.SystemAdminMonitoringPort>.value(
+          value: monitorVm,
+        ),
+      ],
+      child: MaterialApp(
+        themeAnimationDuration: Duration.zero,
+        theme: AppTheme.lightThemeFor().copyWith(
+          extensions: [AppUiStyleExtension(style)],
+        ),
+        home: SystemAdminScreen(monitoringConnectionId: null),
+      ),
+    );
+
+    // _AdminListSurface 的新壳：一层紧阴影 + 连续曲率，全局独此一家。
+    final adminShell = find.byWidgetPredicate(
+      (widget) =>
+          widget is DecoratedBox &&
+          widget.decoration is ShapeDecoration &&
+          (widget.decoration as ShapeDecoration).shape is AppContinuousBorder &&
+          (widget.decoration as ShapeDecoration).shadows?.length == 1,
+    );
+
+    await tester.pumpWidget(host(AppUiStyle.legacy));
+    await settle(tester);
+    expect(
+      find.byKey(const ValueKey('app-card-shell')),
+      findsNothing,
+      reason: '系统管理：开关关闭时不得出现新体系容器',
+    );
+    await tester.tap(find.text('活动会话'));
+    await settle(tester);
+    expect(adminShell, findsNothing, reason: '系统管理：旧列表壳不画阴影壳');
+    expect(
+      find.byType(AppSkeletonizer),
+      findsWidgets,
+      reason: '骨架屏必须坐在同一个列表壳里',
+    );
+
+    await tester.pumpWidget(host(AppUiStyle.redesigned));
+    await settle(tester);
+    await tester.tap(find.text('活动会话'));
+    await settle(tester);
+    expect(
+      adminShell,
+      findsWidgets,
+      reason: '系统管理：列表壳应换成内容面 + 一层紧阴影，且不改 Tab 调用点',
+    );
+    expect(
+      find.byKey(const ValueKey('app-card-shell')),
+      findsNothing,
+      reason: '这张屏的 Tab 列表不走 AppSectionCard，壳由 _AdminListSurface 自己画',
+    );
+    expect(
+      find.byType(AppSkeletonizer),
+      findsWidgets,
+      reason: '骨架屏必须坐在同一个列表壳里',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  // 监控页顶栏：旧态「面 + 1px 底线」，新态换成「明度差 + 一层紧阴影」，
+  // 阴影画在表面之外（外层 DecoratedBox），底线消失但不许让顶栏塌陷。
+  testWidgets(
+    'the interface switch trades the monitor toolbar line for a shadow',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final adminVm = StubSystemAdminViewModel();
+      final monitorVm = StubPerformanceMonitorViewModel();
+      adminVm.connections = fakeConnections;
+      adminVm.selectConnection('conn_123');
+      addTearDown(adminVm.dispose);
+      addTearDown(monitorVm.dispose);
+
+      // 这张屏挂着无限动画（骨架微光 / 采样脉冲），pumpAndSettle 永不收敛。
+      Future<void> settle(WidgetTester t) async {
+        await t.pump();
+        for (var i = 0; i < 4; i++) {
+          await t.pump(const Duration(milliseconds: 120));
+        }
+      }
+
+      Widget host(AppUiStyle style) => MultiProvider(
+        providers: [
+          ListenableProvider<admin.SystemAdminSettingsPort>.value(
+            value: settingsAdapter,
+          ),
+          ChangeNotifierProvider<SystemAdminViewModel>.value(value: adminVm),
+          ListenableProvider<admin.SystemAdminMonitoringPort>.value(
+            value: monitorVm,
+          ),
+        ],
+        child: MaterialApp(
+          themeAnimationDuration: Duration.zero,
+          theme: AppTheme.lightThemeFor().copyWith(
+            extensions: [AppUiStyleExtension(style)],
+          ),
+          home: SystemAdminScreen(monitoringConnectionId: null),
+        ),
+      );
+
+      const toolbarKey = ValueKey('monitor-config-toolbar');
+      const shadowKey = ValueKey('monitor-config-toolbar-shadow');
+      Future<double> openToolbar(AppUiStyle style) async {
+        await tester.pumpWidget(host(style));
+        await settle(tester);
+        await tester.tap(find.text('监控'));
+        await settle(tester);
+        expect(find.byKey(toolbarKey), findsOneWidget);
+        expect(find.byKey(shadowKey), findsOneWidget);
+        return tester.getSize(find.byKey(toolbarKey)).height;
+      }
+
+      final legacyHeight = await openToolbar(AppUiStyle.legacy);
+      final legacyDeco =
+          (tester.widget<Container>(find.byKey(toolbarKey)).decoration!)
+              as BoxDecoration;
+      expect(
+        legacyDeco.border?.bottom.width,
+        1.0,
+        reason: '监控：开关关闭时顶栏底线必须逐像素保留',
+      );
+      final legacyShadow =
+          (tester.widget<DecoratedBox>(find.byKey(shadowKey)).decoration
+                  as BoxDecoration)
+              .boxShadow;
+      expect(legacyShadow, isNull, reason: '监控：开关关闭时不得出现新体系的阴影');
+
+      final redesignedHeight = await openToolbar(AppUiStyle.redesigned);
+      final redesignedDeco =
+          (tester.widget<Container>(find.byKey(toolbarKey)).decoration!)
+              as BoxDecoration;
+      expect(redesignedDeco.border, isNull, reason: '监控：新体系顶栏不再画线');
+      final shadows =
+          (tester.widget<DecoratedBox>(find.byKey(shadowKey)).decoration
+                  as BoxDecoration)
+              .boxShadow!;
+      expect(shadows, hasLength(1), reason: '一层紧阴影，不叠第二层');
+      expect(
+        shadows.single.offset,
+        const Offset(0, 2),
+        reason: '阴影向下偏移，画在表面之外',
+      );
+      expect(
+        (redesignedHeight - legacyHeight).abs(),
+        lessThanOrEqualTo(1.001),
+        reason: '去线只许少掉那 1px，不许让顶栏塌陷或跳动',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  // 监控页展开的配置抽屉：旧态在抽屉顶部补一条发丝线；新态不画——抽屉底色
+  // 本来就抬高了，靠明度分层。抽屉里的控件一行都不许少。
+  testWidgets('the interface switch drops the monitor drawer top line', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final adminVm = StubSystemAdminViewModel();
+    final monitorVm = StubPerformanceMonitorViewModel();
+    adminVm.connections = fakeConnections;
+    adminVm.selectConnection('conn_123');
+    addTearDown(adminVm.dispose);
+    addTearDown(monitorVm.dispose);
+
+    // 采样脉冲与骨架微光是无限动画，pumpAndSettle 永不收敛。
+    Future<void> settle(WidgetTester t) async {
+      await t.pump();
+      for (var i = 0; i < 4; i++) {
+        await t.pump(const Duration(milliseconds: 120));
+      }
+    }
+
+    Widget host(AppUiStyle style) => MultiProvider(
+      providers: [
+        ListenableProvider<admin.SystemAdminSettingsPort>.value(
+          value: settingsAdapter,
+        ),
+        ChangeNotifierProvider<SystemAdminViewModel>.value(value: adminVm),
+        ListenableProvider<admin.SystemAdminMonitoringPort>.value(
+          value: monitorVm,
+        ),
+      ],
+      child: MaterialApp(
+        themeAnimationDuration: Duration.zero,
+        theme: AppTheme.lightThemeFor().copyWith(
+          extensions: [AppUiStyleExtension(style)],
+        ),
+        home: SystemAdminScreen(monitoringConnectionId: null),
+      ),
+    );
+
+    const drawerKey = ValueKey('monitor-config-drawer');
+    const controlsKey = ValueKey('monitor-config-controls-row');
+
+    Future<BoxDecoration> openDrawer(AppUiStyle style) async {
+      await tester.pumpWidget(host(style));
+      await settle(tester);
+      await tester.tap(find.text('监控'));
+      await settle(tester);
+      // 配置抽屉的展开按钮只在窄屏（<760）工具栏里，宽屏没有这个入口。
+      tester.view.physicalSize = const Size(520, 1600);
+      await settle(tester);
+      await tester.tap(find.byIcon(Icons.tune_rounded));
+      await settle(tester);
+      expect(
+        find.byKey(controlsKey),
+        findsWidgets,
+        reason: '抽屉必须真的展开了，否则断言会空转',
+      );
+      return tester.widget<Container>(find.byKey(drawerKey)).decoration!
+          as BoxDecoration;
+    }
+
+    final legacy = await openDrawer(AppUiStyle.legacy);
+    expect(legacy.border?.top.width, 1.0, reason: '监控：开关关闭时抽屉顶线必须逐像素保留');
+    // 底色是明度分层的另一半，旧态也一直在抬。
+    expect(legacy.color, isNotNull);
+
+    final redesigned = await openDrawer(AppUiStyle.redesigned);
+    expect(redesigned.border, isNull, reason: '监控：新体系抽屉不再补那条顶线');
+    expect(redesigned.color, legacy.color, reason: '去线之后靠的就是这层底色，不许顺手改掉');
     expect(tester.takeException(), isNull);
   });
 }

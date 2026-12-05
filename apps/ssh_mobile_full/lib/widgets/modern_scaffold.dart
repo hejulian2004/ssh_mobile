@@ -30,12 +30,16 @@ class ModernScaffold extends StatelessWidget {
       child: Padding(padding: padding, child: body),
     );
 
+    final hasGlassBar =
+        appSurfaceStyleOf(context)?.appBarBackground(context) != null;
+
     return Scaffold(
+      extendBodyBehindAppBar: hasGlassBar && (appBar != null || title != null),
       appBar:
           appBar ??
           (title == null
               ? null
-              : AppBar(title: Text(title!), actions: actions)),
+              : AppPageAppBar(title: Text(title!), actions: actions)),
       floatingActionButton: floatingActionButton,
       bottomNavigationBar: bottomNavigationBar,
       body: useSafeArea ? SafeArea(child: content) : content,

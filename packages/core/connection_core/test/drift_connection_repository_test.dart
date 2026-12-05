@@ -91,6 +91,35 @@ void main() {
     );
   });
 
+  test('批量删除只广播一次目录变更', () async {
+    // 旧实现按 id 逐条 deleteConnection，每条一个 DELETE：目录订阅者会被叫醒 N 次，
+    // 每次都重建一份快照。合并为单事务里的批量删除后，观察到的广播必须只有一次，
+    // 并且最终快照与内存/数据库一致——不允许"删了一半"的中间态被当成最终态投递。
+    await repository.addConnection(_connection(id: 'server-a'));
+    await repository.addConnection(_connection(id: 'server-b'));
+    await repository.addConnection(_connection(id: 'server-c'));
+
+    final snapshots = <List<String>>[];
+    final subscription = repository.watchConnections().listen(
+      (items) => snapshots.add(items.map((item) => item.id).toList()),
+    );
+    await _settle();
+    expect(snapshots, hasLength(1), reason: '订阅时先收到一次当前快照');
+
+    await repository.deleteConnections(['server-b', 'server-c']);
+    await _settle();
+
+    expect(snapshots, hasLength(2), reason: '两次删除合并为一次目录广播');
+    expect(snapshots.last, <String>['server-a']);
+    expect(repository.connections.map((item) => item.id), <String>['server-a']);
+    expect(
+      (await repository.loadConnections()).map((item) => item.id),
+      <String>['server-a'],
+    );
+
+    await subscription.cancel();
+  });
+
   test('missing CRUD targets fail explicitly', () async {
     await repository.initialize();
     await expectLater(
@@ -161,4 +190,12 @@ ConnectionConfig _connection({
     password: password,
     privateKey: privateKey,
   );
+}
+
+/// 让 drift 的查询流把已提交的事务投递给订阅者（多轮事件循环，避免只排一个
+/// microtask 时流还没跑完重查）。
+Future<void> _settle() async {
+  for (var attempt = 0; attempt < 10; attempt++) {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
 }

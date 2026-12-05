@@ -1,4 +1,4 @@
-最新更新时间：2026-08-24
+最新更新时间：2026-11-28
 
 # feature_mcp
 
@@ -46,7 +46,8 @@ flutter test --no-pub --exclude-tags native-loopback
 - Public API：`package:feature_mcp/feature_mcp.dart`，包括 `McpModule`、Ports、
   路由 metadata 和 `McpFeatureScope`。
 - 依赖：`app_core`、`app_ui`、Drift、Provider 和 Flutter SDK。
-- 数据库：`McpModule` 独占 `mcp.db`；活动记录不得回流统一 `AppDatabase`。
+  Android 上执行器留在当前 isolate（`openMcpDatabaseExecutor`）：drift_flutter 给每个库
+  `Isolate.spawn` 一个专属 worker，是冷启动地板；文件名与存储位置不变，其它平台仍走 drift_flutter。
 - 生命周期与资源 Owner：Module 负责数据库、Server、审批队列和 Repository；Route
   Scope 负责 ViewModel；AppRuntime 注入设置、日志和 AI Tool Runtime。
 - 测试命令：`dart format --output=none --set-exit-if-changed lib test`、

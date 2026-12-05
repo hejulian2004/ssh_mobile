@@ -1,12 +1,34 @@
-> Last updated: 2026-09-23
+> Last updated: 2026-10-28
 
 # LAN Share Feature Memory
+
+mDNS uses resolved IPv4 addresses rather than canonical hostnames. Fresh
+UDP/manual endpoint observations take precedence over another interface in a
+peer's mDNS record until expiry/removal. Invitation and PIN requests are
+single-flight per peer; explicit termination closes their owned HTTP clients
+and invalidates late proof/navigation results without revoking existing trust.
+
+Device list cards show independent online/pairing labels and the latest observed
+non-online→online transition in local time; heartbeats do not advance it.
+The list order is display name, then peer id, and does not follow discovery
+lastSeen. The existing metadata DAO retains paired aliases and
+timestamps after discovery expires, without restoring endpoints. Explicit
+long-press/right-click/menu unpair cancels in-flight authentication, drains control
+work, delegates trust/native removal to the registry, and removes presentation
+metadata/current discovery while preserving history and future rediscovery.
 
 `packages/features/feature_lan_share/` owns LAN Control Protocol V2 discovery,
 pairing, capabilities, authenticated control HTTPS/WebSocket, Web Share, Relay
 enrollment/orchestration, transfer history, non-secret metadata, and
 `lan_share.db`. Binary App↔App payloads use Native Network Protocol V2 Transfer;
-text/clipboard use authenticated LAN HTTPS + application E2E. Browser WebShare
+text/clipboard use authenticated LAN HTTPS + application E2E. Outgoing
+image/video/audio/file history stores the sender source path in `localPath`
+and exposes `failureReason`. A failed or cancelled outgoing media row can be
+retried in place when that file still exists and the reason is retryable or
+unknown. Retry reuses the history id, resets progress, and clears the stored
+reason. Native `SendFile` acceptance returns after cheap validation; full-file
+hashing and route selection run afterward, and those failures arrive as
+`TransferFailed`. Browser WebShare
 uses the isolated authenticated/encrypted `POST /api/web/upload` boundary only
 because browsers cannot run Native Network V2; it is never an App-transfer
 fallback.
@@ -55,6 +77,17 @@ explicit/configured, not an import or App-start side effect.
 
 ## Transfer and lifecycle invariants
 
+- Windows Full App optionally injects `LanShareDiscoveryBridgePort` to discover
+  local online Android Emulators through owned console UDP redirects. The bridge
+  uses one owned loopback request/receive socket per emulator because NAT can
+  rewrite PONG reply source ports; socket identity binds the route. It maps
+  control TCP and separate native TCP/UDP ports; Discovery owns its
+  advertising generation and drains/cleans exact leases on stop/close. Raw
+  localhost UDP observations do not become peers; PONG replies to the observed
+  source port across NAT. Pairing retains the contacted control port, and native
+  capability ports are mapped only after pinned identity verification. Neither
+  local mappings nor ADB visibility establish trust or replace native transfer.
+
 - WebShare QR Automatic uses the Feature-defined local IPv4 selection Port, never
   interface enumeration order. Candidates contain address, interface name, and
   transient `NetworkInterface.index`; indexes are not persisted. An explicit
@@ -67,7 +100,9 @@ explicit/configured, not an import or App-start side effect.
   unavailable state. Windows groups IPv4 default-route rows by interface and
   compares route metric + interface metric; duplicate lowest routes on one
   interface are equivalent, while cross-interface ties or multiple candidates
-  on the selected interface require manual selection. With no eligible route,
+  on the selected interface require manual selection. Web Share opens the
+  existing address picker for that result and starts the session after a
+  concrete address is chosen. With no eligible route,
   only a sole candidate is a valid fallback. A route-query failure is unavailable,
   not evidence that no default route exists. Other platforms auto-select only a
   sole candidate; sorted order is for display only.
@@ -107,10 +142,14 @@ explicit/configured, not an import or App-start side effect.
   drains keep-alive, history migration, and persistence work.
 - Direct is preferred; Relay is fallback only when peer Relay authorization,
   local enrollment/configuration, remote capability, and native route checks
-  pass. There is no Relay-only peer creation flow. Receiver startup ensures only
+  pass. There is no Relay-only peer creation flow. Receiver startup calls only
+  `LanShareNetworkRuntimePort.ensureRuntime`. The App shell maps that call to
   `NetworkCapability.runtime`; QUIC is not an implicit command-gateway
   prerequisite. Wave 1 `ConfigureRuntime` still initializes direct QUIC/TCP;
   QUIC-free WSS-only is deferred to Wave 2 and does not exist today.
+
+Full App defers receiver activation until first LAN page entry; enrollment gates
+remain independent of receiver initialization. See the [local contract](../../../packages/features/feature_lan_share/README.md).
 
 Current implementation checkpoints: AppRuntimeFactory/AppRuntime loads identity and configures one
 shared Facade before LAN activation; V2 pairing binds both static identities and

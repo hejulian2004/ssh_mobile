@@ -5,7 +5,7 @@ use crate::events::{
 };
 use crate::runtime::RuntimeState;
 use network_protocol::{StartRealtimeSessionCommand, StopRealtimeSessionCommand};
-use network_webrtc::{MediaDirection, WebRtcConfig};
+use network_webrtc::WebRtcConfig;
 use std::sync::atomic::Ordering;
 
 impl RealtimeManager {
@@ -83,6 +83,7 @@ impl RealtimeManager {
                 peer_id,
                 shared_session_instance_id: new_shared_session_instance_id(),
                 connection_session_id: None,
+                direct_signaling_path: None,
                 peer: None,
                 driver: Some(driver),
                 revision: 1,
@@ -209,11 +210,15 @@ pub(crate) async fn start_session_with_config(
         ));
     }
 
-    let mut driver = if command.screen_video {
-        create_io_driver_with_screen_video(&state, config, MediaDirection::Sendonly).await
-    } else {
-        create_io_driver(&state, config).await
-    }
+    let mut driver = create_io_driver(
+        &state,
+        config,
+        &command.peer_id,
+        command
+            .screen_video
+            .then_some(network_webrtc::MediaDirection::Sendonly),
+    )
+    .await
     .map_err(|error| {
         realtime_error(
             network_protocol::NetworkErrorCode::IoError,
@@ -271,6 +276,7 @@ pub(crate) async fn start_session_with_config(
             peer_id: peer_id.clone(),
             shared_session_instance_id: shared_session_instance_id.clone(),
             connection_session_id,
+            direct_signaling_path: None,
             peer: None,
             driver: Some(driver.clone()),
             revision,

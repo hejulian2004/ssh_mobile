@@ -1,4 +1,4 @@
-> Last updated: 2026-09-04
+> Last updated: 2026-10-23
 
 # Memory Map
 
@@ -34,7 +34,7 @@ regression/performance work.
 
 | Target or behavior | Add |
 | --- | --- |
-| `apps/ssh_mobile_full/**`, `apps/ssh_mobile_terminal/**`, `packages/core/**`, `packages/features/**` | Client default + nearest App/Feature contract |
+| `apps/ssh_mobile_full/**`, `apps/ssh_mobile_ssh/**`, `apps/ssh_mobile_network/**`, `apps/ssh_mobile_terminal/**`, `packages/core/**`, `packages/features/**` | Client default + nearest App/Feature contract |
 | `packages/infrastructure/ssh_core/**` | Client default; architecture for Manager/Pool/Lease/public-contract changes |
 | App Shell/startup/navigation/settings/logging/backup/platform | Client; [startup design](../../../../docs/STARTUP_INITIALIZATION.md) when startup changes |
 | AI/Agent/Skills/LLM/tools/App AI adapters | [AI Memory](../../../../memory_docs/client/features/ai.md) + AI contract |
@@ -99,7 +99,11 @@ Read [Module Dependency](../../../../docs/architecture/MODULE_DEPENDENCY.md) for
 dependency boundaries, [Resource Ownership](../../../../docs/architecture/RESOURCE_OWNERSHIP.md)
 for owner/create/dispose changes, and [Compatibility Inventory](../../../../docs/architecture/COMPATIBILITY_MIGRATION_INVENTORY.md)
 for bridge changes. The broad [Modular Refactor Plan](../../../../docs/architecture/MODULAR_REFACTOR_PLAN.md)
-is conditional, not a default input.
+is conditional, not a default input. A named product capability, a "which files
+do I read" diagnosis, or a forward-dependency question loads only
+[Behavior Boundaries](../../../../docs/architecture/BEHAVIOR_BOUNDARIES.md).
+That catalog routes to one card and its next layer; it does not replace the
+three audits above or a package contract.
 
 For wire/API, Session/Connection/Route lifetime, path selection, recovery,
 Delivery ordering, crypto, Relay/direct, WebRTC, or native task ownership, read
@@ -109,12 +113,16 @@ and [ADR-033 telemetry](../../../../docs/adr/ADR-033-telemetry-data-tracking-arc
 
 ## Quick routes
 
+- Local runtime logs / agent-readable diagnostics → [log Skill](../../ssh-mobile-logs/SKILL.md), then the owning Domain/package contracts; tool/output contract is [runtime diagnostics](../../../../docs/agent/runtime-diagnostics.md).
+
+- One named capability or forward-dependency question → [Behavior Boundaries](../../../../docs/architecture/BEHAVIOR_BOUNDARIES.md) only, then that card's first path. Open the next layer only when the card says the symptom crosses it.
 - Flutter UI → Client default + local contract; add Client architecture only for shared ownership/API.
 - Rust/transport → SDK default + Transport and Routing + exact ADR; add Client only for public FFI/Dart changes.
 - Backend API → Backend default + Relay README; add Front for admin consumers, SDK for wire/device changes.
 - Front Admin → Front overview/README/AGENTS; add Front UI Architecture for design system/shared UI/forms; add Backend for API/auth/session changes.
 - Client↔SDK → both defaults + architecture, both contracts, dependency/resource docs, exact ADRs.
-- Screen Share / Realtime Media (`feature_screen_share`, `realtime_media`, or
+- Screen Share / Realtime Media (`feature_screen_share`, `realtime_media`,
+  `realtime_media_android`, `realtime_media_windows`, or
   `network-webrtc`) → Client + SDK defaults and architecture, Transport and
   Routing, Module Dependency, Resource Ownership, Compatibility Inventory,
   `ADR-BUSINESS-RECOVERY-V2`, ADR-016/020/021/024/026 and ADR-034. Read the

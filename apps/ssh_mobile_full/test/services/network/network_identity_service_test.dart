@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssh_mobile/services/network/network_identity_service.dart';
@@ -8,6 +11,7 @@ final class _MemorySecureStorage implements FlutterSecureStorage {
   final Map<String, String> values = <String, String>{};
   int readCount = 0;
   int writeCount = 0;
+  Completer<void>? readBarrier;
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
@@ -15,7 +19,10 @@ final class _MemorySecureStorage implements FlutterSecureStorage {
     switch (invocation.memberName) {
       case #read:
         readCount++;
-        return Future<String?>.value(key == null ? null : values[key]);
+        return () async {
+          await readBarrier?.future;
+          return key == null ? null : values[key];
+        }();
       case #write:
         writeCount++;
         final value = invocation.namedArguments[#value] as String?;
@@ -37,6 +44,66 @@ final class _MemorySecureStorage implements FlutterSecureStorage {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'macOS local builds can persist and reload the network identity',
+    () async {
+      const channel = MethodChannel(
+        'plugins.it_nomads.com/flutter_secure_storage',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final previousPlatform = debugDefaultTargetPlatformOverride;
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      final values = <String, String>{};
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        debugDefaultTargetPlatformOverride = previousPlatform;
+      });
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        final arguments = call.arguments as Map<Object?, Object?>;
+        final options = arguments['options'] as Map<Object?, Object?>;
+        if (options['usesDataProtectionKeychain'] != 'false') {
+          throw PlatformException(code: '-34018');
+        }
+        final key = arguments['key'] as String;
+        switch (call.method) {
+          case 'read':
+            return values[key];
+          case 'write':
+            values[key] = arguments['value'] as String;
+            return null;
+          default:
+            throw UnimplementedError(call.method);
+        }
+      });
+
+      final original = await NetworkIdentityService().loadOrCreate();
+      final restored = await NetworkIdentityService().loadOrCreate();
+
+      expect(values, hasLength(2));
+      expect(restored.ed25519PublicKey, original.ed25519PublicKey);
+      expect(restored.x25519PublicKey, original.x25519PublicKey);
+    },
+  );
+
+  test(
+    'both identity reads start before either secure-store read finishes',
+    () async {
+      final barrier = Completer<void>();
+      final storage = _MemorySecureStorage()..readBarrier = barrier;
+      final service = NetworkIdentityService(secureStorage: storage);
+      final identity = service.loadOrCreate();
+      try {
+        await Future<void>.delayed(Duration.zero);
+        expect(storage.readCount, 2);
+        expect(storage.writeCount, 0);
+      } finally {
+        barrier.complete();
+        await identity;
+      }
+    },
+  );
 
   test(
     'concurrent callers share one generated Ed25519/X25519 identity',

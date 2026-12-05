@@ -1,4 +1,4 @@
-最新更新时间：2026-09-04
+最新更新时间：2026-10-23
 
 # ADR-034：WebRTC 实时屏幕共享媒体边界与生命周期
 
@@ -14,12 +14,62 @@ Accepted（Phase 0～Phase 7 架构冻结；本 ADR 批准约束，不表示产�
 Accepted 决策。凡本文标为“计划”的内容，必须在对应 Phase 实现并通过该 Phase 的
 契约与验收门禁后，才能称为当前行为。
 
-本 ADR 只冻结 `docs/NETWORK_PLATFORM_IMPLEMENTATION_PLAN.md` 中 M8（RTC）的
-Screen Share slice；M8 中 Voice、Camera/一般 Video 或其他 RTC 工作不在本文范围，
-也不因本文 Accepted 而视为已经交付。它们如需改变既有边界，必须分别提交 ADR 与
-验收门禁。
+本 ADR 只冻结屏幕共享这一段 Realtime 媒体范围。Voice、Camera/一般 Video 或其他
+RTC 工作不在本文范围，也不因本文 Accepted 而视为已经交付。它们如需改变既有边界，
+必须分别提交 ADR 与验收门禁。实施计划里的 M8 章节已删除，不再作为范围来源。
 
 ## 背景与当前事实
+
+2026-10-22 产品决策：共享操作归 App 层持有，展示路由只借用操作。关闭或返回
+共享页不发送 CANCEL、不结束共享；隐藏页面期间仍只允许一个已认领/活动操作，
+额外可信邀请必须正式拒绝。后台入口可恢复同一视图或明确停止；只有明确停止、
+对端停止、系统撤销/源或传输故障及进程退出进入终态。原生清理未确认时不能允许
+第二个共享绕过占用。此决策替代下表原有的 route-dispose 停止语义。
+Android 默认请求共享整个屏幕，保留系统授权与撤销；API 34+ 使用
+`MediaProjectionConfig.createConfigForDefaultDisplay()`，不以 App 隐藏触发撤销。
+
+2026-10-15 补充产品约束：接收端手动旋转、全屏显示、Android 发送端横竖屏切换、
+后台持续传输和邀请冲突处理属于同一个屏幕共享操作。下列约束同时适用于实现
+和平台验收，不能用接收端视图旋转或宿主测试代替原生与设备验收：
+
+- 待接受的交叉邀请仍按既有 comparator 仲裁；接受认领或媒体启动进入全局独占后，
+  新邀请须发送正式拒绝，不能中断当前共享。停止、初始化失败和迟到认领都必须按
+  原 owner 清理，精确释放占用；原邀请的期限不能成为活动共享的期限。
+- 接收端手动旋转只变换本地视图；全屏切换不创建第二个媒体端点、不再次请求录屏。
+  接受共享且接收端点就绪后默认进入系统全屏，每个展示页面只自动进入一次；手动
+  退出后不因刷新强制重新进入，重新打开接收页面时重新应用默认展示。
+  返回键/Escape 先退出全屏，停止操作始终可达。平台窗口/系统栏的全屏状态须作为
+  展示租约恢复，不得影响其他窗口或用户原有状态。
+- Android 同一授权内容的尺寸变化计划保留原 `MediaProjection` 和单个
+  `VirtualDisplay`，按尺寸回调调整显示与输入 Surface；不得再次消费系统 grant
+  或再次创建 VirtualDisplay。编码器替换须串行完成旧资源安全点、保持选定模式、
+  单调帧序号/时间戳，并以新 SPS/PPS + IDR 恢复；过期回调不能重启停止的 owner。
+  这项计划替代旧的“任意尺寸变化立即结束”产品行为，不授权更换共享来源。
+- Android 后台计划继续使用原 native 网络和媒体 owner。接收端的不可见显示不得
+  因 Surface 背压停止收包/解码；恢复前台应显示最新有效画面。后台服务与电源锁
+  必须有共享期间的租约，并在终态释放，不得创建第二个 NetworkRuntime。
+- 系统撤销录屏、进程销毁或平台能力失败仍为明确终态；不得绕过平台隐私保护，
+  也不得将应用隐藏时未渲染的画面计为实际显示成功。
+
+原生尺寸回调与 VirtualDisplay/Surface 调整依据
+[Android MediaProjection 文档](https://developer.android.com/media/grow/media-projection)
+及 [onCapturedContentResize](https://developer.android.com/reference/android/media/projection/MediaProjection.Callback#onCapturedContentResize(int,int))；
+当前实现状态以 owning package README 和设备验证为准。
+
+2026-10-23 补充决策：Windows/Android 默认使用自动 H.264 策略，先尝试硬件，
+硬件不可用时自动降级为软件编解码；不向用户展示 CPU 模式选项。自动策略属于
+不可变的本地媒体端点身份，原生选择不改变身份、信令或 SDP codec。发送与接收
+独立选择；显式硬件/CPU 策略仅供内部调用与设备探针。失败候选释放未确认时
+停止尝试，不通过降级掩盖授权、身份、生命周期或传输错误。
+Windows CPU 采集使用 WARP，接收使用软件 MFT 与原生 PixelBufferTexture，
+无需硬件解码设备；Android 使用软件 MediaCodec。系统录屏许可、业务 consent、
+唯一 native runtime、三帧队列、停止/释放和 DTLS-SRTP 加密约束继续适用。
+缺少所选编码器/解码器仍返回类型化能力失败；CPU 模式不保证任意设备的实时帧率。
+接收尺寸以有界 SPS 解析出的有效区域为准，RTP 默认值不是发送端尺寸；
+原生平台解码器只接受与该区域一致的输出，不通过放宽尺寸核验绕过错误。
+
+本节其余基线事实和文末对照表记录最初冻结时的状态（2026-09-04），不替代
+当前 owning package 的代码与 README 合同。
 
 现有基线已经提供以下能力：
 
@@ -91,7 +141,7 @@ Feature 只负责业务状态、用户授权、用户交互、错误展示以及
 | `RealtimeSession` 注册/终态 | Rust `RealtimeManager` | Realtime Session | 先令 signaling/session terminal，再释放 driver 与 media endpoint |
 | `WebRtcPeer` / PeerConnection | `network-webrtc`；由该 session 的 `RealtimeIoDriver` 持有 | Realtime Session | `RealtimeManager` 请求 terminal close；driver 取消并 join 后释放 |
 | UDP socket / I/O task | `RealtimeIoDriver` | Realtime Session | 取消并 join driver，再释放 socket |
-| `ScreenShareOperation` / ViewModel | `feature_screen_share` / Route Scope（计划） | Business/Route | stop 或 route dispose |
+| `ScreenShareOperation` / ViewModel | App `AppScreenShareSessions` 持有 Feature controller | App/Business operation | 明确停止、对端停止、系统/源/传输终态或 App shutdown；页面只释放展示租约 |
 | Screen source / capture | `realtime_media` platform adapter（计划） | Screen Share Session | 停止产帧后关闭并释放 |
 | H.264 encoder / decoder | `realtime_media` platform adapter（计划） | Screen Share Session | detach 后关闭实例 |
 | Flutter Texture / GPU surface | `realtime_media` renderer（计划） | Viewer Session | 停止解码后释放 surface/texture |
@@ -367,7 +417,8 @@ Flutter Widget 只观察 surface ready、resolution、pause/resume、stats 和 e
 Phase 0～7 的平台计划范围为：
 
 - Windows：Windows Graphics Capture（必要时由 owning platform contract 评审 DXGI
-  fallback）+ Media Foundation/H.264 hardware encoder；
+  fallback）+ Media Foundation/H.264 encoder/decoder，默认自动选择硬件优先、软件 H.264 兜底，CPU 路径
+  使用 WARP 采集和软件编解码；显式硬件/CPU 策略仅供内部调用与设备探针；
 - Android：MediaProjection + foreground service + MediaCodec H.264 encoder/decoder，
   permission revoke 必须立即停止；
 - macOS、iOS/ReplayKit 和 Flutter Web 不在 Phase 0～7 的实现门禁内。它们未来若要

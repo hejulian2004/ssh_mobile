@@ -90,6 +90,7 @@ void main() {
   Widget host({
     required ValueChanged<bool> onSettings,
     monitoring.MonitoringService? monitor,
+    ThemeData? theme,
   }) {
     final monitorForPage = monitor ?? performanceService;
     return MultiProvider(
@@ -105,7 +106,8 @@ void main() {
         Provider<feature.ConnectionUiAdapter>.value(value: connectionUiAdapter),
       ],
       child: MaterialApp(
-        theme: AppTheme.lightThemeFor(),
+        theme: theme ?? AppTheme.lightThemeFor(),
+        themeAnimationDuration: Duration.zero,
         onGenerateRoute: (settings) => MaterialPageRoute<void>(
           builder: (_) =>
               Scaffold(body: Center(child: Text('route ${settings.name}'))),
@@ -245,6 +247,63 @@ void main() {
       expect(find.byType(AppEmptyState), findsOneWidget);
     },
   );
+
+  testWidgets('the interface switch reframes first-screen server tiles', (
+    tester,
+  ) async {
+    // 界面体系开关要能在不改调用点的前提下翻掉 App 首屏；
+    // 同时锁住「开关关闭 = 旧卡片绘制一模一样」。
+    usePortraitProfile(
+      tester,
+      physicalSize: const Size(1080, 2400),
+      devicePixelRatio: 3.0,
+    );
+    await tester.runAsync(() async {
+      await storageService.addConnection(
+        ConnectionConfig(
+          id: 'server-1',
+          name: 'web-01',
+          host: '2001:db8::1',
+          port: 22,
+          username: 'deploy',
+          authMethod: AuthMethod.password,
+        ),
+      );
+      await connectionViewModel.fetchConnections();
+    });
+
+    final legacyTheme = AppTheme.lightThemeFor();
+    await tester.pumpWidget(host(onSettings: (_) {}, theme: legacyTheme));
+    await tester.pumpAndSettle();
+    expect(find.text('web-01'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('app-card-shell')),
+      findsNothing,
+      reason: '默认必须还是旧卡片绘制',
+    );
+
+    await tester.pumpWidget(
+      host(
+        onSettings: (_) {},
+        theme: legacyTheme.copyWith(
+          extensions: const [AppUiStyleExtension(AppUiStyle.redesigned)],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('web-01'), findsOneWidget, reason: '翻面不许丢内容');
+    expect(
+      find.byKey(const ValueKey('app-card-shell')),
+      findsWidgets,
+      reason: '首屏条目要跟随界面体系开关换到新容器',
+    );
+    expect(
+      find.byKey(const ValueKey('app-card-elevation')),
+      findsWidgets,
+      reason: '新容器靠底色与一层阴影分层，不靠描边',
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('displays skeleton during initial connection loading', (
     tester,

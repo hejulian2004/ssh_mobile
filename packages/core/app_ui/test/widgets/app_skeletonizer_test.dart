@@ -170,4 +170,96 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  // 界面体系开关在骨架微光上的落点。旧态用 primary 染色 + 写死的 surface 常量，
+  // 那是 §15 禁止的两种写法：色相漏进黑白灰基调，而常量总会撞上同色的一面
+  // （深色下新体系的卡片面正是 surfaceContainerHighest）。
+  testWidgets(
+    'the switch makes the shimmer ink-based so it survives any face',
+    (tester) async {
+      Future<({Color base, Color highlight})> shimmerOf(
+        AppUiStyle style,
+        Brightness brightness,
+      ) async {
+        final themed =
+            (brightness == Brightness.light
+                    ? AppTheme.lightThemeFor()
+                    : AppTheme.darkThemeFor())
+                .copyWith(extensions: [AppUiStyleExtension(style)]);
+        await tester.pumpWidget(
+          MaterialApp(
+            themeAnimationDuration: Duration.zero,
+            theme: themed,
+            home: const Scaffold(
+              body: AppSkeletonizer(
+                enabled: true,
+                semanticsLabel: 'Loading servers...',
+                child: Text('Server Content'),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        final effect =
+            tester
+                    .widget<Skeletonizer>(
+                      find.byWidgetPredicate(
+                        (widget) => widget is Skeletonizer,
+                      ),
+                    )
+                    .effect
+                as ShimmerEffect;
+        // 具体子类是私有的，公开只有 colors —— 它的配方就是 [base, highlight, base]。
+        expect(effect.colors, hasLength(3));
+        expect(effect.colors.first, effect.colors.last);
+        return (base: effect.colors.first, highlight: effect.colors[1]);
+      }
+
+      double spreadOf(Color color) {
+        final channels = [color.r, color.g, color.b];
+        return channels.reduce((a, b) => a > b ? a : b) -
+            channels.reduce((a, b) => a < b ? a : b);
+      }
+
+      for (final brightness in Brightness.values) {
+        final isDark = brightness == Brightness.dark;
+        final scheme =
+            (isDark ? AppTheme.darkThemeFor() : AppTheme.lightThemeFor())
+                .colorScheme;
+
+        final legacy = await shimmerOf(AppUiStyle.legacy, brightness);
+        expect(
+          legacy.base,
+          Color.alphaBlend(
+            scheme.primary.withValues(alpha: isDark ? 0.04 : 0.025),
+            scheme.surfaceContainerHighest,
+          ),
+          reason: '开关关闭时微光配方必须逐字节不变',
+        );
+        expect(legacy.base.a, 1.0, reason: '旧配方是不透明混合');
+
+        final redesigned = await shimmerOf(AppUiStyle.redesigned, brightness);
+        // 骨头与光带都是**半透明墨色**：盖在任何底上都必然产生明度差。
+        expect(redesigned.base.a, lessThan(1.0));
+        expect(redesigned.highlight.a, lessThan(redesigned.base.a));
+        expect(
+          redesigned.base.a - redesigned.highlight.a,
+          greaterThan(0.02),
+          reason: '微光仍要有对比，不然读不出光带',
+        );
+        expect(
+          spreadOf(redesigned.base),
+          lessThan(0.12),
+          reason: '黑白灰基调：微光不得带强调色相',
+        );
+        expect(
+          spreadOf(redesigned.highlight),
+          lessThan(0.12),
+          reason: '光带同样必须近中性',
+        );
+      }
+
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -1,9 +1,9 @@
-最新更新时间：2026-09-12
+最新更新时间：2026-10-29
 
 # 模块依赖审计
 
 本文件记录 Step 32 的最终依赖审计结果。审计对象是根 `pubspec.yaml` 明确列出的
-25 个 workspace 成员，依赖边只统计各 Package `dependencies` 中指向另一个
+30 个 workspace 成员，依赖边只统计各 Package `dependencies` 中指向另一个
 workspace 成员的直接生产依赖。
 
 ## 审计命令
@@ -44,16 +44,18 @@ Feature。Feature 之间默认禁止直接依赖，当前唯一登记的例外�
 
 | 层级 | Package | 内部生产依赖 | 边界说明 |
 | --- | --- | --- | --- |
-| App | `ssh_mobile` | `app_core`, `app_ui`, `connection_core`, `feature_ai`, `feature_connection`, `feature_developer`, `feature_lan_share`, `feature_mcp`, `feature_monitoring`, `feature_playbook`, `feature_rag`, `feature_screen_share`, `feature_sftp`, `feature_system_admin`, `feature_terminal`, `feature_webview`, `network_sdk`, `network_transport`, `realtime_media`, `realtime_media_android`, `realtime_media_windows`, `ssh_core`, `ssh_mobile_network_native` | Full App 组合根，负责注入 App Scope 与 Feature Route；screen-share 由 App Shell 组合 `feature_lan_share` 的窄 Port 与 `feature_screen_share` 的业务状态 |
-| App | `ssh_mobile_terminal` | `app_core`, `app_ui`, `connection_core`, `feature_terminal`, `network_transport`, `ssh_core` | Terminal-only 组合根；不加载 Connection editor Feature |
+| App | `ssh_mobile` | `android_server_widgets`, `app_core`, `app_diagnostics`, `app_notifications`, `app_ui`, `connection_core`, `feature_ai`, `feature_connection`, `feature_developer`, `feature_lan_share`, `feature_mcp`, `feature_monitoring`, `feature_playbook`, `feature_rag`, `feature_screen_share`, `feature_sftp`, `feature_system_admin`, `feature_terminal`, `feature_webview`, `network_sdk`, `network_transport`, `realtime_media`, `realtime_media_android`, `realtime_media_windows`, `ssh_core`, `ssh_mobile_network_native` | Full App 组合根，负责注入 App Scope 与 Feature Route；screen-share 由 App Shell 组合 `feature_lan_share` 的窄 Port 与 `feature_screen_share` 的业务状态；监控 Widget 由 App 将现有样本与最小安全目录注入原生存储 |
+| App | `ssh_mobile_ssh` | `app_core`, `app_diagnostics`, `app_ui`, `connection_core`, `feature_connection`, `feature_terminal`, `ssh_core` | 直接 TCP SSH 组合根；不创建 NetworkRuntime |
+| App | `ssh_mobile_network` | `app_core`, `app_diagnostics`, `app_notifications`, `app_ui`, `feature_lan_share`, `network_sdk`, `network_transport` | 网络传输页组合根；加载 LAN Share；不创建 NetworkFacade，不加载 SSH Feature |
+| App | `ssh_mobile_terminal` | `app_core`, `app_diagnostics`, `app_ui`, `connection_core`, `feature_terminal`, `network_transport`, `ssh_core` | Terminal-only 组合根；不加载 Connection editor Feature |
 | Core | `app_core` | 无 | 生命周期、日志和公共能力契约 |
 | Core | `app_ui` | 无 | 共享主题、响应式指标和通用 UI |
 | Core | `connection_core` | `app_core` | Connection 模型、Repository、数据库和凭据契约 |
 | Feature | `feature_ai` | `app_core`, `app_ui`, `connection_core`, `feature_playbook`, `ssh_core` | AI 通过公开 Playbook Automation Capability 调用 Playbook |
-| Feature | `feature_connection` | `app_core`, `connection_core` | Connection 编辑器和路由状态 |
+| Feature | `feature_connection` | `app_core`, `app_ui`, `connection_core` | Connection 编辑器和路由状态 |
 | Feature | `feature_developer` | `app_core`, `app_ui` | Developer Log、诊断和浮动面板 |
-| Feature | `feature_lan_share` | `app_core`, `app_ui`, `network_sdk`, `network_transport` | LAN Control V2 只消费公共 Network SDK/Capability；App Shell 注入共享 NetworkFacade、NetworkIdentity 和 Runtime，Feature 不创建 native socket/FFI/runtime |
-| Feature | `feature_screen_share` | `app_ui`, `network_sdk` | 只拥有 consent/business state、source metadata 和 opaque media port；Realtime session、provisional binding、native media、route 和 presenter 由 App/platform owner 管理 |
+| Feature | `feature_lan_share` | `app_core`, `app_ui`, `network_sdk` | LAN Control V2 只消费公共 Network SDK 契约；App Shell 把 `NetworkRuntime` 收成 `LanShareNetworkRuntimePort` 后注入。Feature 不创建 native socket/FFI/runtime，也不依赖 `network_transport` |
+| Feature | `feature_screen_share` | `network_sdk` | 只拥有 consent/business state、source metadata 和 opaque media port；Realtime session、provisional binding、native media、route 和 presenter 由 App/platform owner 管理 |
 | Feature | `feature_mcp` | `app_core`, `app_ui` | MCP 服务、审批和活动记录 |
 | Feature | `feature_monitoring` | `app_core`, `connection_core`, `ssh_core` | 监控业务代码不依赖共享 UI；展示由调用方组合 |
 | Feature | `feature_playbook` | `app_core`, `app_ui`, `connection_core`, `ssh_core` | Playbook 执行、审批和运行记录 |
@@ -62,15 +64,22 @@ Feature。Feature 之间默认禁止直接依赖，当前唯一登记的例外�
 | Feature | `feature_system_admin` | `app_core`, `app_ui`, `connection_core`, `ssh_core` | 系统管理路由和管理命令 |
 | Feature | `feature_terminal` | `app_core`, `app_ui`, `ssh_core` | Terminal UI、路由状态和历史记录 |
 | Feature | `feature_webview` | `app_core`, `app_ui` | WebView 会话与安全策略 |
+| Infrastructure | `app_diagnostics` | `app_core` | 本地结构化诊断输出；只依赖 app_core 公开契约，Feature 不导入该包 |
+| Infrastructure | `app_notifications` | 无 | Android 与 Windows 系统通知适配；不依赖 Feature，不保存聊天正文或文件路径 |
+| Infrastructure | `android_server_widgets` | 无 | Android-only Flutter Plugin；Glance 读取安全目录、最新快照与独立实例映射；原生配置/点击只输出导航提示，不依赖 Feature、Connection Repository 或 SSH/Network SDK |
 | Infrastructure | `network_transport` | `app_core`, `ssh_mobile_network_native` | App Scope 网络门面和 Native handle 适配器 |
 | Infrastructure | `network_sdk` | 无 | Flutter 层 Bootstrap、鉴权 API、Session、事件流客户端及注入式 JSON 适配 |
 | Infrastructure | `realtime_media` | 无 | 不透明屏幕媒体端点的 Dart 生命周期契约；不拥有 Runtime、采集、编解码或渲染实现 |
+| Infrastructure | `realtime_media_android` | `realtime_media` | Android MediaProjection、MediaCodec 和 SurfaceTexture 的平台适配；Dart 只看见 `realtime_media` 契约 |
 | Infrastructure | `realtime_media_windows` | `realtime_media` | Windows 采集/编解码/渲染的平台适配边界；native owner 实现仍由平台插件负责 |
 | Infrastructure | `ssh_core` | `app_core`, `connection_core` | SSH Session、Pool、Client 和 Host Key 契约 |
 | Infrastructure | `ssh_mobile_network_native` | 无 | Dart/FFI Native 网络绑定 |
 
 ## 规则与后续维护
 
+- `business-forward-dependency`：Feature 的 workspace 生产依赖必须落在
+  `businessDomainForwardDependencies`，且不得依赖 `dartssh2` 或
+  `ssh_mobile_network_native`。同一层可以扇出到多个已登记模块，不能跳到下一层实现。
 - `feature-to-feature`：Feature 依赖另一 Feature 必须命中
   `architectureAllowlist`，并说明公共 Contract/Capability 边界。
 - `lower-layer-to-feature`：Core 或 Infrastructure 依赖 Feature 时失败。
@@ -88,3 +97,7 @@ capability 和 App coordinator 通过公开 `LanShareScreenSharePort` 组合。
 新增或移动 Package 时，必须先更新根 workspace，再运行本文件顶部的三个命令；
 如果新增 Feature 之间的公共能力，优先新增 Core/Capability 边界，只有经过架构
 评审后才能加入 Allowlist。
+
+## Local diagnostics dependency
+
+App composition roots and development tools depend on app_diagnostics (Infrastructure), which depends only on public app_core contracts. Features keep their existing AppLogger injection and do not import the output package. No runtime depends on query tools or Skill files.

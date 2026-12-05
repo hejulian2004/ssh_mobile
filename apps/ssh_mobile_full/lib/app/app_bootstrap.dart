@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
@@ -7,6 +8,7 @@ import '../services/telemetry/app_crash_telemetry_bridge.dart';
 import 'app_runtime.dart';
 import 'app_runtime_factory.dart';
 import 'ssh_mobile_app.dart';
+import 'startup_branding.dart';
 
 /// 应用启动边界，负责 Flutter 绑定、异常 Zone 和 Runtime 装配。
 ///
@@ -29,12 +31,12 @@ final class AppBootstrap {
         WidgetsFlutterBinding.ensureInitialized();
         StartupInstrumentation.instance.recordMainStart();
 
-        // Schedule Runtime construction after runApp. The bootstrap shell can
-        // therefore paint the first Flutter frame before the App Scope starts
-        // opening databases, secure storage, and native capabilities.
-        final runtimeFuture = Future<AppRuntime>(
-          () => (runtimeFactory ?? AppRuntimeFactory.create)(),
-        );
+        final createRuntime = runtimeFactory ?? AppRuntimeFactory.create;
+        // Mount the lightweight shell in this turn, then start composition on
+        // the microtask queue without waiting for paint or rasterization. Async I/O
+        // can overlap the first frame; CPU-heavy network setup stays on-demand
+        // and key/certificate derivation runs in worker isolates.
+        final runtimeFuture = Future<AppRuntime>.microtask(createRuntime);
         final shellRuntimeFuture = runtimeFuture
             .then<_AppBootstrapRuntimeResult>(
               _AppBootstrapRuntimeResult.success,
@@ -104,6 +106,20 @@ final class _AppBootstrapShell extends StatefulWidget {
 final class _AppBootstrapShellState extends State<_AppBootstrapShell> {
   AppRuntime? _runtime;
   Object? _error;
+  bool _startupReady = false;
+
+  void _onStartupReady() {
+    if (!mounted || _startupReady) return;
+    final probe = StartupInstrumentation.instance;
+    probe.recordHomeReady();
+    if (probe.enabled) {
+      // 单行结构化启动耗时，供设备测量脚本与本地诊断关联冷启动各阶段。
+      debugPrint(
+        'startup_timings ${jsonEncode(probe.snapshot()['timings_ms'])}',
+      );
+    }
+    setState(() => _startupReady = true);
+  }
 
   @override
   void initState() {
@@ -123,21 +139,40 @@ final class _AppBootstrapShellState extends State<_AppBootstrapShell> {
       setState(() => _error = error);
       return;
     }
+    StartupInstrumentation.instance.recordRuntimeReady();
     setState(() => _runtime = result.runtime);
   }
 
   @override
   Widget build(BuildContext context) {
     final runtime = _runtime;
-    if (runtime != null) return SshMobileApp(runtime: runtime);
     if (_error != null) return const _AppBootstrapFailureScreen();
-    return const _AppBootstrapLoadingScreen();
+    return Stack(
+      textDirection: TextDirection.ltr,
+      children: [
+        if (runtime != null)
+          Offstage(
+            offstage: !_startupReady,
+            child: TickerMode(
+              enabled: _startupReady,
+              child: SshMobileApp(
+                runtime: runtime,
+                onStartupReady: _onStartupReady,
+              ),
+            ),
+          ),
+        if (!_startupReady)
+          const _AppBootstrapLoadingScreen(
+            key: ValueKey<String>('app-bootstrap-loading-surface'),
+          ),
+      ],
+    );
   }
 }
 
 /// A deliberately small first-frame surface; it must not depend on App Scope.
 final class _AppBootstrapLoadingScreen extends StatelessWidget {
-  const _AppBootstrapLoadingScreen();
+  const _AppBootstrapLoadingScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -145,16 +180,8 @@ final class _AppBootstrapLoadingScreen extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       home: Scaffold(
         key: ValueKey<String>('app-bootstrap-loading'),
-        backgroundColor: Color(0xFF0D1117),
-        body: Center(
-          child: SizedBox.square(
-            dimension: 28,
-            child: CircularProgressIndicator(
-              color: Color(0xFFB7C3FF),
-              strokeWidth: 2.5,
-            ),
-          ),
-        ),
+        backgroundColor: Colors.white,
+        body: StartupBranding(),
       ),
     );
   }
@@ -170,11 +197,11 @@ final class _AppBootstrapFailureScreen extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       home: Scaffold(
         key: ValueKey<String>('app-bootstrap-failed'),
-        backgroundColor: Color(0xFF0D1117),
+        backgroundColor: Colors.white,
         body: Center(
           child: Icon(
             Icons.error_outline_rounded,
-            color: Color(0xFFFFB4AB),
+            color: Color(0xFFB42318),
             size: 32,
           ),
         ),

@@ -15,8 +15,14 @@ extension _AppRuntimeFactoryRuntime on _AppRuntimeFactoryContext {
       networkFacade: networkFacade,
       realtimeClient: runtimeRealtimeClient,
       realtimeMediaResources: AppRealtimeMediaResources(
+        logger: logger,
         backend: runtimeRealtimeMediaBackend,
         sessionFactory: runtimeRealtimeMediaSessionFactory,
+        guidanceOverlay: defaultTargetPlatform == TargetPlatform.android
+            ? const AndroidScreenShareGuidanceDisplay(
+                MethodChannelAndroidGuidanceOverlay(),
+              )
+            : null,
       ),
       bootstrapCoordinator: bootstrapCoordinator,
       shortcutCommandService: shortcutCommandService,
@@ -27,6 +33,7 @@ extension _AppRuntimeFactoryRuntime on _AppRuntimeFactoryContext {
       sftpService: sftpService,
       monitoringModule: monitoringModule,
       monitoringService: monitoringService,
+      monitoringWidgetAdapter: monitoringWidgetAdapter,
       playbookModule: playbookModule,
       playbookSettingsAdapter: playbookSettingsAdapter,
       playbookConnectionCatalogAdapter: playbookConnectionCatalogAdapter,

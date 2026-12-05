@@ -9,6 +9,7 @@ import 'package:network_sdk/network_sdk.dart';
 
 import 'lan_relay_ports.dart';
 
+export 'lan_document_access.dart';
 export 'lan_relay_ports.dart';
 
 /// A current eligible local IPv4 address and its transient interface identity.
@@ -236,6 +237,7 @@ abstract interface class LanShareStrings {
   String get lanShareDeviceOfflineHint;
   String get lanShareDragDropHint;
   String get lanShareExport;
+  String get lanShareFailed;
   String get lanShareFileExpired;
   String get lanShareForgetConfirm;
   String get lanShareForgetConfirmMessage;
@@ -340,6 +342,22 @@ abstract interface class LanShareNetworkIdentityPort {
 abstract interface class LanShareNetworkAccessPort {
   /// 借用 App 级单例 [NetworkFacade]。
   Future<NetworkFacade?> borrowFacade();
+}
+
+/// App-owned native runtime borrowed by LAN.
+///
+/// The Feature asks for the two capabilities it is allowed to prepare. The
+/// App adapter maps them onto the process `NetworkRuntime`. This port does
+/// not expose QUIC, sockets, or native handles.
+abstract interface class LanShareNetworkRuntimePort {
+  /// Prepare the shared native runtime handle.
+  Future<void> ensureRuntime();
+
+  /// Prepare the WebSocket Relay data plane.
+  Future<void> ensureWebSocketRelay();
+
+  /// Confirmed local port of the already configured runtime, when known.
+  int? get boundLocalPort;
 }
 
 /// Narrow App-owned capability for peer-scoped screen-share actions.

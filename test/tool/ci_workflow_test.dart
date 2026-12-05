@@ -1,11 +1,12 @@
 import 'dart:io';
+import 'package:yaml/yaml.dart';
 
 part 'ci_workflow_checks.dart';
 
 /// 验证模块级 CI 合同，避免 Workspace、Melos 脚本和 GitHub Actions 漂移。
 ///
 /// 这个测试只读取文本，不执行 CI 命令；它把 CI 的关键入口固定为可审计的
-/// 字符串，避免为了检查 YAML 再引入一个与 Flutter 工作区冲突的解析依赖。
+/// 合同字符串和仓库已有 YAML 解析器，验证入口及配置语法。
 void main() {
   final root = _findRepositoryRoot();
   final pubspec = File('${root.path}/pubspec.yaml').readAsStringSync();
@@ -19,12 +20,18 @@ void main() {
     '${root.path}/native/network_core/rust-toolchain.toml',
   ).readAsStringSync();
 
+  _expect(loadYaml(workflow) is YamlMap, 'Flutter workflow 必须是合法 YAML');
+  _expect(loadYaml(onlineWorkflow) is YamlMap, 'Online workflow 必须是合法 YAML');
+
   _testChangeScopePolicy(workflow);
+  _testNativeBuildArtifacts(workflow);
   _testActionsArePinned(workflow, workflowName: 'flutter.yml');
   _testActionsArePinned(onlineWorkflow, workflowName: 'online-e2e.yml');
   _verifyScriptTrees(root);
   _verifyFullTestScripts(root);
   _testProtocolV2WorkflowChecker();
+  _testWidgetBridgeGates(root, workflow);
+  _testWidgetPresentationGates(root, workflow);
 
   _expect(pubspec.contains('\nmelos:\n'), '根 pubspec 必须声明 Melos 配置');
   _expect(pubspec.contains('    format:'), 'Melos 必须提供 format 脚本');
@@ -39,10 +46,10 @@ void main() {
     _expect(workflow.contains(marker), 'CI 缺少必要入口：$marker');
   }
 
-  _expect(workflow.contains("      - '**'"), 'CI 必须对所有分支 push 触发');
+  _expect(workflow.contains('pull_request:'), 'CI 必须在发起或更新 PR 时触发');
   _expect(
-    !workflow.contains('pull_request:'),
-    'CI 不应为同一提交重复注册 pull_request 流程',
+    !workflow.contains("      - '**'"),
+    'CI 不应在平时开发分支推送时触发，仅保留 main push 与 pull_request',
   );
   _expect(
     !workflow.contains('package-quality:'),
@@ -224,12 +231,44 @@ void main() {
     !appUnitTests.contains('Test native Dart package'),
     'Full App job 不应重复执行 Native Dart SDK 测试',
   );
+  _expect(
+    appUnitTests.contains('test/app/app_shell_keyboard_rebuild_test.dart'),
+    'app-unit-tests 分片必须排除已纳入隔离作业的键盘重建回归文件',
+  );
+
+  // 全量测试 job 必须按 shard matrix 拆成并行分片；每个分片在独立 runner 上
+  // 只写自己包/服务容器的路径，彼此没有共享可写目录，避免文件锁冲突。
+  for (final shardJob in const <String, String>{
+    'front-quality': 'shard_index: [0, 1]',
+    'sdk-dart-quality': 'shard_index: [0, 1]',
+    'relay-quality': 'shard_index: [0, 1]',
+    'architecture-check': 'shard_index: [0, 1]',
+    'workspace-core-quality': 'shard_index: [0, 1]',
+    'workspace-features-quality': 'shard_index: [0, 1, 2, 3]',
+  }.entries) {
+    final job = _jobSection(workflow, shardJob.key);
+    _expect(
+      job.contains('matrix:') && job.contains(shardJob.value),
+      '${shardJob.key} 必须按 shard_index matrix 拆成并行分片',
+    );
+  }
+
+  final appIsolatedTests = _jobSection(workflow, 'app-isolated-tests');
+  _expect(
+    appIsolatedTests.contains('isolated_name: app-shell-keyboard') &&
+        appIsolatedTests.contains(
+          'test/app/app_shell_keyboard_rebuild_test.dart',
+        ) &&
+        appIsolatedTests.contains(
+          r'name: flutter-coverage-isolated-${{ matrix.isolated_name }}',
+        ),
+    'app-isolated-tests 必须按独立 matrix 分片并行运行键盘重建回归文件，并按分片上传覆盖率产物',
+  );
 
   for (final jobName in const [
     'lan-network-v2-targeted',
     'terminal-smoke-build',
     'app-unit-tests',
-    'android-build',
     'windows-build',
     'macos-build',
     'ios-build',
@@ -246,6 +285,18 @@ void main() {
       '$jobName 必须复用按平台架构隔离的 Rust target 缓存',
     );
   }
+
+  final androidBuild = _jobSection(workflow, 'android-build');
+  _expect(
+    androidBuild.contains('workspaces: "native/network_core -> target"') &&
+        androidBuild.contains(
+          r'shared-key: "android-release-${{ runner.os }}-${{ runner.arch }}"',
+        ) &&
+        androidBuild.contains('cache-targets: true') &&
+        androidBuild.contains('cache-workspace-crates: true') &&
+        androidBuild.contains('flutter build apk --debug --no-pub'),
+    'Android 必须使用独立 release 缓存复用原生库及依赖，不混入 host 测试产物，且保留完整 APK 构建',
+  );
 
   final appCoverage = _jobSection(workflow, 'app-coverage');
   _expect(
@@ -293,7 +344,7 @@ void main() {
     r'^\s+- ((?:apps|packages)/[^\s]+)$',
     multiLine: true,
   ).allMatches(pubspec).map((match) => match.group(1)!).toList();
-  _expect(workspaceMembers.length == 25, 'Workspace Member 数量发生漂移');
+  _expect(workspaceMembers.length == 31, 'Workspace Member 数量发生漂移');
   for (final member in workspaceMembers) {
     _expect(
       Directory('${root.path}/$member').existsSync(),
@@ -448,6 +499,7 @@ const _requiredWorkflowMarkers = <String>[
 const _corePackageNames = <String>[
   'app_core',
   'app_ui',
+  'app_ui_liquid_glass',
   'connection_core',
   'ssh_core',
 ];

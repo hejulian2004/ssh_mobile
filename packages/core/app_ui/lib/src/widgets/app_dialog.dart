@@ -56,52 +56,61 @@ class AppDialog extends StatelessWidget {
     final colors = theme.colorScheme;
     final typography = AppTypography.of(context);
 
-    return Dialog(
-      backgroundColor: colors.surface,
-      surfaceTintColor: Colors.transparent,
-      elevation: 2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-        side: BorderSide(
-          color: colors.outlineVariant.withValues(alpha: 0.8),
-          width: 1,
-        ),
-      ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        child: Padding(
-          padding: contentPadding,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (titleWidget != null)
-                titleWidget!
-              else
-                Text(title, style: typography.sectionTitle),
-              if (subtitle != null && subtitle!.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text(subtitle!, style: typography.metadata),
-              ],
-              const SizedBox(height: AppSpacing.md),
-              Flexible(child: SingleChildScrollView(child: child)),
-              if (actions != null && actions!.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.lg),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    for (var i = 0; i < actions!.length; i++) ...[
-                      if (i > 0) const SizedBox(width: AppSpacing.sm),
-                      actions![i],
-                    ],
-                  ],
-                ),
-              ],
+    final content = ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Padding(
+        padding: contentPadding,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (titleWidget != null)
+              titleWidget!
+            else
+              Text(title, style: typography.sectionTitle),
+            if (subtitle != null && subtitle!.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(subtitle!, style: typography.metadata),
             ],
-          ),
+            const SizedBox(height: AppSpacing.md),
+            Flexible(child: SingleChildScrollView(child: child)),
+            if (actions != null && actions!.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.lg),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < actions!.length; i++) ...[
+                    if (i > 0) const SizedBox(width: AppSpacing.sm),
+                    actions![i],
+                  ],
+                ],
+              ),
+            ],
+          ],
         ),
       ),
+    );
+
+    final skinned = appSurfaceStyleOf(
+      context,
+    )?.overlaySurface(context, radius: AppTheme.radiusMedium, child: content);
+
+    return Dialog(
+      backgroundColor: skinned != null ? Colors.transparent : colors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: skinned != null ? 0 : 2,
+      // 皮肤绘制底板时不再由 Dialog 施加圆角裁剪。
+      shape: skinned != null
+          ? const RoundedRectangleBorder()
+          : RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+              side: BorderSide(
+                color: colors.outlineVariant.withValues(alpha: 0.8),
+                width: 1,
+              ),
+            ),
+      child: skinned ?? content,
     );
   }
 }
@@ -298,10 +307,15 @@ class AppBottomSheet extends StatelessWidget {
     String? title,
     required Widget child,
   }) {
+    // 皮肤接缝提供底板时，Modal 自身不再着色，避免双层不透明底。
+    final skinned = appSurfaceStyleOf(context) != null;
     return showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
+      elevation: skinned ? 0 : null,
+      backgroundColor: skinned
+          ? Colors.transparent
+          : Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(AppTheme.radiusLarge),
@@ -317,7 +331,7 @@ class AppBottomSheet extends StatelessWidget {
     final colors = theme.colorScheme;
     final typography = AppTypography.of(context);
 
-    return SafeArea(
+    final content = SafeArea(
       child: Padding(
         padding: padding,
         child: Column(
@@ -344,5 +358,13 @@ class AppBottomSheet extends StatelessWidget {
         ),
       ),
     );
+
+    final skinned = appSurfaceStyleOf(context)?.overlaySurface(
+      context,
+      radius: AppTheme.radiusLarge,
+      bottomAnchored: true,
+      child: content,
+    );
+    return skinned ?? content;
   }
 }

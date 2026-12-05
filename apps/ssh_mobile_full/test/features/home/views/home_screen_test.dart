@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:connection_core/connection_core.dart';
+import 'package:cross_file/cross_file.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:feature_ai/feature_ai.dart' as feature_ai;
 import 'package:feature_connection/feature_connection.dart'
@@ -8,7 +9,11 @@ import 'package:feature_connection/feature_connection.dart'
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+// `AndroidOptions`/`WindowsOptions`/`LinuxOptions`/`WebOptions` 在
+// flutter_secure_storage 与 file_picker 里重名；本测试只用前者的 mock 存储，
+// 冲突的名字让给 picker 覆写签名。
+import 'package:flutter_secure_storage/flutter_secure_storage.dart'
+    hide AndroidOptions, LinuxOptions, WebOptions, WindowsOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -65,6 +70,7 @@ void main() {
     SettingsViewModel? settings,
     feature_connection.ConnectionViewModel? connectionViewModel,
     bool pumpAdditionalFrame = true,
+    ThemeData? theme,
     void Function(RouteSettings settings)? onRouteGenerated,
   }) async {
     await tester.pumpWidget(
@@ -77,7 +83,8 @@ void main() {
           ChangeNotifierProvider<SshService>.value(value: sshService),
         ],
         child: MaterialApp(
-          theme: AppTheme.lightThemeFor(),
+          theme: theme ?? AppTheme.lightThemeFor(),
+          themeAnimationDuration: Duration.zero,
           onGenerateRoute: (settings) {
             onRouteGenerated?.call(settings);
             return MaterialPageRoute<void>(
@@ -122,6 +129,62 @@ void main() {
     }
     throw StateError('Home scaffold with a drawer was not found');
   }
+
+  testWidgets(
+    'redesigned nav lifts with a shadow painted outside its surface',
+    (tester) async {
+      // 真机像素验证过的坑：只带 boxShadow 的 BoxDecoration 会让 drawShadow 把
+      // 形状内部也填一遍阴影色，压在 Material 底色上就是一层半透明黑
+      // （深色下底栏反而更暗，浅色下发灰）。阴影必须画在 Material 外面。
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      // 本文件 setUp 默认把平台置为 Windows（桌面用 NavigationRail），
+      // 底栏只在移动端渲染，这里显式回到移动端；文件级 tearDown 会复位。
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final legacyTheme = AppTheme.lightThemeFor();
+      await pumpHome(
+        tester,
+        theme: legacyTheme,
+        settle: const Duration(milliseconds: 100),
+      );
+      expect(
+        find.byKey(const ValueKey('app-bottom-nav-elevation')),
+        findsNothing,
+        reason: '旧底栏必须还是那条 1px 上边框，开关没打开时不许变',
+      );
+      // 先确认这一步本身干净：若旧底栏在本视口就溢出，问题不在这次改动。
+      expect(tester.takeException(), isNull);
+
+      await pumpHome(
+        tester,
+        theme: legacyTheme.copyWith(
+          extensions: const [AppUiStyleExtension(AppUiStyle.redesigned)],
+        ),
+        settle: const Duration(milliseconds: 100),
+      );
+      final elevation = find.byKey(const ValueKey('app-bottom-nav-elevation'));
+      expect(elevation, findsOneWidget);
+      final decoration =
+          tester.widget<DecoratedBox>(elevation).decoration as BoxDecoration;
+      expect(decoration.color, isNull, reason: '阴影壳自己不许带底色');
+      expect(decoration.border, isNull, reason: '新体系底栏不画那条上边框');
+      expect(decoration.boxShadow, hasLength(1));
+      final surface = tester.widget<Material>(
+        find.descendant(of: elevation, matching: find.byType(Material)).first,
+      );
+      expect(
+        surface.type,
+        MaterialType.canvas,
+        reason: '内层必须有不透明底色盖住 drawShadow 的形状填充',
+      );
+
+      // 框架在测试体结束时校验 foundation debug 变量已复位，必须在体内还原。
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
 
   testWidgets('activates only the selected home slot in the first frame', (
     tester,
@@ -305,6 +368,87 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     await tester.pump();
     await tester.pump();
+
+    await disposeHome(tester);
+  });
+
+  testWidgets('keyboard frames reuse the tab subtree and toggle the rail', (
+    tester,
+  ) async {
+    // 短屏宽窗口（1000x470，高度低于 compact 断点）走桌面侧栏布局。
+    tester.view.physicalSize = const Size(1000, 470);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+
+    await pumpHome(tester, settle: const Duration(milliseconds: 100));
+
+    // 先切换到 SFTP 标签，让键盘动画必须保留标签索引与已打开页面。
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.byIcon(Icons.folder_open_outlined),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    final stackElement = tester.element(find.byType(IndexedStack));
+
+    final rebuilds = <String, int>{};
+    debugOnRebuildDirtyWidget = (element, _) {
+      final widget = element.widget;
+      final label = switch (widget) {
+        HomeScreen() => 'HomeScreen',
+        IndexedStack() => 'IndexedStack',
+        KeyedSubtree(key: const ValueKey<String>('home-navigation-content')) =>
+          'TabSlot',
+        _ when widget.runtimeType.toString() == '_RetainedNavPage' =>
+          'RetainedNavPage',
+        _ => null,
+      };
+      if (label != null) {
+        rebuilds[label] = (rebuilds[label] ?? 0) + 1;
+      }
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = null);
+
+    // 逐帧把键盘 inset 从 0 增到 300；窗口尺寸保持固定。
+    for (final inset in <double>[40, 110, 180, 240, 300]) {
+      tester.view.viewInsets = FakeViewPadding(bottom: inset);
+      await tester.pump();
+    }
+    expect(tester.takeException(), isNull);
+    // 短屏侧栏在键盘打开时收起，仅保留占位。
+    expect(find.byType(NavigationRail), findsNothing);
+    // 键盘动画期间不重建 HomeScreen、标签容器与已打开页面。
+    expect(rebuilds, isEmpty);
+    expect(tester.element(find.byType(IndexedStack)), same(stackElement));
+    expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 1);
+
+    // 逐帧回到 0；侧栏恢复，标签状态保留。
+    for (final inset in <double>[240, 180, 110, 40, 0]) {
+      tester.view.viewInsets = FakeViewPadding(bottom: inset);
+      await tester.pump();
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(
+      tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
+      1,
+    );
+    expect(tester.element(find.byType(IndexedStack)), same(stackElement));
+    expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 1);
+
+    final strings = AppStrings(appSettings.language);
+    expect(
+      find.descendant(
+        of: find.byType(IndexedStack),
+        matching: find.text(strings.sftpEmptyTitle),
+      ),
+      findsOneWidget,
+    );
+    expect(rebuilds, isEmpty);
 
     await disposeHome(tester);
   });
@@ -737,50 +881,81 @@ final class _ControlledConnectionRepository implements ConnectionRepository {
   }
 }
 
+/// 假的文件选择/保存平台实现（仅测试用）。file_picker 13.x 起 `pickFile` 与
+/// `pickFiles` 都不再有互相兜底的默认实现，必须显式覆写首页真正调用的 `pickFile`；
+/// `saveFile` 也改成返回 `Uri?`。基类对未覆写的方法抛 `UnimplementedError`，
+/// 因此误用别的方法会立刻暴露。
 final class _HomeFilePicker extends FilePickerPlatform {
   int saveCalls = 0;
   int pickCalls = 0;
   bool throwOnPick = true;
 
   @override
-  Future<FilePickerResult?> pickFiles({
-    FileType type = FileType.any,
-    List<String>? allowedExtensions,
+  Future<PlatformFile?> pickFile({
     String? dialogTitle,
     String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
     Function(FilePickerStatus)? onFileLoading,
     int compressionQuality = 0,
-    bool allowMultiple = false,
-    bool withData = false,
-    bool withReadStream = false,
-    bool lockParentWindow = false,
-    bool readSequential = false,
-    bool cancelUploadOnWindowBlur = true,
-    AndroidSAFOptions? androidSafOptions,
+    AndroidOptions androidOptions = const AndroidOptions(),
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
   }) async {
     pickCalls++;
     if (throwOnPick) {
       throw PlatformException(code: 'cancelled', message: 'test picker');
     }
-    final bytes = Uint8List.fromList(const [123, 125]);
-    return FilePickerResult([
-      PlatformFile(name: 'backup.json', size: bytes.length, bytes: bytes),
-    ]);
+    return _HomePickedBackupFile(Uint8List.fromList(const [123, 125]));
   }
 
   @override
-  Future<String?> saveFile({
-    String? dialogTitle,
+  Future<Uri?> saveFile({
     required String fileName,
-    String? initialDirectory,
-    FileType type = FileType.any,
-    List<String>? allowedExtensions,
     required Uint8List bytes,
-    Function(FilePickerStatus)? onFileLoading,
-    bool lockParentWindow = false,
+    required String mimeType,
+    String? dialogTitle,
+    String? initialDirectory,
+    Function(FilePickerStatus)? onFileSaving,
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
   }) async {
     saveCalls++;
-    return '/tmp/ssh-mobile-backup.json';
+    return Uri.file('/tmp/ssh-mobile-backup.json');
+  }
+}
+
+/// 13.x 的 `PlatformFile` 是抽象基类：备份导入只用到名字与字节，`uri` 指向一个
+/// 不会真的读盘的假路径。
+final class _HomePickedBackupFile extends PlatformFile {
+  _HomePickedBackupFile(this._bytes);
+
+  final Uint8List _bytes;
+
+  @override
+  String get name => 'backup.json';
+
+  @override
+  Uri get uri => Uri.file('/tmp/backup.json');
+
+  @override
+  XFile get xFile => XFile(uri.toFilePath(), name: name);
+
+  @override
+  int? lengthSync() => _bytes.length;
+
+  @override
+  Future<int?> length() async => _bytes.length;
+
+  @override
+  Future<Uint8List> readAsBytes() async => _bytes;
+
+  @override
+  Stream<Uint8List> readAsByteStream() async* {
+    yield _bytes;
   }
 }
 

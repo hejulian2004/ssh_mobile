@@ -60,7 +60,10 @@ QueryExecutor openTelemetryDatabaseConnection({
 }) {
   _ensureSqliteInitialized();
   if (isFlutterTestEnvironment && directoryProvider == null) {
-    return NativeDatabase.memory();
+    return DatabaseConnection(
+      NativeDatabase.memory(),
+      closeStreamsSynchronously: true,
+    );
   }
 
   return LazyDatabase(() async {

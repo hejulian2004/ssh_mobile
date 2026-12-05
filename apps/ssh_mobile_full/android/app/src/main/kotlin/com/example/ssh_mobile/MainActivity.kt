@@ -3,6 +3,7 @@ package com.example.ssh_mobile
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -20,6 +21,11 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var windowPresentation: WindowPresentation? = null
+    private var pictureInPicture: ScreenSharePictureInPicture? = null
+    private var documentAccess: DocumentAccessSession? = null
+    private var credentialProtection: CredentialProtectionSession? = null
+    private var credentialForeground = false
     private val channelName = "ssh_mobile/power"
     private val systemChannelName = "ssh_mobile/client_system"
     private val lanDiscoveryChannelName = "ssh_mobile/lan_discovery"
@@ -34,13 +40,62 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        credentialProtection?.dispose()
+        credentialProtection = null
+        documentAccess?.dispose()
+        documentAccess = null
+        pictureInPicture?.dispose()
+        pictureInPicture = null
+        windowPresentation?.dispose()
+        windowPresentation = null
         releaseMulticastLock()
         releaseLocks()
         super.onDestroy()
     }
 
+    override fun onUserLeaveHint() {
+        pictureInPicture?.onUserLeaveHint()
+        super.onUserLeaveHint()
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pictureInPicture?.onModeChanged(isInPictureInPictureMode)
+    }
+
+    override fun finish() {
+        if (pictureInPicture?.shouldMoveTaskBack() == true) {
+            moveTaskToBack(true)
+            return
+        }
+        super.finish()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        pictureInPicture?.dispose()
+        pictureInPicture = null
+        windowPresentation?.dispose()
+        windowPresentation = WindowPresentation(window, flutterEngine.dartExecutor.binaryMessenger)
+        pictureInPicture = ScreenSharePictureInPicture(
+            this,
+            flutterEngine.dartExecutor.binaryMessenger,
+            windowPresentation!!,
+        )
+        documentAccess?.dispose()
+        documentAccess = DocumentAccessSession(
+            this,
+            flutterEngine.dartExecutor.binaryMessenger,
+        )
+        credentialProtection?.dispose()
+        credentialProtection = CredentialProtectionSession(
+            this,
+            flutterEngine.dartExecutor.binaryMessenger,
+            credentialForeground,
+        )
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -115,6 +170,34 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (documentAccess?.onActivityResult(requestCode, resultCode, data) == true) return
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        credentialForeground = true
+        credentialProtection?.setForeground(true)
+        windowPresentation?.refresh()
+    }
+
+    override fun onPause() {
+        credentialForeground = false
+        credentialProtection?.setForeground(false)
+        super.onPause()
+    }
+
+    override fun onStop() {
+        credentialProtection?.setForeground(false)
+        super.onStop()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) windowPresentation?.refresh()
     }
 
     private fun getNativeMemoryStats(): Map<String, Any?> {

@@ -32,6 +32,7 @@ void main() {
         final runtime = await harness.createFuture;
 
         expect(runtime.isDisposed, isFalse);
+        expect(runtime.monitoringWidgetAdapter, isNull);
         expect(runtime.appLogService, isNotNull);
         expect(runtime.logger, same(runtime.appLogService));
         expect(runtime.aiStorageAdapter, isNotNull);
@@ -45,10 +46,15 @@ void main() {
         expect(runtime.networkFacade, isA<NetworkFacade>());
         expect(runtime.telemetryClient, isNotNull);
         expect(runtime.telemetryConnectivityMonitor, isNotNull);
-        expect(network.ensureCapabilityCalls, 1);
-        expect(network.openCommandGatewayCalls, 1);
-        expect(network.gateway.commands, hasLength(1));
+        expect(network.ensureCapabilityCalls, 0);
+        expect(network.openCommandGatewayCalls, 0);
+        expect(network.gateway.commands, isEmpty);
         expect(runtime.sshService, isNotNull);
+        expect(
+          runtime.sshService.initialized,
+          isFalse,
+          reason: 'SSH background bridge must remain lazy until first use',
+        );
         expect(runtime.sshSessionManager, isA<AppTerminalSshSessionManager>());
         final terminalManager =
             runtime.sshSessionManager as AppTerminalSshSessionManager;

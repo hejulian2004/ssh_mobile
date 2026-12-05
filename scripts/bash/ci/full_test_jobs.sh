@@ -232,10 +232,56 @@ melos_feature_tests() {
   dart run melos exec --concurrency "$MELOS_CONCURRENCY" --fail-fast "$@" -- "$command"
 }
 
+# —— Workspace shard 分区（与 .github/workflows/flutter.yml 的 shard matrix 一致）——
+# 每个 shard 的 Melos scope 互不相交：Flutter/Dart 只写所属包自己的 .dart_tool
+# 与 build 产物，shard 并行时不存在共享可写路径，不会有文件锁冲突。
+sdk_shard_scopes() {
+  case "$1" in
+    0) printf '%s\n' network_sdk network_transport ;;
+    *) printf '%s\n' realtime_media ssh_mobile_network_native ;;
+  esac
+}
+
+core_shard_scopes() {
+  case "$1" in
+    0) printf '%s\n' android_server_widgets ;;
+    *) printf '%s\n' app_core app_diagnostics app_ui app_ui_liquid_glass connection_core ssh_core ;;
+  esac
+}
+
+features_shard_scopes() {
+  case "$1" in
+    0) printf '%s\n' feature_lan_share ;;
+    1) printf '%s\n' feature_connection feature_mcp feature_playbook feature_webview ;;
+    2) printf '%s\n' feature_ai feature_sftp feature_system_admin ;;
+    *) printf '%s\n' feature_rag feature_monitoring feature_developer feature_terminal ;;
+  esac
+}
+
+scope_args() {
+  local scope
+  for scope in "$@"; do
+    printf -- '--scope=%s\n' "$scope"
+  done
+}
+
+prepare_workspace_shard_flutter_config() {
+  # App 分片同款做法：每个 shard 用独立的 Flutter config 与 build 目录，
+  # 并行调度时不与其它 shard 争用 flutter config 写入或 build/ 产物；
+  # 默认串行调度下也只是无害的一层额外隔离。
+  local tag="$1"
+  local config_root="$LOG_DIR/flutter-config-$tag"
+  mkdir -p "$config_root"
+  XDG_CONFIG_HOME="$config_root" env "${FLUTTER_LOCAL_TEST_ENV[@]}" \
+    flutter config --build-dir "build/ci-ws-$tag" >/dev/null
+  export XDG_CONFIG_HOME="$config_root"
+}
+
 job_architecture() {
   need dart || return "$SKIP_STATUS"
   step 'Check agent documentation' dart run tool/check_agent_docs.dart
   step 'Test agent documentation checker' dart run test/tool/agent_docs_check_test.dart
+  step 'Test runtime diagnostic tools' dart test test/tool/agent_logs_cli_test.dart test/tool/agent_log_store_test.dart test/tool/agent_log_launcher_test.dart test/tool/android_log_collector_test.dart
   step 'Test CI workflow contract' dart run test/tool/ci_workflow_test.dart
   step 'Test CI production configuration' dart run test/tool/ci_production_config_test.dart
   step 'Check Dart file sizes and test roots' dart run tool/check_file_sizes.dart
@@ -248,24 +294,19 @@ job_architecture() {
   step 'Check duplicate implementations' dart run tool/duplicate_implementation_check.dart
 }
 
-job_sdk() {
+job_sdk_shard() {
+  local shard="$1"
   need dart || return "$SKIP_STATUS"
-  step 'Format SDK packages' melos_exec 'dart format --output=none --set-exit-if-changed lib test' \
-    --scope=network_sdk \
-    --scope=network_transport \
-    --scope=realtime_media \
-    --scope=ssh_mobile_network_native
-  step 'Analyze SDK packages' melos_exec 'flutter analyze --no-fatal-infos --no-pub' \
-    --scope=network_sdk \
-    --scope=network_transport \
-    --scope=realtime_media \
-    --scope=ssh_mobile_network_native
-  step 'Test SDK packages' melos_exec "flutter test --no-pub --concurrency $MELOS_TEST_CONCURRENCY" \
-    --scope=network_sdk \
-    --scope=network_transport \
-    --scope=realtime_media \
-    --scope=ssh_mobile_network_native
+  local -a scopes=() args=()
+  mapfile -t scopes < <(sdk_shard_scopes "$shard")
+  mapfile -t args < <(scope_args "${scopes[@]}")
+  prepare_workspace_shard_flutter_config "sdk-$shard"
+  step "Format SDK packages (shard $shard)" melos_exec 'dart format --output=none --set-exit-if-changed lib test' "${args[@]}"
+  step "Analyze SDK packages (shard $shard)" melos_exec 'flutter analyze --no-fatal-infos --no-pub' "${args[@]}"
+  step "Test SDK packages (shard $shard)" melos_exec "flutter test --no-pub --concurrency $MELOS_TEST_CONCURRENCY" "${args[@]}"
 }
+job_sdk_shard_0() { job_sdk_shard 0; }
+job_sdk_shard_1() { job_sdk_shard 1; }
 
 job_lan_network_v2() {
   need dart flutter cargo || return "$SKIP_STATUS"
@@ -354,64 +395,40 @@ job_lan_network_v2() {
     run_in native/network_core cargo test -p network-core --locked --lib network_v2_route_auth -- --test-threads=1
 }
 
-job_core() {
+job_core_shard() {
+  local shard="$1"
   need dart || return "$SKIP_STATUS"
-  step 'Format core packages' melos_exec 'dart format --output=none --set-exit-if-changed lib test' \
-    --scope=app_core \
-    --scope=app_ui \
-    --scope=connection_core \
-    --scope=ssh_core
-  step 'Analyze core packages' melos_exec 'flutter analyze --no-fatal-infos --no-pub' \
-    --scope=app_core \
-    --scope=app_ui \
-    --scope=connection_core \
-    --scope=ssh_core
-  step 'Test core packages' melos_exec "flutter test --no-pub --concurrency $MELOS_TEST_CONCURRENCY" \
-    --scope=app_core \
-    --scope=app_ui \
-    --scope=connection_core \
-    --scope=ssh_core
+  local -a scopes=() args=()
+  mapfile -t scopes < <(core_shard_scopes "$shard")
+  mapfile -t args < <(scope_args "${scopes[@]}")
+  prepare_workspace_shard_flutter_config "core-$shard"
+  step "Format core packages (shard $shard)" melos_exec 'dart format --output=none --set-exit-if-changed lib test' "${args[@]}"
+  step "Analyze core packages (shard $shard)" melos_exec 'flutter analyze --no-fatal-infos --no-pub' "${args[@]}"
+  step "Test core packages (shard $shard)" melos_exec "flutter test --no-pub --concurrency $MELOS_TEST_CONCURRENCY" "${args[@]}"
+  if ((shard == 0)); then
+    # Widget 覆盖率门禁与 CI 一样只归属 shard 0，避免重复测量同一 lcov 产物。
+    step 'Measure Android widget Dart coverage' run_in packages/infrastructure/android_server_widgets \
+      flutter test --no-pub --coverage
+    step 'Enforce Android widget Dart per-file coverage' run_in packages/infrastructure/android_server_widgets \
+      dart run ../../../apps/ssh_mobile_full/tool/check_coverage.dart \
+      --minimum=90 --file=coverage/lcov.info --source-root=lib --all-sources --include=lib/src/ --details
+  fi
 }
+job_core_shard_0() { job_core_shard 0; }
+job_core_shard_1() { job_core_shard 1; }
 
-job_features() {
+job_features_shard() {
+  local shard="$1"
   need dart || return "$SKIP_STATUS"
-  step 'Format feature packages' melos_exec 'dart format --output=none --set-exit-if-changed lib test' \
-    --scope=feature_ai \
-    --scope=feature_connection \
-    --scope=feature_developer \
-    --scope=feature_lan_share \
-    --scope=feature_mcp \
-    --scope=feature_monitoring \
-    --scope=feature_playbook \
-    --scope=feature_rag \
-    --scope=feature_sftp \
-    --scope=feature_system_admin \
-    --scope=feature_terminal \
-    --scope=feature_webview
-  step 'Analyze feature packages' melos_exec 'flutter analyze --no-fatal-infos --no-pub' \
-    --scope=feature_ai \
-    --scope=feature_connection \
-    --scope=feature_developer \
-    --scope=feature_lan_share \
-    --scope=feature_mcp \
-    --scope=feature_monitoring \
-    --scope=feature_playbook \
-    --scope=feature_rag \
-    --scope=feature_sftp \
-    --scope=feature_system_admin \
-    --scope=feature_terminal \
-    --scope=feature_webview
-  step 'Test feature packages' melos_feature_tests \
-    --scope=feature_ai \
-    --scope=feature_connection \
-    --scope=feature_developer \
-    --scope=feature_lan_share \
-    --scope=feature_mcp \
-    --scope=feature_monitoring \
-    --scope=feature_playbook \
-    --scope=feature_rag \
-    --scope=feature_sftp \
-    --scope=feature_system_admin \
-    --scope=feature_terminal \
-    --scope=feature_webview
+  local -a scopes=() args=()
+  mapfile -t scopes < <(features_shard_scopes "$shard")
+  mapfile -t args < <(scope_args "${scopes[@]}")
+  prepare_workspace_shard_flutter_config "features-$shard"
+  step "Format feature packages (shard $shard)" melos_exec 'dart format --output=none --set-exit-if-changed lib test' "${args[@]}"
+  step "Analyze feature packages (shard $shard)" melos_exec 'flutter analyze --no-fatal-infos --no-pub' "${args[@]}"
+  step "Test feature packages (shard $shard)" melos_feature_tests "${args[@]}"
 }
+job_features_shard_0() { job_features_shard 0; }
+job_features_shard_1() { job_features_shard 1; }
+job_features_shard_2() { job_features_shard 2; }
+job_features_shard_3() { job_features_shard 3; }

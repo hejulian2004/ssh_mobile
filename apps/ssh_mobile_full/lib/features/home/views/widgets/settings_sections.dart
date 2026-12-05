@@ -48,6 +48,11 @@ class _AppearanceSettingsSection extends StatelessWidget {
       AppColorPalette.amber => strings.paletteAmber,
     };
 
+    String visualStyleLabel(AppVisualStyle style) => switch (style) {
+      AppVisualStyle.standard => strings.visualStyleStandard,
+      AppVisualStyle.liquidGlass => strings.visualStyleLiquidGlass,
+    };
+
     return _SettingsSection(
       title: strings.appearance,
       children: [
@@ -140,6 +145,111 @@ class _AppearanceSettingsSection extends StatelessWidget {
             value: appSnapshot.oledDark,
             onChanged: settings.setOledDark,
           ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.bubble_chart_outlined, size: 20),
+          title: Text(strings.visualStyle),
+          subtitle: appSnapshot.visualStyle == AppVisualStyle.liquidGlass
+              ? Text(
+                  strings.visualStyleLiquidGlassHint,
+                  style: Theme.of(context).textTheme.bodySmall,
+                )
+              : null,
+        ),
+        SingleChildScrollView(
+          key: const ValueKey('app-visual-style-selector'),
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final style in AppVisualStyle.values) ...[
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: ChoiceChip(
+                    key: ValueKey('app-visual-style-${style.name}'),
+                    selected: appSnapshot.visualStyle == style,
+                    avatar: Icon(
+                      style == AppVisualStyle.liquidGlass
+                          ? Icons.filter_b_and_w_outlined
+                          : Icons.grid_on_rounded,
+                      size: 16,
+                    ),
+                    label: Text(visualStyleLabel(style)),
+                    onSelected: (selected) {
+                      if (selected) {
+                        settings.setVisualStyle(style);
+                      }
+                    },
+                  ),
+                ),
+                if (style != AppVisualStyle.values.last)
+                  const SizedBox(width: 8),
+              ],
+            ],
+          ),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.dashboard_outlined, size: 20),
+          title: Text(strings.uiSystem),
+          // 提示两档都显示：恰恰是「还开着旧界面」的人最需要知道这个开关做什么。
+          subtitle: Text(
+            strings.uiSystemHint,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+        SingleChildScrollView(
+          key: const ValueKey('app-ui-style-selector'),
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final style in AppUiStyle.values) ...[
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: ChoiceChip(
+                    key: ValueKey('app-ui-style-${style.name}'),
+                    selected: appSnapshot.uiStyle == style,
+                    avatar: Icon(
+                      style == AppUiStyle.redesigned
+                          ? Icons.dashboard_rounded
+                          : Icons.crop_square_rounded,
+                      size: 16,
+                    ),
+                    label: Text(
+                      style == AppUiStyle.redesigned
+                          ? strings.uiSystemRedesigned
+                          : strings.uiSystemLegacy,
+                    ),
+                    onSelected: (selected) {
+                      if (selected) {
+                        settings.setUiStyle(style);
+                      }
+                    },
+                  ),
+                ),
+                if (style != AppUiStyle.values.last) const SizedBox(width: 8),
+              ],
+            ],
+          ),
+        ),
+        ListTile(
+          key: const ValueKey('app-card-gallery-entry'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.grid_view_rounded, size: 20),
+          title: Text(strings.cardGallery),
+          subtitle: Text(
+            strings.cardGalleryHint,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => CardGalleryScreen(strings: strings),
+              ),
+            );
+          },
+        ),
       ],
     );
   }

@@ -1,14 +1,46 @@
-> Last updated: 2026-09-12
+> Last updated: 2026-11-30
 
 # Client Current State
 
-`apps/ssh_mobile_full/` is the complete maintained application;
+`apps/ssh_mobile_full/` is the complete maintained application and stays the
+full composition root. `apps/ssh_mobile_ssh/` is a direct TCP SSH app.
+`apps/ssh_mobile_network/` hosts the Network Transfer page through
+`feature_lan_share` and owns that app's `NetworkRuntime`, LAN identity, and
+data-protection key. It does not construct a `NetworkFacade`: the production
+`SessionClient` remains `NativeNetworkService` in `apps/ssh_mobile_full/`.
+Native file transfer and the relay data plane therefore stay on the Full App.
 `apps/ssh_mobile_terminal/` validates the minimal Terminal-only dependency crop.
 Owners are Core (app/UI/Telemetry/Connection), Features (Connection, Terminal,
-SFTP, Monitoring, System Administration, LAN Share, Playbook, RAG, MCP, AI,
-WebView, Developer), and App-scoped SSH infrastructure. Legacy Full App paths
+SFTP, Monitoring, System Administration, LAN Share, Screen Share, Playbook, RAG,
+MCP, AI, WebView, Developer), App-scoped SSH infrastructure, and the realtime
+media adapters. Legacy Full App paths
 remain only for consumers listed in the [compatibility inventory](../../docs/architecture/COMPATIBILITY_MIGRATION_INVENTORY.md);
 new code belongs in the owning package.
+
+Full App and Network App each mount `LanSystemNotificationHost`. While the
+process is alive, a backgrounded app can show a redacted system notification
+for a persisted incoming LAN text or clipboard message, a new incoming file
+request, or an incoming transfer's terminal state. The plugin is initialized
+once per process. A click opens the existing chat or resumes the app, and
+never accepts a transfer. Delivery after the process has been killed is not
+available.
+
+The Full App has one App-level visual-style preference (`visual_style`, default
+`standard`). `liquidGlass` swaps only the presentation layer:
+`packages/core/app_ui_liquid_glass` transforms the existing per-palette Material
+themes and implements the `AppSurfaceStyle` seam that `app_ui` containers query,
+so structure, touch targets and semantics stay identical and no Feature depends
+on the skin. Edge refraction samples the live backdrop through
+`ImageFilter.shader` and is Impeller-only: the shader models each panel as a
+thick lens (band and displacement scale with the panel's short side) and regrades
+the sampled colour per brightness, while other backends and the
+reduced-rendering profile fall back to tinted blur. Materials come in three
+densities chosen by what sits behind the surface (`chromeTint` bars,
+`sheetTint` overlays, `routeVeil` pushed routes) so extra transparency never
+makes text fight the page behind it. Standard mode renders as it
+did before the seam existed; the screen-share route opts out through
+`LiquidGlassScope(enabled: false)` because live native textures cannot feed a
+grouped backdrop filter.
 
 Feature/Core persistence is split by owner. No shared business DB exists and a
 production DB-open failure never falls back to memory. Telemetry uses isolated
@@ -24,8 +56,9 @@ even when AppRuntime creates the facade.
 
 The Full App exposes screen sharing as a secondary action in the device chat
 header for a trusted online LAN peer, and as a global incoming request host.
-Outgoing flow selects an
-App-issued route-scoped source token, creates a valid 32-character lowercase
+Outgoing flow selects an App-issued route-scoped source token, prepares the
+pinned native carrier through LAN's public `prepareRealtimeConnection` boundary,
+creates a valid 32-character lowercase
 hex Realtime ID, waits only for Negotiating identity, then lets the Feature
 send REQUEST. Incoming Dart metadata is published only after native pairs an
 authenticated Offer with the complete typed REQUEST. Accept pre-registers the
@@ -33,6 +66,54 @@ SDK responder before native claim/Answer, seeds the original REQUEST once, sends
 ACCEPT immediately, and gates viewer/capture on Connected plus matching
 generation/shared-session identity. Route cleanup is role-aware and never stops
 App Runtime.
+
+Authenticated Direct QUIC/TCP signaling works without Relay under
+[ADR-036](../../docs/adr/ADR-036-direct-screen-share-signaling.md). The App selects
+the capture source before carrier preparation; native signaling remains encrypted
+and bound to current ConnectionSession admission. Relay Control remains the
+signaling path when Direct is unavailable; actual capture/render stays a device gate.
+An Android receiver can enter system picture-in-picture only while its route is
+the presented route and the frame is live. Covering that route clears
+eligibility without stopping the share, the media endpoint, or annotation.
+The same activity and texture stay in place; the small window hides controls
+and ink. Stopping the share brings that route forward. Destroying the activity
+controller clears eligibility and does not start the activity again. A newer
+share page owns the channel; after it closes, the presented page reclaims
+that channel, republishes its frame, and adopts the activity's current
+picture-in-picture mode. A publish still in flight from before the reclaim
+is not kept.
+Senders and Windows do not enter
+picture-in-picture. Device entry and restoration remain a manual check.
+
+## Cold start (Android)
+
+`scripts/powershell/perf/android_cold_start_benchmark.ps1` (Linux/WSL: the
+paired `scripts/bash/perf/android_cold_start_benchmark.sh`) measures profile-build
+process cold start (icon tap → startup shell removal). Measured 2026-11-27 on
+emulator `sdk_gphone16k_x86_64` (API 37): `cold_to_home` median ≈2.0s, of which
+native process/engine plus shell first frame ≈1.0s, Dart runtime assembly ≈1.0s,
+and home/power-guide mount ≈0.15s. The Android credential `capability` round trip
+(≈0.7s) now runs concurrently with the Feature/network/telemetry assembly phases
+and is settled before handoff, so it no longer serializes the critical path;
+Feature DB ∥ network composition is the dominant Dart phase (≈0.8–1.2s under
+emulator I/O noise). Lean ssh/terminal apps reach their first frame in a similar
+window, so engine plus shell is the floor on this emulator and emulator numbers
+carry heavy variance (rerun with ≥5 iterations before comparing). This Flutter
+SDK ships no built-in baseline-profile generation; a Baseline Profile would need
+the `androidx.baselineprofile` Gradle plugin plus a generation harness.
+A device-side generator (`scripts/powershell/perf/generate_baseline_profile.ps1`
+with `scripts/bash/perf/generate_baseline_profile.sh` as the Bash counterpart,
+`pm dump-profiles`, no root) and AGP packaging work end to end, but the AGP
+binary profile's magic version 1.0.0 is rejected at install on API 37 and the
+dynamic-profile ceiling probe showed no Java-side win on this emulator. Bare
+`:app:assembleRelease` compiles Dart in a mismatched mode (always use
+`flutter build` for release). The minified-release crash on
+`androidx.startup.InitializationProvider` (AGP does not merge the AAR consumer
+keep rules here) is fixed by `android/app/proguard-rules.pro` and verified on
+device. Telemetry heavy assembly (Relay enrollment, secure storage, policy
+restore) now runs after the handoff through a `DeferredTelemetryClient` facade
+(2026-11-27: `runtime_ready` −85ms, `home_ready` −43ms median); lazy Feature
+DB open remains the next candidate.
 
 ## Validation
 

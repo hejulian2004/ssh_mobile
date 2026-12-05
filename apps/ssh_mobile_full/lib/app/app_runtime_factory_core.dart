@@ -14,28 +14,70 @@ extension _AppRuntimeFactoryCore on _AppRuntimeFactoryContext {
         connection_core.DriftConnectionRepository(
           database: runtimeConnectionDatabase,
         );
-    runtimeCredentialRepository =
-        credentialRepository ?? connection_core.SecureCredentialRepository();
+    final suppliedCredentials = credentialRepository;
+    if (suppliedCredentials != null) {
+      runtimeCredentialRepository = suppliedCredentials;
+    } else {
+      final crypto = AndroidCredentialCrypto();
+      // 能力查询是一次原生往返（低端或繁忙设备上可达 1.5s 以上）；这里启动它
+      // 但不阻塞后续装配阶段，也不在移交前等待。移交前只 await 上次的落盘结论
+      // 播种，因此首屏期间的同步 supportsProtection 判定依旧有已知值可用，本次
+      // 启动的权威结论由后台复校收敛后覆盖并回写。操作路径 fail-closed 不变：
+      // Core 在不支持时抛 unsupported，从不回退明文。
+      credentialCapabilityRevalidation = crypto.initialize().then((_) {
+        StartupInstrumentation.instance.recordMark('credential_capability_end');
+      });
+      credentialCapabilitySeed = crypto.seedCapabilityFromCache().then((_) {
+        StartupInstrumentation.instance.recordMark(
+          'credential_capability_seeded',
+        );
+      });
+      runtimeCredentialRepository = connection_core.SecureCredentialRepository(
+        crypto: crypto,
+      );
+    }
     runtimeHostKeyRepository = AppRuntimeFactory._resolveHostKeyRepository(
       supplied: hostKeyRepository,
       connectionRepository: runtimeConnectionRepository,
     );
-    // Network identity is App Scope state. Load it before creating the
-    // native runtime so every later consumer (Facade and LAN Feature) uses
-    // the same Ed25519/X25519 bundle.
+    // Keep identity and native configuration cold until a network action.
     runtimeNetworkIdentityService =
         networkIdentityService ?? NetworkIdentityService();
-    networkIdentity = await runtimeNetworkIdentityService.loadOrCreate();
-    runtimeNetworkRuntime = networkRuntime ?? NetworkRuntimeImpl();
+    final resources = AppNetworkResources(
+      nativeRuntime:
+          networkRuntime ??
+          NetworkRuntimeImpl(
+            nativeAdapter: SshMobileNativeNetworkAdapter(
+              diagnosticDirectory: DiagnosticConfig.fromEnvironment().enabled
+                  ? DiagnosticConfig.fromEnvironment().directory.path
+                  : null,
+              diagnosticRunId: DiagnosticConfig.fromEnvironment().enabled
+                  ? DiagnosticConfig.fromEnvironment().runId
+                  : null,
+            ),
+          ),
+      initialize: _configureSharedNetwork,
+      createRealtimeSession: ({required realtimeId, required peerId}) =>
+          runtimeRealtimeClient.createSession(
+            realtimeId: realtimeId,
+            peerId: peerId,
+          ),
+    );
+    runtimeNetworkRuntime = resources.networkRuntime;
+    networkFacade = resources;
+    cleanup.add(networkFacade.dispose, priority: _CleanupPriority.realtime);
     cleanup.add(
       runtimeNetworkRuntime.dispose,
       priority: _CleanupPriority.network,
     );
     traceRegistry = TelemetryTraceRegistry();
     cleanup.add(traceRegistry.dispose, priority: _CleanupPriority.adapter);
-    runtimeRealtimeClient = RealtimeClientImpl(
-      backend: AppRealtimeSessionBackend(networkRuntime: runtimeNetworkRuntime),
+    runtimeRealtimeBackend = AppRealtimeSessionBackend(
+      screenVideo: true,
+      networkRuntime: runtimeNetworkRuntime,
+      logger: logger,
     );
+    runtimeRealtimeClient = RealtimeClientImpl(backend: runtimeRealtimeBackend);
     final endpointBackend = AppRealtimeMediaBackend(
       networkRuntime: runtimeNetworkRuntime,
     );

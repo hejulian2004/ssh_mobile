@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:feature_lan_share/feature_lan_share.dart' as lan;
+import 'package:feature_screen_share/feature_screen_share.dart';
 import 'package:flutter/material.dart';
 import 'package:network_sdk/network_sdk.dart';
+import 'package:realtime_media/realtime_media.dart';
 
 import 'app_runtime.dart';
 import 'navigation/app_route_contributions.dart';
@@ -19,6 +21,7 @@ final class AppScreenShareIncomingRequestHost extends StatefulWidget {
     required this.navigatorKey,
     required this.screenSharePort,
     required this.arbitration,
+    required this.sessions,
     required this.child,
     super.key,
   });
@@ -27,6 +30,7 @@ final class AppScreenShareIncomingRequestHost extends StatefulWidget {
   final GlobalKey<NavigatorState> navigatorKey;
   final lan.LanShareScreenSharePort screenSharePort;
   final AppScreenSharePeerArbitrationRegistry arbitration;
+  final AppScreenShareSessions sessions;
   final Widget child;
 
   @override
@@ -46,6 +50,7 @@ final class _AppScreenShareIncomingRequestHostState
   _IncomingOfferState _offerState = _IncomingOfferState.terminal;
   int _hostEpoch = 0;
   int? _activeOfferEpoch;
+  final Completer<void> _disposedSignal = Completer<void>();
   bool _busy = false;
 
   @override
@@ -54,6 +59,19 @@ final class _AppScreenShareIncomingRequestHostState
     _subscription = widget.runtime.realtimeClient.incomingOffers.listen(
       _onOffer,
     );
+    widget.arbitration.addListener(_onBusyChanged);
+  }
+
+  void _onBusyChanged() {
+    final pending = _offer;
+    if (mounted &&
+        widget.arbitration.isBusy &&
+        pending != null &&
+        _offerState == _IncomingOfferState.pending) {
+      unawaited(
+        _reject(pending).catchError((_) => _discardBestEffort(pending)),
+      );
+    }
   }
 
   void _onOffer(RealtimeIncomingSessionOffer offer) {
@@ -76,10 +94,16 @@ final class _AppScreenShareIncomingRequestHostState
       _discardBestEffort(offer);
       return;
     }
-    if (_offer != null && _offerState != _IncomingOfferState.pending) {
-      // A claim/reject resolution already owns the current offer. Do not let
-      // a later notification replace it or discard its provisional binding.
-      _discardBestEffort(offer);
+    if (widget.arbitration.isBusy) {
+      _rememberOffer(key, effectiveExpiry, now);
+      _rejectBusyBestEffort(offer);
+      return;
+    }
+    if (_offer != null) {
+      // Keep one user decision at a time, including while claim/reject awaits
+      // native completion. An extra request always gets a formal response.
+      _rememberOffer(key, effectiveExpiry, now);
+      _rejectBusyBestEffort(offer);
       return;
     }
     _rememberOffer(key, effectiveExpiry, now);
@@ -92,23 +116,13 @@ final class _AppScreenShareIncomingRequestHostState
       operationId: offer.request.operationId,
       onReplaced: () async {
         if (_isExactPending(offer, candidateEpoch)) {
-          await _expirePending(offer, candidateEpoch);
-        } else if (_isExactActive(offer, candidateEpoch)) {
-          unawaited(widget.navigatorKey.currentState?.maybePop());
+          await _reject(offer);
         }
       },
     );
     if (!acquired) {
-      _discardBestEffort(offer);
+      _rejectBusyBestEffort(offer);
       return;
-    }
-    final previous = _offer;
-    if (previous != null && !identical(previous, offer)) {
-      // Finish the current owner while [_hostEpoch] still names it. The
-      // arbitration callback may also run asynchronously; doing this before
-      // committing the candidate epoch makes replacement cleanup deterministic
-      // and leaves the new owner as the only mutable Host state.
-      _finishPending(previous, _hostEpoch, discard: true);
     }
     _hostEpoch = candidateEpoch;
     _offer = offer;
@@ -120,15 +134,16 @@ final class _AppScreenShareIncomingRequestHostState
 
   @override
   void dispose() {
+    _disposedSignal.complete();
+    widget.arbitration.removeListener(_onBusyChanged);
     _offerExpiryTimer?.cancel();
     _offerExpiryTimer = null;
     unawaited(_subscription?.cancel());
     final pending = _offer;
-    final active = _activeOffer;
     if (pending != null && _offerState == _IncomingOfferState.pending) {
       _discardBestEffort(pending);
     }
-    for (final offer in <RealtimeIncomingSessionOffer>{?pending, ?active}) {
+    for (final offer in <RealtimeIncomingSessionOffer>{?pending}) {
       widget.arbitration.release(
         remotePeerId: offer.authenticatedPeerId,
         initiatorPeerId: offer.request.senderPeerId,
@@ -167,6 +182,8 @@ final class _AppScreenShareIncomingRequestHostState
             ),
             const SizedBox(height: 8),
             Text('Peer ${offer.authenticatedPeerId} wants to share a screen.'),
+            const SizedBox(height: 8),
+            Text(screenShareMarkConsent(context, drawing: true)),
             const SizedBox(height: 12),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
@@ -202,9 +219,18 @@ final class _AppScreenShareIncomingRequestHostState
     if (!_beginResolving(offer)) return;
     final ownerEpoch = _hostEpoch;
     AppScreenShareSessionLease? lease;
+    const codecMode = RealtimeMediaCodecMode.automatic;
     RealtimeSession? session;
     var handedOff = false;
     try {
+      if (!widget.arbitration.activate(
+        remotePeerId: offer.authenticatedPeerId,
+        initiatorPeerId: offer.request.senderPeerId,
+        operationId: offer.request.operationId,
+      )) {
+        await widget.runtime.realtimeClient.rejectIncomingOffer(offer);
+        return;
+      }
       final result = await widget.runtime.realtimeClient.claimIncomingSession(
         offer,
       );
@@ -212,25 +238,31 @@ final class _AppScreenShareIncomingRequestHostState
         throw StateError(result.error.message);
       }
       session = (result as SdkSuccess<RealtimeSession>).data;
-      await _waitForIdentity(session);
+      if (!_isExactPendingOwner(offer, ownerEpoch)) return;
+      await waitForScreenShareSessionIdentity(
+        session,
+        cancelled: _disposedSignal.future,
+      );
+      if (!_isExactPendingOwner(offer, ownerEpoch)) return;
       lease = AppScreenShareSessionLease(
         client: widget.runtime.realtimeClient,
         session: session,
       );
-      final navigation = widget.navigatorKey.currentState!.pushNamed(
-        AppShellRouteNames.screenShare,
-        arguments: AppScreenShareRouteArguments(
-          session: session,
-          sessionLease: lease,
-          localPeerId: widget.runtime.lanShareSettingsAdapter.lanDeviceId,
-          operationId: offer.request.operationId,
-          initialIncomingRequest: offer.request,
-          mode: AppScreenShareRouteMode.receive,
-          acceptIncomingOnOpen: true,
-        ),
+      final arguments = AppScreenShareRouteArguments(
+        session: session,
+        sessionLease: lease,
+        localPeerId: widget.runtime.lanShareSettingsAdapter.lanDeviceId,
+        operationId: offer.request.operationId,
+        initialIncomingRequest: offer.request,
+        mode: AppScreenShareRouteMode.receive,
+        acceptIncomingOnOpen: true,
+        codecMode: codecMode,
+        arbitration: widget.arbitration,
       );
-      // Transfer ownership as soon as Navigator installs the route. The
-      // returned Future completes only after the eventual pop.
+      final operation = widget.sessions.open(
+        arguments,
+        widget.runtime.realtimeMediaResources,
+      );
       handedOff = true;
       lease = null;
       _activeOffer = offer;
@@ -242,7 +274,15 @@ final class _AppScreenShareIncomingRequestHostState
           _busy = false;
         });
       }
-      await navigation;
+      try {
+        await widget.navigatorKey.currentState!.pushNamed(
+          AppShellRouteNames.screenShare,
+          arguments: arguments,
+        );
+      } catch (_) {
+        await operation.stop();
+        rethrow;
+      }
     } finally {
       if (!handedOff && session != null) {
         if (lease != null) {
@@ -349,11 +389,7 @@ final class _AppScreenShareIncomingRequestHostState
     if (!_isExactActive(offer, ownerEpoch)) return;
     _activeOffer = null;
     _activeOfferEpoch = null;
-    widget.arbitration.release(
-      remotePeerId: offer.authenticatedPeerId,
-      initiatorPeerId: offer.request.senderPeerId,
-      operationId: offer.request.operationId,
-    );
+    // The App operation owns admission after handoff, including without a page.
     // A pending replacement owns the global state and timer. An old active
     // route completion must never overwrite it.
     if (_offer == null && _offerState == _IncomingOfferState.handedOff) {
@@ -370,6 +406,19 @@ final class _AppScreenShareIncomingRequestHostState
       } catch (_) {
         // Native expiry/terminal cleanup is authoritative; this callback only
         // releases the Host's best-effort UI owner.
+      }
+    }());
+  }
+
+  void _rejectBusyBestEffort(RealtimeIncomingSessionOffer offer) {
+    unawaited(() async {
+      try {
+        final result = await widget.runtime.realtimeClient.rejectIncomingOffer(
+          offer,
+        );
+        if (result is SdkFailure<void>) _discardBestEffort(offer);
+      } catch (_) {
+        _discardBestEffort(offer);
       }
     }());
   }
@@ -409,31 +458,6 @@ final class _AppScreenShareIncomingRequestHostState
 
   void _pruneSeenOffers(DateTime now) {
     _seenOffers.removeWhere((_, expiry) => !expiry.isAfter(now));
-  }
-
-  Future<void> _waitForIdentity(RealtimeSession session) async {
-    bool ready(RealtimeSnapshot? snapshot) {
-      final state = snapshot?.state ?? session.state;
-      return (state == RealtimeSessionState.negotiating ||
-              state == RealtimeSessionState.connected) &&
-          (snapshot?.generation ?? session.generation) != null &&
-          (snapshot?.sharedSessionInstanceId ??
-                  session.sharedSessionInstanceId) !=
-              null;
-    }
-
-    if (ready(session.currentSnapshot)) return;
-    final completer = Completer<void>();
-    late final StreamSubscription<RealtimeSnapshot> subscription;
-    subscription = session.snapshots.listen((snapshot) {
-      if (!completer.isCompleted && ready(snapshot)) completer.complete();
-    });
-    try {
-      if (ready(session.currentSnapshot)) return;
-      await completer.future.timeout(const Duration(seconds: 30));
-    } finally {
-      await subscription.cancel();
-    }
   }
 
   String _offerKey(RealtimeIncomingSessionOffer offer) =>

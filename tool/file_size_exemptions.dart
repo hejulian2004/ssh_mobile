@@ -57,6 +57,13 @@ const fileSizeExemptions = <String, FileSizeExemption>{
         reviewedOn: '2026-09-02',
         expiresOn: '2027-03-31',
       ),
+  'apps/ssh_mobile_full/lib/features/home/views/widgets/settings_sections.dart':
+      FileSizeExemption(
+        owner: 'module-maintainer',
+        reason: 'Existing settings sections; split by section responsibility.',
+        reviewedOn: '2026-12-02',
+        expiresOn: '2027-03-31',
+      ),
   'apps/ssh_mobile_full/lib/services/ai_storage/ai_settings_ops.dart':
       FileSizeExemption(
         owner: 'module-maintainer',
@@ -112,6 +119,18 @@ const fileSizeExemptions = <String, FileSizeExemption>{
         reviewedOn: '2026-09-02',
         expiresOn: '2027-03-31',
       ),
+  'packages/core/app_ui/lib/src/widgets/app_card.dart': FileSizeExemption(
+    owner: 'module-maintainer',
+    reason: 'Existing AppCard family; split card shell and row into own files.',
+    reviewedOn: '2026-12-02',
+    expiresOn: '2027-03-31',
+  ),
+  'packages/core/app_ui/lib/src/widgets/app_surface.dart': FileSizeExemption(
+    owner: 'module-maintainer',
+    reason: 'Existing surface catalog; split header/section/empty-state roles.',
+    reviewedOn: '2026-12-02',
+    expiresOn: '2027-03-31',
+  ),
   'packages/core/app_ui/lib/src/widgets/app_server_selector.dart':
       FileSizeExemption(
         owner: 'module-maintainer',
@@ -648,4 +667,26 @@ const fileSizeExemptions = <String, FileSizeExemption>{
     reviewedOn: '2026-09-02',
     expiresOn: '2027-03-31',
   ),
+  'apps/ssh_mobile_full/lib/app/screen_share_media_coordinator.dart':
+      FileSizeExemption(
+        owner: 'module-maintainer',
+        reason:
+            'Existing operation coordinator; split capture and readiness roles.',
+        reviewedOn: '2026-11-26',
+        expiresOn: '2027-03-31',
+      ),
+  'packages/infrastructure/ssh_mobile_network_native/lib/src/native_protocol_command_encoder.dart':
+      FileSizeExemption(
+        owner: 'module-maintainer',
+        reason: 'Existing native command encoder; split by command family.',
+        reviewedOn: '2026-11-26',
+        expiresOn: '2027-03-31',
+      ),
+  'packages/infrastructure/ssh_mobile_network_native/lib/src/native_realtime_event_decoder.dart':
+      FileSizeExemption(
+        owner: 'module-maintainer',
+        reason: 'Existing realtime event decoder; split by event family.',
+        reviewedOn: '2026-11-26',
+        expiresOn: '2027-03-31',
+      ),
 };

@@ -8,7 +8,7 @@ import Foundation
 import connectivity_plus
 import desktop_drop
 import device_info_plus
-import file_picker
+import file_picker_darwin
 import flutter_local_notifications
 import flutter_secure_storage_darwin
 import gal

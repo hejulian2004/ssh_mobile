@@ -64,7 +64,7 @@ class TerminalHistoryPage extends StatelessWidget {
     final viewModel = context.watch<TerminalHistoryViewModel>();
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         leading: IconButton(
           key: const ValueKey('terminal-history-back'),
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
@@ -265,9 +265,20 @@ class _HistoryOverview extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final title = strings.connectionHistoryCount(recordCount);
+    // 同上：新体系把摘要卡对齐到卡片规范，旧路径保持 Card 默认绘制。
+    final redesigned = appUiStyleOf(context) == AppUiStyle.redesigned;
+    final isDark = theme.brightness == Brightness.dark;
 
     return Card(
       margin: EdgeInsets.zero,
+      color: redesigned
+          ? (isDark ? colors.surfaceContainerHighest : colors.surface)
+          : null,
+      elevation: redesigned ? 1 : null,
+      surfaceTintColor: redesigned ? Colors.transparent : null,
+      shape: redesigned
+          ? const AppContinuousBorder(radius: AppTheme.radiusLarge)
+          : null,
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Row(
@@ -333,6 +344,10 @@ class _HistoryItem extends StatelessWidget {
         ? null
         : _historySecretPolicy.previewText(rawErrorMessage, maxChars: 480);
     final isDeleting = viewModel.isDeleting(record.sessionId);
+    // 界面体系开关：新体系把裸 Card 对齐到卡片规范——连续曲率、深色抬一层底色、
+    // 不描边、也不吃 M3 的 primary 表面染色（黑白灰基调）。旧路径全部传 null，
+    // 渲染与现在逐像素一致。
+    final redesigned = appUiStyleOf(context) == AppUiStyle.redesigned;
 
     return Semantics(
       container: true,
@@ -340,6 +355,16 @@ class _HistoryItem extends StatelessWidget {
         key: ValueKey('terminal-history-record-${record.sessionId}'),
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
+        color: redesigned
+            ? (theme.brightness == Brightness.dark
+                  ? colors.surfaceContainerHighest
+                  : colors.surface)
+            : null,
+        elevation: redesigned ? 1 : null,
+        surfaceTintColor: redesigned ? Colors.transparent : null,
+        shape: redesigned
+            ? const AppContinuousBorder(radius: AppTheme.radiusLarge)
+            : null,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(

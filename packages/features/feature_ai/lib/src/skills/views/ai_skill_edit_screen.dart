@@ -25,7 +25,7 @@ class AiSkillEditScreen extends StatelessWidget {
         }
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: AppPageAppBar(
           title: Text(
             viewModel.selectedId == null ? strings.newSkill : strings.editSkill,
           ),

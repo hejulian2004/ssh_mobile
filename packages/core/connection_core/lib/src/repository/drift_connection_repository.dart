@@ -12,7 +12,10 @@ import 'host_key_repository.dart';
 /// AppRuntime 创建和释放。所有写操作通过串行尾队列执行，避免快速连续保存、
 /// 删除和排序时出现内存快照与 SQLite 顺序不一致。
 final class DriftConnectionRepository
-    implements ConnectionRepository, HostKeyRepository {
+    implements
+        ConnectionRepository,
+        HostKeyRepository,
+        ConnectionCatalogChanges {
   /// 使用 AppRuntime 注入的 ConnectionDatabase 创建 Repository。
   factory DriftConnectionRepository({required ConnectionDatabase database}) =>
       DriftConnectionRepository._(database);
@@ -26,6 +29,11 @@ final class DriftConnectionRepository
 
   @override
   List<ConnectionConfig> get connections => _connections;
+
+  @override
+  Stream<List<ConnectionConfig>> watchConnections() => _database.connectionDao
+      .watchAll()
+      .map((rows) => List<ConnectionConfig>.unmodifiable(rows.map(_fromRow)));
 
   /// 初始化一次并建立内存快照。
   @override
@@ -102,14 +110,19 @@ final class DriftConnectionRepository
     }
     await initialize();
     await _runExclusive(() async {
-      for (final id in ids) {
-        await _database.connectionDao.deleteById(id);
-      }
-      final idSet = ids.toSet();
-      _connections = List.unmodifiable(
-        _connections.where((item) => !idSet.contains(item.id)),
-      );
-      await _rewriteSortOrders();
+      // 整批删除与排序重写共用一个事务：逐条删除会把 N 次 commit 变成 N 次
+      // 目录流广播（Widget 跟着逐次重建）；事务内 drift 的表流只在提交时
+      // 发出一次不可变快照。`_rewriteSortOrders` 自身的事务在此并入外层。
+      await _database.transaction(() async {
+        for (final id in ids) {
+          await _database.connectionDao.deleteById(id);
+        }
+        final idSet = ids.toSet();
+        _connections = List.unmodifiable(
+          _connections.where((item) => !idSet.contains(item.id)),
+        );
+        await _rewriteSortOrders();
+      });
     });
   }
 

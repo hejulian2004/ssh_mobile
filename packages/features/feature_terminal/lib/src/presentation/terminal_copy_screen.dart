@@ -124,7 +124,7 @@ class _TerminalCopyScreenState extends State<TerminalCopyScreen> {
     return PopScope(
       canPop: !_copying,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: AppPageAppBar(
           leading: IconButton(
             key: const ValueKey('terminal-copy-close'),
             tooltip: MaterialLocalizations.of(context).closeButtonTooltip,

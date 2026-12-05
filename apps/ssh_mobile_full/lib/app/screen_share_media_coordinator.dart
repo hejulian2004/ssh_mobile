@@ -1,85 +1,35 @@
 import 'dart:async';
+import 'dart:ui' show Size;
 
+import 'package:flutter/foundation.dart';
 import 'package:feature_screen_share/feature_screen_share.dart';
 import 'package:network_sdk/network_sdk.dart';
 import 'package:realtime_media/realtime_media.dart';
-import 'package:realtime_media_android/realtime_media_android.dart';
 import 'package:realtime_media_windows/realtime_media_windows.dart';
 
 import 'realtime_media_feature_adapters.dart';
 import 'screen_share_feature_adapters.dart';
+import 'screen_share_media_monitor.dart';
 
-typedef AppScreenShareOperationGuard = bool Function();
+export 'realtime_media_feature_adapters.dart'
+    show
+        AppScreenShareOperationGuard,
+        AppScreenSharePreparationResult,
+        AppScreenSharePlatformCapabilities,
+        appScreenSharePlatformCapabilitiesFor;
 
-/// Result of the App Shell's capture-preparation lifecycle.
-enum AppScreenSharePreparationResult {
-  /// The caller owns the prepared platform lease until attach or abandon.
-  acquired,
-
-  /// The platform owner invalidated and cleaned the preparation already.
-  invalidated,
-}
-
-/// App-owned platform capability boundary for one screen-share route.
-///
-/// It carries only source metadata and permission/lifecycle results. Platform
-/// adapters retain capture, codec, surface and native-owner ownership.
-abstract interface class AppScreenSharePlatformCapabilities {
-  factory AppScreenSharePlatformCapabilities({
-    required Future<AppScreenSharePreparationResult> Function(
-      AppScreenShareOperationGuard guard,
-    )
-    prepareCapture,
-    required Future<void> Function() abandonCapturePreparation,
-    required Future<List<ScreenCaptureSource>> Function() listCaptureSources,
-  }) = _AppScreenSharePlatformCapabilities;
-
-  Future<AppScreenSharePreparationResult> prepareCapture(
-    AppScreenShareOperationGuard guard,
-  );
-
-  Future<void> abandonCapturePreparation();
-
-  Future<List<ScreenCaptureSource>> listCaptureSources();
-}
-
-final class _AppScreenSharePlatformCapabilities
-    implements AppScreenSharePlatformCapabilities {
-  const _AppScreenSharePlatformCapabilities({
-    required this._prepareCapture,
-    required this._abandonCapturePreparation,
-    required this._listCaptureSources,
-  });
-
-  final Future<AppScreenSharePreparationResult> Function(
-    AppScreenShareOperationGuard guard,
-  )
-  _prepareCapture;
-  final Future<void> Function() _abandonCapturePreparation;
-  final Future<List<ScreenCaptureSource>> Function() _listCaptureSources;
-
-  @override
-  Future<AppScreenSharePreparationResult> prepareCapture(
-    AppScreenShareOperationGuard guard,
-  ) => _prepareCapture(guard);
-
-  @override
-  Future<void> abandonCapturePreparation() => _abandonCapturePreparation();
-
-  @override
-  Future<List<ScreenCaptureSource>> listCaptureSources() =>
-      _listCaptureSources();
-}
-
-/// Route-scoped owner that connects Feature consent to opaque media leases.
+/// Operation-owned bridge from Feature consent to opaque media leases.
 final class AppScreenShareMediaCoordinator {
   AppScreenShareMediaCoordinator({
     required this.session,
     required this.resources,
     required this.capabilities,
     this.source,
+    this.codecMode = RealtimeMediaCodecMode.automatic,
+    this.admitOperation,
   }) {
     _port = AppScreenShareMediaPort(
+      logger: resources.logger,
       events: _events.stream,
       onStartCapture: _startCaptureTracked,
       onStartViewer: _startViewerTracked,
@@ -88,6 +38,8 @@ final class AppScreenShareMediaCoordinator {
   }
 
   final RealtimeSession session;
+  final RealtimeMediaCodecMode codecMode;
+  final bool Function(String operationId)? admitOperation;
   final AppRealtimeMediaResources resources;
   final AppScreenSharePlatformCapabilities capabilities;
   final ScreenCaptureSource? source;
@@ -98,15 +50,24 @@ final class AppScreenShareMediaCoordinator {
   RealtimeMediaEndpoint? _endpoint;
   RemoteVideoSurface? _remoteSurface;
   String? _operationId;
+  String? _pendingOperationId;
   Future<void>? _activeMediaOperation;
+  AppScreenShareMediaMonitor? _mediaMonitor;
+  final ValueNotifier<Size?> _remoteVideoSize = ValueNotifier(null);
+  final ValueNotifier<Size?> _captureFrameSize = ValueNotifier(null);
   bool _prepared = false;
+  RealtimeSessionToken? _preparedToken;
   bool _disposed = false;
   int _operationEpoch = 0;
+  RealtimeMediaErrorCode? _failureCode;
+  RealtimeMediaErrorCode? get failureCode => _failureCode;
 
   AppScreenShareMediaPort get port => _port;
 
   /// Opaque platform presentation capability for the App-owned route.
   RemoteVideoSurface? get remoteSurface => _remoteSurface;
+  ValueListenable<Size?> get remoteVideoSize => _remoteVideoSize;
+  ValueListenable<Size?> get captureFrameSize => _captureFrameSize;
 
   /// Verifies the local native generation and source metadata.
   /// Permission, source enumeration, endpoint creation, and capture remain
@@ -120,7 +81,10 @@ final class AppScreenShareMediaCoordinator {
         'Native Realtime generation is not available.',
       );
     }
-    _mediaSession ??= resources.sessionFactory.create(session);
+    _mediaSession ??= resources.sessionFactory.create(
+      session,
+      codecMode: codecMode,
+    );
     if (capture && source == null) {
       throw const RealtimeMediaException(
         RealtimeMediaErrorCode.invalidArgument,
@@ -128,13 +92,35 @@ final class AppScreenShareMediaCoordinator {
       );
     }
     _prepared = true;
+    _preparedToken ??= token;
+  }
+
+  void reportTransportLost(ScreenShareOperationSnapshot operation) {
+    if (_disposed || operation.isTerminal || operation.operationId == null) {
+      return;
+    }
+    _events.add(
+      ScreenShareMediaEvent(
+        operationId: operation.operationId!,
+        realtimeId: operation.realtimeId,
+        generation: operation.generation,
+        kind: ScreenShareMediaEventKind.transportLost,
+      ),
+    );
   }
 
   Future<void> dispose() async {
     if (_disposed) return;
     ++_operationEpoch;
     _disposed = true;
+    _mediaMonitor?.dispose();
     final activeOperation = _activeMediaOperation;
+    try {
+      // Native release cancels a pending foreground-service readiness request.
+      await _releaseCurrentEndpoint();
+    } catch (_) {
+      // The controller retains failed cleanup for the disposal retry below.
+    }
     if (activeOperation != null) {
       try {
         await activeOperation;
@@ -143,18 +129,14 @@ final class AppScreenShareMediaCoordinator {
       }
     }
     try {
-      await _releaseCurrentEndpoint();
-    } catch (_) {
-      // The session controller keeps a retryable lease when native cleanup
-      // fails; route disposal must still cancel its subscriptions.
-    }
-    try {
       await _mediaSession?.dispose();
     } catch (_) {
-      // Keep route disposal deterministic. The session controller retains a
+      // Keep operation disposal deterministic. The session controller retains a
       // retryable lease internally; no stale operation is allowed to proceed.
     }
     await _events.close();
+    _remoteVideoSize.dispose();
+    _captureFrameSize.dispose();
   }
 
   Future<void> _startCaptureTracked({
@@ -167,6 +149,8 @@ final class AppScreenShareMediaCoordinator {
       realtimeId: realtimeId,
       generation: generation,
     );
+    _admitOperation(operationId);
+    _pendingOperationId = operationId;
     final epoch = ++_operationEpoch;
     await _trackMediaOperation(
       () => _startCapture(
@@ -188,6 +172,8 @@ final class AppScreenShareMediaCoordinator {
       realtimeId: realtimeId,
       generation: generation,
     );
+    _admitOperation(operationId);
+    _pendingOperationId = operationId;
     final epoch = ++_operationEpoch;
     await _trackMediaOperation(
       () => _startViewer(
@@ -199,33 +185,35 @@ final class AppScreenShareMediaCoordinator {
     );
   }
 
+  void _admitOperation(String operationId) {
+    if (admitOperation?.call(operationId) == false) {
+      throw const RealtimeMediaException(
+        RealtimeMediaErrorCode.duplicateAttach,
+        'Another screen-share operation is already active.',
+      );
+    }
+  }
+
   Future<void> _trackMediaOperation(Future<void> Function() operation) {
     final predecessor = _activeMediaOperation;
     late final Future<void> tracked;
-    tracked = _runTrackedMediaOperation(
-      () async {
-        if (predecessor != null) await predecessor;
+    Future<void> run() async {
+      if (predecessor != null) await predecessor;
+      try {
         await operation();
-      },
-      () {
-        if (identical(_activeMediaOperation, tracked)) {
-          _activeMediaOperation = null;
-        }
-      },
-    );
+      } on RealtimeMediaException catch (error) {
+        _failureCode = error.code;
+        rethrow;
+      }
+    }
+
+    tracked = run().whenComplete(() {
+      if (identical(_activeMediaOperation, tracked)) {
+        _activeMediaOperation = null;
+      }
+    });
     _activeMediaOperation = tracked;
     return tracked;
-  }
-
-  Future<void> _runTrackedMediaOperation(
-    Future<void> Function() operation,
-    void Function() onComplete,
-  ) async {
-    try {
-      await operation();
-    } finally {
-      onComplete();
-    }
   }
 
   Future<void> _startCapture({
@@ -268,7 +256,9 @@ final class AppScreenShareMediaCoordinator {
       }
       ownsPreparation = true;
       _ensureCurrentOperation(epoch, operationId, realtimeId, generation);
-      final sources = await capabilities.listCaptureSources();
+      final sources = resources.backend is WindowsRealtimeMediaBackend
+          ? [selectedSource] // Native start validates the bound catalog token.
+          : await capabilities.listCaptureSources();
       _ensureCurrentOperation(epoch, operationId, realtimeId, generation);
       if (!sources.any((item) => item.id.value == selectedSource.id.value)) {
         throw const RealtimeMediaException(
@@ -288,9 +278,21 @@ final class AppScreenShareMediaCoordinator {
       _operationId = operationId;
       try {
         await mediaSession.attachCaptureSource(endpoint, selectedSource);
+        final sourceWidth = selectedSource.width;
+        final sourceHeight = selectedSource.height;
+        if (sourceWidth != null &&
+            sourceHeight != null &&
+            sourceWidth > 0 &&
+            sourceHeight > 0) {
+          _captureFrameSize.value = Size(
+            sourceWidth.toDouble(),
+            sourceHeight.toDouble(),
+          );
+        }
         attachCompleted = true;
         ownsPreparation = false;
         _ensureCurrentOperation(epoch, operationId, realtimeId, generation);
+        _monitor(endpoint, epoch, operationId, realtimeId, generation);
       } catch (_) {
         await _releaseCurrentEndpoint();
         rethrow;
@@ -340,6 +342,7 @@ final class AppScreenShareMediaCoordinator {
     try {
       _remoteSurface = await mediaSession.attachRemoteVideoSurface(endpoint);
       _ensureCurrentOperation(epoch, operationId, realtimeId, generation);
+      _monitor(endpoint, epoch, operationId, realtimeId, generation);
     } catch (_) {
       await _releaseCurrentEndpoint();
       rethrow;
@@ -355,39 +358,36 @@ final class AppScreenShareMediaCoordinator {
       operationId: operationId,
       realtimeId: realtimeId,
       generation: generation,
+      cleanup: true,
     );
-    if (_operationId != null && _operationId != operationId) {
-      throw const RealtimeMediaException(
-        RealtimeMediaErrorCode.staleEndpoint,
-        'Screen-share operation does not own this media endpoint.',
-      );
-    }
     ++_operationEpoch;
+    _mediaMonitor?.dispose();
     final activeOperation = _activeMediaOperation;
-    if (activeOperation != null) {
-      try {
-        await activeOperation;
-      } catch (_) {
-        // Preserve the original stop operation while the stale start cleans
-        // up its own endpoint lease.
-      }
-    }
-    await _releaseCurrentEndpoint();
+    // Release first: waiting for an attach that itself needs cancellation
+    // would hold the operation until its platform readiness timeout.
+    await Future.wait<void>([
+      _releaseCurrentEndpoint(),
+      if (activeOperation != null) activeOperation.catchError((_) {}),
+    ]);
     _operationId = null;
+    _pendingOperationId = null;
   }
 
   Future<void> _releaseCurrentEndpoint() async {
+    _mediaMonitor?.dispose();
+    _mediaMonitor = null;
     final endpoint = _endpoint;
     if (endpoint == null) return;
     try {
       await _mediaSession!.release(endpoint);
-      _endpoint = null;
-      _remoteSurface = null;
     } catch (_) {
-      // Keep the endpoint reference so the controller can retry the native
-      // cleanup. RealtimeMediaSessionController retains retryable leases.
-      rethrow;
+      // Detach may fail after peer stop, while final release confirms cleanup.
+      if (endpoint.state != RealtimeMediaEndpointState.released) rethrow;
     }
+    _endpoint = null;
+    _remoteSurface = null;
+    _remoteVideoSize.value = null;
+    _captureFrameSize.value = null;
   }
 
   Future<void> _releaseEndpointIfNeeded(
@@ -400,6 +400,49 @@ final class AppScreenShareMediaCoordinator {
       // Keep the session controller's retryable lease; the stale operation
       // must still fail closed and never attach a later callback.
     }
+  }
+
+  void _monitor(
+    RealtimeMediaEndpoint endpoint,
+    int epoch,
+    String operationId,
+    String realtimeId,
+    int generation,
+  ) {
+    _mediaMonitor?.dispose();
+    _mediaMonitor = AppScreenShareMediaMonitor(
+      logger: resources.logger,
+      direction: endpoint.identity.direction,
+      onStats: (stats) {
+        if (stats.width > 0 && stats.height > 0) {
+          final size = Size(stats.width.toDouble(), stats.height.toDouble());
+          if (endpoint.identity.direction == RealtimeMediaDirection.receive) {
+            _remoteVideoSize.value = size;
+          } else {
+            _captureFrameSize.value = size;
+          }
+        }
+      },
+      isCurrent: () =>
+          identical(_endpoint, endpoint) &&
+          _isCurrentOperation(epoch, operationId, realtimeId, generation),
+      readStats: () => resources.backend.readStats(
+        endpointId: endpoint.id,
+        identity: endpoint.identity,
+      ),
+      onFailure: (code) => _events.add(
+        ScreenShareMediaEvent(
+          operationId: operationId,
+          realtimeId: realtimeId,
+          generation: generation,
+          kind: code == RealtimeMediaErrorCode.captureSourceEnded
+              ? ScreenShareMediaEventKind.sourceEnded
+              : endpoint.identity.direction == RealtimeMediaDirection.send
+              ? ScreenShareMediaEventKind.encoderFailed
+              : ScreenShareMediaEventKind.decoderFailed,
+        ),
+      ),
+    );
   }
 
   bool _isCurrentOperation(
@@ -434,9 +477,10 @@ final class AppScreenShareMediaCoordinator {
     required String operationId,
     required String realtimeId,
     required int generation,
+    bool cleanup = false,
   }) {
     _ensureUsable();
-    final token = session.mediaToken;
+    final token = cleanup ? _preparedToken : session.mediaToken;
     if (token == null ||
         token.realtimeId != realtimeId ||
         token.generation != generation) {
@@ -445,7 +489,9 @@ final class AppScreenShareMediaCoordinator {
         'Screen-share operation belongs to a stale Realtime generation.',
       );
     }
-    if (_operationId != null && _operationId != operationId) {
+    final boundOperation =
+        _operationId ?? (cleanup ? _pendingOperationId : null);
+    if (boundOperation != null && boundOperation != operationId) {
       throw const RealtimeMediaException(
         RealtimeMediaErrorCode.staleEndpoint,
         'Screen-share operation identity does not match the active lease.',
@@ -461,37 +507,4 @@ final class AppScreenShareMediaCoordinator {
       );
     }
   }
-}
-
-AppScreenSharePlatformCapabilities appScreenSharePlatformCapabilitiesFor(
-  RealtimeMediaBackend backend,
-) {
-  if (backend is WindowsRealtimeMediaBackend) {
-    final windows = backend;
-    return AppScreenSharePlatformCapabilities(
-      prepareCapture: (_) async => AppScreenSharePreparationResult.acquired,
-      abandonCapturePreparation: () async {},
-      listCaptureSources: windows.listCaptureSources,
-    );
-  }
-  if (backend is AndroidRealtimeMediaBackend) {
-    final android = backend;
-    return AppScreenSharePlatformCapabilities(
-      prepareCapture: (guard) async {
-        final result = await android.requestProjection(isCurrent: guard);
-        return switch (result) {
-          AndroidProjectionPreparationResult.acquired =>
-            AppScreenSharePreparationResult.acquired,
-          AndroidProjectionPreparationResult.invalidated =>
-            AppScreenSharePreparationResult.invalidated,
-        };
-      },
-      abandonCapturePreparation: android.abandonProjectionGrant,
-      listCaptureSources: android.listCaptureSources,
-    );
-  }
-  throw const RealtimeMediaException(
-    RealtimeMediaErrorCode.driverUnavailable,
-    'Screen sharing is unavailable on this platform.',
-  );
 }

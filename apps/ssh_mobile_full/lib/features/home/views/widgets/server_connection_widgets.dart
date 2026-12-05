@@ -228,19 +228,21 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
           )
         : cardBgColor;
 
-    return MouseRegion(
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() => _isHovered = false),
-      child: TactileFeedback(
-        onTap: widget.onTap,
-        onLongPress: widget.onLongPress,
-        child: AnimatedContainer(
+    // 条目外边距与内边距：旧绘制与新体系共用同一份，翻面不许改节奏。
+    final cardMargin = EdgeInsets.only(bottom: widget.isGrid ? 0 : (6 * scale));
+    final cardPadding = EdgeInsets.all(
+      widget.isGrid ? 10 * scale : (compactMobileCard ? 8 : 14) * scale,
+    );
+
+    // 界面体系开关：旧绘制逐像素保持原样；新体系只把**容器**换成 AppCard 壳
+    // （无描边、全站一档连续曲率半径、一层紧阴影），内容与全部交互原样传递。
+    Widget cardContainer({required Widget child}) {
+      if (appUiStyleOf(context) != AppUiStyle.redesigned) {
+        return AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           curve: Curves.easeOutCubic,
-          margin: EdgeInsets.only(bottom: widget.isGrid ? 0 : (6 * scale)),
-          padding: EdgeInsets.all(
-            widget.isGrid ? 10 * scale : (compactMobileCard ? 8 : 14) * scale,
-          ),
+          margin: cardMargin,
+          padding: cardPadding,
           decoration: BoxDecoration(
             color: boxBgColor,
             borderRadius: BorderRadius.circular(
@@ -248,6 +250,27 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
             ),
             border: Border.all(color: boxBorderColor, width: 1),
           ),
+          child: child,
+        );
+      }
+      return Padding(
+        padding: cardMargin,
+        child: AppCard(
+          variant: AppCardVariant.tile,
+          selected: widget.isSelected,
+          padding: cardPadding,
+          child: child,
+        ),
+      );
+    }
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: TactileFeedback(
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        child: cardContainer(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

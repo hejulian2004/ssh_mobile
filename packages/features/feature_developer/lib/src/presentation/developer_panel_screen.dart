@@ -1,3 +1,4 @@
+import 'package:app_ui/app_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -43,7 +44,7 @@ class _DeveloperPanelScreenState extends State<DeveloperPanelScreen> {
     return ChangeNotifierProvider<DeveloperPanelViewModel>.value(
       value: _vm,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: AppPageAppBar(
           title: const Text('Developer Panel'),
           centerTitle: false,
         ),

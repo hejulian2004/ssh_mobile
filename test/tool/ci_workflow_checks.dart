@@ -2,6 +2,176 @@
 
 part of 'ci_workflow_test.dart';
 
+void _testWidgetPresentationGates(Directory root, String workflow) {
+  final android = _jobSection(workflow, 'android-build');
+  _expect(
+    android.contains(':app:assembleDebugAndroidTest'),
+    'Android CI must compile the independent Widget instrumentation APK',
+  );
+  final gradle = File(
+    '${root.path}/apps/ssh_mobile_full/android/app/build.gradle.kts',
+  ).readAsStringSync();
+  _expect(
+    gradle.contains('com.example.ssh_mobile.test.WidgetInstrumentation') &&
+        gradle.contains('../../test/android/widget_fixture'),
+    'Widget device instrumentation must stay under test/ and be a registered runner',
+  );
+  for (final extension in const ['sh', 'ps1']) {
+    final shell = extension == 'sh' ? 'bash' : 'powershell';
+    final app = File(
+      '${root.path}/scripts/$shell/ci/full_test_app.$extension',
+    ).readAsStringSync();
+    _expect(
+      app.contains(':app:assembleDebugAndroidTest'),
+      '$shell must compile the same independent Android Widget tests',
+    );
+  }
+}
+
+void _testWidgetBridgeGates(Directory root, String workflow) {
+  final core = _jobSection(workflow, 'workspace-core-quality');
+  _expect(
+    RegExp(r'--scope=android_server_widgets\b').allMatches(core).length == 3,
+    'Widget plugin must have format, analyze and Dart test gates',
+  );
+  _expect(
+    _stepSection(
+      core,
+      'Measure Android widget Dart coverage',
+    ).contains('flutter test --no-pub --coverage'),
+    'Widget Dart coverage must come from its independent tests',
+  );
+  final dartCoverage = _stepSection(
+    core,
+    'Enforce Android widget Dart per-file coverage',
+  );
+  _expect(
+    dartCoverage.contains('packages/infrastructure/android_server_widgets') &&
+        dartCoverage.contains(
+          '../../../apps/ssh_mobile_full/tool/check_coverage.dart',
+        ) &&
+        dartCoverage.contains('--minimum=90') &&
+        dartCoverage.contains('--source-root=lib') &&
+        dartCoverage.contains('--all-sources') &&
+        dartCoverage.contains('--include=lib/src/'),
+    'Widget Dart implementation must retain its 90% per-file gate',
+  );
+  _expect(
+    _jobSection(
+      workflow,
+      'android-build',
+    ).contains(':android_server_widgets:verifyWidgetCoverage'),
+    'Android must run the widget JVM persistence and per-file coverage gate',
+  );
+  for (final extension in const ['sh', 'ps1']) {
+    final shell = extension == 'sh' ? 'bash' : 'powershell';
+    final jobs = File(
+      '${root.path}/scripts/$shell/ci/full_test_jobs.$extension',
+    ).readAsStringSync();
+    final app = File(
+      '${root.path}/scripts/$shell/ci/full_test_app.$extension',
+    ).readAsStringSync();
+    _expect(
+      jobs.contains('android_server_widgets'),
+      '$shell must test the widget Dart package',
+    );
+    _expect(
+      jobs.contains('--coverage') &&
+          jobs.contains('--all-sources') &&
+          jobs.contains('--include=lib/src/') &&
+          jobs.contains('--source-root=lib') &&
+          jobs.contains('--minimum=90'),
+      '$shell must retain independent widget Dart per-file coverage',
+    );
+    _expect(
+      app.contains(':android_server_widgets:verifyWidgetCoverage'),
+      '$shell must retain the focused widget JVM coverage gate',
+    );
+  }
+}
+
+void _testNativeBuildArtifacts(String workflow) {
+  final producer = _jobSection(workflow, 'native-linux-build');
+  _expect(
+    producer.contains(
+          'cargo build -p network-ffi --release --locked --target x86_64-unknown-linux-gnu',
+        ) &&
+        producer.contains(r'name: native-linux-${{ github.sha }}') &&
+        producer.contains('include-hidden-files: true') &&
+        producer.contains('native/network_core/target/release/') &&
+        producer.contains(
+          'native/network_core/target/x86_64-unknown-linux-gnu/release/',
+        ) &&
+        producer.contains('if-no-files-found: error'),
+    'Native Linux producer must upload this commit\'s library, host dependencies and Cargo fingerprints',
+  );
+  for (final name in <String>[
+    'sdk-dart-quality',
+    'workspace-features-quality',
+    'lan-network-v2-targeted',
+    'client-backend-e2e',
+    'app-unit-tests',
+    'app-isolated-tests',
+  ]) {
+    final job = _jobSection(workflow, name);
+    _expect(
+      job.contains('native-linux-build') &&
+          job.contains('uses: ./.github/actions/restore-native-linux'),
+      '$name must depend on and restore the exact-commit native artifact before Flutter work',
+    );
+    _expect(
+      job.indexOf('name: Restore native build artifacts') <
+          job.indexOf('run: dart pub get'),
+      '$name must restore native artifacts before invoking package hooks',
+    );
+  }
+  final restore = File(
+    '${_findRepositoryRoot().path}/.github/actions/restore-native-linux/action.yml',
+  ).readAsStringSync();
+  _expect(loadYaml(restore) is YamlMap, 'Native restore action 必须是合法 YAML');
+  _expect(
+    restore.contains(
+          'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093',
+        ) &&
+        restore.contains(r'name: native-linux-${{ github.sha }}') &&
+        restore.contains('path: native/network_core/target') &&
+        restore.contains('sha256sum -c') &&
+        restore.contains('git diff --exit-code -- native/network_core') &&
+        restore.contains(
+          'git ls-files --others --exclude-standard -- native/network_core',
+        ) &&
+        restore.contains(r'"$GITHUB_SHA"') &&
+        restore.contains(
+          'cargo build -p network-ffi --release --locked --target x86_64-unknown-linux-gnu',
+        ),
+    'Restore must validate provenance/integrity and retain Cargo configuration checks',
+  );
+  // Artifact download drops the Unix exec bit, and Cargo copies the mode of its
+  // linker output (`build_script_<name>-<hash>`) onto the `build-script-<name>`
+  // path it execs, so a hyphen-only pattern leaves the exec target 0644.
+  _expect(
+    restore.contains(
+          "find native/network_core/target -path '*/build/*' -exec chmod 0755 {} +",
+        ) &&
+        !restore.contains("-name 'build-script-*'"),
+    'Restore must keep every Cargo build-script output executable',
+  );
+  _testActionsArePinned(
+    restore,
+    workflowName: 'restore-native-linux/action.yml',
+  );
+  final android = _jobSection(workflow, 'android-build');
+  _expect(
+    android.contains(
+          'sudo rm -rf /usr/share/dotnet /usr/local/.ghcup /opt/ghc',
+        ) &&
+        !android.contains('rm -rf /usr/local/lib/android') &&
+        android.indexOf('name: Prepare Android runner disk') <
+            android.indexOf('subosito/flutter-action@'),
+    'Android may reclaim unused hosted toolchains before downloads, while preserving its SDK',
+  );
+}
+
 void _verifyScriptTrees(Directory root) {
   final bashRoot = Directory('${root.path}/scripts/bash');
   final powerShellRoot = Directory('${root.path}/scripts/powershell');
@@ -286,5 +456,58 @@ void _verifyFullTestScripts(Directory root) {
   _expect(
     powerShellJobs.contains("'typecheck:tests'"),
     'full_test_jobs.ps1 必须运行 Front test TypeScript gate',
+  );
+
+  // 全量测试的 Feature/Core/SDK 池与 CI workflow 的 shard matrix 同步拆分；
+  // 本地默认串行调度，仅在 FULL_TEST_WORKSPACE_SHARDS_PARALLEL=1 时并行，
+  // 且各 shard 的包作用域互不相交，不共享可写路径。
+  _expect(
+    bashJobs.contains('features_shard_scopes') &&
+        bashJobs.contains('job_features_shard') &&
+        bashJobs.contains('job_core_shard') &&
+        bashJobs.contains('job_sdk_shard'),
+    'full_test_jobs.sh 必须提供与 CI matrix 对应的 shard 作用域分区函数',
+  );
+  _expect(
+    powerShellJobs.contains(r'function JobSdk([int]$Shard)') &&
+        powerShellJobs.contains(r'function JobCore([int]$Shard)') &&
+        powerShellJobs.contains(r'function JobFeatures([int]$Shard)'),
+    'full_test_jobs.ps1 必须提供与 CI matrix 对应的 shard 参数化 job',
+  );
+  // 本地聚合 CI 与 CI matrix 同步拆分：bash 入口用 run_shard_group 声明每个
+  // shard 组，PowerShell 调度（full_test.ps1 + full_test_runner.ps1）以显式
+  // Batch 名单暴露同名分片；并行调度默认关闭，只由
+  // FULL_TEST_WORKSPACE_SHARDS_PARALLEL 显式开启（文件锁安全优先）。
+  final powerShellScheduling =
+      powerShellFullTest +
+      File(
+        '${root.path}/scripts/powershell/ci/full_test_runner.ps1',
+      ).readAsStringSync();
+  final bashConfig = File(
+    '${root.path}/scripts/bash/ci/full_test_config.sh',
+  ).readAsStringSync();
+  for (final group in const <String, String>{
+    'sdk-dart-quality': 'job_sdk_shard 2',
+    'workspace-core-quality': 'job_core_shard 2',
+    'workspace-features-quality': 'job_features_shard 4',
+  }.entries) {
+    _expect(
+      bashFullTest.contains('run_shard_group ${group.key} ${group.value}'),
+      'full_test.sh 必须通过 run_shard_group 暴露 ${group.key} 分片 job',
+    );
+    final scopeCount = int.parse(group.value.split(' ').last);
+    final shardNames = List<String>.generate(
+      scopeCount,
+      (index) => "'${group.key}-shard-$index'",
+    ).join(',');
+    _expect(
+      powerShellScheduling.contains('Batch @($shardNames)'),
+      'PowerShell 调度必须以同名分片 job 暴露 ${group.key}（与 bash 同步）',
+    );
+  }
+  _expect(
+    bashConfig.contains('FULL_TEST_WORKSPACE_SHARDS_PARALLEL') &&
+        powerShellScheduling.contains('FULL_TEST_WORKSPACE_SHARDS_PARALLEL'),
+    '本地 workspace shard 并行调度必须由 FULL_TEST_WORKSPACE_SHARDS_PARALLEL 显式开启',
   );
 }

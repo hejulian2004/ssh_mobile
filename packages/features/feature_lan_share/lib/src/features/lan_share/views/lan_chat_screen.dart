@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,11 +7,15 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/lan_share_ports.dart';
 import '../../../services/lan_share/lan_share_models.dart';
-import 'package:network_sdk/network_sdk.dart';
 import 'package:app_ui/app_ui.dart';
+import '../notifications/lan_visible_chat.dart';
+import '../viewmodels/lan_ui_outcome.dart';
 import '../viewmodels/lan_share_viewmodel.dart';
 import 'lan_preview_viewer_screen.dart';
 import 'lan_text_selection_screen.dart';
+import 'widgets/lan_outgoing_file_status.dart';
+
+part 'lan_chat_attachments.dart';
 
 class LanChatScreen extends StatefulWidget {
   final String targetDeviceId;
@@ -34,6 +40,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
   bool _isPaired = false;
   bool _isCheckingPairing = true;
   LanShareScreenSharePort? _screenSharePort;
+  LanVisibleChat? _visibleChat;
 
   @override
   void initState() {
@@ -48,6 +55,23 @@ class _LanChatScreenState extends State<LanChatScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _screenSharePort ??= widget.screenSharePort ?? _tryReadScreenSharePort();
+    _claimVisiblePeer();
+  }
+
+  void _claimVisiblePeer() {
+    if (_visibleChat != null) return;
+    final chat = _readVisibleChat(context);
+    if (chat == null) return;
+    _visibleChat = chat;
+    chat.claim(widget.targetDeviceId);
+  }
+
+  LanVisibleChat? _readVisibleChat(BuildContext context) {
+    try {
+      return Provider.of<LanVisibleChat>(context, listen: false);
+    } on ProviderNotFoundException {
+      return null;
+    }
   }
 
   LanShareScreenSharePort? _tryReadScreenSharePort() {
@@ -69,6 +93,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
 
   @override
   void dispose() {
+    _visibleChat?.release(widget.targetDeviceId);
     _textController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -90,155 +115,6 @@ class _LanChatScreenState extends State<LanChatScreen> {
     final hour = dateTime.hour.toString().padLeft(2, '0');
     final minute = dateTime.minute.toString().padLeft(2, '0');
     return '$hour:$minute';
-  }
-
-  void _showAttachmentOptions(
-    BuildContext context,
-    LanShareStrings strings,
-    LanShareViewModel vm,
-    String peerId,
-    LanDiscoveredPeer? device,
-  ) {
-    showModalBottomSheet(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library_rounded),
-              title: Text(strings.lanShareSelectImage),
-              onTap: () async {
-                Navigator.pop(ctx);
-                final file = await FilePicker.pickFile(type: FileType.image);
-                if (file != null && file.path != null) {
-                  final result = await vm.sendFile(
-                    peerId: peerId,
-                    filePath: file.path!,
-                    discovery: device,
-                  );
-                  if (result is NetworkFailure<TransferSession> &&
-                      context.mounted) {
-                    if (result.error.code ==
-                        NetworkErrorCode.authenticationFailed) {
-                      _showE2ENotSupportedError(context, strings);
-                    } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            strings.isEnglish
-                                ? 'Failed to send image: ${result.error.message}'
-                                : '发送图片失败：${result.error.message}',
-                          ),
-                        ),
-                      );
-                    }
-                  }
-                }
-              },
-            ),
-
-            ListTile(
-              leading: const Icon(Icons.video_library_rounded),
-              title: Text(strings.lanShareSelectVideo),
-              onTap: () async {
-                Navigator.pop(ctx);
-                final file = await FilePicker.pickFile(type: FileType.video);
-                if (file != null && file.path != null) {
-                  final result = await vm.sendFile(
-                    peerId: peerId,
-                    filePath: file.path!,
-                    discovery: device,
-                  );
-                  if (result is NetworkFailure<TransferSession> &&
-                      context.mounted) {
-                    if (result.error.code ==
-                        NetworkErrorCode.authenticationFailed) {
-                      _showE2ENotSupportedError(context, strings);
-                    } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            strings.isEnglish
-                                ? 'Failed to send video: ${result.error.message}'
-                                : '发送视频失败：${result.error.message}',
-                          ),
-                        ),
-                      );
-                    }
-                  }
-                }
-              },
-            ),
-
-            ListTile(
-              leading: const Icon(Icons.insert_drive_file_rounded),
-              title: Text(strings.lanShareSelectFile),
-              onTap: () async {
-                Navigator.pop(ctx);
-                final file = await FilePicker.pickFile();
-                if (file != null && file.path != null) {
-                  final result = await vm.sendFile(
-                    peerId: peerId,
-                    filePath: file.path!,
-                    discovery: device,
-                  );
-                  if (result is NetworkFailure<TransferSession> &&
-                      context.mounted) {
-                    if (result.error.code ==
-                        NetworkErrorCode.authenticationFailed) {
-                      _showE2ENotSupportedError(context, strings);
-                    } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            strings.isEnglish
-                                ? 'Failed to send file: ${result.error.message}'
-                                : '发送文件失败：${result.error.message}',
-                          ),
-                        ),
-                      );
-                    }
-                  }
-                }
-              },
-            ),
-
-            ListTile(
-              leading: const Icon(Icons.content_paste_rounded),
-              title: Text(strings.lanShareClipboard),
-              onTap: () async {
-                Navigator.pop(ctx);
-                if (device == null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        strings.isEnglish
-                            ? 'Clipboard sync requires direct local network.'
-                            : '剪贴板同步暂不支持中继传输，需处于同一局域网。',
-                      ),
-                    ),
-                  );
-                  return;
-                }
-                final data = await Clipboard.getData(Clipboard.kTextPlain);
-                if (data != null &&
-                    data.text != null &&
-                    data.text!.isNotEmpty) {
-                  final result = await vm.sendClipboard(device, data.text!);
-                  if (result is NetworkFailure<void> &&
-                      result.error.code ==
-                          NetworkErrorCode.authenticationFailed &&
-                      context.mounted) {
-                    _showE2ENotSupportedError(context, strings);
-                  }
-                }
-              },
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Widget? _screenShareAction(BuildContext context, LanShareStrings strings) {
@@ -387,9 +263,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
                               ],
                             ),
                           ),
-                          if (_screenShareAction(context, strings)
-                              case final action?)
-                            action,
+                          ?_screenShareAction(context, strings),
                           PopupMenuButton<String>(
                             icon: const Icon(Icons.more_vert_rounded),
                             onSelected: (action) async {
@@ -401,18 +275,19 @@ class _LanChatScreenState extends State<LanChatScreen> {
                                 final isRelayAllowed =
                                     peerState?.trust?.authorization.relay ??
                                     false;
-                                final result = await vm.setRelayAuthorization(
-                                  widget.targetDeviceId,
-                                  !isRelayAllowed,
+                                final result = await lanUiIgnored(
+                                  vm.setRelayAuthorization(
+                                    widget.targetDeviceId,
+                                    !isRelayAllowed,
+                                  ),
                                 );
-                                if (context.mounted &&
-                                    result is NetworkFailure<void>) {
+                                if (context.mounted && result.failure != null) {
                                   messenger.showSnackBar(
                                     SnackBar(
                                       content: Text(
                                         strings.isEnglish
-                                            ? 'Failed to update Relay authorization: ${result.error.message}'
-                                            : '更新中继授权失败：${result.error.message}',
+                                            ? 'Failed to update Relay authorization: ${result.failure!.message}'
+                                            : '更新中继授权失败：${result.failure!.message}',
                                       ),
                                     ),
                                   );
@@ -442,17 +317,17 @@ class _LanChatScreenState extends State<LanChatScreen> {
                                   ),
                                 );
                                 if (confirm == true) {
-                                  final result = await vm.forgetDevice(
-                                    widget.targetDeviceId,
+                                  final result = await lanUiIgnored(
+                                    vm.forgetDevice(widget.targetDeviceId),
                                   );
                                   if (context.mounted) {
-                                    if (result is NetworkFailure<void>) {
+                                    if (result.failure != null) {
                                       messenger.showSnackBar(
                                         SnackBar(
                                           content: Text(
                                             strings.isEnglish
-                                                ? 'Failed to forget device: ${result.error.message}'
-                                                : '解除设备配对失败：${result.error.message}',
+                                                ? 'Failed to forget device: ${result.failure!.message}'
+                                                : '解除设备配对失败：${result.failure!.message}',
                                           ),
                                         ),
                                       );
@@ -663,115 +538,96 @@ class _LanChatScreenState extends State<LanChatScreen> {
                         ),
                       )
                     else
-                      Container(
+                      AppComposerContainer(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8.0,
                           vertical: 8.0,
                         ),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).cardColor,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.05),
-                              blurRadius: 4,
-                              offset: const Offset(0, -2),
-                            ),
-                          ],
-                        ),
-                        child: SafeArea(
-                          top: false,
-                          child: Row(
-                            children: [
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.add_circle_outline_rounded,
-                                ),
-                                color: Theme.of(context).colorScheme.primary,
-                                onPressed:
-                                    (isOnline ||
-                                        (peerState
-                                                ?.trust
-                                                ?.authorization
-                                                .relay ==
-                                            true))
-                                    ? () => _showAttachmentOptions(
-                                        context,
-                                        strings,
-                                        vm,
-                                        widget.targetDeviceId,
-                                        onlineDevice,
-                                      )
-                                    : null,
+                        child: Row(
+                          children: [
+                            IconButton(
+                              icon: const Icon(
+                                Icons.add_circle_outline_rounded,
                               ),
-                              Expanded(
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .surfaceContainerHighest
-                                        .withValues(alpha: 0.5),
-                                    borderRadius: BorderRadius.circular(24.0),
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16.0,
-                                  ),
-                                  child: TextField(
-                                    controller: _textController,
-                                    enabled: isOnline,
-                                    minLines: 1,
-                                    maxLines: 4,
-                                    keyboardType: TextInputType.multiline,
-                                    textInputAction: TextInputAction.newline,
-                                    decoration: InputDecoration(
-                                      hintText: isOnline
-                                          ? strings.lanShareChatInputHint
-                                          : (strings.isEnglish
-                                                ? 'Text unavailable offline'
-                                                : '文本消息仅局域网内可用'),
-                                      filled: false,
-                                      fillColor: Colors.transparent,
-                                      border: InputBorder.none,
-                                      enabledBorder: InputBorder.none,
-                                      focusedBorder: InputBorder.none,
-                                      isDense: true,
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                            vertical: 8.0,
-                                          ),
+                              color: Theme.of(context).colorScheme.primary,
+                              onPressed:
+                                  (isOnline ||
+                                      (peerState?.trust?.authorization.relay ==
+                                          true))
+                                  ? () => _showAttachmentOptions(
+                                      context,
+                                      strings,
+                                      vm,
+                                      widget.targetDeviceId,
+                                      onlineDevice,
+                                    )
+                                  : null,
+                            ),
+                            Expanded(
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHighest
+                                      .withValues(alpha: 0.5),
+                                  borderRadius: BorderRadius.circular(24.0),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16.0,
+                                ),
+                                child: TextField(
+                                  controller: _textController,
+                                  enabled: isOnline,
+                                  minLines: 1,
+                                  maxLines: 4,
+                                  keyboardType: TextInputType.multiline,
+                                  textInputAction: TextInputAction.newline,
+                                  decoration: InputDecoration(
+                                    hintText: isOnline
+                                        ? strings.lanShareChatInputHint
+                                        : (strings.isEnglish
+                                              ? 'Text unavailable offline'
+                                              : '文本消息仅局域网内可用'),
+                                    filled: false,
+                                    fillColor: Colors.transparent,
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    isDense: true,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      vertical: 8.0,
                                     ),
                                   ),
                                 ),
                               ),
-                              IconButton(
-                                icon: const Icon(Icons.send_rounded),
-                                color: isOnline
-                                    ? Theme.of(context).colorScheme.primary
-                                    : Theme.of(context).disabledColor,
-                                onPressed: isOnline && onlineDevice != null
-                                    ? () async {
-                                        final val = _textController.text.trim();
-                                        if (val.isNotEmpty) {
-                                          _textController.clear();
-                                          final result = await vm.sendText(
-                                            onlineDevice,
-                                            val,
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.send_rounded),
+                              color: isOnline
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Theme.of(context).disabledColor,
+                              onPressed: isOnline && onlineDevice != null
+                                  ? () async {
+                                      final val = _textController.text.trim();
+                                      if (val.isNotEmpty) {
+                                        _textController.clear();
+                                        final result = await lanUiIgnored(
+                                          vm.sendText(onlineDevice, val),
+                                        );
+                                        if (result.failure?.kind ==
+                                                LanUiFailureKind
+                                                    .authenticationFailed &&
+                                            context.mounted) {
+                                          _showE2ENotSupportedError(
+                                            context,
+                                            strings,
                                           );
-                                          if (result is NetworkFailure<void> &&
-                                              result.error.code ==
-                                                  NetworkErrorCode
-                                                      .authenticationFailed &&
-                                              context.mounted) {
-                                            _showE2ENotSupportedError(
-                                              context,
-                                              strings,
-                                            );
-                                          }
                                         }
                                       }
-                                    : null,
-                              ),
-                            ],
-                          ),
+                                    }
+                                  : null,
+                            ),
+                          ],
                         ),
                       ),
                   ],
@@ -901,11 +757,10 @@ class _LanChatScreenState extends State<LanChatScreen> {
                     color: colors.onSurfaceVariant,
                   ),
                 ),
-                if (msg.routeType == NetworkRouteType.quicDirect ||
-                    msg.routeType == NetworkRouteType.relay) ...[
+                if (msg.showsTransportRoute) ...[
                   const SizedBox(width: 6),
                   Icon(
-                    msg.routeType == NetworkRouteType.relay
+                    msg.usesRelayRoute
                         ? Icons.hub_outlined
                         : Icons.swap_calls_rounded,
                     size: 12,
@@ -913,7 +768,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
                   ),
                   const SizedBox(width: 2),
                   Text(
-                    msg.routeType == NetworkRouteType.relay
+                    msg.usesRelayRoute
                         ? strings.lanRouteRelay
                         : strings.lanRouteDirect,
                     style: theme.textTheme.bodySmall?.copyWith(
@@ -1033,6 +888,22 @@ class _LanChatScreenState extends State<LanChatScreen> {
               ],
             ),
           ],
+          LanOutgoingFileStatus(
+            message: msg,
+            strings: strings,
+            foreground: subColor,
+            onRetry: () {
+              unawaited(
+                retryOutgoingLanFile(
+                  context: context,
+                  strings: strings,
+                  viewModel: vm,
+                  message: msg,
+                  discovery: device,
+                ),
+              );
+            },
+          ),
         ],
       ),
     );

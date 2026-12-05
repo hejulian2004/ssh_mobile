@@ -6,9 +6,12 @@ environment:
 
 workspace:
   - apps/ssh_mobile_full
+  - apps/ssh_mobile_network
+  - apps/ssh_mobile_ssh
   - apps/ssh_mobile_terminal
   - packages/core/app_core
   - packages/core/app_ui
+  - packages/core/app_ui_liquid_glass
   - packages/core/connection_core
   - packages/features/feature_connection
   - packages/features/feature_monitoring
@@ -23,15 +26,23 @@ workspace:
   - packages/features/feature_ai
   - packages/features/feature_webview
   - packages/features/feature_developer
+  - packages/infrastructure/app_notifications
+  - packages/infrastructure/android_server_widgets
   - packages/infrastructure/network_transport
   - packages/infrastructure/network_sdk
   - packages/infrastructure/realtime_media
   - packages/infrastructure/realtime_media_android
   - packages/infrastructure/realtime_media_windows
   - packages/infrastructure/ssh_core
+  - packages/infrastructure/app_diagnostics
   - packages/infrastructure/ssh_mobile_network_native
 
 dev_dependencies:
+  test: 1.31.1
+  app_core:
+    path: packages/core/app_core
+  app_diagnostics:
+    path: packages/infrastructure/app_diagnostics
   melos: ^8.2.2
   # Used by tool/gen_telemetry_contract.dart and
   # tool/check_telemetry_contract_generated.dart to read the YAML contract

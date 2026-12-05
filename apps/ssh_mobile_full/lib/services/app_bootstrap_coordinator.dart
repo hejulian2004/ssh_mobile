@@ -35,7 +35,7 @@ class AppBootstrapCoordinator extends ChangeNotifier {
 
   Future<void> _doBootstrap() async {
     try {
-      StartupInstrumentation.instance.recordMainStart();
+      // 计时原点在 AppBootstrap.run 记录；此处只标记核心偏好加载完成。
       await appSettings.ensureCoreLoaded();
       StartupInstrumentation.instance.recordCoreReady();
       _phase = BootstrapPhase.ready;

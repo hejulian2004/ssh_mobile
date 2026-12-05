@@ -48,7 +48,7 @@ class _McpSettingsScreenState extends State<McpSettingsScreen> {
             defaultTargetPlatform == TargetPlatform.macOS);
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: Text(strings.openMcpSettings),
         leading: IconButton(
           tooltip: strings.close,

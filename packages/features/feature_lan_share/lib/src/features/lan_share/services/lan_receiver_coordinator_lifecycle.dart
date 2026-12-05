@@ -72,6 +72,7 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
         transferService: _transferService!,
         nativeTransferCoordinator: _nativeTransferCoordinator,
         historyDao: historyRepository.dao,
+        pairingMetadataDao: historyRepository.database.lanPairingMetadataDao,
         appSettings: appSettings,
         dataProtection: dataProtection,
         logger: logger,
@@ -88,6 +89,7 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
         }
       }
       _viewModel = viewModel;
+      _notifyListeners();
       return viewModel;
     } catch (_) {
       viewModel?.dispose();
@@ -111,6 +113,7 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
             currentDeviceId: deviceId,
             currentDeviceAlias: deviceAlias,
             localAddressSelectionPort: localAddressSelectionPort,
+            discoveryBridge: discoveryBridge,
           );
       // Network identity belongs to App Scope and is needed by LAN security
       // even when this Feature's listener/runtime activation is disabled.
@@ -122,10 +125,9 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
       );
       final lanStorage =
           storageServiceOverride ?? LanStorageService(logger: logger);
-      final relayEnrollmentService = RelayEnrollmentService(
-        currentDeviceId: deviceId,
-        bootstrapClient: bootstrapClient,
-      );
+      await ensureRelayEnrollment();
+      if (_disposed) throw StateError('LAN receiver coordinator is disposed.');
+      final relayEnrollmentService = _enrollmentService!;
       relay = LanRelayCoordinator(
         appSettings: appSettings,
         logger: logger,
@@ -140,9 +142,13 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
             securityService: security,
             storageService: lanStorage,
             networkIdentityPublicKeyProvider: () async => identity.publicKey,
-            nativeTransferPortProvider: () =>
-                networkRuntime.diagnostics.boundLocalPort,
+            nativeTransferPortProvider: () => networkRuntime.boundLocalPort,
+            onPairingCommitted: _registerNewlyPairedPeer,
+            discoveryBridge: discoveryBridge,
           );
+      final configuredTransfer = transfer;
+      configuredTransfer.onPairingCommitted ??= _registerNewlyPairedPeer;
+      transfer = configuredTransfer;
 
       _discoveryService = discovery;
       _securityService = security;
@@ -153,10 +159,11 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
       if (security.activePin == null) security.generate6DigitPin();
 
       _initialized = true;
-      if (initializeNetwork) await _startReceiverRuntime();
-      _receiverActive = initializeNetwork;
+      final startReceiver = initializeNetwork && startReceiverOnInitialization;
+      if (startReceiver) await _startReceiverRuntime();
+      _receiverActive = startReceiver;
       _notifyListeners();
-      if (initializeNetwork) relay.connectConfiguredInBackground();
+      if (startReceiver) relay.connectConfiguredInBackground();
     } catch (_) {
       await _cancelReceiverSubscriptions();
       await discovery?.close();
@@ -192,7 +199,7 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
       final storage = _lanStorageService;
       if (storage != null) {
         try {
-          await networkRuntime.ensureCapability(NetworkCapability.runtime);
+          await networkRuntime.ensureRuntime();
           final facade = await networkAccess.borrowFacade();
           if (facade != null) {
             _networkFacade = facade;
@@ -209,7 +216,7 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
             if (discoveredPeers.isNotEmpty) {
               await peerRegistry.syncDiscoveredEndpoints(discoveredPeers);
             }
-            nativePort = networkRuntime.diagnostics.boundLocalPort;
+            nativePort = networkRuntime.boundLocalPort;
             await _relayCoordinator?.attachFacade(facade);
             _relayCoordinator?.connectConfiguredInBackground();
           }
@@ -222,7 +229,7 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
         }
       }
     } else {
-      nativePort = networkRuntime.diagnostics.boundLocalPort;
+      nativePort = networkRuntime.boundLocalPort;
     }
 
     int? boundPort;
@@ -296,7 +303,12 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
     await attempt(_detachBorrowedNetworkFacade);
     await attempt(() => relayCoordinator?.close());
     _relayCoordinator = null;
-    await attempt(() => discoveryService?.close());
+    _enrollmentService = null;
+    await attempt(
+      () => discoveryService != null
+          ? discoveryService.close()
+          : discoveryBridge?.close(),
+    );
     await attempt(() => transferService?.close());
     if (_ownsPeerTrustStore) {
       await attempt(peerTrustStore.dispose);
@@ -320,13 +332,12 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
   }
 }
 
-/// 将 App Scope Runtime 收窄为 Relay Owner 可借用的单一能力。
+/// 将 App Scope Runtime 端口收窄为 Relay Owner 可借用的单一能力。
 final class _LanRelayCapabilityAdapter implements LanRelayCapabilityPort {
   const _LanRelayCapabilityAdapter(this._runtime);
 
-  final NetworkRuntime _runtime;
+  final LanShareNetworkRuntimePort _runtime;
 
   @override
-  Future<void> ensureWebSocketRelay() =>
-      _runtime.ensureCapability(NetworkCapability.webSocketRelay);
+  Future<void> ensureWebSocketRelay() => _runtime.ensureWebSocketRelay();
 }

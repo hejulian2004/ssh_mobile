@@ -23,13 +23,22 @@ import 'package:ssh_mobile/features/home/views/home_screen.dart';
 import 'package:ssh_mobile/features/startup/views/startup_screen.dart';
 import '../services/app_settings.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:app_ui_liquid_glass/app_ui_liquid_glass.dart';
+import '../services/app_log_service.dart';
+import '../utils/startup_instrumentation.dart';
 import 'app_runtime.dart';
+import 'android_system_documents.dart';
+import 'lan_system_notification_host.dart';
+import 'monitoring_widget_navigation_host.dart';
+import 'package:feature_system_admin/feature_system_admin.dart' as system_admin;
+import 'system_admin_feature_adapters.dart';
 import 'connection_feature_adapters.dart';
 import 'lan_share_feature_adapters.dart';
 import 'terminal_feature_adapters.dart';
 import 'sftp_feature_adapters.dart';
 import 'rag_feature_adapters.dart';
 import 'screen_share_route_scope.dart';
+import 'screen_share_background_host.dart';
 import 'screen_share_entry_coordinator.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'navigation/app_route_contributions.dart';
@@ -39,10 +48,13 @@ part 'ssh_mobile_app_routes.dart';
 
 /// App Shell。它只消费由 [AppRuntime] 创建的 App Scope 实例。
 class SshMobileApp extends StatefulWidget {
-  const SshMobileApp({super.key, this.runtime});
+  const SshMobileApp({super.key, this.runtime, this.onStartupReady});
 
   /// 真实入口始终传入 Runtime；可空仅保留旧的构造型 smoke test 兼容面。
   final AppRuntime? runtime;
+
+  /// Releases the bootstrap overlay once the initial route is ready.
+  final VoidCallback? onStartupReady;
 
   @override
   State<SshMobileApp> createState() => _SshMobileAppState();
@@ -51,6 +63,14 @@ class SshMobileApp extends StatefulWidget {
 class _SshMobileAppState extends State<SshMobileApp>
     with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  final ValueNotifier<bool> _startupReady = ValueNotifier(false);
+
+  void _notifyStartupReady() {
+    if (!mounted) return;
+    _startupReady.value = true;
+    widget.onStartupReady?.call();
+  }
+
   AppTerminalSettingsAdapter? _terminalSettingsAdapter;
   AppTerminalShortcutAdapter? _terminalShortcutAdapter;
   AppConnectionRepositoryAdapter? _connectionRepositoryAdapter;
@@ -59,10 +79,13 @@ class _SshMobileAppState extends State<SshMobileApp>
   AppConnectionRuntimeAdapter? _connectionRuntimeAdapter;
   AppConnectionVerificationAdapter? _connectionVerificationAdapter;
   ScreenShareEntryCoordinator? _lanScreenShareAdapter;
+  final AndroidSystemDocuments _androidDocuments = AndroidSystemDocuments();
 
   @override
   void initState() {
     super.initState();
+    // 首帧段观测点：Runtime 已移交、App Shell 开始挂载的时刻。
+    StartupInstrumentation.instance.recordMark('app_shell_mounted');
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -120,11 +143,15 @@ class _SshMobileAppState extends State<SshMobileApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _startupReady.dispose();
     _terminalSettingsAdapter?.dispose();
     _terminalShortcutAdapter?.dispose();
     final runtime = widget.runtime;
     if (runtime != null) {
-      unawaited(runtime.dispose());
+      unawaited(() async {
+        await _lanScreenShareAdapter?.close();
+        await runtime.dispose();
+      }());
     }
     super.dispose();
   }
@@ -243,6 +270,12 @@ class _SshMobileAppState extends State<SshMobileApp>
         ),
         Provider<feature_lan_share.LanShareScreenSharePort>.value(
           value: _lanScreenShareAdapter!,
+        ),
+        Provider<feature_sftp.SftpDocumentAccessPort>.value(
+          value: _androidDocuments.sftp,
+        ),
+        Provider<feature_lan_share.LanDocumentAccessPort>.value(
+          value: _androidDocuments.lan,
         ),
         ListenableProvider<feature_playbook.PlaybookSettingsPort>.value(
           value: runtime.playbookSettingsAdapter,

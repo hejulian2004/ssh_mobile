@@ -1,4 +1,4 @@
-最新更新时间：2026-09-12
+最新更新时间：2026-10-23
 
 # feature_screen_share 维护约束
 
@@ -8,8 +8,9 @@
   subscriptions only. It does not own a Realtime session, native runtime,
   endpoint, capture source, codec, surface or texture.
 - Cross-layer access uses the public `ScreenShareConsentPort` and
-  `ScreenShareMediaPort` contracts. There is no FFI, WebRTC, SDP, ICE, socket,
-  native handle or encoded-frame dependency in this package.
+  `ScreenShareMediaPort` contracts. Annotation uses an injected byte transport.
+  There is no FFI, WebRTC, SDP, ICE, socket, native handle or encoded-frame
+  dependency in this package. Marks are not consent signals and are not stored.
 - A media operation is bound to `(realtimeId, generation, operationId)`.
   Stale consent and late platform events are ignored. An incoming request never
   starts capture before explicit acceptance and media readiness.
@@ -23,6 +24,9 @@
 - `compareScreenShareIntents` is the only public collision comparator. Keep its
   UTF-8 `(initiatorPeerId, operationId)` semantics pure and do not duplicate
   arbitration logic in a caller.
+- Consent replies use the earlier of the original request deadline and the
+  local issuance time plus `RealtimeConsent.maxLifetime`. Do not extend an
+  invitation or relax SDK freshness/schema validation to tolerate clock skew.
 
 ## Validation
 

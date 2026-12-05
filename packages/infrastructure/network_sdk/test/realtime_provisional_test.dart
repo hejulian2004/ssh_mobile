@@ -252,8 +252,6 @@ final class _ClaimBackend
   Future<SdkResult<void>> start({
     required String realtimeId,
     required String peerId,
-    RealtimeSessionMediaProfile mediaProfile =
-        RealtimeSessionMediaProfile.dataChannelOnly,
   }) async {
     if (throwOnStart) throw StateError('start failed');
     if (startFailure) {

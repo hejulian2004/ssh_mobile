@@ -52,7 +52,7 @@ class _PlaybookScreenState extends State<PlaybookScreen>
     final connections = viewModel.connections;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppPageAppBar(
         title: Text(strings.title),
         actions: [
           if (!viewModel.isEditing) ...[

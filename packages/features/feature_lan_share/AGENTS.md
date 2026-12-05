@@ -1,4 +1,4 @@
-最新更新时间：2026-09-12
+最新更新时间：2026-10-29
 
 # feature_lan_share 维护约束
 
@@ -17,7 +17,9 @@
   `lan_web_share.dart`). No SSH, other Feature/App `/src/`, or copied model bridge.
   Cross-boundary capabilities use `LanShare*Port` from
   `domain/lan_share_ports.dart` (including `LanShareNetworkAccessPort`); network
-  types come directly from `network_sdk` and Features consume only the
+  types come directly from `network_sdk` inside application services.
+  Presentation uses `LanUiOutcome` and does not import `network_sdk` or
+  `LanDiscoveryService`. Features consume only the
   AppRuntime-owned `NetworkFacade`.
 - Never create Socket, FFI, HTTP client, native handle, runtime configuration, or
   a second transport. `BootstrapClient` and `NetworkCommandGateway` are App
@@ -33,13 +35,54 @@
   access the TrustStore from App Shell, or replace the existing device-tap Chat
   action. Outgoing UI calls `canShareWith`; incoming App hosts call the
   independent `canReceiveScreenShareFrom` capability.
+- Notification events are published only after an incoming text or clipboard
+  message is persisted, or for a new incoming file request and an incoming
+  transfer's terminal state. The event carries kind, peer id, business id, and
+  an optional display name. It does not carry message text, file names, paths,
+  or credentials. This feature does not import a notification plugin. A click
+  may open the existing chat route or resume the app; it never accepts a
+  transfer.
 
 ## Protocol, trust, and transfer invariants
+
+- Device cards present presence and pairing separately. The device list stays
+  in display-name then peer-id order; discovery lastSeen must not reorder it.
+  An ambiguous Web Share address opens the existing address picker and starts
+  the session after a concrete address is chosen. A snackbar alone is not the
+  selection UI.
+  Saved trust/metadata is never online evidence or a restored endpoint. Paired
+  aliases and latest observed came-online transitions use the existing
+  non-secret metadata DAO; heartbeats cannot advance that timestamp, and
+  dynamic ports/IPs stay absent. Explicit unpair invalidates pending
+  authentication and disconnects
+  control before registry trust removal, clears the current list observation and
+  metadata, preserves history, and never suppresses rediscovery.
+
+- Optional `LanShareDiscoveryBridgePort` is App-injected and Discovery-owned.
+  Only its live owned mappings may publish local loopback discovery endpoints;
+  raw NAT observations cannot become control endpoints. Preserve contacted
+  control ports and map native capabilities only after pinned identity checks.
+  Stop/close drains observations/commands and releases exact local leases,
+  never existing ADB forwards, emulator processes, App Runtime, or Trust.
 
 - Network V2 transfer events (`Progress`/`Completed`/`Failed`) require authoritative
   `peerId`; missing/mismatched IDs fail closed, never use `transferId` alone.
   App↔App binary image/video/audio/file uses Native Network V2 regular-file
-  transfer; directory/multi-file and `/api/lan/upload` are rejected. Browser
+  transfer; directory/multi-file and `/api/lan/upload` are rejected. Android
+  may supply that one regular file through `LanDocumentAccessPort`: the picked
+  document is copied into the sandbox in bounded chunks, and `sendFile` runs
+  only after the copy completes and its source grant closes. Reuse the storage
+  owner's unique reservation and fail-closed space check. After handoff retain
+  that source for asynchronous native reads/history retries and the existing
+  sandbox TTL; do not delete it when native only acknowledges acceptance.
+  A sandbox file can be exported the same way; reject links that resolve outside
+  the sandbox and abort the selected document on every export failure. A picker
+  result arriving after its page closes releases its source or aborts its sink.
+  Peer `localPath` stays ignored. Non-Android keeps the path picker. Outgoing
+  media history stores the sender source path. A failed or cancelled outgoing
+  image/video/audio/file can be retried in place when that file still exists
+  and the stored failure is retryable or unknown; retry reuses the history id,
+  resets progress, and clears the stored reason. Browser
   WebShare alone may use authenticated/encrypted `POST /api/web/upload`, with
   bounded cleanup, and it is never an App transfer fallback. Text/clipboard use
   authenticated LAN HTTPS + application E2E with no plaintext toggle.
@@ -62,12 +105,18 @@
   capacity, body/name/size/preview are bounded, replay/reuse cannot create an
   untracked write, and failure releases the exact lease/deletes partial data/
   records failure. Desktop export uses bounded streams, never a huge memory copy.
-- LAN HTTPS and native QUIC/TCP use separate ports. Native binds ephemerally and
-  advertises only its confirmed port; senders never guess HTTPS. URI construction
+- LAN HTTPS and native QUIC/TCP use separate ports.
+  `prepareRealtimeConnection` reuses this owner for App screen-share signaling
+  preparation: pinned identity/capabilities, paired route authorization, and
+  dynamic endpoint reconciliation precede native connect; it sends no file and
+  creates no Realtime/media owner or dependency on `feature_screen_share`.
+  Native binds ephemerally and advertises only its confirmed port; senders never
+  guess HTTPS. URI construction
   is structured, connections direct/certificate-pinned/no-redirect. Advertising
   restart releases the prior mDNS/UDP generation; delayed callbacks retain their
-  creation socket identity. Runtime startup ensures only `NetworkCapability.runtime`,
-  not QUIC; Wave 1 `ConfigureRuntime` still initializes direct QUIC/TCP, while
+  creation socket identity. Receiver startup calls only
+  `LanShareNetworkRuntimePort.ensureRuntime`, not a QUIC capability; Wave 1
+  `ConfigureRuntime` still initializes direct QUIC/TCP inside the App runtime, while
   QUIC-free WSS-only is deferred to Wave 2 and absent today.
 - Relay settings are changed only through `LanRelaySettingsViewModel` and the
   injected Coordinator; form Token is call-local. Endpoint change closes old

@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'app_card.dart';
+import 'app_card_shape.dart';
+import 'app_card_tokens.dart';
 
 /// 跨 Feature 复用的页面背景组件。
 ///
 /// 纯色中性底色背景，去除了多余的色彩渐变与视觉装饰，
 /// 保持高信息密度的开发者工具基底。
+///
+/// 当主题注册了 [AppSurfaceStyle] 皮肤接缝时，底板绘制交给皮肤；页面结构与
+/// 子节点约束不变，未注册皮肤时渲染与本接缝引入前完全一致。
 class AppPageSurface extends StatelessWidget {
   const AppPageSurface({super.key, required this.child});
 
@@ -13,6 +19,9 @@ class AppPageSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final skinned = appSurfaceStyleOf(context)?.pageSurface(context, child);
+    if (skinned != null) return skinned;
+
     final theme = Theme.of(context);
     final background = theme.scaffoldBackgroundColor;
 
@@ -211,7 +220,7 @@ class AppSectionCard extends StatelessWidget {
     this.onHeaderTap,
     this.expanded,
     this.padding,
-    this.contentGap = 12,
+    this.contentGap,
   }) : assert(
          onHeaderTap == null || expanded != null,
          'expanded must be provided when onHeaderTap is set',
@@ -225,12 +234,40 @@ class AppSectionCard extends StatelessWidget {
   final VoidCallback? onHeaderTap;
   final bool? expanded;
   final EdgeInsetsGeometry? padding;
-  final double contentGap;
+
+  /// header 与内容之间的间距；未指定时旧绘制用 12，新体系用密度刻度。
+  final double? contentGap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+
+    // 卡片体系开关：调用点一行不改，旧组件内部翻面到新 AppCard。
+    if (appUiStyleOf(context) == AppUiStyle.redesigned) {
+      final mappedPadding = padding;
+      return AppCard(
+        variant: AppCardVariant.group,
+        title: title,
+        subtitle: subtitle,
+        icon: icon,
+        trailing: onHeaderTap == null
+            ? trailing
+            : Icon(
+                expanded!
+                    ? Icons.expand_less_rounded
+                    : Icons.expand_more_rounded,
+                size: 18,
+                color: colors.onSurfaceVariant,
+              ),
+        onTap: onHeaderTap,
+        expanded: expanded,
+        padding: mappedPadding is EdgeInsets ? mappedPadding : null,
+        contentGap: contentGap,
+        child: child ?? const SizedBox.shrink(),
+      );
+    }
+
     final effectivePadding = padding ?? const EdgeInsets.all(16);
 
     final headerContent = Row(
@@ -305,6 +342,23 @@ class AppSectionCard extends StatelessWidget {
             ),
           );
 
+    final body = Padding(
+      padding: effectivePadding,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          if (child != null) ...[SizedBox(height: contentGap ?? 12), child!],
+        ],
+      ),
+    );
+
+    final skinned = appSurfaceStyleOf(
+      context,
+    )?.cardSurface(context, radius: AppTheme.radiusMedium, child: body);
+    if (skinned != null) return skinned;
+
     return Card(
       clipBehavior: Clip.antiAlias,
       elevation: 0,
@@ -316,17 +370,7 @@ class AppSectionCard extends StatelessWidget {
           width: 1,
         ),
       ),
-      child: Padding(
-        padding: effectivePadding,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            header,
-            if (child != null) ...[SizedBox(height: contentGap), child!],
-          ],
-        ),
-      ),
+      child: body,
     );
   }
 }
@@ -422,20 +466,7 @@ class AppEmptyState extends StatelessWidget {
         alignment: Alignment.topLeft,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
-          child: contained
-              ? Container(
-                  margin: const EdgeInsets.all(AppTheme.compactPagePadding),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainer.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                    border: Border.all(
-                      color: colors.outlineVariant.withValues(alpha: 0.6),
-                      width: 1,
-                    ),
-                  ),
-                  child: content,
-                )
-              : content,
+          child: contained ? _containedShell(context, content) : content,
         ),
       );
     }
@@ -443,21 +474,59 @@ class AppEmptyState extends StatelessWidget {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
-        child: contained
-            ? Container(
-                margin: const EdgeInsets.all(AppTheme.compactPagePadding),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainer.withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                  border: Border.all(
-                    color: colors.outlineVariant.withValues(alpha: 0.6),
-                    width: 1,
-                  ),
-                ),
-                child: content,
-              )
-            : content,
+        child: contained ? _containedShell(context, content) : content,
       ),
+    );
+  }
+
+  /// `contained` 变体的底板；皮肤接缝提供玻璃底板时保留相同外边距。
+  Widget _containedShell(BuildContext context, Widget child) {
+    final skinned = appSurfaceStyleOf(
+      context,
+    )?.cardSurface(context, radius: AppTheme.radiusMedium, child: child);
+    if (skinned != null) {
+      return Padding(
+        padding: const EdgeInsets.all(AppTheme.compactPagePadding),
+        child: skinned,
+      );
+    }
+
+    final colors = Theme.of(context).colorScheme;
+    if (appUiStyleOf(context) == AppUiStyle.redesigned) {
+      // 少线：空状态不再画边框，靠内容面底色与一层紧阴影分层（AGENTS §15）。
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      return Padding(
+        padding: const EdgeInsets.all(AppTheme.compactPagePadding),
+        child: Container(
+          key: const ValueKey('app-empty-state-shell'),
+          clipBehavior: Clip.antiAlias,
+          decoration: ShapeDecoration(
+            color: isDark ? colors.surfaceContainerHighest : colors.surface,
+            shape: const AppContinuousBorder(radius: AppTheme.radiusLarge),
+            shadows: [
+              BoxShadow(
+                color: colors.shadow.withValues(alpha: isDark ? 0.34 : 0.055),
+                blurRadius: 12,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: child,
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.all(AppTheme.compactPagePadding),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainer.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.6),
+          width: 1,
+        ),
+      ),
+      child: child,
     );
   }
 }

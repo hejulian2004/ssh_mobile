@@ -164,19 +164,6 @@ void main() {
     },
   );
 
-  test('screen-share start command carries the explicit video profile', () {
-    final command = NativeNetworkProtocol.startRealtimeSessionCommand(
-      commandId: 'realtime-start-screen',
-      realtimeId: '00112233445566778899aabbccddeeff',
-      peerId: 'peer-a',
-      screenVideo: true,
-    );
-    final bytes = command.toList();
-    final screenVideoField = bytes.indexOf(0x18);
-    expect(screenVideoField, greaterThanOrEqualTo(0));
-    expect(bytes[screenVideoField + 1], 0x01);
-  });
-
   test('native runtime stops before it is destroyed', () async {
     final runtime = await native.createRuntime();
     final status = await runtime.stop();

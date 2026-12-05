@@ -1,0 +1,23 @@
+<resources>
+    <!-- Liquid glass plate, translated from app_ui_liquid_glass tokens.
+         RemoteViews cannot sample a backdrop, so this is tint + hairline + rim
+         highlight + inner shadow only: no blur, no refraction. The tint alpha stays
+         high because the glass package's own rule is that transparent glass without
+         blur is unreadable; values-night deepens the plate for a dark wallpaper. -->
+    <color name="server_widget_surface">#C7101B2E</color>
+    <color name="server_widget_stroke">#2EFFFFFF</color>
+    <color name="server_widget_rim">#4DFFFFFF</color>
+    <color name="server_widget_inner">#4D000000</color>
+    <color name="server_widget_text">#F2F7FF</color>
+    <color name="server_widget_muted">#A9BEDA</color>
+    <color name="server_widget_track">#2EFFFFFF</color>
+    <color name="server_widget_ok">#4FE0AC</color>
+    <color name="server_widget_elevated">#FFC978</color>
+    <color name="server_widget_critical">#FF8C82</color>
+    <style name="ServerWidgetConfigurationTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/server_widget_ok</item>
+        <item name="android:windowBackground">#FF0B0E14</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

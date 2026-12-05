@@ -1,4 +1,4 @@
-最新更新时间：2026-09-12
+最新更新时间：2026-10-29
 
 # 资源 Owner 审计
 
@@ -11,6 +11,11 @@
 | AppLogger | `AppRuntime` → `AppLogService` | App | `dispose` last; cancels UI notification timer; does not close the log DB |
 | AppLogDatabase | binder via `AppLogService.setDatabase` (not closed by `AppLogService.dispose`) | App | `detachDatabase` drains writes, then `dispose` closes Drift handle (idempotent) |
 | AppSettings | `AppRuntime` | App | `dispose` cancels listeners and pending work |
+| System notification plugin | Full App and Network App `SystemNotificationScope` through one `AppNotificationCenter.shared` | App process | one plugin `initialize` per process; Features publish events and do not close the plugin |
+| Android document grants and native cache | Full App `DocumentAccessSession` | Activity/engine attachment; exact chosen URI and read/write mode | Borrowers release their grant reference; teardown settles accepted calls, closes streams, clears owned cache and releases only permissions acquired by this session |
+| Android biometric prompt and authenticated Cipher | Full App `CredentialProtectionSession` | Activity attachment; exact operation and Cipher | Pause/stop/destroy cancels the exact prompt, wipes transient bytes and rejects late callbacks; native session retries removal of its undelivered revision keys |
+| Protected credential envelopes and Keystore revision lifetime | `SecureCredentialRepository`; native crypto borrowed through `CredentialCryptoPort` | Connection ID and immutable credential revision | Secure Storage owns the envelope and cleanup ledger; opaque rollback snapshots retain old keys until discard/restore; deletion is retryable and never restores plaintext fallback |
+| Document staging and Dart file descriptors | `AndroidSystemDocuments` source/sink; SFTP Feature and LAN storage owners | One selected source or save target | Close/abort drains in-flight copying and removes temporary cache, including late results; LAN sources handed to history remain under its sandbox TTL policy for native reads and retry |
 | App startup initializers | `AppRuntimeInitializationOwner` → `AppRuntime` | App/Startup | register lazily; start after Runtime commit; construction rollback cancels in reverse and closes late diagnostics after bounded wait |
 | ConnectionDatabase | `AppRuntime` / Connection Core | App | await repository init, then `close` |
 | NetworkRuntime | `AppRuntime` | App | `dispose` after SSH/SFTP stop |
@@ -18,10 +23,25 @@
 | NetworkCommandGateway | `NetworkRuntime` / borrowed by App Shell adapter | App/borrowed Session | cancel adapter subscriptions; never stop or destroy the Runtime/native handle |
 | NetworkRealtimeGateway | `NetworkRuntime` / borrowed by App Shell Realtime adapter | App/borrowed Session | cancel event subscription before Runtime dispose; never stop or destroy the Runtime/native handle |
 | RealtimeMediaSession | `RealtimeMediaSessionController` / App Realtime adapter | Realtime session lease | release endpoint leases before the owning Realtime session; controller never stops the App Runtime |
-| AppScreenShareSessionLease | App Shell coordinator, transferred atomically to screen-share route | One sender/responder Realtime operation | stop this `RealtimeSession`, wait normalized terminal state when available, then request exact-object `releaseSession`; pending SDK release remains terminal-authoritative and never stops App Runtime |
-| AppScreenShareMediaCoordinator | App Shell route scope | One screen-share media operation | stop production/ingress, release endpoint, decoder/encoder, capture preparation, and opaque surface/Texture lease; independent of session lease |
+| AppScreenShareSessions | `ScreenShareEntryCoordinator` in App Shell | App + one current screen-share operation | presentation attach/detach never stops the operation; retire terminal operations after their last view; App shutdown awaits operation cleanup before AppRuntime disposal |
+| AppScreenShareOperation | `AppScreenShareSessions`; borrowed by presentation route/background host | One accepted or outgoing screen share | owns Feature controller, readiness and media/session leases; explicit Stop, authenticated peer stop or fatal platform/transport event cleans media before releasing admission; unconfirmed release stays owned for retry |
+| AppScreenShareSessionLease | App Shell entry, transferred atomically to `AppScreenShareOperation` | One sender/responder Realtime operation | stop this `RealtimeSession`, wait normalized terminal state when available, then request exact-object `releaseSession`; pending SDK release remains terminal-authoritative and never stops App Runtime |
+| AppScreenShareMediaCoordinator | App `AppScreenShareOperation` | One screen-share media operation | stop production/ingress, release endpoint, decoder/encoder, capture preparation, and opaque surface/Texture lease; page closure does not release it |
+| AppScreenShareMediaMonitor | `AppScreenShareMediaCoordinator` | Attached endpoint + operation generation | cancel timer before stop/dispose/release; single-flight stats only; ignore late snapshots from invalidated owners |
+| Android media worker extensions | `AndroidMediaOwner` | Borrowed codec + current native owner token | encoder/decoder loops share the owner lock/flags; teardown waits for their safe-point acknowledgement before releasing codec, projection, surface, or texture; the output pump owns no resource |
+| Android capture input replacement | Existing `AndroidMediaOwner` encoder worker | Same consumed projection + single VirtualDisplay | detach input before old codec release; only after confirmed release acquire the selected-mode replacement; recheck revoke/stop before resize/attach; resources remain in the same owner until worker acknowledgement |
+| Android decoder presentation buffers | Existing decoder worker + Flutter texture consumer | One output index + one submitted texture frame | release superseded pending output without render; resume latest only when visible and prior frame consumed; return pending index before flush/stop acknowledgement; texture callback captures only that attachment's availability flag |
+| Android renderer visibility observer | `RealtimeMediaAndroidPlugin` | Engine + currently attached Activity | unregister on Activity detach/configuration change or engine disposal; update presentation eligibility without releasing media owner or holding lifecycle locks across codec calls |
+| Android receive foreground readiness | Existing `AndroidMediaOwner` | One pending receive attachment | cancel bounded deadline and complete once; detach/release cancels before waiting for late attachment; late READY cannot start decoder; async creation re-enters the owner's fixed codec mode |
+| Android remote playback foreground service and power | `ScreenReceiveForegroundService` | Pending/active/deferred native receive resources | service-local partial wake/Wi-Fi locks and renewal only; no SSH locks or second Flutter/native runtime; stop when no owner requires retention; service epoch limits destruction failures to its own attachments |
+| Windows idle-frame timer + cached NV12 snapshot | Native `CaptureState` + its `NativeH264Encoder` | Selected source + native owner generation | timer borrows state weakly and serializes encoding/ingress with capture callbacks; stop cancels it before waiting for callbacks and releasing the codec/cache; source end prevents further output |
+| Remote video dimensions notifier | `AppScreenShareMediaCoordinator`; borrowed by route presenter | Receive endpoint | update from valid payload-free stats; clear on endpoint release; dispose with coordinator |
+| Direct Realtime signaling PathLease | Native `RealtimeSession` | Exact ConnectionSession + Realtime generation | retain during sharing; sends borrow it; terminal session removal drops it; hard close/revoke remains immediately visible |
 | Provisional screen-share binding | Native `RealtimeManager` | Pre-claim Offer + bounded ICE + matched REQUEST | `pending → claiming → claimed/terminal`; native epoch-supervised expiry, reject/CANCEL/close/expiry/rollback destroys Offer and ICE; one shared 32-operation budget; no Dart session or media owner |
-| Screen-share arbitration registry | App Shell | Peer-scoped pending/active intent metadata | release exact `(remotePeerId, initiatorPeerId, operationId)` slot; it owns no session, runtime, endpoint, or media resource |
+| Screen-share arbitration registry | `ScreenShareEntryCoordinator`; borrowed by incoming host and App operation | Per-peer pending intents + one App-wide committed share | committed operations cannot be replaced; App operation releases exact `(remotePeerId, initiatorPeerId, operationId)` after confirmed media/session cleanup; page detach retains admission; coordinator disposes its owned notifier; it owns no media or runtime |
+| Screen-share video presentation | `AppScreenShareVideoPage` Widget State | One receiving route | owns local rotation and its window-presentation controller; a ready receiver enters fullscreen once per page, manual exit remains effective; toggles retain the same video subtree; back/Escape request fullscreen restore before route teardown |
+| Screen-share native fullscreen snapshot | Route `AppWindowFullscreenController` + App native window adapter | Exact opaque window lease | serialize enter/restore; retain original Windows placement/styles or Android system-bar state; compensate late enter after disposal; stale release is a no-op; native window destruction performs final restore |
+| Screen-share native-identity waiter | Incoming host or outgoing entry coordinator | One claim/start attempt | cancel temporary snapshot subscription and timeout when caller disposal resolves its cancellation signal; late results never install a route |
 | RealtimeMediaEndpoint | native `RealtimeMediaRegistry`; borrowed by `RealtimeMediaSessionController` | Runtime + realtime generation | invalidate before WebRTC peer close; release is idempotent and old `(runtime, realtime, peer, direction)` generations fail closed |
 | Native media ingress queue | `network-webrtc::WebRtcPeer` through `RealtimeIoDriver` | Native PeerConnection generation | stop capture/encoder, drop stale queued H.264, then close the native peer; borrowers never own the queue |
 | Native media egress queue | `network-webrtc::WebRtcPeer` through `RealtimeIoDriver` | Native PeerConnection generation | terminal peer loss invalidates decoder output before decoder/surface teardown; never emit frames through the Dart event queue |
@@ -41,10 +61,18 @@
 | McpDatabase | `AppRuntime` → `McpModule` | App Module | stop HTTP Server, then DB `dispose` |
 | LanShareDatabase | `AppRuntime` → `LanShareModule` | App Module | stop receiver, then DB `dispose` |
 | MonitoringService | `AppRuntime` → `MonitoringModule` | App Module | stop polling, cancel subscriptions, `dispose` |
+| Monitoring widget bridge | `AppRuntime` → `MonitoringWidgetAdapter` | Android App | cancel its monitor listener, directory subscription and import callback; settle serialized writes before monitoring Module disposal; never stop borrowed monitoring or SSH |
+| Monitoring widget instance directory | Android application → `MonitorSnapshotStorage` / `WidgetInstanceRepository` | Android process / private DataStore | delete only the removed Widget ID; configuration import clears old selections; Android restore remaps IDs; borrowers never close the process DataStore |
+| Monitoring widget redraw | `WidgetUpdateDispatcher` and each Glance Widget composition | Native Widget update | target affected instances; each active collection applies the pure fifteen-second sample budget on existing events; Glance cancels snapshot/mapping Flow collections and unregisters its native configuration callback on composition disposal; no sampling timer, SSH or AppRuntime |
+| Monitoring widget configuration | `WidgetConfigurationActivity` | One system configuration Activity | cancel its coroutine scope on destruction; persist only a valid instance and safe selected ID before success; cancelled selection leaves mapping unchanged |
+| Monitoring widget navigation | `MonitoringWidgetNavigationHost` and its Engine channel listener | App Shell / Engine | remove startup listener and channel registration on dispose; invalidate pending route requests; revalidate IDs through the App directory; never connect or sample |
+| Monitoring snapshot DataStore | Application-private `MonitorSnapshotStorage`; borrowed by Flutter plugin and native readers | Android process | one DataStore owner per file, released with process; Engine detach cancels only its channel scope; newer writer session and increasing sequence invalidate late writes |
 | SystemAdminService | `AppSystemAdminModuleScope` → `SystemAdminModule` | Route Module | cancel commands, then `dispose` |
 | WebViewService | `AppRuntime` → `ClientWebViewService` | App | `dispose` chat sessions and controllers |
 | MCP HTTP Server | `McpModule` → `McpServerController` | App Module | `stop` server and pending approvals |
 | LAN Receiver | `LanShareModule` → `LanReceiverCoordinator` | App Module | deactivate receiver, close HTTP/WS/Discovery/Transfer resources and borrowed Facade subscriptions; never stop/destroy App NetworkRuntime/native handle |
+| LAN pairing invitation/PIN HTTP clients | `LanTransferService` | Peer attempt | reject duplicate attempts, force-close on termination/unpair/final close, drain outstanding work and invalidate late results; no trust revocation or shared Runtime release on termination |
+| Local Android Emulator discovery bridge | App-injected `AppLanEmulatorDiscovery`, activated by Receiver Discovery | LAN advertising generation | cancel polling/per-emulator subscriptions, drain in-flight ADB commands and observations, close each owned UDP socket, then delete only its exact console TCP/UDP redirections; never remove existing ADB forwards or stop emulators/ADB server |
 | LAN incoming transfer offer stream | `LanReceiverCoordinator` | App Module | cancel the current Facade subscription on every runtime replacement; close the stable broadcast controller during final Receiver release |
 | LAN PeerTrustStore | `LanShareModule` / LAN security boundary | App Module | serialize secure-storage writes, close change stream; explicit unpair deletes one record, deactivate does not clear trust |
 | LAN Native Peer Registry | `LanShareModule` → `LanReceiverCoordinator` | App Module/borrowed Facade | restore/register trusted peers and detach endpoint/event subscriptions; only explicit unpair calls `NetworkFacade.removePeer` |
@@ -71,6 +99,10 @@
 - LAN Trust、Discovery endpoint、Route availability 和 Relay enrollment/authorization
   不共享一个生命周期状态。Discovery/route loss 只失效动态 endpoint；只有显式
   unpair 才删除 Trust 并调用 `NetworkFacade.removePeer`。
+- `apps/ssh_mobile_network/` 是独立组合根。它拥有自己的 NetworkRuntime、LAN 设置、
+  身份和数据保护密钥，并让 `LanShareModule` 拥有该 App 的 `lan_share.db`。
+  它不创建 NetworkFacade。退出顺序是路由、LAN Module、NetworkRuntime、Logger。
+  Feature 不释放 App 的 NetworkRuntime。
 - Drift Repository 不关闭数据库；数据库只由表中对应 Module 或 AppRuntime 关闭。
 - Route Scope 的异步 Module dispose 必须在 Scope 销毁路径触发；ViewModel、
   Controller、Timer 和 Subscription 不得逃逸到 AppRuntime。
@@ -97,3 +129,7 @@ Owner，不替代该 ADR 的 pairing、route 或 binary transfer 验收。
 dart run tool/check_resource_owners.dart
 dart run test/tool/resource_owner_check_test.dart
 ```
+
+## Development diagnostic resources
+
+App Runtime owns local LogSink instances and drains them after borrowers stop. Full App drains local-only sinks before disposing its logger; AppLoggerImpl closes its owned sinks. Native runtime owns and joins its diagnostic writer thread after runtime tasks stop. The development worker owns its child Process objects, stdout subscriptions and Android collector; stop releases only these resources. Query commands own no application runtime or database.

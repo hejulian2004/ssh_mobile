@@ -882,8 +882,6 @@ final class _FakeRealtimeClient implements RealtimeClient {
   RealtimeSession createSession({
     required String realtimeId,
     required String peerId,
-    RealtimeSessionMediaProfile mediaProfile =
-        RealtimeSessionMediaProfile.dataChannelOnly,
   }) {
     createdRealtimeId = realtimeId;
     createdPeerId = peerId;
@@ -964,6 +962,19 @@ final class _FakeRealtimeSession implements RealtimeSession {
 
   @override
   Future<SdkResult<void>> sendConsent(RealtimeConsent consent) async =>
+      const SdkSuccess<void>(null);
+
+  @override
+  bool get applicationChannelOpen => false;
+
+  @override
+  Stream<bool> get applicationChannelEvents => const Stream<bool>.empty();
+
+  @override
+  Stream<Uint8List> get applicationData => const Stream<Uint8List>.empty();
+
+  @override
+  Future<SdkResult<void>> sendApplicationData(Uint8List payload) async =>
       const SdkSuccess<void>(null);
 
   @override

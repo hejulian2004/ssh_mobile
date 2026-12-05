@@ -13,7 +13,13 @@ function JobNative{
   Write-Host 'ENVIRONMENT GAP: Linux host-network coturn is unavailable on the native Windows gate; TURN fallback was not run.'
   exit$gap
 }
-function JobSdk{if(-not(Need @('dart','flutter'))){exit$gap};$scopes=@('network_sdk','network_transport','realtime_media','ssh_mobile_network_native');Melos 'dart format --output=none --set-exit-if-changed lib test' $scopes;Melos 'flutter analyze --no-fatal-infos --no-pub' $scopes;Melos "flutter test --no-pub --concurrency $MelosTestConcurrency" $scopes}
+# Workspace shard 分区与 .github/workflows/flutter.yml 的 shard matrix 一致；
+# 各 shard 的包 scope 互不相交，Flutter/Dart 只写所属包的 .dart_tool 与 build
+# 产物，并行分片之间没有共享可写路径（文件锁安全）。
+function SdkShardScopes([int]$Shard){if($Shard-eq0){@('network_sdk','network_transport')}else{@('realtime_media','ssh_mobile_network_native')}}
+function CoreShardScopes([int]$Shard){if($Shard-eq0){@('android_server_widgets')}else{@('app_core','app_diagnostics','app_ui','app_ui_liquid_glass','connection_core','ssh_core')}}
+function FeaturesShardScopes([int]$Shard){switch($Shard){0{@('feature_lan_share')}1{@('feature_connection','feature_mcp','feature_playbook','feature_webview')}2{@('feature_ai','feature_sftp','feature_system_admin')}default{@('feature_rag','feature_monitoring','feature_developer','feature_terminal')}}}
+function JobSdk([int]$Shard){if(-not(Need @('dart','flutter'))){exit$gap};$scopes=SdkShardScopes $Shard;Melos 'dart format --output=none --set-exit-if-changed lib test' $scopes;Melos 'flutter analyze --no-fatal-infos --no-pub' $scopes;Melos "flutter test --no-pub --concurrency $MelosTestConcurrency" $scopes}
 function JobLanNetworkV2{
   if(-not(Need @('dart','flutter','cargo'))){exit$gap}
   $featureDirectory=Join-Path $root 'packages\features\feature_lan_share'
@@ -97,13 +103,26 @@ function JobRelay{
   try{if(-not$ready-and-not$NoDocker-and(Need @('docker'))){&docker info*>$null;if($LASTEXITCODE-eq0){try{StartStorage;$ready=$true}catch{Write-Host "ENVIRONMENT GAP: Relay/Analytics MySQL/Redis test containers were not ready: $_"}}};$bad=@(&gofmt -l $directory);if($bad.Count){$bad|Write-Host;throw'Go formatting failed.'};Cmd go @('test','./...') $directory;Cmd go @('test','-race','./...') $directory;Cmd go @('vet','./...') $directory;Cmd go @('run','golang.org/x/vuln/cmd/govulncheck@v1.6.0','./...') $directory;if(-not$ready){exit$gap}}finally{if($mysql){&docker rm -f $mysql $redis $analyticsMysql $analyticsRedis*>$null}}
 }
 function JobProtocol{if(-not(Need @('cargo','go','python','protoc','buf','dart','flutter'))){exit$gap};Cmd protoc @('--proto_path=protocol',"--descriptor_set_out=$(Join-Path $LogDir 'network-v2.desc')",'protocol/proto/relay/v2/relay_v2.proto','protocol/proto/network/v2/network.proto');Cmd dart @('run','scripts/bash/contracts/check_network_v2_contract.dart','--test');Cmd dart @('run','scripts/bash/contracts/check_network_v2_contract.dart');Script (Join-Path $PSScriptRoot '..\contracts\relay_v2_contract.ps1') @{TempRoot=$temp};Script (Join-Path $PSScriptRoot '..\contracts\network_v2_acceptance.ps1') @{Mode='strict';TempRoot=$temp};Cmd buf @('lint') (Join-Path $root 'protocol');Cmd buf @('breaking','.','--against','../.git#ref=6ec194bb3a66a748215d3abc11d6da84bd329619,subdir=protocol','--path','proto/relay/v2/relay_v2.proto') (Join-Path $root 'protocol')}
-function JobArchitecture{if(-not(Need @('dart'))){exit$gap};foreach($file in @('tool/check_agent_docs.dart','test/tool/agent_docs_check_test.dart','test/tool/ci_workflow_test.dart','test/tool/ci_production_config_test.dart','tool/check_file_sizes.dart','tool/check_telemetry_contract_generated.dart','test/tool/telemetry_contract_codegen_test.dart','tool/architecture_check.dart','tool/check_module_dependencies.dart','tool/check_resource_owners.dart','tool/compatibility_check.dart','tool/duplicate_implementation_check.dart')){Cmd dart @('run',$file)}}
+function JobArchitecture{if(-not(Need @('dart'))){exit$gap};foreach($file in @('tool/check_agent_docs.dart','test/tool/agent_docs_check_test.dart','test/tool/ci_workflow_test.dart','test/tool/ci_production_config_test.dart','tool/check_file_sizes.dart','tool/check_telemetry_contract_generated.dart','test/tool/telemetry_contract_codegen_test.dart','tool/architecture_check.dart','tool/check_module_dependencies.dart','tool/check_resource_owners.dart','tool/compatibility_check.dart','tool/duplicate_implementation_check.dart')){Cmd dart @('run',$file)};Cmd dart @('test','test/tool/agent_logs_cli_test.dart','test/tool/agent_log_store_test.dart','test/tool/agent_log_launcher_test.dart','test/tool/android_log_collector_test.dart')}
 function JobAppStatic{if(-not(Need @('dart','flutter','git'))){exit$gap};$directory=Join-Path $root 'apps\ssh_mobile_full';Cmd dart @('run','tool/generate_app_icons.dart') $directory;Cmd git @('diff','--exit-code','--','assets','android','ios','macos','web','windows/runner/resources/app_icon.ico') $directory;Cmd dart @('format','--output=none','--set-exit-if-changed','lib','test','tool') $directory;Cmd dart @('run','build_runner','clean') $directory;Cmd dart @('run','build_runner','build') $directory;Cmd git @('diff','--exit-code','--','lib/data/database/app_database.g.dart') $directory;Assert-AppSecurityIdentifiers;Cmd flutter @('analyze','--no-fatal-infos') $directory}
-function JobCore{$scopes=@('app_core','app_ui','connection_core','ssh_core');Melos 'dart format --output=none --set-exit-if-changed lib test' $scopes;Melos 'flutter analyze --no-fatal-infos --no-pub' $scopes;Melos "flutter test --no-pub --concurrency $MelosTestConcurrency" $scopes}
-function JobFeatures{
-  $scopes=@('feature_ai','feature_connection','feature_developer','feature_lan_share','feature_mcp','feature_monitoring','feature_playbook','feature_rag','feature_sftp','feature_system_admin','feature_terminal','feature_webview')
+function JobCore([int]$Shard){
+  $scopes=CoreShardScopes $Shard
+  Melos 'dart format --output=none --set-exit-if-changed lib test' $scopes
+  Melos 'flutter analyze --no-fatal-infos --no-pub' $scopes
+  Melos "flutter test --no-pub --concurrency $MelosTestConcurrency" $scopes
+  if($Shard-eq0){
+    # Widget 覆盖率门禁与 CI 一样只归属 shard 0，避免重复测量同一 lcov 产物。
+    $widgetDirectory=Join-Path $root 'packages\infrastructure\android_server_widgets'
+    Cmd flutter @('test','--no-pub','--coverage') $widgetDirectory
+    Cmd dart @('run','../../../apps/ssh_mobile_full/tool/check_coverage.dart','--minimum=90','--file=coverage/lcov.info','--source-root=lib','--all-sources','--include=lib/src/','--details') $widgetDirectory
+  }
+}
+function JobFeatures([int]$Shard){
+  $scopes=FeaturesShardScopes $Shard
   Melos 'dart format --output=none --set-exit-if-changed lib test' $scopes;Melos 'flutter analyze --no-fatal-infos --no-pub' $scopes
   $ordinaryScopes=@($scopes|Where-Object{$_-ne'feature_mcp'});Melos "flutter test --no-pub --no-test-assets --concurrency $MelosTestConcurrency" $ordinaryScopes
-  $mcp=Join-Path $root 'packages\features\feature_mcp';$tests=@(Get-ChildItem (Join-Path $mcp 'test') -Recurse -Filter '*_test.dart'|ForEach-Object{[IO.Path]::GetRelativePath($mcp,$_.FullName).Replace('\','/')}|Where-Object{$WithFeatureLoopback-or$_-ne'test/services/mcp/mcp_http_server_native_test.dart'}|Sort-Object)
-  if($tests.Count){Invoke-CommandWithTimeout flutter (@('test','--no-pub','--no-test-assets','--concurrency',"$MelosTestConcurrency")+$tests) $WorkspaceTestTimeout $mcp}
+  if($Shard-eq1){
+    $mcp=Join-Path $root 'packages\features\feature_mcp';$tests=@(Get-ChildItem (Join-Path $mcp 'test') -Recurse -Filter '*_test.dart'|ForEach-Object{[IO.Path]::GetRelativePath($mcp,$_.FullName).Replace('\','/')}|Where-Object{$WithFeatureLoopback-or$_-ne'test/services/mcp/mcp_http_server_native_test.dart'}|Sort-Object)
+    if($tests.Count){Invoke-CommandWithTimeout flutter (@('test','--no-pub','--no-test-assets','--concurrency',"$MelosTestConcurrency")+$tests) $WorkspaceTestTimeout $mcp}
+  }
 }

@@ -5,7 +5,6 @@ import 'package:feature_lan_share/feature_lan_share.dart' as lan;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:network_sdk/network_sdk.dart';
 import 'package:network_transport/network_transport.dart';
 import 'package:ssh_mobile_network_native/ssh_mobile_network_native.dart';
 import 'package:ssh_mobile/app/app_runtime.dart';
@@ -16,6 +15,9 @@ import 'package:ssh_mobile/app/navigation/app_route_contributions.dart';
 
 import 'support/app_runtime_test_support.dart';
 
+late AppScreenShareSessions _hostSessions;
+late Future<void> Function() _closeHostRealtime;
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -25,6 +27,8 @@ void main() {
   late FakeCommandGateway commandGateway;
 
   setUp(() async {
+    _hostSessions = AppScreenShareSessions();
+    addTearDown(_hostSessions.dispose);
     commandGateway = FakeCommandGateway();
     network = FakeNetworkRuntime();
     harness = await newRuntimeHarness(
@@ -33,26 +37,66 @@ void main() {
       startPendingInitialization: false,
     );
     runtime = await harness.createFuture;
+    _closeHostRealtime = runtime.realtimeClient.dispose;
     network.realtimeGateway = RuntimeNetworkRealtimeGateway(commandGateway);
   });
 
-  testWidgets('active replacement ignores stale route completion', (
+  _testHostWidgets(
+    'pending invitation formally rejects an extra earlier intent',
+    (tester) async {
+      final arbitration = AppScreenSharePeerArbitrationRegistry();
+      addTearDown(arbitration.dispose);
+      await _mountHost(
+        tester: tester,
+        runtime: runtime,
+        commandGateway: commandGateway,
+        arbitration: arbitration,
+      );
+      final now = DateTime.now().toUtc();
+      await _emitOffer(
+        tester,
+        commandGateway,
+        realtimeId: '00112233445566778899aabbccddee11',
+        sharedSessionInstanceId: 'ffeeddccbbaa99887766554433221100',
+        operationId: 'operation-z',
+        bindingExpiry: now.add(const Duration(seconds: 1)),
+      );
+      await _emitOffer(
+        tester,
+        commandGateway,
+        realtimeId: '00112233445566778899aabbccddee22',
+        sharedSessionInstanceId: '11223344556677889900aabbccddeeff',
+        operationId: 'operation-a',
+        bindingExpiry: now.add(const Duration(seconds: 5)),
+      );
+      expect(commandGateway.countCommands('realtime-reject-incoming'), 1);
+      expect(commandGateway.countCommands('realtime-claim-incoming'), 0);
+      await tester.pump(const Duration(milliseconds: 1100));
+      await _settle(tester);
+      expect(find.text('Incoming screen-share request'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _settle(tester);
+      await commandGateway.close();
+      debugPrint = debugPrintSynchronously;
+    },
+  );
+
+  _testHostWidgets('disposed host cannot install a late accepted route', (
     tester,
   ) async {
-    final navigatorKey = GlobalKey<NavigatorState>();
     final arbitration = AppScreenSharePeerArbitrationRegistry();
-    final installedOperations = <String>[];
-    final disposedOperations = <String>[];
-    const claimRealtimeIds = <String>[
-      '00112233445566778899aabbccddee11',
-      '00112233445566778899aabbccddee22',
-    ];
+    addTearDown(arbitration.dispose);
+    final visible = ValueNotifier(true);
+    addTearDown(visible.dispose);
+    final gate = Completer<void>();
+    final installed = <String>[];
     var cleanedUp = false;
     Future<void> cleanUp() async {
       if (cleanedUp) return;
       cleanedUp = true;
+      if (!gate.isCompleted) gate.complete();
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
+      await _settle(tester);
       debugPrint = debugPrintSynchronously;
       await commandGateway.close();
     }
@@ -63,108 +107,187 @@ void main() {
       runtime: runtime,
       commandGateway: commandGateway,
       arbitration: arbitration,
-      navigatorKey: navigatorKey,
+      hostVisible: visible,
       routeBuilder: (arguments) {
-        installedOperations.add(arguments.operationId!);
+        installed.add(arguments.operationId!);
         return _ControlledScreenShareRoute(
           arguments: arguments,
-          onDisposed: (operationId) => disposedOperations.add(operationId!),
+          onDisposed: (_) {},
         );
       },
     );
     _installCommandAutomation(
       commandGateway,
-      claimRealtimeIds: claimRealtimeIds,
-      sharedSessionIds: const <String, String>{
+      claimRealtimeIds: ['00112233445566778899aabbccddee11'],
+      sharedSessionIds: {
         '00112233445566778899aabbccddee11': 'ffeeddccbbaa99887766554433221100',
-        '00112233445566778899aabbccddee22': '11223344556677889900aabbccddeeff',
       },
-      stopRealtimeIds: const <String>[
-        '00112233445566778899aabbccddee11',
-        '00112233445566778899aabbccddee22',
-      ],
+      stopRealtimeIds: ['00112233445566778899aabbccddee11'],
+      claimGate: gate,
     );
-    final discardBaseline = commandGateway.countCommands(
-      'realtime-discard-incoming',
-    );
-    final claimBaseline = commandGateway.countCommands(
-      'realtime-claim-incoming',
-    );
-    final now = DateTime.now().toUtc();
-
     await _emitOffer(
       tester,
       commandGateway,
       realtimeId: '00112233445566778899aabbccddee11',
       sharedSessionInstanceId: 'ffeeddccbbaa99887766554433221100',
-      operationId: 'operation-z',
-      bindingExpiry: now.add(const Duration(seconds: 30)),
-    );
-    await tester.tap(find.text('Accept'));
-    await _settle(tester);
-    expect(
-      commandGateway.countCommands('realtime-claim-incoming') - claimBaseline,
-      1,
-    );
-    expect(installedOperations, <String>['operation-z']);
-
-    // operation-a wins over operation-z for the same initiator. A's route is
-    // popped, but its navigation completion must not touch B's Host owner.
-    await _emitOffer(
-      tester,
-      commandGateway,
-      realtimeId: '00112233445566778899aabbccddee22',
-      sharedSessionInstanceId: '11223344556677889900aabbccddeeff',
       operationId: 'operation-a',
-      bindingExpiry: now.add(const Duration(seconds: 30)),
+      bindingExpiry: DateTime.now().toUtc().add(const Duration(seconds: 30)),
     );
-    await _settle(tester);
-    expect(disposedOperations, contains('operation-z'));
-    expect(find.text('Incoming screen-share request'), findsOneWidget);
-
-    // A worse candidate cannot replace B or invalidate its expiry timer.
-    await _emitOffer(
-      tester,
-      commandGateway,
-      realtimeId: '00112233445566778899aabbccddee33',
-      sharedSessionInstanceId: '223344556677889900aabbccddeeff00',
-      operationId: 'operation-z',
-      bindingExpiry: now.add(const Duration(seconds: 30)),
-    );
-    await _settle(tester);
-    expect(find.text('Incoming screen-share request'), findsOneWidget);
-    expect(
-      commandGateway.countCommands('realtime-discard-incoming') -
-          discardBaseline,
-      1,
-    );
-
     await tester.tap(find.text('Accept'));
     await _settle(tester);
-    expect(
-      commandGateway.countCommands('realtime-claim-incoming') - claimBaseline,
-      2,
-    );
-    expect(installedOperations, <String>['operation-z', 'operation-a']);
+    expect(commandGateway.countCommands('realtime-claim-incoming'), 1);
+    visible.value = false;
+    await tester.pump();
+    gate.complete();
+    await _settle(tester);
+    expect(installed, isEmpty);
+    expect(commandGateway.countCommands('realtime-stop'), 1);
+    expect(arbitration.isBusy, isFalse);
     await cleanUp();
   });
-
-  testWidgets(
-    'active replacement stale completion preserves replacement expiry',
+  _testHostWidgets(
+    'busy sharing rejects another peer without claiming or replacing it',
     (tester) async {
-      final navigatorKey = GlobalKey<NavigatorState>();
       final arbitration = AppScreenSharePeerArbitrationRegistry();
-      final disposedOperations = <String>[];
-      const claimRealtimeIds = <String>[
-        '00112233445566778899aabbccddee77',
-        '00112233445566778899aabbccddee88',
-      ];
+      addTearDown(arbitration.dispose);
       var cleanedUp = false;
       Future<void> cleanUp() async {
         if (cleanedUp) return;
         cleanedUp = true;
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
+        await _settle(tester);
+        debugPrint = debugPrintSynchronously;
+        await commandGateway.close();
+      }
+
+      addTearDown(cleanUp);
+      await _mountHost(
+        tester: tester,
+        runtime: runtime,
+        commandGateway: commandGateway,
+        arbitration: arbitration,
+      );
+      _installCommandAutomation(
+        commandGateway,
+        claimRealtimeIds: [],
+        sharedSessionIds: {},
+      );
+      arbitration.acquire(
+        remotePeerId: 'another-peer',
+        initiatorPeerId: 'local',
+        operationId: 'live',
+      );
+      expect(
+        arbitration.activate(
+          remotePeerId: 'another-peer',
+          initiatorPeerId: 'local',
+          operationId: 'live',
+        ),
+        isTrue,
+      );
+      await _emitOffer(
+        tester,
+        commandGateway,
+        realtimeId: '00112233445566778899aabbccddee11',
+        sharedSessionInstanceId: 'ffeeddccbbaa99887766554433221100',
+        operationId: 'operation-a',
+        bindingExpiry: DateTime.now().toUtc().add(const Duration(seconds: 30)),
+      );
+      expect(commandGateway.countCommands('realtime-reject-incoming'), 1);
+      expect(commandGateway.countCommands('realtime-claim-incoming'), 0);
+      expect(find.text('Incoming screen-share request'), findsNothing);
+      expect(arbitration.isBusy, isTrue);
+      await cleanUp();
+    },
+  );
+
+  _testHostWidgets(
+    'accepted route rejects earlier invitations without replacement',
+    (tester) async {
+      final arbitration = AppScreenSharePeerArbitrationRegistry();
+      addTearDown(arbitration.dispose);
+      final installed = <AppScreenShareRouteArguments>[];
+      final disposed = <String>[];
+      var cleanedUp = false;
+      Future<void> cleanUp() async {
+        if (cleanedUp) return;
+        cleanedUp = true;
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _settle(tester);
+        debugPrint = debugPrintSynchronously;
+        await commandGateway.close();
+      }
+
+      addTearDown(cleanUp);
+      await _mountHost(
+        tester: tester,
+        runtime: runtime,
+        commandGateway: commandGateway,
+        arbitration: arbitration,
+        routeBuilder: (arguments) {
+          installed.add(arguments);
+          return _ControlledScreenShareRoute(
+            arguments: arguments,
+            onDisposed: (id) => disposed.add(id!),
+          );
+        },
+      );
+      _installCommandAutomation(
+        commandGateway,
+        claimRealtimeIds: ['00112233445566778899aabbccddee11'],
+        sharedSessionIds: {
+          '00112233445566778899aabbccddee11':
+              'ffeeddccbbaa99887766554433221100',
+        },
+        stopRealtimeIds: ['00112233445566778899aabbccddee11'],
+      );
+      final now = DateTime.now().toUtc();
+      await _emitOffer(
+        tester,
+        commandGateway,
+        realtimeId: '00112233445566778899aabbccddee11',
+        sharedSessionInstanceId: 'ffeeddccbbaa99887766554433221100',
+        operationId: 'operation-z',
+        bindingExpiry: now.add(const Duration(seconds: 30)),
+      );
+      expect(find.text('CPU mode'), findsNothing);
+      await tester.tap(find.text('Accept'));
+      await _settle(tester);
+      expect(arbitration.isBusy, isTrue);
+      await _emitOffer(
+        tester,
+        commandGateway,
+        realtimeId: '00112233445566778899aabbccddee22',
+        sharedSessionInstanceId: '11223344556677889900aabbccddeeff',
+        operationId: 'operation-a',
+        bindingExpiry: now.add(const Duration(seconds: 30)),
+      );
+      expect(commandGateway.countCommands('realtime-reject-incoming'), 1);
+      expect(commandGateway.countCommands('realtime-claim-incoming'), 1);
+      expect(find.text('Incoming screen-share request'), findsNothing);
+      expect(installed.map((arguments) => arguments.operationId), [
+        'operation-z',
+      ]);
+      expect(installed.single.codecMode.name, 'automatic');
+      expect(disposed, isEmpty);
+      expect(arbitration.isBusy, isTrue);
+      await cleanUp();
+    },
+  );
+
+  _testHostWidgets(
+    'closing the route retains admission and rejects the next invitation',
+    (tester) async {
+      final navigatorKey = GlobalKey<NavigatorState>();
+      final arbitration = AppScreenSharePeerArbitrationRegistry();
+      addTearDown(arbitration.dispose);
+      final disposed = <String>[];
+      var cleanedUp = false;
+      Future<void> cleanUp() async {
+        if (cleanedUp) return;
+        cleanedUp = true;
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _settle(tester);
         debugPrint = debugPrintSynchronously;
         await commandGateway.close();
       }
@@ -178,81 +301,54 @@ void main() {
         navigatorKey: navigatorKey,
         routeBuilder: (arguments) => _ControlledScreenShareRoute(
           arguments: arguments,
-          onDisposed: (operationId) => disposedOperations.add(operationId!),
+          onDisposed: (id) => disposed.add(id!),
         ),
       );
       _installCommandAutomation(
         commandGateway,
-        claimRealtimeIds: claimRealtimeIds,
-        sharedSessionIds: const <String, String>{
+        claimRealtimeIds: ['00112233445566778899aabbccddee77'],
+        sharedSessionIds: {
           '00112233445566778899aabbccddee77':
               'ffeeddccbbaa99887766554433221177',
-          '00112233445566778899aabbccddee88':
-              '11223344556677889900aabbccddeeff',
         },
-        stopRealtimeIds: claimRealtimeIds,
+        stopRealtimeIds: ['00112233445566778899aabbccddee77'],
       );
-      final discardBaseline = commandGateway.countCommands(
-        'realtime-discard-incoming',
-      );
-      final claimBaseline = commandGateway.countCommands(
-        'realtime-claim-incoming',
-      );
-      final now = DateTime.now().toUtc();
-
       await _emitOffer(
         tester,
         commandGateway,
         realtimeId: '00112233445566778899aabbccddee77',
         sharedSessionInstanceId: 'ffeeddccbbaa99887766554433221177',
         operationId: 'operation-z',
-        bindingExpiry: now.add(const Duration(seconds: 30)),
+        bindingExpiry: DateTime.now().toUtc().add(const Duration(seconds: 30)),
       );
       await tester.tap(find.text('Accept'));
       await _settle(tester);
-      expect(
-        commandGateway.countCommands('realtime-claim-incoming') - claimBaseline,
-        1,
-      );
-
-      // B wins while A's route is active. Its binding expiry is deliberately
-      // earlier than the request expiry so the Host timer owns the assertion.
+      expect(arbitration.isBusy, isTrue);
+      navigatorKey.currentState!.pop();
+      await _settle(tester);
+      expect(disposed, contains('operation-z'));
+      expect(arbitration.isBusy, isTrue);
       await _emitOffer(
         tester,
         commandGateway,
         realtimeId: '00112233445566778899aabbccddee88',
         sharedSessionInstanceId: '11223344556677889900aabbccddeeff',
         operationId: 'operation-a',
-        bindingExpiry: now.add(const Duration(seconds: 1)),
+        bindingExpiry: DateTime.now().toUtc().add(const Duration(seconds: 1)),
       );
-      await _settle(tester);
-      expect(disposedOperations, contains('operation-z'));
-      expect(find.text('Incoming screen-share request'), findsOneWidget);
-      expect(
-        commandGateway.countCommands('realtime-discard-incoming') -
-            discardBaseline,
-        0,
-      );
-
-      // Let B's replacement timer fire after A's navigation Future has
-      // completed. A's stale completion must not cancel B's timer.
+      expect(find.text('Incoming screen-share request'), findsNothing);
       await tester.pump(const Duration(milliseconds: 1100));
       await _settle(tester);
       expect(find.text('Incoming screen-share request'), findsNothing);
-      expect(
-        commandGateway.countCommands('realtime-discard-incoming') -
-            discardBaseline,
-        1,
-      );
-      expect(
-        commandGateway.countCommands('realtime-claim-incoming') - claimBaseline,
-        1,
-      );
+      expect(commandGateway.countCommands('realtime-reject-incoming'), 1);
+      expect(commandGateway.countCommands('realtime-stop'), 0);
+      expect(commandGateway.countCommands('realtime-claim-incoming'), 1);
       await cleanUp();
     },
   );
-
-  testWidgets('accept resolution is not duplicated by expiry', (tester) async {
+  _testHostWidgets('accept resolution is not duplicated by expiry', (
+    tester,
+  ) async {
     final arbitration = AppScreenSharePeerArbitrationRegistry();
     final claimRelease = Completer<void>();
     var claimCount = 0;
@@ -262,7 +358,7 @@ void main() {
       if (cleanedUp) return;
       cleanedUp = true;
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
+      await _settle(tester);
       debugPrint = debugPrintSynchronously;
       await commandGateway.close();
     }
@@ -330,7 +426,9 @@ void main() {
     await cleanUp();
   });
 
-  testWidgets('reject resolution is not duplicated by expiry', (tester) async {
+  _testHostWidgets('reject resolution is not duplicated by expiry', (
+    tester,
+  ) async {
     final arbitration = AppScreenSharePeerArbitrationRegistry();
     final rejectRelease = Completer<void>();
     var rejectCount = 0;
@@ -341,7 +439,7 @@ void main() {
       if (cleanedUp) return;
       cleanedUp = true;
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
+      await _settle(tester);
       debugPrint = debugPrintSynchronously;
       await commandGateway.close();
     }
@@ -402,7 +500,7 @@ void main() {
     await cleanUp();
   });
 
-  testWidgets(
+  _testHostWidgets(
     'a losing incoming intent does not invalidate the current expiry owner',
     (tester) async {
       final arbitration = AppScreenSharePeerArbitrationRegistry();
@@ -411,7 +509,7 @@ void main() {
         if (cleanedUp) return;
         cleanedUp = true;
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
+        await _settle(tester);
         debugPrint = debugPrintSynchronously;
         await commandGateway.close();
       }
@@ -459,8 +557,10 @@ Future<void> _mountHost({
   required AppScreenSharePeerArbitrationRegistry arbitration,
   GlobalKey<NavigatorState>? navigatorKey,
   Widget Function(AppScreenShareRouteArguments arguments)? routeBuilder,
+  ValueListenable<bool>? hostVisible,
 }) async {
   final key = navigatorKey ?? GlobalKey<NavigatorState>();
+  final sessions = _hostSessions;
   await tester.pumpWidget(
     MaterialApp(
       navigatorKey: key,
@@ -474,29 +574,26 @@ Future<void> _mountHost({
                 return routeBuilder(arguments);
               },
             },
-      home: AppScreenShareIncomingRequestHost(
-        runtime: runtime,
-        navigatorKey: key,
-        screenSharePort: const _TestScreenSharePort(),
-        arbitration: arbitration,
-        child: const ColoredBox(color: Colors.white),
+      home: ValueListenableBuilder<bool>(
+        valueListenable: hostVisible ?? const AlwaysStoppedAnimation(true),
+        builder: (context, visible, _) => visible
+            ? AppScreenShareIncomingRequestHost(
+                runtime: runtime,
+                navigatorKey: key,
+                screenSharePort: const _TestScreenSharePort(),
+                arbitration: arbitration,
+                sessions: sessions,
+                child: const ColoredBox(color: Colors.white),
+              )
+            : const SizedBox.shrink(),
       ),
     ),
   );
-  final now = DateTime.now().toUtc();
-  final warmupRealtimeId = '00112233445566778899aabbccddee00';
-  await runtime.realtimeClient.discardIncomingOffer(
-    _testOffer(
-      realtimeId: warmupRealtimeId,
-      sharedSessionInstanceId: 'ffeeddccbbaa99887766554433221100',
-      operationId: 'host-test-warmup-operation',
-      offerId: 'host-test-warmup',
-      claimToken: 'host-test-warmup-token',
-      bindingExpiry: now.add(const Duration(seconds: 5)),
-    ),
-  );
+  // Simulate first LAN activation, without a synthetic Realtime warmup command.
+  // Real identity initialization stays outside WidgetTest's fake-async zone.
+  await tester.runAsync(() => runtime.networkRuntime.openCommandGateway());
   await _settle(tester);
-  expect(commandGateway.commands, isNotEmpty);
+  expect(commandGateway.commands, isEmpty);
 }
 
 Future<void> _emitOffer(
@@ -580,35 +677,6 @@ void _installCommandAutomation(
   };
 }
 
-RealtimeIncomingSessionOffer _testOffer({
-  required String realtimeId,
-  required String sharedSessionInstanceId,
-  required String operationId,
-  required DateTime bindingExpiry,
-  required String offerId,
-  required String claimToken,
-}) {
-  final now = DateTime.now().toUtc();
-  return RealtimeIncomingSessionOffer(
-    offerId: offerId,
-    claimToken: claimToken,
-    realtimeId: realtimeId,
-    authenticatedPeerId: 'peer-a',
-    sharedSessionInstanceId: sharedSessionInstanceId,
-    bindingExpiresAt: bindingExpiry,
-    request: RealtimeConsent(
-      operationId: operationId,
-      realtimeId: realtimeId,
-      sharedSessionInstanceId: sharedSessionInstanceId,
-      issuedAt: now,
-      expiresAt: now.add(const Duration(seconds: 2)),
-      decision: RealtimeConsentDecision.request,
-      senderPeerId: 'peer-a',
-      actionRevision: 1,
-    ),
-  );
-}
-
 Uint8List _realtimeStateEvent({
   required String realtimeId,
   required String sharedSessionInstanceId,
@@ -646,8 +714,6 @@ final class _ControlledScreenShareRouteState
   @override
   void dispose() {
     widget.onDisposed(widget.arguments.operationId);
-    final lease = widget.arguments.sessionLease;
-    if (lease != null) unawaited(lease.stopAndRelease());
     super.dispose();
   }
 
@@ -734,4 +800,25 @@ List<int> _varint(int value) {
     bytes.add(remaining == 0 ? next : next | 0x80);
   } while (remaining != 0);
   return bytes;
+}
+
+void _testHostWidgets(String description, WidgetTesterCallback body) {
+  testWidgets(description, (tester) async {
+    try {
+      await body(tester);
+    } finally {
+      var closed = false;
+      final closing = _hostSessions.close().whenComplete(() => closed = true);
+      await _settle(tester);
+      for (var turn = 0; turn < 4 && !closed; turn++) {
+        await tester.pump(const Duration(seconds: 15));
+        await _settle(tester);
+      }
+      expect(closed, isTrue, reason: 'Test App owner must finish shutdown');
+      await closing;
+      final sdkClosing = _closeHostRealtime();
+      await _settle(tester);
+      await sdkClosing;
+    }
+  });
 }
