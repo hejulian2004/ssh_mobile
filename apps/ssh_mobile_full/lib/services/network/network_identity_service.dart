@@ -26,7 +26,11 @@ class NetworkIdentityBundle {
 /// service is the only owner of the native data-plane identity material.
 class NetworkIdentityService {
   NetworkIdentityService({FlutterSecureStorage? secureStorage})
-    : _secureStorage = secureStorage ?? const FlutterSecureStorage();
+    : _secureStorage =
+          secureStorage ??
+          const FlutterSecureStorage(
+            mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+          );
 
   static const _identitySeedKey = 'network_quic_ed25519_seed_v1';
   static const _x25519SeedKey = 'network_x25519_seed_v1';
