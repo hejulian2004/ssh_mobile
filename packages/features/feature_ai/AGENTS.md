@@ -1,10 +1,10 @@
-最新更新时间：2026-11-28
+最新更新时间：2026-12-03
 
 # feature_ai 维护约束
 
 - Scope：AI chat/Agent/Skills/LLM provider/runtime、tool orchestration,
   `AiModule`/`ai.db` Repository、公共 Ports 和本包测试；App adapters 留在 App。
-- 依赖仅 `app_core`、`app_ui`、`connection_core`、`ssh_core`、显式
+- 依赖仅 `ai_agent_core`、`app_core`、`app_ui`、`connection_core`、`ssh_core`、显式
   `feature_playbook` 公共契约；RAG/MCP/WebView 等通过 Port/Capability 注入，
   禁止其他 Feature `/src/`、App implementation、静态全局 Network/SSH/Storage。
 - 公开 API 只能从 `package:feature_ai/feature_ai.dart`/分类出口使用。修改 `AiStoragePort`、

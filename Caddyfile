@@ -40,6 +40,10 @@
       header_up X-Relay-Client-Addr {http.request.remote}
     }
 
+    # Cloud Agent Gateway API & WSS -> agent-gateway service (ADR-038)
+    @cloud_agent_api path /v3/agent /v3/agent/*
+    reverse_proxy @cloud_agent_api agent-gateway:{$AGENT_GATEWAY_INTERNAL_PORT:8091}
+
     # Front SPA catch-all
     reverse_proxy front:{$FRONT_INTERNAL_PORT}
   }

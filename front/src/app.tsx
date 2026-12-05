@@ -9,6 +9,7 @@ import { LoginPage } from './features/auth/login-page';
 import { OverviewPage } from './features/overview/overview-page';
 import { DevicesPage } from './features/devices/devices-page';
 import { AccessPage } from './features/access/access-page';
+import { CloudAgentPage } from './features/cloud-agent/cloud-agent-page';
 import { TelemetryDashboardPage } from './features/telemetry/telemetry-dashboard-page';
 import { TelemetryEventsPage } from './features/telemetry/telemetry-events-page';
 import { TelemetryDiagnosticsPage } from './features/telemetry/telemetry-diagnostics-page';
@@ -65,6 +66,7 @@ function AuthGate() {
           <Route path="/overview" element={<OverviewPage />} />
           <Route path="/devices" element={<DevicesPage />} />
           <Route path="/access" element={<AccessPage />} />
+          <Route path="/cloud-agent" element={<CloudAgentPage />} />
           <Route path="/telemetry" element={<TelemetryDashboardPage />} />
           <Route path="/telemetry/events" element={<TelemetryEventsPage />} />
           <Route path="/telemetry/diagnostics" element={<TelemetryDiagnosticsPage />} />

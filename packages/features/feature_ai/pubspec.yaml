@@ -10,6 +10,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  ai_agent_core:
+    path: ../../core/ai_agent_core
   app_core:
     path: ../../core/app_core
   app_ui:

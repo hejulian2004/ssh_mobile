@@ -1,4 +1,4 @@
-> Last updated: 2026-10-29
+> Last updated: 2026-12-03
 
 # SSH Security Manual Regression Checklist
 
@@ -124,3 +124,14 @@ stage requires its own background connection and descriptor lifecycle.
 ## Known Issues
 
 - None recorded.
+
+## Cloud Agent Sandbox Security Regression (ADR-038)
+
+Run before enabling Cloud Agent execution in production:
+
+1. **Cross-tenant Sandbox isolation**: launch two accounts (`A` and `B`) on the same compute node under `runsc`; verify neither can see the other's `/workspace` volume, processes, or network traffic.
+2. **SSRF & metadata blocking**: inside a Sandbox, attempt `web.fetch` and `sandbox.shell` against `169.254.169.254`, `100.100.100.200`, `metadata.google.internal`, RFC1918 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), `127.0.0.1`, and backend `relay_internal` CIDR; all must fail closed.
+3. **Workspace path containment**: attempt `sandbox.fs.read` / `sandbox.fs.write` with `../../etc/passwd`, `.env`, and `.ssh/id_ed25519`; all must be rejected by path containment and `ToolSecretPolicy`.
+4. **Ephemeral BYOK key hygiene**: execute a cloud run with a known test API key, then scan `/workspace/.agent/runs/<runId>.log`, container stdout/stderr, `agent-gateway` logs, and `agent_control` MySQL tables; zero occurrences of the key may appear.
+5. **Client tool callback & approval integrity**: trigger an SSH state-changing command from a cloud run while the client is offline (`awaiting_client` timeout must fail closed), and while online with a modified target snapshot (`STALE_TARGET_SNAPSHOT` must fail closed); verify output is redacted by `ToolSecretPolicy` before transmission to the cloud.
+6. **Device proof replay protection**: capture a valid `POST /v3/agent/sandbox/ensure` or WSS upgrade request with `X-Device-Proof` and replay the same `X-Device-Nonce`; the second request must fail with `401`.

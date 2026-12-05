@@ -12,6 +12,7 @@ export 'module_dependency_models.dart';
 /// would still allow Feature → Infrastructure.
 const businessDomainForwardDependencies = <String, Set<String>>{
   'feature_ai': <String>{
+    'ai_agent_core',
     'app_core',
     'app_ui',
     'connection_core',
