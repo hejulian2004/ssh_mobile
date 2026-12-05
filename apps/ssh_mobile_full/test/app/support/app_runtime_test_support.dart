@@ -228,14 +228,23 @@ final class RuntimeHarness {
   final Directory ragCacheDirectory;
   late final Future<AppRuntime> createFuture;
 
+  /// 数据库是否已交给 [AppRuntime]。交出之后，销毁归 Runtime 的清理链所有，
+  /// harness 不再从 `tearDown` 里 await 它——见 [close]。
+  bool databaseHandedToRuntime = false;
+
   Future<void> close() async {
-    // ConnectionDatabase.dispose 幂等，重复调用安全；内存测试库若已被
-    // SshMobileApp.dispose() 在 FakeAsync 区域内启动异步关闭，bounded wait
-    // 可避免 tearDown 在根 Zone 无限等待。
-    await connectionDatabase.dispose().timeout(
-      const Duration(seconds: 5),
-      onTimeout: () {},
-    );
+    // 数据库所有权：harness 只在「还没把它交给 AppRuntime」的路径上释放它
+    // （工厂回滚/构造前失败）。一旦交给 Runtime，销毁归 Runtime 清理链所有，
+    // 借用者不得释放所有者的数据库。
+    //
+    // 这里绝不能再 await 已交出数据库的 dispose：整壳用例第一次触碰 drift 是在
+    // widget 测试的假时钟区内，该调用的回复只会被投递回那个区；用例结束、区停止
+    // 驱动后，队列头永久卡住，之后任何 Zone 发起的调用（select 1 也一样）都排在
+    // 它后面。本地与 CI 因此表现为 harness.close() 挂满 flutter_test 的 10 分钟
+    // 默认超时、job 日志只剩沉默。内存测试库随测试进程回收。
+    if (!databaseHandedToRuntime) {
+      await connectionDatabase.dispose();
+    }
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_pathProviderChannel, null);
     try {
@@ -295,6 +304,8 @@ Future<RuntimeHarness> newRuntimeHarness({
         (_) async => ragCacheDirectory.path,
       );
   final harness = RuntimeHarness._(connectionDatabase, ragCacheDirectory);
+  // 数据库的所有权在这次工厂调用处移交；即便工厂回滚，也由工厂的清理链释放。
+  harness.databaseHandedToRuntime = true;
   harness.createFuture = AppRuntimeFactory.create(
     connectionDatabase: connectionDatabase,
     connectionRepository: connectionRepository,
