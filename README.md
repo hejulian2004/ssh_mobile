@@ -1,4 +1,4 @@
-> Last updated: 2026-10-12
+> Last updated: 2026-12-04
 
 <p align="center">
   <img src="apps/ssh_mobile_full/assets/app_icon_1024.png" alt="SSH Mobile icon" width="112" />
@@ -74,7 +74,7 @@ ICE, SDP, sockets, and Relay signaling remain native/App Shell owned.
 - Android Studio and Android SDK, or the corresponding platform toolchain.
 - Visual Studio with `Desktop development with C++` for Windows builds.
 - macOS and Xcode for iOS and macOS builds.
-- iOS 14.0 or later.
+- iOS 15.0 or later.
 
 Dependency constraints and resolved versions belong to the workspace/package
 `pubspec.yaml` files and `pubspec.lock`. CI toolchain pins are maintained in
@@ -754,7 +754,7 @@ Never store passwords, private keys, API keys, tokens, or server credentials in 
 - Android release builds disable cleartext traffic by default; debug and profile builds allow it only for local provider testing.
 - macOS credentials use standard Keychain configuration to avoid entitlement-related failures.
 - Installing tmux on Linux servers is recommended so remote sessions survive client disconnection.
-- iOS builds require iOS 14.0 or later.
+- iOS builds require iOS 15.0 or later.
 
 ## License
 

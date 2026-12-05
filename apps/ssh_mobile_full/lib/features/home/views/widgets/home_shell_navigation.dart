@@ -1,0 +1,368 @@
+part of '../home_screen.dart';
+
+extension _HomeScreenNavigation on _HomeScreenState {
+  List<String> _appleNavigationLabels(AppStrings strings) => [
+    strings.servers,
+    strings.sftp,
+    'AI',
+    strings.admin,
+    strings.lanShare,
+  ];
+
+  Widget _buildAdaptiveShell(
+    BuildContext context,
+    Widget contentSlot,
+    AppStrings strings, {
+    required bool useRailNavigation,
+    required bool isDesktopPlatform,
+    required bool compactKeyboardLayout,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final size = MediaQuery.sizeOf(context);
+    final width = size.width;
+    final extended = isDesktopPlatform && width >= AppBreakpoints.wideDesktop;
+    final compactHeight = usesCompactRailForHeight(size.height);
+    final isNarrowDesktop = isDesktopPlatform && width < AppBreakpoints.desktop;
+
+    final settingsButton = IconButton(
+      tooltip: strings.settings,
+      icon: const Icon(Icons.settings_outlined, size: 20),
+      style: IconButton.styleFrom(
+        minimumSize: Size.square(isDesktopPlatform ? 40 : 48),
+        foregroundColor: colorScheme.onSurfaceVariant,
+        hoverColor: colorScheme.surfaceContainerHighest,
+      ),
+      onPressed: () => _openSettings(context),
+    );
+
+    final navigationRail = NavigationRail(
+      backgroundColor: Colors.transparent,
+      extended: extended,
+      minWidth: isDesktopPlatform ? 60 : 72,
+      minExtendedWidth: 200,
+      labelType: extended
+          ? null
+          : (compactHeight || isNarrowDesktop)
+          ? NavigationRailLabelType.none
+          : NavigationRailLabelType.all,
+      selectedIndex: _selectedIndex,
+      onDestinationSelected: _switchNavigationPage,
+      leading: (compactHeight || isNarrowDesktop)
+          ? const SizedBox(height: 4)
+          : _buildRailBrand(context, extended),
+      trailing: (compactHeight || isNarrowDesktop)
+          ? Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: settingsButton,
+            )
+          : Expanded(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: settingsButton,
+                ),
+              ),
+            ),
+      destinations: [
+        NavigationRailDestination(
+          icon: const Icon(Icons.dns_outlined, size: 20),
+          selectedIcon: const Icon(Icons.dns_rounded, size: 20),
+          label: Text(strings.servers),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.folder_open_outlined, size: 20),
+          selectedIcon: const Icon(Icons.folder_open_rounded, size: 20),
+          label: Text(strings.sftp),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.psychology_outlined, size: 20),
+          selectedIcon: const Icon(Icons.psychology_rounded, size: 20),
+          label: _buildAiLabel(
+            context,
+            _selectedIndex == _HomeScreenState._aiPage,
+          ),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.monitor_heart_outlined, size: 20),
+          selectedIcon: const Icon(Icons.monitor_heart_rounded, size: 20),
+          label: Text(strings.admin),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.radar_outlined, size: 20),
+          selectedIcon: const Icon(Icons.radar_rounded, size: 20),
+          label: Text(strings.lanShare),
+        ),
+      ],
+    );
+
+    final glassRailActive = LiquidGlassTheme.isActive(context);
+
+    return Row(
+      children: [
+        if (!useRailNavigation)
+          const SizedBox.shrink()
+        else if (compactKeyboardLayout)
+          const SizedBox(width: 60)
+        else if (glassRailActive)
+          AppleGlassNavigation(
+            labels: _appleNavigationLabels(strings),
+            selectedIndex: _selectedIndex,
+            vertical: true,
+            width: extended ? 200 : (isDesktopPlatform ? 60 : 72),
+            settingsLabel: strings.settings,
+            onSelected: _switchNavigationPage,
+            onSettings: () => _openSettings(context),
+            fallback: LiquidGlassRail(child: navigationRail),
+          )
+        else
+          Container(
+            decoration: BoxDecoration(
+              color: colorScheme.surface,
+              border: Border(
+                right: BorderSide(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.8),
+                  width: 1,
+                ),
+              ),
+            ),
+            child: navigationRail,
+          ),
+        contentSlot,
+      ],
+    );
+  }
+
+  Widget _buildRailBrand(BuildContext context, bool extended) {
+    final colors = Theme.of(context).colorScheme;
+    final mark = Icon(Icons.terminal_rounded, color: colors.primary, size: 22);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
+      child: extended
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                mark,
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    'SSH Mobile',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : mark,
+    );
+  }
+
+  Widget _buildBottomNavigation(BuildContext context, AppStrings strings) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final mobileMetrics = mobileUiMetricsOf(context);
+
+    // 液态玻璃皮肤激活时改用浮岛玻璃底栏；标准模式继续用下面的原有实现。
+    final glassNavigationBar = _buildGlassBottomNavigation(
+      context,
+      mobileMetrics,
+      strings,
+    );
+    if (glassNavigationBar != null) {
+      return AppleGlassNavigation(
+        labels: _appleNavigationLabels(strings),
+        selectedIndex: _selectedIndex,
+        vertical: false,
+        onSelected: _switchNavigationPage,
+        fallback: glassNavigationBar,
+      );
+    }
+
+    final navIsDark = Theme.of(context).brightness == Brightness.dark;
+    final navContent = SafeArea(
+      top: false,
+      child: SizedBox(
+        height: mobileMetrics.navigationHeight,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            children: _mobileNavItems(context, mobileMetrics, strings),
+          ),
+        ),
+      ),
+    );
+
+    if (appUiStyleOf(context) == AppUiStyle.redesigned) {
+      // 新界面体系：底栏不再画那条横贯全站的上边框，改用向上一层的阴影抬起自己；
+      // 仍然是扁平底栏，不做浮岛胶囊（AGENTS §8）。
+      // 阴影必须画在 Material **外面**：BoxDecoration 只带 boxShadow 时
+      // drawShadow 会用阴影色把形状内部也填一遍，压在 Material 底色上就是
+      // 一层半透明黑（深色下底栏反而更暗、浅色下发灰，真机像素已验证）。
+      return DecoratedBox(
+        key: const ValueKey('app-bottom-nav-elevation'),
+        decoration: BoxDecoration(
+          boxShadow: [
+            BoxShadow(
+              color: colorScheme.shadow.withValues(
+                alpha: navIsDark ? 0.40 : 0.07,
+              ),
+              blurRadius: 10,
+              offset: const Offset(0, -2),
+            ),
+          ],
+        ),
+        // 深色下把底栏抬到 surfaceContainer：近黑背景上阴影画不出层次，
+        // 只能靠底色，形成 页面 < 底栏 < 卡片面 的三级。
+        child: Material(
+          color: navIsDark ? colorScheme.surfaceContainer : colorScheme.surface,
+          child: navContent,
+        ),
+      );
+    }
+
+    return Material(
+      color: colorScheme.surface,
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: colorScheme.outlineVariant.withValues(alpha: 0.8),
+              width: 1,
+            ),
+          ),
+        ),
+        child: navContent,
+      ),
+    );
+  }
+
+  Widget _buildNavItem({
+    required BuildContext context,
+    required MobileUiMetrics mobileMetrics,
+    required Widget icon,
+    required Widget selectedIcon,
+    required String label,
+    required int index,
+  }) {
+    final isSelected = _selectedIndex == index;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Expanded(
+      child: HomeNavigationSemantics(
+        semanticsKey: ValueKey<String>('home-nav-$index'),
+        label: label,
+        selected: isSelected,
+        onTap: () => _switchNavigationPage(index),
+        child: TactileFeedback(
+          onTap: () => _switchNavigationPage(index),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconTheme(
+                data: IconThemeData(
+                  color: isSelected
+                      ? colorScheme.primary
+                      : colorScheme.onSurfaceVariant,
+                  size: mobileMetrics.navigationIconSize,
+                ),
+                child: isSelected ? selectedIcon : icon,
+              ),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: isSelected
+                      ? colorScheme.primary
+                      : colorScheme.onSurfaceVariant,
+                  fontSize: mobileMetrics.navigationLabelSize,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  letterSpacing: 0,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAiLabel(BuildContext context, bool isSelected) {
+    return const Text('AI');
+  }
+
+  List<Widget> _mobileNavItems(
+    BuildContext context,
+    MobileUiMetrics mobileMetrics,
+    AppStrings strings,
+  ) {
+    return [
+      _buildNavItem(
+        context: context,
+        mobileMetrics: mobileMetrics,
+        icon: const Icon(Icons.dns_outlined, size: 20),
+        selectedIcon: const Icon(Icons.dns_rounded, size: 20),
+        label: strings.servers,
+        index: _HomeScreenState._serverPage,
+      ),
+      _buildNavItem(
+        context: context,
+        mobileMetrics: mobileMetrics,
+        icon: const Icon(Icons.folder_open_outlined, size: 20),
+        selectedIcon: const Icon(Icons.folder_open_rounded, size: 20),
+        label: strings.sftp,
+        index: _HomeScreenState._sftpPage,
+      ),
+      _buildNavItem(
+        context: context,
+        mobileMetrics: mobileMetrics,
+        icon: const Icon(Icons.psychology_outlined, size: 20),
+        selectedIcon: const Icon(Icons.psychology_rounded, size: 20),
+        label: 'AI',
+        index: _HomeScreenState._aiPage,
+      ),
+      _buildNavItem(
+        context: context,
+        mobileMetrics: mobileMetrics,
+        icon: const Icon(Icons.monitor_heart_outlined, size: 20),
+        selectedIcon: const Icon(Icons.monitor_heart_rounded, size: 20),
+        label: strings.admin,
+        index: _HomeScreenState._adminPage,
+      ),
+      _buildNavItem(
+        context: context,
+        mobileMetrics: mobileMetrics,
+        icon: const Icon(Icons.radar_outlined, size: 20),
+        selectedIcon: const Icon(Icons.radar_rounded, size: 20),
+        label: strings.lanShare,
+        index: _HomeScreenState._logPage,
+      ),
+    ];
+  }
+
+  /// 玻璃模式返回浮岛底栏；标准模式返回 `null`，调用方继续用原有实现。
+  Widget? _buildGlassBottomNavigation(
+    BuildContext context,
+    MobileUiMetrics mobileMetrics,
+    AppStrings strings,
+  ) {
+    if (!LiquidGlassTheme.isActive(context)) return null;
+
+    return LiquidGlassNavBar(
+      selectedIndex: _selectedIndex,
+      height: mobileMetrics.navigationHeight,
+      // 药丸抱图标：把导航项真正使用的图标/文字尺寸交给皮肤，胶囊才会对齐图标块。
+      iconSize: mobileMetrics.navigationIconSize,
+      labelSize: mobileMetrics.navigationLabelSize,
+      children: _mobileNavItems(context, mobileMetrics, strings),
+    );
+  }
+}

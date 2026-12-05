@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -52,13 +53,23 @@ void main() {
   Future<void> pumpMobileShell(
     WidgetTester tester, {
     required bool glass,
+    Size size = const Size(420, 900),
+    AppUiStyle style = AppUiStyle.legacy,
   }) async {
-    tester.view.physicalSize = const Size(420, 900);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final base = AppTheme.lightThemeFor(palette: AppColorPalette.indigo);
+    final paletteTheme = AppTheme.lightThemeFor(
+      palette: AppColorPalette.indigo,
+    );
+    final base = paletteTheme.copyWith(
+      extensions: [
+        ...paletteTheme.extensions.values,
+        AppUiStyleExtension(style),
+      ],
+    );
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -144,6 +155,93 @@ void main() {
         .widgetList<Material>(find.byType(Material))
         .where((material) => material.color == spec!.pageVeil);
     expect(materials, isNotEmpty);
+  });
+
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
+    testWidgets('Apple glass navigation opens the existing feature pages', (
+      tester,
+    ) async {
+      const name = 'ssh_mobile/apple_glass_navigation';
+      const codec = StandardMethodCodec();
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final desktop = platform == TargetPlatform.macOS;
+      final created = <int>[];
+      messenger.setMockMethodCallHandler(
+        const MethodChannel(name),
+        (_) async => true,
+      );
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+        call,
+      ) async {
+        if (call.method == 'create') {
+          final args = call.arguments as Map<Object?, Object?>;
+          final id = args['id']! as int;
+          created.add(id);
+          messenger.setMockMethodCallHandler(
+            MethodChannel('$name/$id'),
+            (_) async => null,
+          );
+        }
+        return null;
+      });
+      await pumpMobileShell(
+        tester,
+        glass: true,
+        size: desktop ? const Size(1600, 820) : const Size(420, 900),
+      );
+      expect(find.byType(desktop ? AppKitView : UiKitView), findsOneWidget);
+
+      Future<void> send(MethodCall call) async {
+        await messenger.handlePlatformMessage(
+          '$name/${created.single}',
+          codec.encodeMethodCall(call),
+          (_) {},
+        );
+        await tester.pump();
+      }
+
+      await send(const MethodCall('select', 1));
+      expect(
+        tester.widget<IndexedStack>(find.byType(IndexedStack).first).index,
+        1,
+      );
+      if (desktop) {
+        await send(const MethodCall('settings'));
+        expect(
+          tester.state<ScaffoldState>(find.byType(Scaffold).first).isDrawerOpen,
+          isTrue,
+        );
+      }
+    }, variant: TargetPlatformVariant({platform}));
+  }
+
+  testWidgets('standard desktop and redesigned mobile keep Flutter controls', (
+    tester,
+  ) async {
+    await pumpMobileShell(tester, glass: false, size: const Size(800, 820));
+    expect(find.byType(NavigationRail), findsOneWidget);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pump();
+    expect(
+      tester.state<ScaffoldState>(find.byType(Scaffold).first).isDrawerOpen,
+      isTrue,
+    );
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
+
+  testWidgets('redesigned mobile keeps the flat navigation layout', (
+    tester,
+  ) async {
+    await pumpMobileShell(tester, glass: false, style: AppUiStyle.redesigned);
+    expect(
+      find.byKey(const ValueKey('app-bottom-nav-elevation')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('home-nav-1')));
+    await tester.pump();
+    expect(
+      tester.widget<IndexedStack>(find.byType(IndexedStack).first).index,
+      1,
+    );
   });
 
   testWidgets('wide shell wraps NavigationRail in LiquidGlassRail when glass', (

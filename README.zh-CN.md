@@ -1,4 +1,4 @@
-> 最新更新时间：2026-10-12
+> 最新更新时间：2026-12-04
 
 <p align="center">
   <img src="apps/ssh_mobile_full/assets/app_icon_1024.png" alt="SSH Mobile 图标" width="112" />
@@ -63,7 +63,7 @@ SDP、Socket 与 Relay signaling 继续由 Rust/native/App Shell 持有。
 - Android Studio、Android SDK 或对应目标平台的开发工具链。
 - Windows 构建需要 Visual Studio 的 `Desktop development with C++`。
 - iOS 与 macOS 构建需要 macOS 和 Xcode。
-- iOS 14.0 或更高版本。
+- iOS 15.0 或更高版本。
 
 依赖约束和解析版本以 Workspace/Package 的 `pubspec.yaml` 与 `pubspec.lock`
 为准，CI 工具链版本以 [Flutter workflow](.github/workflows/flutter.yml) 为准。
@@ -614,7 +614,7 @@ canonical Skill 位于 `.agents/skills/`，由 Claude Code 直接加载，无镜
 - Android Release 默认禁用 Cleartext；Debug 和 Profile 仅用于测试本地模型服务。
 - macOS 凭据使用普通 Keychain 配置，以避免 Entitlement 相关错误。
 - Linux 服务器建议安装 tmux，使远程会话在客户端断开后继续运行。
-- iOS 构建要求 iOS 14.0 或更高版本。
+- iOS 构建要求 iOS 15.0 或更高版本。
 
 ## License
 

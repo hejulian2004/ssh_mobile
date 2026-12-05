@@ -158,6 +158,30 @@ void main(List<String> args) async {
       buildEnvironment['AR_$cargoTargetTriple'] = archiver.path;
     }
     if ((targetOS == OS.macOS || targetOS == OS.iOS) && Platform.isMacOS) {
+      // Xcode can omit the Cargo directory from PATH even when the hook can
+      // locate Cargo directly. Cargo needs PATH to find its sibling rustc.
+      if (cargoBinDirectory != null) {
+        final path = buildEnvironment['PATH'];
+        buildEnvironment['PATH'] = [
+          if (path != null && path.isNotEmpty) path,
+          cargoBinDirectory.path,
+        ].join(':');
+      }
+      if (targetOS == OS.iOS &&
+          (buildEnvironment['DEVELOPER_DIR'] ?? '').isEmpty) {
+        // Flutter passes the resolved compiler even when the hook environment
+        // does not select Xcode. Keep Cargo's SDK lookup on that toolchain.
+        final compilerPath = input.config.code.cCompiler?.compiler.toFilePath();
+        final toolchain = RegExp(
+          r'/Toolchains/[^/]+/usr/bin/[^/]+$',
+        ).firstMatch(compilerPath ?? '');
+        if (compilerPath != null && toolchain != null) {
+          buildEnvironment['DEVELOPER_DIR'] = compilerPath.substring(
+            0,
+            toolchain.start,
+          );
+        }
+      }
       _configureAppleToolchain(buildEnvironment, cargoTargetTriple);
     }
 

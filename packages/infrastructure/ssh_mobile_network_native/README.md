@@ -1,4 +1,4 @@
-> Last updated: 2026-10-23
+> Last updated: 2026-12-04
 
 # SSH Mobile Network Native
 
@@ -122,6 +122,10 @@ business state is retained above that boundary and resumes on a later connection
 The build hook invokes Cargo with `--locked`. Cargo and the requested Rust
 target must be installed. Android builds also require an installed NDK
 discoverable through the standard Android SDK or NDK environment variables.
+For macOS and iOS builds started by Xcode, the hook also makes the resolved
+Cargo directory available to Cargo so it can find `rustc`.
+For iOS builds, when `DEVELOPER_DIR` is missing, the hook uses Flutter's
+resolved Xcode toolchain for the iOS SDK lookup.
 
 ## Validation
 

@@ -9,6 +9,13 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+#if compiler(>=6.2)
+    if #available(macOS 26.0, *) {
+      let registrar = flutterViewController.registrar(forPlugin: AppleGlassNavigationFactory.name)
+      let factory = AppleGlassNavigationFactory(messenger: registrar.messenger)
+      registrar.register(factory, withId: AppleGlassNavigationFactory.name)
+    }
+#endif
 
     super.awakeFromNib()
   }
