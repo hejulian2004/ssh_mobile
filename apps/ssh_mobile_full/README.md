@@ -1,4 +1,4 @@
-最新更新时间：2026-12-02
+最新更新时间：2026-12-03
 
 # ssh_mobile_full
 
@@ -18,6 +18,11 @@ SFTP、Realtime 和 Relay 只借用这些 App Scope 资源；Feature
 `network_transport`。进程仍在运行时，后台的局域网文字、文件申请和传入传输终态可以显示脱敏系统通知；点击只恢复应用或打开已有聊天。
 
 Android 的 SFTP 与局域网文件出入口可以通过 `ssh_mobile/document_access` 使用系统文档选择器。授权只覆盖用户选中的一个 content URI，以及这次请求的读或写模式，并可以持久化后释放。取消选择不会改变授权，也不会开始传输。非 Android 仍使用路径选择器。这里不把远程目录挂进系统文件管理器。
+
+SFTP 大块二进制缓存由工作 isolate 处理 v1 封装。Android Full App 的
+`BinaryDataCipherPlugin` 在 Flutter Engine 的后台队列运行 AES-256-GCM。
+`DataProtectionService` 管理缓存格式和密钥存储。校验缓存大小后才解密，
+完整通过认证的结果才能发布给预览。
 
 `AndroidSystemDocuments` 将原生能力适配为两个 Feature 的公开文档 Port，
 `android_document_cache.dart` 负责单次缓存、分块和迟到结果清理。读关闭后不能

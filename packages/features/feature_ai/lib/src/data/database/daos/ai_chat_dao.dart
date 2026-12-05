@@ -57,6 +57,34 @@ class AiChatDao extends DatabaseAccessor<AiDatabase> with _$AiChatDaoMixin {
         .get();
   }
 
+  Future<AiChat?> loadChat(String id) =>
+      (select(aiChats)..where((row) => row.id.equals(id))).getSingleOrNull();
+
+  Future<List<({String id, String text, String? context})>> loadSearchPage(
+    String chatId, {
+    required int limit,
+    String? afterId,
+  }) async {
+    final message = aiChatMessages;
+    final chat = message.chatId.equals(chatId);
+    final query = selectOnly(message)
+      ..addColumns([message.id, message.textContent, message.contextText])
+      ..where(
+        afterId == null ? chat : chat & message.id.isBiggerThanValue(afterId),
+      )
+      ..orderBy([OrderingTerm.asc(message.id)])
+      ..limit(limit);
+    final rows = await query.get();
+    return [
+      for (final row in rows)
+        (
+          id: row.read(message.id)!,
+          text: row.read(message.textContent)!,
+          context: row.read(message.contextText),
+        ),
+    ];
+  }
+
   Future<void> saveChat(
     AiChatsCompanion chat,
     List<AiChatMessagesCompanion> messages,

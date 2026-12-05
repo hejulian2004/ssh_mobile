@@ -3,6 +3,11 @@ part of 'test_storage_adapter.dart';
 /// Owns AI persistence facade operations.
 mixin _TestStorageAdapterAi on _TestStorageAdapterBase {
   Future<List<ai.AiChatRecord>> loadAiChats() => _delegate.loadAiChats();
+
+  Future<List<ai.AiChatRecord>> loadAiChatSummaries() =>
+      _delegate.loadAiChatSummaries();
+
+  Future<ai.AiChatRecord?> loadAiChat(String id) => _delegate.loadAiChat(id);
   Future<void> saveAiChat(ai.AiChatRecord chat) => _delegate.saveAiChat(chat);
   Future<void> deleteAiChat(String id) => _delegate.deleteAiChat(id);
   Future<void> replaceAiChats(List<ai.AiChatRecord> chats) =>
@@ -255,6 +260,19 @@ final class _TestAiStoragePort implements ai.AiStoragePort {
 
   @override
   Future<List<ai.AiChatRecord>> loadAiChats() => _owner.loadAiChats();
+
+  @override
+  Future<List<ai.AiChatRecord>> loadAiChatSummaries() =>
+      _owner.loadAiChatSummaries();
+
+  @override
+  Future<ai.AiChatRecord?> loadAiChat(String id) => _owner.loadAiChat(id);
+
+  @override
+  Future<Set<String>> searchAiChatHistory(
+    String query, {
+    required bool Function() isCurrent,
+  }) => _owner._delegate.searchAiChatHistory(query, isCurrent: isCurrent);
   @override
   Future<void> saveAiChat(ai.AiChatRecord chat) => _owner.saveAiChat(chat);
   @override

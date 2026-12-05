@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:connection_core/connection_core.dart';
 import 'package:feature_ai/feature_ai.dart';
@@ -21,6 +22,7 @@ import '../services/terminal_session_metadata_store.dart';
 
 part 'ai_storage/ai_settings_ops.dart';
 part 'ai_storage/ai_skill_ops.dart';
+part 'ai_storage/app_backup_codec.dart';
 part 'ai_storage/app_backup_ops.dart';
 part 'ai_storage/protected_pref_write_ops.dart';
 part 'ai_storage/ai_storage_helpers.dart';
@@ -264,6 +266,23 @@ final class AppAiStorageAdapter extends ChangeNotifier
   @override
   Future<List<feature_ai.AiChatRecord>> loadAiChats() async =>
       (await _requireAiRepository()).loadChats();
+
+  @override
+  Future<List<feature_ai.AiChatRecord>> loadAiChatSummaries() async =>
+      (await _requireAiRepository()).loadChatSummaries();
+
+  @override
+  Future<feature_ai.AiChatRecord?> loadAiChat(String id) async =>
+      (await _requireAiRepository()).loadChat(id);
+
+  @override
+  Future<Set<String>> searchAiChatHistory(
+    String query, {
+    required bool Function() isCurrent,
+  }) async => (await _requireAiRepository()).searchChatHistory(
+    query,
+    isCurrent: isCurrent,
+  );
 
   @override
   Future<void> saveAiChat(feature_ai.AiChatRecord chat) async {
@@ -559,11 +578,24 @@ final class AppAiStorageAdapter extends ChangeNotifier
   );
 
   @override
-  Future<String> exportAppDataJson() => _exportAppDataJson();
+  Future<String> exportAppDataJson() => _exportAppData(_encodeBackupJson);
+
+  Future<Uint8List> exportAppDataBytes() => _exportAppData(_encodeBackupBytes);
 
   @override
-  Future<void> importAppDataJson(String jsonText) =>
-      _importAppDataJson(jsonText);
+  Future<void> importAppDataJson(String jsonText) => _importAppData(jsonText);
+
+  Future<void> importAppDataBytes(List<int> bytes) {
+    if (bytes.length > _maxBackupJsonChars * 3) {
+      return Future.error(StateError('Backup file is too large.'));
+    }
+    if (kIsWeb) return _importAppData(bytes);
+    return _importAppData(
+      TransferableTypedData.fromList([
+        if (bytes is Uint8List) bytes else Uint8List.fromList(bytes),
+      ]),
+    );
+  }
 
   @override
   bool get isSecretCacheEnabled => _secretCacheEnabled;

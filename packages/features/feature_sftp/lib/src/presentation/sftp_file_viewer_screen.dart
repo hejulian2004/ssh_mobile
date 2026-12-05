@@ -19,6 +19,7 @@ import '../domain/sftp_strings.dart';
 
 part 'widgets/sftp_file_preview_chrome.dart';
 part 'widgets/sftp_file_preview_renderers.dart';
+part 'widgets/sftp_text_preview.dart';
 
 typedef SftpViewerReadBytes =
     Future<Uint8List> Function(
@@ -164,8 +165,10 @@ class _SftpFileViewerScreenState extends State<SftpFileViewerScreen> {
       }
 
       if (_isTextPreview) {
-        final text = await compute(_parseUtf8, bytes);
-        return _PreviewPayload.text(text);
+        return await compute(_decodeTextPreview, (
+          bytes: bytes,
+          markdown: _kind == _PreviewKind.markdown,
+        ));
       }
       if (_kind == _PreviewKind.image) {
         final imageMetadata = await _inspectImage(bytes);
@@ -382,6 +385,7 @@ class _SftpFileViewerScreenState extends State<SftpFileViewerScreen> {
       return _TextPreview(
         key: const ValueKey('sftp-viewer-text'),
         text: payload.text!,
+        blocks: payload.textBlocks,
       );
     }
 
@@ -398,7 +402,7 @@ class _SftpFileViewerScreenState extends State<SftpFileViewerScreen> {
       case _PreviewKind.pdf:
         return _buildPdfUnavailable(strings);
       case _PreviewKind.markdown:
-        return _MarkdownPreview(text: payload.text!, strings: strings);
+        return _MarkdownPreview(payload: payload, strings: strings);
       case _PreviewKind.html:
         if (!_supportsHtmlPreview) {
           return _PreviewStateView(
@@ -420,6 +424,7 @@ class _SftpFileViewerScreenState extends State<SftpFileViewerScreen> {
         return _TextPreview(
           key: const ValueKey('sftp-viewer-text'),
           text: payload.text!,
+          blocks: payload.textBlocks,
         );
       case _PreviewKind.unsupported:
         return _PreviewStateView(
@@ -574,15 +579,31 @@ class _SftpFileViewerScreenState extends State<SftpFileViewerScreen> {
 }
 
 class _PreviewPayload {
-  const _PreviewPayload._({this.bytes, this.text, this.imageMetadata});
+  const _PreviewPayload._({
+    this.bytes,
+    this.text,
+    this.textBlocks,
+    this.markdownBlocks,
+    this.imageMetadata,
+  });
 
-  const _PreviewPayload.text(String text) : this._(text: text);
+  const _PreviewPayload.text(
+    String text, {
+    List<String>? textBlocks,
+    List<String>? markdownBlocks,
+  }) : this._(
+         text: text,
+         textBlocks: textBlocks,
+         markdownBlocks: markdownBlocks,
+       );
 
   const _PreviewPayload.image(Uint8List bytes, _ImageMetadata imageMetadata)
     : this._(bytes: bytes, imageMetadata: imageMetadata);
 
   final Uint8List? bytes;
   final String? text;
+  final List<String>? textBlocks;
+  final List<String>? markdownBlocks;
   final _ImageMetadata? imageMetadata;
 }
 

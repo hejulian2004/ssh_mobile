@@ -3,13 +3,14 @@
 // 缓存保存可重建的正文分块和向量，不属于数据库；每次写入都检查单文件上限，
 // Module/Service 再依据清单执行总大小和 TTL 淘汰。
 
-import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../domain/rag_models.dart';
+import 'rag_cache_codec.dart';
 
 /// RAG 缓存的资源边界，集中表达容量和过期策略，避免散落 Magic Number。
 final class RagCachePolicy {
@@ -67,9 +68,7 @@ final class RagCacheStore {
     required String documentId,
     required List<RagChunk> chunks,
   }) async {
-    final encoded = utf8.encode(
-      jsonEncode(chunks.map((chunk) => chunk.toJson()).toList()),
-    );
+    final encoded = await compute(encodeRagCache, chunks);
     if (encoded.length > policy.maxEntryBytes) {
       throw RagCacheLimitExceededException(
         documentId: documentId,
@@ -94,19 +93,19 @@ final class RagCacheStore {
   /// 读取文档块；缺失或格式损坏视为缓存未命中。
   Future<List<RagChunk>> read(RagCacheMetadata entry) async {
     try {
-      final file = await _file(entry.documentId, fileName: entry.fileName);
-      if (!await file.exists() || await file.length() > policy.maxEntryBytes) {
-        return const [];
-      }
-      final decoded = jsonDecode(await file.readAsString());
-      if (decoded is! List) return const [];
-      return [
-        for (final item in decoded)
-          if (item is Map) RagChunk.fromJson(item.cast<String, dynamic>()),
-      ];
+      return await compute(readRagCache, await sourceFor(entry));
     } catch (_) {
       return const [];
     }
+  }
+
+  Future<RagCacheSource> sourceFor(RagCacheMetadata entry) async {
+    final file = await _file(entry.documentId, fileName: entry.fileName);
+    return (
+      documentId: entry.documentId,
+      path: file.path,
+      maxBytes: policy.maxEntryBytes,
+    );
   }
 
   /// 判断缓存文件是否仍存在，供 TTL/容量清理使用。

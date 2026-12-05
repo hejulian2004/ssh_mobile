@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
+import 'dart:isolate';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../services/app_log_service.dart';
@@ -20,6 +23,7 @@ class DataProtectionService {
   // 加密数据的前缀标识，用于 isEncrypted 检测
   static const encryptedPrefix = 'ssh-mobile-v1:';
   static const encryptedBytesPrefix = 'ssh-mobile-bin-v1:';
+  static const _workerThreshold = 256 * 1024;
   static final List<int> _encryptedBytesPrefixBytes = utf8.encode(
     encryptedBytesPrefix,
   );
@@ -30,7 +34,9 @@ class DataProtectionService {
   // 因此显式关闭 usesDataProtectionKeychain
   final FlutterSecureStorage _secureStorage;
   final AesGcm _algorithm;
+  final bool _useWorkerCipher;
   SecretKey? _cachedKey; // 内存缓存，避免高频 Keychain 读取
+  Future<SecretKey>? _keyLoad;
 
   DataProtectionService._({
     FlutterSecureStorage? secureStorage,
@@ -40,7 +46,8 @@ class DataProtectionService {
            const FlutterSecureStorage(
              mOptions: MacOsOptions(usesDataProtectionKeychain: false),
            ),
-       _algorithm = algorithm ?? AesGcm.with256bits();
+       _algorithm = algorithm ?? AesGcm.with256bits(),
+       _useWorkerCipher = algorithm == null;
 
   @visibleForTesting
   DataProtectionService.forTesting({
@@ -110,46 +117,68 @@ class DataProtectionService {
     }
     try {
       final key = await _getOrCreateKey();
+      if (!kIsWeb && _useWorkerCipher && bytes.length >= _workerThreshold) {
+        return await compute(_encryptBinary, (
+          bytes: TransferableTypedData.fromList([bytes]),
+          key: key,
+          androidToken: _androidBinaryToken,
+        ));
+      }
       final secretBox = await _algorithm.encrypt(bytes, secretKey: key);
-      final payload = {
-        'n': base64Encode(secretBox.nonce),
-        'm': base64Encode(secretBox.mac.bytes),
-        'c': base64Encode(secretBox.cipherText),
-      };
-      final encoded =
-          '$encryptedBytesPrefix${base64Encode(utf8.encode(jsonEncode(payload)))}';
-      return Uint8List.fromList(utf8.encode(encoded));
-    } catch (e, stackTrace) {
+      return _encodeBinaryEnvelope(secretBox);
+    } catch (_, stackTrace) {
       AppLogService.instance.error(
         'Failed to encrypt bytes',
-        error: e,
         stackTrace: stackTrace,
       );
       rethrow;
     }
   }
 
-  Future<Uint8List> decryptBytes(Uint8List bytes) async {
-    if (!isEncryptedBytes(bytes)) return bytes;
-    final text = utf8.decode(bytes);
-    final body = text.substring(encryptedBytesPrefix.length);
-    if (body == '.') return Uint8List(0);
-
+  Future<Uint8List> decryptBytes(
+    Uint8List bytes, {
+    int? maxPlaintextBytes,
+  }) async {
+    if (maxPlaintextBytes != null && maxPlaintextBytes < 0) {
+      throw ArgumentError.value(maxPlaintextBytes, 'maxPlaintextBytes');
+    }
+    if (!isEncryptedBytes(bytes)) {
+      _checkPlaintextLength(bytes.length, maxPlaintextBytes);
+      return bytes;
+    }
     try {
-      final decoded = utf8.decode(base64Decode(body));
-      final payload = jsonDecode(decoded) as Map<String, dynamic>;
+      final offload = !kIsWeb && bytes.length >= _workerThreshold;
+      final cachedKey = _cachedKey;
+      if (offload && _useWorkerCipher && cachedKey != null) {
+        return await compute(_openBinaryEnvelope, (
+          bytes: TransferableTypedData.fromList([bytes]),
+          limit: maxPlaintextBytes,
+          key: cachedKey,
+          androidToken: _androidBinaryToken,
+        ));
+      }
+      final box = offload
+          ? await compute(_decodeLargeBinaryEnvelope, (
+              bytes: TransferableTypedData.fromList([bytes]),
+              limit: maxPlaintextBytes,
+            ))
+          : _decodeBinaryEnvelope(bytes, maxPlaintextBytes);
+      if (box == null) return Uint8List(0);
       final key = await _getOrCreateKey();
-      final box = SecretBox(
-        base64Decode(payload['c'] as String),
-        nonce: base64Decode(payload['n'] as String),
-        mac: Mac(base64Decode(payload['m'] as String)),
-      );
+      if (!kIsWeb &&
+          _useWorkerCipher &&
+          box.cipherText.length >= _workerThreshold) {
+        return await compute(_decryptBinary, (
+          box: box,
+          key: key,
+          androidToken: _androidBinaryToken,
+        ));
+      }
       final plaintext = await _algorithm.decrypt(box, secretKey: key);
-      return Uint8List.fromList(plaintext);
-    } catch (e, stackTrace) {
+      return _asBytes(plaintext);
+    } catch (_, stackTrace) {
       AppLogService.instance.error(
         'Failed to decrypt bytes',
-        error: e,
         stackTrace: stackTrace,
       );
       rethrow;
@@ -164,13 +193,24 @@ class DataProtectionService {
     return true;
   }
 
+  RootIsolateToken? get _androidBinaryToken =>
+      !kIsWeb && Platform.isAndroid ? RootIsolateToken.instance : null;
+
   /// 获取或创建 AES-256 密钥。
   /// 优先从内存缓存 _cachedKey 读，其次读 Keychain，
   /// 最后生成新密钥并存入 Keychain。
   Future<SecretKey> _getOrCreateKey() async {
     final existing = _cachedKey;
     if (existing != null) return existing;
+    final load = _keyLoad ??= _loadOrCreateKey();
+    try {
+      return await load;
+    } finally {
+      if (identical(_keyLoad, load)) _keyLoad = null;
+    }
+  }
 
+  Future<SecretKey> _loadOrCreateKey() async {
     try {
       final stored = await _secureStorage.read(key: _keyStorageKey);
       if (stored?.isNotEmpty == true) {
@@ -195,5 +235,143 @@ class DataProtectionService {
       );
       rethrow;
     }
+  }
+}
+
+const _androidBinaryCipher = MethodChannel('ssh_mobile/binary_data_cipher');
+const _androidCipherMaxBytes = 32 * 1024 * 1024;
+const _gcmTagBytes = 16;
+
+Future<Uint8List> _encryptBinary(
+  ({TransferableTypedData bytes, SecretKey key, RootIsolateToken? androidToken})
+  request,
+) async {
+  final bytes = request.bytes.materialize().asUint8List();
+  final token = request.androidToken;
+  if (token != null && bytes.length <= _androidCipherMaxBytes) {
+    BackgroundIsolateBinaryMessenger.ensureInitialized(token);
+    try {
+      final sealed = await _androidBinaryCipher
+          .invokeMapMethod<String, Uint8List>('seal', {
+            'key': _asBytes(await request.key.extractBytes()),
+            'bytes': bytes,
+          });
+      final combined = sealed?['combined'];
+      final nonce = sealed?['nonce'];
+      if (combined == null ||
+          combined.length != bytes.length + _gcmTagBytes ||
+          nonce == null ||
+          nonce.length != 12) {
+        throw StateError('Invalid binary cipher result.');
+      }
+      return _encodeBinaryEnvelope(
+        SecretBox(
+          Uint8List.sublistView(combined, 0, bytes.length),
+          nonce: nonce,
+          mac: Mac(Uint8List.sublistView(combined, bytes.length)),
+        ),
+      );
+    } on MissingPluginException {
+      // Some engines do not register the App's Android accelerator.
+    }
+  }
+  final box = await AesGcm.with256bits().encrypt(bytes, secretKey: request.key);
+  return _encodeBinaryEnvelope(box);
+}
+
+Future<Uint8List> _decryptBinary(
+  ({SecretBox box, SecretKey key, RootIsolateToken? androidToken}) request,
+) async {
+  final box = request.box;
+  final token = request.androidToken;
+  if (token != null &&
+      box.cipherText.length <= _androidCipherMaxBytes &&
+      box.nonce.length == 12 &&
+      box.mac.bytes.length == _gcmTagBytes) {
+    BackgroundIsolateBinaryMessenger.ensureInitialized(token);
+    try {
+      final plaintext = await _androidBinaryCipher
+          .invokeMethod<Uint8List>('open', {
+            'key': _asBytes(await request.key.extractBytes()),
+            'nonce': _asBytes(box.nonce),
+            'bytes': _asBytes(box.cipherText),
+            'tag': _asBytes(box.mac.bytes),
+          });
+      if (plaintext == null || plaintext.length != box.cipherText.length) {
+        throw StateError('Invalid binary cipher result.');
+      }
+      return plaintext;
+    } on MissingPluginException {
+      // Some engines do not register the App's Android accelerator.
+    }
+  }
+  return _asBytes(
+    await AesGcm.with256bits().decrypt(box, secretKey: request.key),
+  );
+}
+
+Future<Uint8List> _openBinaryEnvelope(
+  ({
+    TransferableTypedData bytes,
+    SecretKey key,
+    int? limit,
+    RootIsolateToken? androidToken,
+  })
+  request,
+) async {
+  final bytes = request.bytes.materialize().asUint8List();
+  final box = _decodeBinaryEnvelope(bytes, request.limit);
+  if (box == null) return Uint8List(0);
+  return _decryptBinary((
+    box: box,
+    key: request.key,
+    androidToken: request.androidToken,
+  ));
+}
+
+Uint8List _asBytes(List<int> bytes) =>
+    bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+
+Uint8List _encodeBinaryEnvelope(SecretBox box) {
+  final payload = {
+    'n': base64Encode(box.nonce),
+    'm': base64Encode(box.mac.bytes),
+    'c': base64Encode(box.cipherText),
+  };
+  // The fixed JSON keys and Base64 fields are ASCII. An exact-size encoding
+  // avoids the UTF-8 encoder's large scratch buffer before each Base64 pass.
+  final encoded = base64Encode(ascii.encode(jsonEncode(payload)));
+  return ascii.encode('${DataProtectionService.encryptedBytesPrefix}$encoded');
+}
+
+SecretBox? _decodeLargeBinaryEnvelope(
+  ({TransferableTypedData bytes, int? limit}) request,
+) => _decodeBinaryEnvelope(
+  request.bytes.materialize().asUint8List(),
+  request.limit,
+);
+
+SecretBox? _decodeBinaryEnvelope(Uint8List bytes, int? limit) {
+  final body = utf8.decode(
+    Uint8List.sublistView(
+      bytes,
+      DataProtectionService.encryptedBytesPrefix.length,
+    ),
+  );
+  if (body == '.') return null;
+  final payload =
+      jsonDecode(utf8.decode(base64Decode(body))) as Map<String, dynamic>;
+  final cipherText = base64Decode(payload['c'] as String);
+  _checkPlaintextLength(cipherText.length, limit);
+  return SecretBox(
+    cipherText,
+    nonce: base64Decode(payload['n'] as String),
+    mac: Mac(base64Decode(payload['m'] as String)),
+  );
+}
+
+void _checkPlaintextLength(int length, int? limit) {
+  if (limit != null && length > limit) {
+    throw const FormatException('Encrypted payload exceeds the size limit.');
   }
 }

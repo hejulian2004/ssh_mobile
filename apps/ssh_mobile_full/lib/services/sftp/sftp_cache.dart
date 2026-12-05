@@ -185,23 +185,9 @@ class SftpFileCache {
               return null;
             }
             try {
-              final plaintextLength = _encryptedPlaintextLength(encryptedBytes);
-              if (maxBytes != null && plaintextLength > maxBytes) {
-                await cachedFile.delete();
-                AppLogService.instance.warning(
-                  'SFTP cache entry exceeded the bounded plaintext limit',
-                  details: SftpLogSafety.details(
-                    operation: 'cache_plaintext_rejected',
-                    connectionId: connectionId,
-                    path: path,
-                    bytes: plaintextLength,
-                    maxBytes: maxBytes,
-                  ),
-                );
-                return null;
-              }
               final bytes = await DataProtectionService.instance.decryptBytes(
                 encryptedBytes,
+                maxPlaintextBytes: maxBytes,
               );
               AppLogService.instance.info(
                 'SFTP preview Cache hit',
@@ -233,27 +219,6 @@ class SftpFileCache {
       );
     }
     return null;
-  }
-
-  static int _encryptedPlaintextLength(Uint8List encryptedBytes) {
-    final text = utf8.decode(encryptedBytes);
-    final body = text.substring(
-      DataProtectionService.encryptedBytesPrefix.length,
-    );
-    if (body == '.') return 0;
-
-    final decoded = utf8.decode(base64Decode(body));
-    final payload = jsonDecode(decoded) as Map<String, dynamic>;
-    final encodedCiphertext = base64.normalize(payload['c'] as String);
-    if (encodedCiphertext.isEmpty) return 0;
-
-    var padding = 0;
-    if (encodedCiphertext.endsWith('==')) {
-      padding = 2;
-    } else if (encodedCiphertext.endsWith('=')) {
-      padding = 1;
-    }
-    return ((encodedCiphertext.length * 3) ~/ 4) - padding;
   }
 
   static Future<void> put(

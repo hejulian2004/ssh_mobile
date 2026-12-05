@@ -20,6 +20,12 @@ abstract interface class AiStoragePort {
   ConnectionConfig? getConnection(String id);
 
   Future<List<AiChatRecord>> loadAiChats();
+  Future<List<AiChatRecord>> loadAiChatSummaries();
+  Future<AiChatRecord?> loadAiChat(String id);
+  Future<Set<String>> searchAiChatHistory(
+    String query, {
+    required bool Function() isCurrent,
+  });
 
   Future<void> saveAiChat(AiChatRecord chat);
 

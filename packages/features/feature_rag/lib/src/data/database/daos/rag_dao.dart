@@ -22,6 +22,12 @@ class RagDao extends DatabaseAccessor<RagDatabase> with _$RagDaoMixin {
     required RagIndexMetadata index,
     required List<RagCacheMetadata> cacheEntries,
   }) async {
+    final encoded =
+        index.totalDocs == 0 &&
+            index.docLengths.isEmpty &&
+            index.invertedIndex.isEmpty
+        ? (docLengths: '{}', invertedIndex: '{}')
+        : await compute(_encodeRagIndex, index);
     await transaction(() async {
       await delete(ragCacheEntries).go();
       await delete(ragDocuments).go();
@@ -52,8 +58,8 @@ class RagDao extends DatabaseAccessor<RagDatabase> with _$RagDaoMixin {
           id: 'current',
           totalDocs: index.totalDocs,
           avgDocLength: index.avgDocLength,
-          docLengthsJson: jsonEncode(index.docLengths),
-          invertedIndexJson: jsonEncode(index.invertedIndex),
+          docLengthsJson: encoded.docLengths,
+          invertedIndexJson: encoded.invertedIndex,
           updatedAt: index.updatedAt,
         ),
       );
@@ -97,3 +103,10 @@ class RagDao extends DatabaseAccessor<RagDatabase> with _$RagDaoMixin {
     ragCacheEntries,
   )..where((row) => row.documentId.equals(documentId))).go();
 }
+
+({String docLengths, String invertedIndex}) _encodeRagIndex(
+  RagIndexMetadata index,
+) => (
+  docLengths: jsonEncode(index.docLengths),
+  invertedIndex: jsonEncode(index.invertedIndex),
+);
