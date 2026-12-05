@@ -7,14 +7,11 @@ extension AiChatGenerationActions on AiChatViewModel {
   }) async {
     final memoryChat = _chatById(chatId) ?? fallback;
     try {
-      final persistedChats = await _storageService.loadAiChats();
-      final persistedIndex = persistedChats.indexWhere(
-        (chat) => chat.id == chatId,
-      );
-      if (persistedIndex < 0) return memoryChat;
+      final persistedChat = await _storageService.loadAiChat(chatId);
+      if (persistedChat == null) return memoryChat;
       return const AiChatRunStateReconciler().reconcile(
         memoryChat: memoryChat,
-        persistedChat: persistedChats[persistedIndex],
+        persistedChat: persistedChat,
       );
     } catch (_) {
       AppLogService.instance.warning(

@@ -98,8 +98,8 @@ final class TerminalSessionViewModel extends ChangeNotifier {
     maxChars: _maxPendingTerminalWriteChars,
   );
   bool _terminalWriteScheduled = false;
-  DateTime _lastFlushTime = DateTime.fromMillisecondsSinceEpoch(0);
-  Timer? _throttleTimer;
+  int? _terminalFrameCallback;
+  Timer? _headlessTerminalTimer;
   bool _disposed = false;
 
   /// 页面字号下限，与 SSH 会话字号边界一致。
@@ -107,8 +107,9 @@ final class TerminalSessionViewModel extends ChangeNotifier {
 
   /// 页面字号上限，与 SSH 会话字号边界一致。
   static const double maxFontSize = SshSession.maxTerminalFontSize;
-  static const int _baseTerminalFlushChars = 12000;
-  static const int _highTerminalFlushChars = 40000;
+  static const int _terminalWriteChunkChars = 2048;
+  static const int _terminalFrameChars = 8192;
+  static const Duration _terminalFrameBudget = Duration(milliseconds: 4);
   static const int _terminalScrollbackLines = 4000;
   static const int _commandInputHistoryLimit = 100;
   static const int _maxPendingTerminalWriteChars = 200000;
@@ -124,7 +125,11 @@ final class TerminalSessionViewModel extends ChangeNotifier {
     _disposed = true;
     _changesSubscription?.cancel();
     _outputSubscription?.cancel();
-    _throttleTimer?.cancel();
+    final callback = _terminalFrameCallback;
+    if (callback != null) {
+      WidgetsBinding.instance.cancelFrameCallbackWithId(callback);
+    }
+    _headlessTerminalTimer?.cancel();
     _pendingTerminalWrites.clear();
     terminalController.dispose();
     terminalFocusNode.dispose();
@@ -452,27 +457,22 @@ final class TerminalSessionViewModel extends ChangeNotifier {
   void _queueTerminalWrite(String data) {
     if (_disposed || data.isEmpty) return;
     _pendingTerminalWrites.add(data);
+    _scheduleTerminalWrite();
+  }
+
+  void _scheduleTerminalWrite() {
     if (_terminalWriteScheduled) return;
-    final elapsed = DateTime.now().difference(_lastFlushTime).inMilliseconds;
-    final isHighFrequency =
-        elapsed < 50 || _pendingTerminalWrites.charCount > 2000;
     _terminalWriteScheduled = true;
-    if (isHighFrequency) {
-      _throttleTimer = Timer(const Duration(milliseconds: 25), () {
-        _throttleTimer = null;
+    try {
+      _terminalFrameCallback = WidgetsBinding.instance.scheduleFrameCallback((
+        _,
+      ) {
+        _terminalFrameCallback = null;
         _flushTerminalWrites();
       });
-    } else {
-      try {
-        WidgetsBinding.instance.scheduleFrameCallback(
-          (_) => _flushTerminalWrites(),
-        );
-      } catch (_) {
-        // The ViewModel also runs in headless/unit-test owners where no Flutter
-        // frame binding exists. A microtask retains batching without requiring
-        // UI initialization.
-        scheduleMicrotask(_flushTerminalWrites);
-      }
+    } catch (_) {
+      // Unit tests can drive the view model without a Flutter frame binding.
+      _headlessTerminalTimer = Timer(Duration.zero, _flushTerminalWrites);
     }
   }
 
@@ -482,30 +482,26 @@ final class TerminalSessionViewModel extends ChangeNotifier {
       _pendingTerminalWrites.clear();
       return;
     }
-    _throttleTimer?.cancel();
-    _throttleTimer = null;
+    _headlessTerminalTimer = null;
     _terminalWriteScheduled = false;
-    _lastFlushTime = DateTime.now();
     if (_pendingTerminalWrites.isEmpty) return;
     _clearTerminalSelection();
-    final buffer = StringBuffer();
-    final flushLimit = _pendingTerminalWrites.charCount > 15000
-        ? _highTerminalFlushChars
-        : _baseTerminalFlushChars;
-    final next = _pendingTerminalWrites.takeUpTo(flushLimit);
-    buffer.write(next);
-    final text = buffer.toString();
-    if (text.isNotEmpty) {
+    final elapsed = Stopwatch()..start();
+    var processed = 0;
+    while (_pendingTerminalWrites.isNotEmpty &&
+        processed < _terminalFrameChars &&
+        elapsed.elapsed < _terminalFrameBudget) {
+      final text = _pendingTerminalWrites.takeUpTo(
+        (_terminalFrameChars - processed).clamp(1, _terminalWriteChunkChars),
+      );
+      if (text.isEmpty) break;
       try {
         terminal.write(text);
       } catch (_) {}
+      processed += text.length;
     }
     if (_pendingTerminalWrites.isNotEmpty) {
-      _terminalWriteScheduled = true;
-      _throttleTimer = Timer(const Duration(milliseconds: 25), () {
-        _throttleTimer = null;
-        _flushTerminalWrites();
-      });
+      _scheduleTerminalWrite();
     }
   }
 

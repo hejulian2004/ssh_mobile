@@ -71,6 +71,36 @@ void main() {
     expect(metrics.last.id, 'metric-5');
   });
 
+  test(
+    'history summaries and search skip unrelated protected payloads',
+    () async {
+      final now = DateTime.utc(2026, 7, 1);
+      await repository.saveChat(_chatRecord(1, now));
+      await repository.saveChat(
+        _chatRecord(2, now.add(const Duration(seconds: 1))),
+      );
+
+      final summaries = await repository.loadChatSummaries();
+      expect(summaries.map((chat) => chat.id), ['chat-2', 'chat-1']);
+      expect(summaries.every((chat) => chat.messages.isEmpty), isTrue);
+      expect(protection.decryptCalls, 0);
+
+      final matches = await repository.searchChatHistory(
+        'FIRST 2',
+        isCurrent: () => true,
+      );
+      expect(matches, {'chat-2'});
+      expect(protection.decryptCalls, inInclusiveRange(3, 4));
+
+      final chat = await repository.loadChat('chat-1');
+      expect(chat?.messages.map((message) => message.text), [
+        'first 1',
+        'second 1',
+      ]);
+      expect(await repository.loadChat('missing'), isNull);
+    },
+  );
+
   test('repository encrypts AI chat fields before writing them', () async {
     const secret = 'SECRET_AI_MARKER_20260621';
     final now = DateTime.utc(2026, 6, 21, 3);

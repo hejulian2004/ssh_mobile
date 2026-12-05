@@ -14,6 +14,34 @@ import 'package:feature_rag/feature_rag.dart';
 import '../fakes/rag_test_fakes.dart';
 
 void main() {
+  test('a failed import does not expose uncommitted documents', () async {
+    final directory = await Directory.systemTemp.createTemp('rag-commit-test-');
+    addTearDown(() => directory.delete(recursive: true));
+    final repository = _FailingImportRepository();
+    final service = RagService(
+      repository: repository,
+      settings: FakeRagSettings(),
+      logger: RecordingRagLogger(),
+      cacheStore: RagCacheStore(directoryFactory: () async => directory),
+    );
+    addTearDown(service.close);
+    await service.init();
+
+    final operation = service.addDocument(
+      name: 'notes.txt',
+      bytes: 'One synthetic note'.codeUnits,
+      mimeType: 'text/plain',
+    );
+    final failure = expectLater(operation, throwsStateError);
+    await repository.saving.future;
+    final published = service.documents;
+    repository.fail.complete();
+    await failure;
+
+    expect(published, isEmpty);
+    expect(service.documents, isEmpty);
+    expect(await service.retrieve('synthetic'), isEmpty);
+  });
   test('module owns rag database and service lifecycle', () async {
     final cacheDirectory = await Directory.systemTemp.createTemp(
       'rag-module-test-',
@@ -45,9 +73,37 @@ void main() {
     expect(results, isNotEmpty);
     expect(results.first.documentName, 'ops.txt');
 
+    await module.service.init(force: true);
+    expect(
+      (await module.service.retrieve('kubectl')).single.documentId,
+      document.id,
+    );
+
+    await expectLater(
+      module.service.addDocument(
+        name: 'empty.pdf',
+        bytes: '%PDF-1.5\n%%EOF'.codeUnits,
+        mimeType: 'application/pdf',
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      (await module.service.retrieve('kubectl')).single.documentId,
+      document.id,
+    );
+
+    final other = await module.service.addDocument(
+      name: 'other.txt',
+      bytes: 'Synthetic backup documentation.'.codeUnits,
+      mimeType: 'text/plain',
+    );
     await module.service.deleteDocument(document.id);
-    expect(module.service.documents, isEmpty);
+    expect(module.service.documents.single.id, other.id);
     expect(await module.service.retrieve('kubectl'), isEmpty);
+    expect(
+      (await module.service.retrieve('backup')).single.documentId,
+      other.id,
+    );
 
     await module.dispose();
     await module.dispose();
@@ -175,6 +231,33 @@ void main() {
     settings.dispose();
     await cacheDirectory.delete(recursive: true);
   });
+}
+
+final class _FailingImportRepository implements RagRepository {
+  final saving = Completer<void>();
+  final fail = Completer<void>();
+
+  @override
+  Future<RagRepositorySnapshot> loadSnapshot() async =>
+      const RagRepositorySnapshot(documents: [], index: null, cacheEntries: []);
+
+  @override
+  Future<void> saveState({
+    required List<RagDocumentMetadata> documents,
+    required RagIndexMetadata index,
+    required List<RagCacheMetadata> cacheEntries,
+  }) async {
+    if (documents.isEmpty) return;
+    saving.complete();
+    await fail.future;
+    throw StateError('synthetic persistence failure');
+  }
+
+  @override
+  Future<void> updateCacheEntry(RagCacheMetadata entry) async {}
+
+  @override
+  Future<void> deleteCacheEntry(String documentId) async {}
 }
 
 final class _GatedRagEmbedding implements RagEmbeddingPort {

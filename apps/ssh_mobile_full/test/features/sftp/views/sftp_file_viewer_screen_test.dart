@@ -183,6 +183,69 @@ final sample = '[fenced](https://code.example/fenced)';
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('large Markdown and its source build only viewport blocks', (
+    tester,
+  ) async {
+    final markdown = List.generate(
+      220,
+      (index) =>
+          '## Section $index\r\n\r\n${List.filled(25, 'sample word').join(' ')}\r\n\r\n',
+    ).join();
+    final settings = _TestAppSettings(language: SftpLanguage.english);
+    addTearDown(settings.dispose);
+    var reads = 0;
+    await tester.pumpWidget(
+      _viewerHost(
+        settings: settings,
+        entry: _entry(name: 'long.md'),
+        readBytes: (_, _, {required bool bypassCache}) async {
+          reads++;
+          return utf8.encode(markdown);
+        },
+      ),
+    );
+    await _openViewer(tester);
+
+    final firstBlocks = tester.widgetList<GptMarkdown>(
+      find.byType(GptMarkdown),
+    );
+    expect(firstBlocks, isNotEmpty);
+    expect(
+      firstBlocks.every((block) => block.data.length < markdown.length),
+      isTrue,
+    );
+    expect(
+      firstBlocks.any((block) => block.data.contains('Section 219')),
+      isFalse,
+    );
+    await tester.tap(find.byKey(const ValueKey('sftp-viewer-mode-source')));
+    await tester.pump();
+    expect(find.byType(ListView), findsOneWidget);
+    expect(find.textContaining('Section 0'), findsWidgets);
+    expect(find.textContaining('Section 219'), findsNothing);
+    expect(reads, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('long plaintext chunks keep a surrogate pair intact', (
+    tester,
+  ) async {
+    final first = List.filled(4095, 'x').join();
+    final settings = _TestAppSettings(language: SftpLanguage.english);
+    addTearDown(settings.dispose);
+    await tester.pumpWidget(
+      _viewerHost(
+        settings: settings,
+        entry: _entry(name: 'long.log'),
+        readBytes: (_, _, {required bool bypassCache}) async =>
+            utf8.encode('$first🚀-tail'),
+      ),
+    );
+    await _openViewer(tester);
+    expect(find.text(first), findsOneWidget);
+    expect(find.byType(ListView), findsOneWidget);
+  });
+
   testWidgets('unsupported file never starts a remote read', (tester) async {
     final settings = _TestAppSettings(language: SftpLanguage.english);
     addTearDown(settings.dispose);

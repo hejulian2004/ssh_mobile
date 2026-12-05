@@ -46,6 +46,8 @@ flutter test
 - 依赖：`ai_agent_core`、`app_core`、`app_ui`、`connection_core`、`feature_playbook`、`ssh_core`、
   Flutter/Provider、Drift 和 AI 直接插件。
 - 数据库：`AiModule` 独占 `ai.db`，正文/trace/metrics 等敏感字段写入前加密。
+- 历史面板通过 `AiStoragePort` 读取会话摘要，按 ID 加载会话正文。正文搜索
+  按批读取并解密正文和上下文列，查询结束后仅保留命中的 ID。
 - 生命周期与资源 Owner：Module 负责数据库/Repository 并阻止初始化迟到复活；Route
   Scope 负责 AI 页面 ViewModel、生成取消/收敛屏障、Stream、Timer 和 Controller；
   AppRuntime 负责注入的 App Ports。

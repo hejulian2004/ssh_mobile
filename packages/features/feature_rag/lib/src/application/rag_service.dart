@@ -4,11 +4,14 @@
 // RagRepository，正文/向量写入 RagCacheStore。这样数据库、缓存和 AI 能力
 // 的生命周期都能由 RagModule 明确管理。
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../data/cache/rag_cache_codec.dart';
 import '../data/cache/rag_cache_store.dart';
 import '../data/repositories/rag_repository.dart';
 import '../domain/rag_models.dart';
@@ -19,6 +22,7 @@ import '../processing/text_chunker.dart';
 import '../processing/vector_search_utils.dart';
 
 part 'rag_retrieval.dart';
+part 'rag_worker.dart';
 
 /// RAG Service 的业务边界和并发安全实现。
 final class RagService extends ChangeNotifier
@@ -52,7 +56,7 @@ final class RagService extends ChangeNotifier
   @override
   final RagEmbeddingFactory _embeddingClientFactory;
   @override
-  final Bm25SearchEngine _searchEngine = Bm25SearchEngine();
+  final _RagWorker _worker = _RagWorker();
   @override
   final List<RagDocumentMetadata> _documents = [];
   @override
@@ -63,7 +67,7 @@ final class RagService extends ChangeNotifier
   bool _isInitialized = false;
   bool _disposed = false;
   bool _notifierDisposed = false;
-  final Set<Future<void>> _operations = <Future<void>>{};
+  Future<void> _operationTail = Future<void>.value();
   Future<void>? _closeFuture;
 
   /// 当前已保存的文档元数据；列表副本防止 UI 绕过 Service 修改状态。
@@ -74,42 +78,47 @@ final class RagService extends ChangeNotifier
   bool get isInitialized => _isInitialized;
 
   /// 幂等初始化数据库快照；force 只重新加载当前 rag.db，不读取旧文件。
-  @override
   Future<void> init({bool force = false}) {
     _ensureNotDisposed();
-    if (force) {
-      _initFuture = null;
-      _isInitialized = false;
+    if (!force && _isInitialized && !_worker.failed) {
+      return Future<void>.value();
     }
-    return _initFuture ??= _initialize();
+    return _initFuture ??= _trackOperation(() async {
+      try {
+        await (force ? _initialize() : _initializeIfNeeded());
+      } finally {
+        _initFuture = null;
+      }
+    });
   }
+
+  @override
+  Future<void> _initializeIfNeeded() =>
+      _isInitialized && !_worker.failed ? Future<void>.value() : _initialize();
 
   Future<void> _initialize() async {
     _setLoading(true);
     try {
       final snapshot = await _repository.loadSnapshot();
+      final entries = {
+        for (final entry in snapshot.cacheEntries) entry.documentId: entry,
+      };
+      final evicted = await _evictableEntries(entries);
+      final index = snapshot.index;
+      if (evicted.isNotEmpty || index == null) {
+        final rebuilt = await _rebuildIndex(entries.values);
+        await _saveState(snapshot.documents, rebuilt, entries);
+        await _deleteCacheEntries(evicted);
+      } else if (index.totalDocs > 0 || _worker.started) {
+        await _worker.run<void>(_RagTask.restore, index);
+      }
       _documents
         ..clear()
         ..addAll(snapshot.documents);
       _cacheEntries
         ..clear()
-        ..addEntries(
-          snapshot.cacheEntries.map(
-            (entry) => MapEntry(entry.documentId, entry),
-          ),
-        );
-
-      _searchEngine.clear();
-      final index = snapshot.index;
-      if (index != null) {
-        _searchEngine.loadFromJson({...index.toJson(), 'chunks': const {}});
-      }
-
-      final cacheChanged = await _evictExpiredAndOversized();
-      if (cacheChanged || index == null) {
-        await _rebuildIndexFromCache();
-        await _persistState();
-      }
+        ..addAll(entries);
+      _worker.failed = false;
       _isInitialized = true;
       _logger.info(
         'RAG service initialized',
@@ -122,7 +131,6 @@ final class RagService extends ChangeNotifier
         stackTrace: stackTrace,
       );
       _isInitialized = false;
-      _initFuture = null;
       rethrow;
     } finally {
       _setLoading(false);
@@ -143,7 +151,7 @@ final class RagService extends ChangeNotifier
     required List<int> bytes,
     required String mimeType,
   }) async {
-    await init();
+    await _initializeIfNeeded();
     _ensureNotDisposed();
     if (bytes.length > _cacheStore.policy.maxSourceBytes) {
       throw ArgumentError('文档大小超过 RAG 缓存允许的上限。');
@@ -153,25 +161,16 @@ final class RagService extends ChangeNotifier
     final documentId = const Uuid().v4();
     RagCacheMetadata? cacheEntry;
     try {
-      final text = _extractText(name: name, bytes: bytes, mimeType: mimeType);
-      if (text.trim().isEmpty) {
-        throw ArgumentError('未在文档中提取到有效文本内容。');
-      }
-      if (text.length > maxExtractedTextChars) {
-        throw ArgumentError('文档提取文本超过 RAG 允许的上限。');
-      }
-
-      final chunks = TextChunker.split(
-        text: text,
+      final chunks = await _worker.run<List<RagChunk>>(_RagTask.extract, (
         documentId: documentId,
-        documentName: name,
-        chunkSize: 600,
-        chunkOverlap: 120,
-      );
-      if (chunks.isEmpty) throw StateError('文本切块失败。');
-      if (chunks.length > maxChunksPerDocument) {
-        throw ArgumentError('文档分块数量超过 RAG 允许的上限。');
-      }
+        name: name,
+        mimeType: mimeType,
+        bytes: kIsWeb
+            ? bytes
+            : TransferableTypedData.fromList([
+                if (bytes is Uint8List) bytes else Uint8List.fromList(bytes),
+              ]),
+      ));
 
       await _attachEmbeddings(chunks);
       cacheEntry = await _cacheStore.write(
@@ -187,16 +186,21 @@ final class RagService extends ChangeNotifier
         chunkCount: chunks.length,
       );
 
+      final documents = [..._documents, metadata];
+      final entries = {..._cacheEntries, documentId: cacheEntry};
+      final evicted = await _evictableEntries(entries);
+      final index = evicted.isEmpty
+          ? await _worker.run<RagIndexMetadata>(
+              _RagTask.add,
+              await _cacheStore.sourceFor(cacheEntry),
+            )
+          : await _rebuildIndex(entries.values);
+      await _saveState(documents, index, entries);
       _documents.add(metadata);
-      _cacheEntries[documentId] = cacheEntry;
-      _searchEngine.addChunks(chunks);
-      _searchEngine.chunks.clear();
-      await _persistState();
-      final cacheChanged = await _evictExpiredAndOversized();
-      if (cacheChanged) {
-        await _rebuildIndexFromCache();
-        await _persistState();
-      }
+      _cacheEntries
+        ..clear()
+        ..addAll(entries);
+      await _deleteCacheEntries(evicted);
 
       _logger.info(
         'RAG document added successfully',
@@ -204,10 +208,9 @@ final class RagService extends ChangeNotifier
       );
       return metadata;
     } catch (error, stackTrace) {
-      if (cacheEntry != null) await _cacheStore.delete(cacheEntry);
-      _documents.removeWhere((document) => document.id == documentId);
-      _cacheEntries.remove(documentId);
-      await _rebuildIndexFromCache();
+      if (cacheEntry != null) await _deleteCacheEntries([cacheEntry]);
+      // The worker may have staged changes. Reopen the committed index on retry.
+      _isInitialized = false;
       _logger.error(
         'RAG add document failed',
         error: error,
@@ -225,20 +228,26 @@ final class RagService extends ChangeNotifier
       _trackOperation(() => _deleteDocument(documentId));
 
   Future<void> _deleteDocument(String documentId) async {
-    await init();
+    await _initializeIfNeeded();
     _ensureNotDisposed();
     _setLoading(true);
     try {
-      final entry = _cacheEntries.remove(documentId);
-      if (entry != null) await _cacheStore.delete(entry);
-      _documents.removeWhere((document) => document.id == documentId);
-      await _rebuildIndexFromCache();
-      await _persistState();
+      final documents = _documents
+          .where((doc) => doc.id != documentId)
+          .toList();
+      final entries = {..._cacheEntries};
+      final entry = entries.remove(documentId);
+      final index = await _rebuildIndex(entries.values);
+      await _saveState(documents, index, entries);
+      _documents.removeWhere((doc) => doc.id == documentId);
+      _cacheEntries.remove(documentId);
+      if (entry != null) await _deleteCacheEntries([entry]);
       _logger.info(
         'RAG document deleted successfully',
         details: 'docId=$documentId',
       );
     } catch (error, stackTrace) {
+      _isInitialized = false;
       _logger.error(
         'RAG delete document failed',
         error: error,
@@ -256,6 +265,7 @@ final class RagService extends ChangeNotifier
     if (_notifierDisposed) return;
     _notifierDisposed = true;
     _disposed = true;
+    _worker.close();
     _initFuture = null;
     _documents.clear();
     _cacheEntries.clear();
@@ -268,42 +278,16 @@ final class RagService extends ChangeNotifier
 
   Future<void> _closeResources() async {
     _disposed = true;
-    final initializing = _initFuture;
-    if (initializing != null) {
-      try {
-        await initializing;
-      } catch (_) {
-        // The initialization caller retains its original failure.
-      }
-    }
-    while (_operations.isNotEmpty) {
-      await Future.wait<void>(List.of(_operations));
-    }
+    await _operationTail;
     dispose();
   }
 
   @override
   Future<T> _trackOperation<T>(Future<T> Function() action) {
     _ensureNotDisposed();
-    final operation = action();
-    late final Future<void> barrier;
-    barrier = operation
-        .then<void>((_) {}, onError: (_, _) {})
-        .whenComplete(() => _operations.remove(barrier));
-    _operations.add(barrier);
+    final operation = _operationTail.then((_) => action());
+    _operationTail = operation.then<void>((_) {}, onError: (_, _) {});
     return operation;
-  }
-
-  String _extractText({
-    required String name,
-    required List<int> bytes,
-    required String mimeType,
-  }) {
-    final lowerName = name.toLowerCase();
-    if (lowerName.endsWith('.pdf') || mimeType == 'application/pdf') {
-      return PdfTextExtractor.extractText(bytes);
-    }
-    return utf8.decode(bytes, allowMalformed: true);
   }
 
   Future<void> _attachEmbeddings(List<RagChunk> chunks) async {
@@ -362,22 +346,72 @@ final class RagService extends ChangeNotifier
     }
   }
 
-  Future<void> _persistState() => _repository.saveState(
-    documents: _documents,
-    index: _indexMetadata(),
-    cacheEntries: _cacheEntries.values.toList(),
+  Future<void> _saveState(
+    List<RagDocumentMetadata> documents,
+    RagIndexMetadata index,
+    Map<String, RagCacheMetadata> entries,
+  ) => _repository.saveState(
+    documents: documents,
+    index: index,
+    cacheEntries: entries.values.toList(),
   );
 
-  RagIndexMetadata _indexMetadata() => RagIndexMetadata(
-    totalDocs: _searchEngine.totalDocs,
-    avgDocLength: _searchEngine.avgDocLength,
-    docLengths: Map<String, int>.from(_searchEngine.docLengths),
-    invertedIndex: {
-      for (final entry in _searchEngine.invertedIndex.entries)
-        entry.key: Map<String, int>.from(entry.value),
-    },
-    updatedAt: DateTime.now(),
-  );
+  Future<RagIndexMetadata> _rebuildIndex(
+    Iterable<RagCacheMetadata> entries,
+  ) async {
+    if (entries.isEmpty) {
+      if (_worker.started) await _worker.run<void>(_RagTask.restore, null);
+      return RagIndexMetadata(
+        totalDocs: 0,
+        avgDocLength: 0,
+        docLengths: const {},
+        invertedIndex: const {},
+        updatedAt: DateTime.now(),
+      );
+    }
+    return _worker.run<RagIndexMetadata>(_RagTask.rebuild, [
+      for (final entry in entries) await _cacheStore.sourceFor(entry),
+    ]);
+  }
+
+  Future<List<RagCacheMetadata>> _evictableEntries(
+    Map<String, RagCacheMetadata> entries,
+  ) async {
+    final evicted = <RagCacheMetadata>[];
+    final now = DateTime.now();
+    final ordered = entries.values.toList()
+      ..sort((a, b) => a.lastAccessedAt.compareTo(b.lastAccessedAt));
+    var retainedBytes = 0;
+    for (final entry in ordered) {
+      if (entry.expiresAt.isBefore(now) || !await _cacheStore.exists(entry)) {
+        entries.remove(entry.documentId);
+        evicted.add(entry);
+      } else {
+        retainedBytes += entry.sizeBytes;
+      }
+    }
+    for (final entry in ordered) {
+      if (retainedBytes <= _cacheStore.policy.maxTotalBytes) break;
+      if (entries.remove(entry.documentId) == null) continue;
+      retainedBytes -= entry.sizeBytes;
+      evicted.add(entry);
+    }
+    return evicted;
+  }
+
+  Future<void> _deleteCacheEntries(Iterable<RagCacheMetadata> entries) async {
+    for (final entry in entries) {
+      try {
+        await _cacheStore.delete(entry);
+      } catch (error, stackTrace) {
+        _logger.error(
+          'RAG cache cleanup failed',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    }
+  }
 
   void _setLoading(bool value) {
     if (_disposed) return;

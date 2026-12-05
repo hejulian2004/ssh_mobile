@@ -8,6 +8,7 @@ export 'src/theme/app_spacing.dart';
 export 'src/theme/app_theme.dart';
 export 'src/theme/app_ui_component_theme.dart';
 export 'src/theme/app_typography.dart';
+export 'src/utils/markdown_blocks.dart';
 export 'src/utils/responsive.dart';
 export 'src/widgets/app_card.dart';
 export 'src/widgets/app_card_atoms.dart';

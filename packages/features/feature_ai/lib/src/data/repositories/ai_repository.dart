@@ -26,6 +26,12 @@ abstract interface class AgentTraceRepository {
 /// AI 数据库 Repository 公共契约。
 abstract interface class AiRepository implements AgentTraceRepository {
   Future<List<AiChatRecord>> loadChats();
+  Future<List<AiChatRecord>> loadChatSummaries();
+  Future<AiChatRecord?> loadChat(String id);
+  Future<Set<String>> searchChatHistory(
+    String query, {
+    required bool Function() isCurrent,
+  });
 
   Future<void> saveChat(AiChatRecord chat);
 
@@ -64,6 +70,71 @@ final class DriftAiRepository implements AiRepository {
   Future<List<AiChatRecord>> loadChats() async {
     final rows = await _database.aiChatDao.loadChats();
     return List.unmodifiable([for (final row in rows) await _chatFromRow(row)]);
+  }
+
+  @override
+  Future<List<AiChatRecord>> loadChatSummaries() async {
+    final rows = await _database.aiChatDao.loadChatSummaries();
+    return List.unmodifiable(rows.map((row) => _chatRecord(row, const [])));
+  }
+
+  @override
+  Future<AiChatRecord?> loadChat(String id) async {
+    final dao = _database.aiChatDao;
+    final row = await dao.loadChat(id);
+    if (row == null) return null;
+    final messages = await dao.loadMessagesForChat(id);
+    return _chatFromRow(db.AiChatWithMessages(chat: row, messages: messages));
+  }
+
+  @override
+  Future<Set<String>> searchChatHistory(
+    String query, {
+    required bool Function() isCurrent,
+  }) async {
+    final term = query.toLowerCase();
+    final matches = <String>{};
+    final summaries = await _database.aiChatDao.loadChatSummaries();
+    for (final chat in summaries) {
+      if (!isCurrent()) return const {};
+      if (chat.title.toLowerCase().contains(term) ||
+          await _bodyMatches(chat.id, term, isCurrent)) {
+        matches.add(chat.id);
+      }
+      // Yield between conversations even when protection resolves immediately.
+      await Future<void>.delayed(Duration.zero);
+    }
+    return isCurrent() ? matches : const {};
+  }
+
+  Future<bool> _bodyMatches(
+    String id,
+    String term,
+    bool Function() isCurrent,
+  ) async {
+    const pageSize = 16;
+    String? afterId;
+    while (isCurrent()) {
+      final page = await _database.aiChatDao.loadSearchPage(
+        id,
+        limit: pageSize,
+        afterId: afterId,
+      );
+      for (final row in page) {
+        if (!isCurrent()) return false;
+        final text = await _protection.decrypt(row.text);
+        if (text.toLowerCase().contains(term)) return true;
+        final context = row.context;
+        if (context != null &&
+            (await _protection.decrypt(context)).toLowerCase().contains(term)) {
+          return true;
+        }
+      }
+      if (page.length < pageSize) return false;
+      afterId = page.last.id;
+      await Future<void>.delayed(Duration.zero);
+    }
+    return false;
   }
 
   @override
@@ -222,19 +293,22 @@ final class DriftAiRepository implements AiRepository {
     return result;
   }
 
-  Future<AiChatRecord> _chatFromRow(db.AiChatWithMessages row) async {
-    final assistantAt = row.chat.approvedPlanAssistantCreatedAt;
-    final approvedAt = row.chat.approvedPlanApprovedAt;
-    return AiChatRecord(
-      id: row.chat.id,
-      title: row.chat.title,
-      model: row.chat.model,
-      messages: [
+  Future<AiChatRecord> _chatFromRow(db.AiChatWithMessages row) async =>
+      _chatRecord(row.chat, [
         for (final message in row.messages) await _messageFromRow(message),
-      ],
-      createdAt: _fromDbMillis(row.chat.createdAt),
-      updatedAt: _fromDbMillis(row.chat.updatedAt),
-      planMode: row.chat.planMode,
+      ]);
+
+  AiChatRecord _chatRecord(db.AiChat row, List<AiChatMessageRecord> messages) {
+    final assistantAt = row.approvedPlanAssistantCreatedAt;
+    final approvedAt = row.approvedPlanApprovedAt;
+    return AiChatRecord(
+      id: row.id,
+      title: row.title,
+      model: row.model,
+      messages: messages,
+      createdAt: _fromDbMillis(row.createdAt),
+      updatedAt: _fromDbMillis(row.updatedAt),
+      planMode: row.planMode,
       approvedPlan: assistantAt == null || approvedAt == null
           ? null
           : AiApprovedPlanRef(

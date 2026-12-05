@@ -160,7 +160,7 @@ void main() {
 
         // Load history and select the chat
         await tester.runAsync(viewModel.loadHistoryChatsIfNeeded);
-        viewModel.selectChat(testChat.id);
+        await tester.runAsync(() => viewModel.selectChat(testChat.id));
 
         // Pump and settle to let the chat messages render
         await tester.pumpAndSettle();

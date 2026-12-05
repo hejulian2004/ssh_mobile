@@ -241,6 +241,9 @@ class AiChatViewModel extends ChangeNotifier {
   List<AiChatRecord> _chats = const [];
   List<AiChatRecord> _savedHistoryChats = const [];
   String? _activeChatId;
+  final Set<String> _unloadedHistoryIds = {};
+  String? _loadingHistoryId;
+  int _historySelection = 0;
 
   // 操作状态
   bool _loading = true;
@@ -341,7 +344,7 @@ class AiChatViewModel extends ChangeNotifier {
   List<AiChatRecord> get chats => _chats;
   List<AiChatRecord> get savedHistoryChats => _savedHistoryChats;
   String? get activeChatId => _activeChatId;
-  bool get loading => _loading;
+  bool get loading => _loading || _loadingHistoryId != null;
   bool get initialDraftFailed => _initialDraftFailed;
   bool get historyLoading => _historyLoading;
   bool get sending => _sending;
@@ -379,10 +382,13 @@ class AiChatViewModel extends ChangeNotifier {
   Stream<void> get scrollRequests => _scrollRequests.stream;
 
   AiChatRecord? get activeChat {
+    if (_unloadedHistoryIds.contains(_activeChatId)) return null;
     for (final chat in _chats) {
       if (chat.id == _activeChatId) return chat;
     }
-    return _chats.isEmpty ? null : _chats.first;
+    return _chats
+        .where((chat) => !_unloadedHistoryIds.contains(chat.id))
+        .firstOrNull;
   }
 
   set toolsExpanded(bool value) {
