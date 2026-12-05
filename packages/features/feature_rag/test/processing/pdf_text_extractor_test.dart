@@ -67,4 +67,24 @@ void main() {
 
     expect(PdfTextExtractor.extractText(bytes), contains('hello bounded pdf'));
   });
+
+  test('decodes UTF-16BE text with a byte-order mark', () {
+    final compressed = ZLibEncoder().encode(<int>[
+      0x28,
+      0xFE,
+      0xFF,
+      0x4E,
+      0x2D,
+      0x65,
+      0x87,
+      0x29,
+    ]);
+    final bytes = <int>[
+      ...'%PDF-1.7\nstream\n'.codeUnits,
+      ...compressed,
+      ...'\nendstream'.codeUnits,
+    ];
+
+    expect(PdfTextExtractor.extractText(bytes), '中文');
+  });
 }

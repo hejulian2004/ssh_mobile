@@ -65,14 +65,86 @@ extension SettingsOps on AppAiStorageAdapter {
   /// 加载 AI 连接设置（baseUrl、model、timeout 等），
   /// 各字段为空时返回合理的默认值。
   Future<AiConnectionSettings> loadAiConnectionSettings() async {
-    final baseUrl = _prefs
-        ?.getString(AppAiStorageAdapter._aiBaseUrlKey)
-        ?.trim();
-    final model = _prefs?.getString(AppAiStorageAdapter._aiModelKey)?.trim();
-    final helperModel =
-        _prefs?.getString(AppAiStorageAdapter._aiHelperModelKey)?.trim() ?? '';
-    final auditModel =
-        _prefs?.getString(AppAiStorageAdapter._aiAuditModelKey)?.trim() ?? '';
+    final model = _readAiModelPreferences();
+    final webSearchEngine = AiWebSearchEngine.normalize(
+      _prefs?.getString(AppAiStorageAdapter._aiWebSearchEngineKey),
+    );
+    final quarkSearchEndpoint =
+        _prefs
+            ?.getString(AppAiStorageAdapter._aiQuarkSearchEndpointKey)
+            ?.trim() ??
+        'https://dashscope.aliyuncs.com/api/v1/services/search/quark';
+    final credentials = await _loadAiCredentialMetadata();
+    final prompts = _readAiPromptPreferences();
+    final apiFormatStr = _prefs?.getString(AppAiStorageAdapter._aiApiFormatKey);
+    final apiFormat = LlmApiFormat.fromValue(apiFormatStr);
+    final timeoutSeconds = await getAiRequestTimeoutSeconds();
+    final webSearchEnabled =
+        _prefs?.getBool(AppAiStorageAdapter._aiWebSearchEnabledKey) ?? true;
+    final webSearchMaxResults = AiWebSearchMaxResults.normalize(
+      _prefs?.getInt(AppAiStorageAdapter._aiWebSearchMaxResultsKey),
+    );
+    final limits = _readAiRuntimeLimits();
+    return AiConnectionSettings(
+      baseUrl: model.baseUrl,
+      model: model.model,
+      helperModel: model.helperModel,
+      auditModel: model.auditModel,
+      modelFallbackPolicy: model.modelFallbackPolicy,
+      contextWindowTokens: AiContextWindowSize.normalize(model.contextWindow),
+      timeoutSeconds: timeoutSeconds,
+      deepSeekThinkingEnabled: model.thinkingEnabled,
+      deepSeekReasoningEffort: model.reasoningEffort,
+      openAiReasoningEffort: model.openAiReasoningEffort,
+      webSearchEnabled: webSearchEnabled,
+      webSearchMaxResults: webSearchMaxResults,
+      webSearchEngine: webSearchEngine,
+      quarkSearchEndpoint: quarkSearchEndpoint,
+      hasQuarkApiKey: credentials.hasQuarkApiKey,
+      multiAgentEnabled: limits.multiAgentEnabled,
+      multiAgentMaxAgents: limits.multiAgentMaxAgents,
+      postToolReviewEnabled: limits.postToolReviewEnabled,
+      toolCallBudget: limits.toolCallBudget,
+      agentLoopMode: limits.agentLoopMode,
+      maxImageSizeBytes: limits.maxImageSizeBytes,
+      maxFileSizeBytes: limits.maxFileSizeBytes,
+      hasApiKey: credentials.hasApiKey,
+      activeApiKeyId: credentials.activeApiKeyId,
+      activeApiKeyMasked: credentials.activeApiKeyMasked,
+      useCustomPrompts: prompts.useCustomPrompts,
+      customSystemPrompt: prompts.customSystemPrompt,
+      customPlannerPrompt: prompts.customPlannerPrompt,
+      customOperatorPrompt: prompts.customOperatorPrompt,
+      customExplorePrompt: prompts.customExplorePrompt,
+      customReviewerPrompt: prompts.customReviewerPrompt,
+      customSummarizerPrompt: prompts.customSummarizerPrompt,
+      customCoordinatorPrompt: prompts.customCoordinatorPrompt,
+      apiFormat: apiFormat,
+    );
+  }
+
+  ({
+    String baseUrl,
+    String model,
+    String helperModel,
+    String auditModel,
+    String modelFallbackPolicy,
+    int? contextWindow,
+    bool thinkingEnabled,
+    String reasoningEffort,
+    String openAiReasoningEffort,
+  })
+  _readAiModelPreferences() {
+    final baseUrl = _readAiModelText(
+      AppAiStorageAdapter._aiBaseUrlKey,
+      fallback: 'https://api.deepseek.com',
+    );
+    final model = _readAiModelText(
+      AppAiStorageAdapter._aiModelKey,
+      fallback: 'deepseek-v4-flash',
+    );
+    final helperModel = _readAiModelText(AppAiStorageAdapter._aiHelperModelKey);
+    final auditModel = _readAiModelText(AppAiStorageAdapter._aiAuditModelKey);
     final modelFallbackPolicy = AgentModelFallbackPolicy.normalize(
       _prefs?.getString(AppAiStorageAdapter._aiModelFallbackPolicyKey),
     );
@@ -88,96 +160,119 @@ extension SettingsOps on AppAiStorageAdapter {
     final openAiReasoningEffort = OpenAiReasoningEffort.normalize(
       _prefs?.getString(AppAiStorageAdapter._aiOpenAiReasoningEffortKey),
     );
-    final webSearchEngine = AiWebSearchEngine.normalize(
-      _prefs?.getString(AppAiStorageAdapter._aiWebSearchEngineKey),
+    return (
+      baseUrl: baseUrl,
+      model: model,
+      helperModel: helperModel,
+      auditModel: auditModel,
+      modelFallbackPolicy: modelFallbackPolicy,
+      contextWindow: contextWindow,
+      thinkingEnabled: thinkingEnabled,
+      reasoningEffort: reasoningEffort,
+      openAiReasoningEffort: openAiReasoningEffort,
     );
-    final quarkSearchEndpoint =
-        _prefs
-            ?.getString(AppAiStorageAdapter._aiQuarkSearchEndpointKey)
-            ?.trim() ??
-        'https://dashscope.aliyuncs.com/api/v1/services/search/quark';
+  }
+
+  String _readAiModelText(String key, {String fallback = ''}) {
+    final value = _prefs?.getString(key)?.trim() ?? '';
+    return value.isEmpty ? fallback : value;
+  }
+
+  Future<
+    ({
+      bool hasQuarkApiKey,
+      bool hasApiKey,
+      String? activeApiKeyId,
+      String? activeApiKeyMasked,
+    })
+  >
+  _loadAiCredentialMetadata() async {
     final quarkApiKey = await getQuarkApiKey();
     final hasQuarkApiKey = quarkApiKey?.isNotEmpty == true;
     final apiKey = await getAiApiKey();
     final activeApiKeyId = await getSelectedAiApiKeyId();
-    final activeApiKeyMasked = apiKey?.isNotEmpty == true
-        ? maskAiApiKey(apiKey!)
-        : null;
-    final useCustomPrompts =
-        _prefs?.getBool(AppAiStorageAdapter._aiUseCustomPromptsKey) ?? false;
-    final customSystemPrompt =
-        _prefs?.getString(AppAiStorageAdapter._aiCustomSystemPromptKey) ?? '';
-    final customPlannerPrompt =
-        _prefs?.getString(AppAiStorageAdapter._aiCustomPlannerPromptKey) ?? '';
-    final customOperatorPrompt =
-        _prefs?.getString(AppAiStorageAdapter._aiCustomOperatorPromptKey) ?? '';
-    final customExplorePrompt =
-        _prefs?.getString(AppAiStorageAdapter._aiCustomExplorePromptKey) ?? '';
-    final customReviewerPrompt =
-        _prefs?.getString(AppAiStorageAdapter._aiCustomReviewerPromptKey) ?? '';
-    final customSummarizerPrompt =
-        _prefs?.getString(AppAiStorageAdapter._aiCustomSummarizerPromptKey) ??
-        '';
-    final customCoordinatorPrompt =
-        _prefs?.getString(AppAiStorageAdapter._aiCustomCoordinatorPromptKey) ??
-        '';
-    final apiFormatStr = _prefs?.getString(AppAiStorageAdapter._aiApiFormatKey);
-    final apiFormat = LlmApiFormat.fromValue(apiFormatStr);
-    return AiConnectionSettings(
-      baseUrl: baseUrl?.isNotEmpty == true
-          ? baseUrl!
-          : 'https://api.deepseek.com',
-      model: model?.isNotEmpty == true ? model! : 'deepseek-v4-flash',
-      helperModel: helperModel,
-      auditModel: auditModel,
-      modelFallbackPolicy: modelFallbackPolicy,
-      contextWindowTokens: AiContextWindowSize.normalize(contextWindow),
-      timeoutSeconds: await getAiRequestTimeoutSeconds(),
-      deepSeekThinkingEnabled: thinkingEnabled,
-      deepSeekReasoningEffort: reasoningEffort,
-      openAiReasoningEffort: openAiReasoningEffort,
-      webSearchEnabled:
-          _prefs?.getBool(AppAiStorageAdapter._aiWebSearchEnabledKey) ?? true,
-      webSearchMaxResults: AiWebSearchMaxResults.normalize(
-        _prefs?.getInt(AppAiStorageAdapter._aiWebSearchMaxResultsKey),
-      ),
-      webSearchEngine: webSearchEngine,
-      quarkSearchEndpoint: quarkSearchEndpoint,
+    final hasApiKey = apiKey?.isNotEmpty == true;
+    final activeApiKeyMasked = hasApiKey ? maskAiApiKey(apiKey!) : null;
+    return (
       hasQuarkApiKey: hasQuarkApiKey,
-      multiAgentEnabled:
-          _prefs?.getBool(AppAiStorageAdapter._aiMultiAgentEnabledKey) ?? true,
-      multiAgentMaxAgents: AiMultiAgentMaxAgents.normalize(
-        _prefs?.getInt(AppAiStorageAdapter._aiMultiAgentMaxAgentsKey),
-      ),
-      postToolReviewEnabled:
-          _prefs?.getBool(AppAiStorageAdapter._aiPostToolReviewEnabledKey) ??
-          true,
-      toolCallBudget: AiToolCallBudget.normalize(
-        _prefs?.getInt(AppAiStorageAdapter._aiToolCallBudgetKey),
-      ),
-      agentLoopMode: AiAgentLoopMode.normalize(
-        _prefs?.getString(AppAiStorageAdapter._aiAgentLoopModeKey),
-      ),
-      maxImageSizeBytes: AiUploadSizeLimit.normalizeImage(
-        _prefs?.getInt(AppAiStorageAdapter._aiMaxImageSizeBytesKey),
-      ),
-      maxFileSizeBytes: AiUploadSizeLimit.normalizeFile(
-        _prefs?.getInt(AppAiStorageAdapter._aiMaxFileSizeBytesKey),
-      ),
-      hasApiKey: apiKey?.isNotEmpty == true,
+      hasApiKey: hasApiKey,
       activeApiKeyId: activeApiKeyId,
       activeApiKeyMasked: activeApiKeyMasked,
-      useCustomPrompts: useCustomPrompts,
-      customSystemPrompt: customSystemPrompt,
-      customPlannerPrompt: customPlannerPrompt,
-      customOperatorPrompt: customOperatorPrompt,
-      customExplorePrompt: customExplorePrompt,
-      customReviewerPrompt: customReviewerPrompt,
-      customSummarizerPrompt: customSummarizerPrompt,
-      customCoordinatorPrompt: customCoordinatorPrompt,
-      apiFormat: apiFormat,
     );
   }
+
+  ({
+    bool useCustomPrompts,
+    String customSystemPrompt,
+    String customPlannerPrompt,
+    String customOperatorPrompt,
+    String customExplorePrompt,
+    String customReviewerPrompt,
+    String customSummarizerPrompt,
+    String customCoordinatorPrompt,
+  })
+  _readAiPromptPreferences() {
+    final preferences = _prefs;
+    String readPrompt(String key) => preferences?.getString(key) ?? '';
+    return (
+      useCustomPrompts:
+          preferences?.getBool(AppAiStorageAdapter._aiUseCustomPromptsKey) ??
+          false,
+      customSystemPrompt: readPrompt(
+        AppAiStorageAdapter._aiCustomSystemPromptKey,
+      ),
+      customPlannerPrompt: readPrompt(
+        AppAiStorageAdapter._aiCustomPlannerPromptKey,
+      ),
+      customOperatorPrompt: readPrompt(
+        AppAiStorageAdapter._aiCustomOperatorPromptKey,
+      ),
+      customExplorePrompt: readPrompt(
+        AppAiStorageAdapter._aiCustomExplorePromptKey,
+      ),
+      customReviewerPrompt: readPrompt(
+        AppAiStorageAdapter._aiCustomReviewerPromptKey,
+      ),
+      customSummarizerPrompt: readPrompt(
+        AppAiStorageAdapter._aiCustomSummarizerPromptKey,
+      ),
+      customCoordinatorPrompt: readPrompt(
+        AppAiStorageAdapter._aiCustomCoordinatorPromptKey,
+      ),
+    );
+  }
+
+  ({
+    bool multiAgentEnabled,
+    int multiAgentMaxAgents,
+    bool postToolReviewEnabled,
+    int toolCallBudget,
+    String agentLoopMode,
+    int maxImageSizeBytes,
+    int maxFileSizeBytes,
+  })
+  _readAiRuntimeLimits() => (
+    multiAgentEnabled:
+        _prefs?.getBool(AppAiStorageAdapter._aiMultiAgentEnabledKey) ?? true,
+    multiAgentMaxAgents: AiMultiAgentMaxAgents.normalize(
+      _prefs?.getInt(AppAiStorageAdapter._aiMultiAgentMaxAgentsKey),
+    ),
+    postToolReviewEnabled:
+        _prefs?.getBool(AppAiStorageAdapter._aiPostToolReviewEnabledKey) ??
+        true,
+    toolCallBudget: AiToolCallBudget.normalize(
+      _prefs?.getInt(AppAiStorageAdapter._aiToolCallBudgetKey),
+    ),
+    agentLoopMode: AiAgentLoopMode.normalize(
+      _prefs?.getString(AppAiStorageAdapter._aiAgentLoopModeKey),
+    ),
+    maxImageSizeBytes: AiUploadSizeLimit.normalizeImage(
+      _prefs?.getInt(AppAiStorageAdapter._aiMaxImageSizeBytesKey),
+    ),
+    maxFileSizeBytes: AiUploadSizeLimit.normalizeFile(
+      _prefs?.getInt(AppAiStorageAdapter._aiMaxFileSizeBytesKey),
+    ),
+  );
 
   Future<List<String>> loadCachedAiModels({String? baseUrl}) async {
     if (!_initialized || _prefs == null) return const [];
@@ -422,101 +517,148 @@ extension SettingsOps on AppAiStorageAdapter {
     }
   }
 
-  Future<void> saveAiConnectionSettings({
-    required String baseUrl,
-    required String model,
-    String? helperModel,
-    String? auditModel,
-    String? modelFallbackPolicy,
-    int? contextWindowTokens,
-    int? timeoutSeconds,
-    bool? deepSeekThinkingEnabled,
-    String? deepSeekReasoningEffort,
-    String? openAiReasoningEffort,
-    bool? webSearchEnabled,
-    int? webSearchMaxResults,
-    String? webSearchEngine,
-    bool? multiAgentEnabled,
-    int? multiAgentMaxAgents,
-    bool? postToolReviewEnabled,
-    int? toolCallBudget,
-    String? agentLoopMode,
-    int? maxImageSizeBytes,
-    int? maxFileSizeBytes,
-    String? apiKey,
-    String? selectedApiKeyId,
-    bool clearApiKey = false,
-    String? quarkSearchEndpoint,
-    String? quarkApiKey,
-    bool clearQuarkApiKey = false,
-    bool? useCustomPrompts,
-    String? customSystemPrompt,
-    String? customPlannerPrompt,
-    String? customOperatorPrompt,
-    String? customExplorePrompt,
-    String? customReviewerPrompt,
-    String? customSummarizerPrompt,
-    String? customCoordinatorPrompt,
-    LlmApiFormat? apiFormat,
-  }) async {
+  Future<void> _saveAiConnectionSettings(
+    AiConnectionSettingsUpdate update,
+  ) async {
     if (!_initialized || _prefs == null) return;
-    final normalizedBaseUrl = baseUrl.trim();
-    final normalizedModel = model.trim();
-    final normalizedHelperModel = helperModel?.trim() ?? '';
-    final normalizedAuditModel = auditModel?.trim() ?? '';
+    final modelUpdate = update.model;
+    final model = modelUpdate == null
+        ? null
+        : await _saveAiModelPreferences(modelUpdate);
+    final search = update.search;
+    if (search != null) await _saveAiSearchPreferences(search);
+    final prompts = update.prompts;
+    if (prompts != null) await _saveAiPromptPreferences(prompts);
+    final limits = update.limits;
+    if (limits != null) await _saveAiLimitPreferences(limits);
+
+    final credentials = update.credentials;
+    final apiKey = credentials?.apiKey;
+    final selectedApiKeyId = credentials?.selectedApiKeyId;
+    final clearApiKey = credentials?.clearApiKey ?? false;
+    final quarkApiKey = credentials?.quarkApiKey;
+    final clearQuarkApiKey = credentials?.clearQuarkApiKey ?? false;
+    final loggedModel = model ?? _storedModelLogFields();
+    await _ensureAiApiKeyHistoryMigrated();
+    var apiKeyUpdated = false;
+    final hasReplacementApiKey = apiKey?.trim().isNotEmpty == true;
+    if (hasReplacementApiKey) {
+      final replacementApiKey = apiKey!;
+      final normalizedApiKey = _normalizeAiApiKey(apiKey);
+      if (normalizedApiKey == null) {
+        AppLogService.instance.warning(
+          'LLM settings rejected invalid API key',
+          details:
+              'hasBaseUrl=${loggedModel.baseUrl.isNotEmpty} modelConfigured=${loggedModel.model.isNotEmpty} apiKeyProvided=${replacementApiKey.isNotEmpty}',
+        );
+        throw const FormatException('Invalid API key format.');
+      }
+      final selectedId = await _upsertAiApiKeyHistoryEntry(normalizedApiKey);
+      await _setSelectedAiApiKeyId(selectedId);
+      if (_secretCacheEnabled) {
+        _secretCache[AppAiStorageAdapter._memoryAiApiKeyCacheKey] =
+            _MemorySecret(value: normalizedApiKey, loadedAt: DateTime.now());
+      }
+      apiKeyUpdated = true;
+    } else if (selectedApiKeyId?.trim().isNotEmpty == true) {
+      await _setSelectedAiApiKeyId(selectedApiKeyId!.trim());
+      _secretCache.remove(AppAiStorageAdapter._memoryAiApiKeyCacheKey);
+    } else if (clearApiKey) {
+      final currentId = await getSelectedAiApiKeyId();
+      if (currentId != null) {
+        await removeAiApiKeyHistoryEntry(currentId);
+      } else {
+        await _clearLegacyAiApiKeySecret();
+      }
+      apiKeyUpdated = true;
+    }
+
+    var quarkApiKeyUpdated = false;
+    if (quarkApiKey != null) {
+      final trimmed = quarkApiKey.trim();
+      if (trimmed.isNotEmpty) {
+        await _writeSecure(AppAiStorageAdapter._quarkApiKeySecureKey, trimmed);
+        quarkApiKeyUpdated = true;
+      } else {
+        await _deleteSecure(AppAiStorageAdapter._quarkApiKeySecureKey);
+        quarkApiKeyUpdated = true;
+      }
+    } else if (clearQuarkApiKey) {
+      await _deleteSecure(AppAiStorageAdapter._quarkApiKeySecureKey);
+      quarkApiKeyUpdated = true;
+    }
+    AppLogService.instance.info(
+      'LLM settings saved',
+      details:
+          'hasBaseUrl=${loggedModel.baseUrl.isNotEmpty} modelConfigured=${loggedModel.model.isNotEmpty} helperModelConfigured=${loggedModel.helperModel.isNotEmpty} auditModelConfigured=${loggedModel.auditModel.isNotEmpty} quarkEndpointConfigured=${_prefs!.getString(AppAiStorageAdapter._aiQuarkSearchEndpointKey)?.trim().isNotEmpty == true} apiKeyUpdated=$apiKeyUpdated quarkApiKeyUpdated=$quarkApiKeyUpdated customPromptsUpdated=${update.prompts?.useCustomPrompts != null}',
+    );
+  }
+
+  ({String baseUrl, String model, String helperModel, String auditModel})
+  _storedModelLogFields() {
+    return (
+      baseUrl:
+          _prefs!.getString(AppAiStorageAdapter._aiBaseUrlKey)?.trim() ?? '',
+      model: _prefs!.getString(AppAiStorageAdapter._aiModelKey)?.trim() ?? '',
+      helperModel:
+          _prefs!.getString(AppAiStorageAdapter._aiHelperModelKey)?.trim() ??
+          '',
+      auditModel:
+          _prefs!.getString(AppAiStorageAdapter._aiAuditModelKey)?.trim() ?? '',
+    );
+  }
+
+  Future<
+    ({String baseUrl, String model, String helperModel, String auditModel})
+  >
+  _saveAiModelPreferences(AiModelSettingsUpdate update) async {
+    final normalizedBaseUrl = update.baseUrl.trim();
+    final normalizedModel = update.model.trim();
     await _prefs!.setString(
       AppAiStorageAdapter._aiBaseUrlKey,
       normalizedBaseUrl,
     );
-    if (apiFormat != null) {
+    if (update.apiFormat != null) {
       await _prefs!.setString(
         AppAiStorageAdapter._aiApiFormatKey,
-        apiFormat.value,
+        update.apiFormat!.value,
       );
     }
     await _persistAiBaseUrlHistory(normalizedBaseUrl);
     await _prefs!.setString(AppAiStorageAdapter._aiModelKey, normalizedModel);
-    if (normalizedHelperModel.isEmpty) {
-      await _prefs!.remove(AppAiStorageAdapter._aiHelperModelKey);
-    } else {
-      await _prefs!.setString(
-        AppAiStorageAdapter._aiHelperModelKey,
-        normalizedHelperModel,
-      );
-    }
-    if (normalizedAuditModel.isEmpty) {
-      await _prefs!.remove(AppAiStorageAdapter._aiAuditModelKey);
-    } else {
-      await _prefs!.setString(
-        AppAiStorageAdapter._aiAuditModelKey,
-        normalizedAuditModel,
-      );
-    }
+    final normalizedHelperModel = await _writeOptionalModelName(
+      AppAiStorageAdapter._aiHelperModelKey,
+      update.helperModel,
+    );
+    final normalizedAuditModel = await _writeOptionalModelName(
+      AppAiStorageAdapter._aiAuditModelKey,
+      update.auditModel,
+    );
     await _prefs!.setString(
       AppAiStorageAdapter._aiModelFallbackPolicyKey,
       AgentModelFallbackPolicy.normalize(
-        modelFallbackPolicy ??
+        update.modelFallbackPolicy ??
             _prefs!.getString(AppAiStorageAdapter._aiModelFallbackPolicyKey),
       ),
     );
     await _prefs!.setInt(
       AppAiStorageAdapter._aiContextWindowKey,
-      AiContextWindowSize.normalize(contextWindowTokens),
+      AiContextWindowSize.normalize(update.contextWindowTokens),
     );
     await _prefs!.setInt(
       AppAiStorageAdapter._aiTimeoutSecondsKey,
-      AiRequestTimeout.normalize(timeoutSeconds),
+      AiRequestTimeout.normalize(update.timeoutSeconds),
     );
     await _prefs!.setBool(
       AppAiStorageAdapter._aiDeepSeekThinkingEnabledKey,
-      deepSeekThinkingEnabled ??
+      update.deepSeekThinkingEnabled ??
           (_prefs!.getBool(AppAiStorageAdapter._aiDeepSeekThinkingEnabledKey) ??
               true),
     );
     await _prefs!.setString(
       AppAiStorageAdapter._aiDeepSeekReasoningEffortKey,
       DeepSeekReasoningEffort.normalize(
-        deepSeekReasoningEffort ??
+        update.deepSeekReasoningEffort ??
             _prefs!.getString(
               AppAiStorageAdapter._aiDeepSeekReasoningEffortKey,
             ),
@@ -525,10 +667,37 @@ extension SettingsOps on AppAiStorageAdapter {
     await _prefs!.setString(
       AppAiStorageAdapter._aiOpenAiReasoningEffortKey,
       OpenAiReasoningEffort.normalize(
-        openAiReasoningEffort ??
+        update.openAiReasoningEffort ??
             _prefs!.getString(AppAiStorageAdapter._aiOpenAiReasoningEffortKey),
       ),
     );
+    return (
+      baseUrl: normalizedBaseUrl,
+      model: normalizedModel,
+      helperModel: normalizedHelperModel,
+      auditModel: normalizedAuditModel,
+    );
+  }
+
+  /// null 保留已存模型名，空字符串清除。
+  Future<String> _writeOptionalModelName(String key, String? value) async {
+    if (value == null) {
+      return _prefs!.getString(key)?.trim() ?? '';
+    }
+    final normalized = value.trim();
+    if (normalized.isEmpty) {
+      await _prefs!.remove(key);
+      return '';
+    }
+    await _prefs!.setString(key, normalized);
+    return normalized;
+  }
+
+  Future<void> _saveAiSearchPreferences(AiSearchSettingsUpdate update) async {
+    final webSearchEnabled = update.webSearchEnabled;
+    final webSearchMaxResults = update.webSearchMaxResults;
+    final webSearchEngine = update.webSearchEngine;
+    final quarkSearchEndpoint = update.quarkSearchEndpoint;
     await _prefs!.setBool(
       AppAiStorageAdapter._aiWebSearchEnabledKey,
       webSearchEnabled ??
@@ -554,54 +723,43 @@ extension SettingsOps on AppAiStorageAdapter {
         quarkSearchEndpoint.trim(),
       );
     }
+  }
+
+  Future<void> _saveAiPromptPreferences(AiPromptSettingsUpdate update) async {
+    final useCustomPrompts = update.useCustomPrompts;
     if (useCustomPrompts != null) {
       await _prefs!.setBool(
         AppAiStorageAdapter._aiUseCustomPromptsKey,
         useCustomPrompts,
       );
     }
-    if (customSystemPrompt != null) {
-      await _prefs!.setString(
-        AppAiStorageAdapter._aiCustomSystemPromptKey,
-        customSystemPrompt,
-      );
+    final prompts = {
+      AppAiStorageAdapter._aiCustomSystemPromptKey: update.customSystemPrompt,
+      AppAiStorageAdapter._aiCustomPlannerPromptKey: update.customPlannerPrompt,
+      AppAiStorageAdapter._aiCustomOperatorPromptKey:
+          update.customOperatorPrompt,
+      AppAiStorageAdapter._aiCustomExplorePromptKey: update.customExplorePrompt,
+      AppAiStorageAdapter._aiCustomReviewerPromptKey:
+          update.customReviewerPrompt,
+      AppAiStorageAdapter._aiCustomSummarizerPromptKey:
+          update.customSummarizerPrompt,
+      AppAiStorageAdapter._aiCustomCoordinatorPromptKey:
+          update.customCoordinatorPrompt,
+    };
+    for (final entry in prompts.entries) {
+      final prompt = entry.value;
+      if (prompt != null) await _prefs!.setString(entry.key, prompt);
     }
-    if (customPlannerPrompt != null) {
-      await _prefs!.setString(
-        AppAiStorageAdapter._aiCustomPlannerPromptKey,
-        customPlannerPrompt,
-      );
-    }
-    if (customOperatorPrompt != null) {
-      await _prefs!.setString(
-        AppAiStorageAdapter._aiCustomOperatorPromptKey,
-        customOperatorPrompt,
-      );
-    }
-    if (customExplorePrompt != null) {
-      await _prefs!.setString(
-        AppAiStorageAdapter._aiCustomExplorePromptKey,
-        customExplorePrompt,
-      );
-    }
-    if (customReviewerPrompt != null) {
-      await _prefs!.setString(
-        AppAiStorageAdapter._aiCustomReviewerPromptKey,
-        customReviewerPrompt,
-      );
-    }
-    if (customSummarizerPrompt != null) {
-      await _prefs!.setString(
-        AppAiStorageAdapter._aiCustomSummarizerPromptKey,
-        customSummarizerPrompt,
-      );
-    }
-    if (customCoordinatorPrompt != null) {
-      await _prefs!.setString(
-        AppAiStorageAdapter._aiCustomCoordinatorPromptKey,
-        customCoordinatorPrompt,
-      );
-    }
+  }
+
+  Future<void> _saveAiLimitPreferences(AiLimitSettingsUpdate update) async {
+    final multiAgentEnabled = update.multiAgentEnabled;
+    final postToolReviewEnabled = update.postToolReviewEnabled;
+    final multiAgentMaxAgents = update.multiAgentMaxAgents;
+    final toolCallBudget = update.toolCallBudget;
+    final agentLoopMode = update.agentLoopMode;
+    final maxImageSizeBytes = update.maxImageSizeBytes;
+    final maxFileSizeBytes = update.maxFileSizeBytes;
     await _prefs!.setBool(
       AppAiStorageAdapter._aiMultiAgentEnabledKey,
       multiAgentEnabled ??
@@ -648,59 +806,6 @@ extension SettingsOps on AppAiStorageAdapter {
         maxFileSizeBytes ??
             _prefs!.getInt(AppAiStorageAdapter._aiMaxFileSizeBytesKey),
       ),
-    );
-    await _ensureAiApiKeyHistoryMigrated();
-    var apiKeyUpdated = false;
-    final hasReplacementApiKey = apiKey?.trim().isNotEmpty == true;
-    if (hasReplacementApiKey) {
-      final replacementApiKey = apiKey!;
-      final normalizedApiKey = _normalizeAiApiKey(apiKey);
-      if (normalizedApiKey == null) {
-        AppLogService.instance.warning(
-          'LLM settings rejected invalid API key',
-          details:
-              'hasBaseUrl=${normalizedBaseUrl.isNotEmpty} modelConfigured=${normalizedModel.isNotEmpty} apiKeyProvided=${replacementApiKey.isNotEmpty}',
-        );
-        throw const FormatException('Invalid API key format.');
-      }
-      final selectedId = await _upsertAiApiKeyHistoryEntry(normalizedApiKey);
-      await _setSelectedAiApiKeyId(selectedId);
-      if (_secretCacheEnabled) {
-        _secretCache[AppAiStorageAdapter._memoryAiApiKeyCacheKey] =
-            _MemorySecret(value: normalizedApiKey, loadedAt: DateTime.now());
-      }
-      apiKeyUpdated = true;
-    } else if (selectedApiKeyId?.trim().isNotEmpty == true) {
-      await _setSelectedAiApiKeyId(selectedApiKeyId!.trim());
-      _secretCache.remove(AppAiStorageAdapter._memoryAiApiKeyCacheKey);
-    } else if (clearApiKey) {
-      final currentId = await getSelectedAiApiKeyId();
-      if (currentId != null) {
-        await removeAiApiKeyHistoryEntry(currentId);
-      } else {
-        await _clearLegacyAiApiKeySecret();
-      }
-      apiKeyUpdated = true;
-    }
-
-    var quarkApiKeyUpdated = false;
-    if (quarkApiKey != null) {
-      final trimmed = quarkApiKey.trim();
-      if (trimmed.isNotEmpty) {
-        await _writeSecure(AppAiStorageAdapter._quarkApiKeySecureKey, trimmed);
-        quarkApiKeyUpdated = true;
-      } else {
-        await _deleteSecure(AppAiStorageAdapter._quarkApiKeySecureKey);
-        quarkApiKeyUpdated = true;
-      }
-    } else if (clearQuarkApiKey) {
-      await _deleteSecure(AppAiStorageAdapter._quarkApiKeySecureKey);
-      quarkApiKeyUpdated = true;
-    }
-    AppLogService.instance.info(
-      'LLM settings saved',
-      details:
-          'hasBaseUrl=${normalizedBaseUrl.isNotEmpty} modelConfigured=${normalizedModel.isNotEmpty} helperModelConfigured=${normalizedHelperModel.isNotEmpty} auditModelConfigured=${normalizedAuditModel.isNotEmpty} quarkEndpointConfigured=${_prefs!.getString(AppAiStorageAdapter._aiQuarkSearchEndpointKey)?.trim().isNotEmpty == true} apiKeyUpdated=$apiKeyUpdated quarkApiKeyUpdated=$quarkApiKeyUpdated customPromptsUpdated=${useCustomPrompts != null}',
     );
   }
 

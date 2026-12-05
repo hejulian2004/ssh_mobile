@@ -32,7 +32,9 @@ function Invoke-FullTest {
   Batch @('workspace-core-quality-shard-0','workspace-core-quality-shard-1') $workspaceLimit
   Batch @('workspace-features-quality-shard-0','workspace-features-quality-shard-1','workspace-features-quality-shard-2','workspace-features-quality-shard-3') $workspaceLimit
   $appJobs=@(0..($AppShards-1)|ForEach-Object{"app-unit-shard-$_"});Batch $appJobs $(if($parallelShards){$Jobs}else{1})
-  Batch @('android-build') 1;Batch @('windows-build') 1;Batch @('terminal-smoke-build') 1
+  Batch @('android-build') 1
+  Batch @('windows-build') 1
+  if ('terminal-smoke-build' -in $requested) { Batch @('terminal-smoke-build') 1 }
   if(Wanted 'app-coverage'){
     if(-not$coverage){if($Only){RecordSkip 'app-coverage' 'Flutter coverage was not enabled for this explicit app-coverage selection. Use scripts/powershell/coverage/client_coverage.ps1 or -WithCoverage.'}else{Write-Host '[SKIP] app-coverage (daily gate; run scripts/powershell/coverage/client_coverage.ps1 for the periodic client review)'}}
     elseif(@($appJobs|Where-Object{if($results.ContainsKey($_)){$results[$_]-ne0}else{$true}}).Count-eq0){Batch @('app-coverage') 1}

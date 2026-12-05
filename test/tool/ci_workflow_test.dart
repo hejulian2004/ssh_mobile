@@ -155,12 +155,31 @@ void main() {
     workflow,
     'workspace-features-quality',
   );
-  for (final packageName in _featurePackageNames) {
+  final featureMatrix = RegExp(r'^          - (feature_\w+)$', multiLine: true)
+      .allMatches(workspaceFeaturesQuality)
+      .map((match) => match.group(1)!)
+      .toList();
+  _expect(
+    featureMatrix.length == _featurePackageNames.length &&
+        featureMatrix.toSet().containsAll(_featurePackageNames),
+    'workspace-features-quality 必须为每个 Feature 包创建恰好一个任务',
+  );
+  for (final check in ['format', 'analyze', 'test']) {
     _expect(
-      workspaceFeaturesQuality.contains('--scope=$packageName'),
-      'workspace-features-quality 缺少 Feature 包：$packageName',
+      workspaceFeaturesQuality.contains(
+        'run: dart run melos run $check '
+        r'--scope="$FEATURE_PACKAGE"',
+      ),
+      '每个 Feature 任务必须独立运行 $check',
     );
   }
+  _expect(
+    workspaceFeaturesQuality.contains(
+          r'FEATURE_PACKAGE: ${{ matrix.feature }}',
+        ) &&
+        !workspaceFeaturesQuality.contains('max-parallel: 4'),
+    'Feature 任务从矩阵读取包名，允许所有 13 个任务同时调度',
+  );
   _expect(
     !workspaceFeaturesQuality.contains('flutter build apk'),
     'workspace-features-quality 不应构建 Full App Android',
@@ -244,7 +263,6 @@ void main() {
     'relay-quality': 'shard_index: [0, 1]',
     'architecture-check': 'shard_index: [0, 1]',
     'workspace-core-quality': 'shard_index: [0, 1]',
-    'workspace-features-quality': 'shard_index: [0, 1, 2, 3]',
   }.entries) {
     final job = _jobSection(workflow, shardJob.key);
     _expect(
@@ -267,7 +285,6 @@ void main() {
 
   for (final jobName in const [
     'lan-network-v2-targeted',
-    'terminal-smoke-build',
     'app-unit-tests',
     'windows-build',
     'macos-build',
@@ -287,6 +304,22 @@ void main() {
   }
 
   final androidBuild = _jobSection(workflow, 'android-build');
+  _expect(
+    !workflow.contains('terminal-smoke-build:') &&
+        !workflow.contains('working-directory: apps/ssh_mobile_terminal'),
+    '常规工作流的应用打包范围应只包含 Full App',
+  );
+  for (final jobName in _buildOnlyJobNames) {
+    final build = _jobSection(workflow, jobName);
+    _expect(
+      RegExp(r'^    needs: change_scope$', multiLine: true).hasMatch(build) &&
+          build.contains(
+            "if: needs.change_scope.outputs.platform_build == 'true'",
+          ) &&
+          build.contains('working-directory: apps/ssh_mobile_full'),
+      '$jobName 必须只依赖范围判定，允许四个平台同时打包 Full App',
+    );
+  }
   _expect(
     androidBuild.contains('workspaces: "native/network_core -> target"') &&
         androidBuild.contains(
@@ -334,7 +367,6 @@ void main() {
     '-NoBootstrap -NoCoverage -Only windows-build',
     'flutter build macos',
     'flutter build ios --release --no-codesign --no-pub',
-    'flutter build windows --debug --no-pub',
   ];
   for (final command in expectedBuildCommands) {
     _expect(workflow.contains(command), 'CI 缺少平台构建命令：$command');
@@ -465,7 +497,6 @@ const _requiredWorkflowMarkers = <String>[
   'app-unit-tests:',
   'app-isolated-tests:',
   'app-coverage:',
-  'terminal-smoke-build:',
   'android-build:',
   'windows-build:',
   'macos-build:',
@@ -487,13 +518,11 @@ const _requiredWorkflowMarkers = <String>[
   'dart run melos run analyze',
   'dart run melos run test',
   'flutter build apk --debug --no-pub',
-  'flutter build windows --debug --no-pub',
   r'pwsh .\scripts\powershell\ci\full_test.ps1',
   '-NoBootstrap -NoCoverage -Only windows-build',
   'flutter build macos',
   'flutter build ios --release --no-codesign --no-pub',
   'apps/ssh_mobile_full',
-  'apps/ssh_mobile_terminal',
 ];
 
 const _corePackageNames = <String>[
@@ -532,5 +561,4 @@ const _buildOnlyJobNames = <String>[
   'windows-build',
   'macos-build',
   'ios-build',
-  'terminal-smoke-build',
 ];

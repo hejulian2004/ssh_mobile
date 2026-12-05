@@ -377,23 +377,34 @@ class LlmChatService implements LlmClientAdapter {
     List<String> memorySources = const [],
     bool planMode = false,
     AiChatMessageRecord? approvedPlanMessage,
-  }) {
-    return _sendImpl(
-      messages: messages,
-      modelOverride: modelOverride,
-      requestToolApproval: requestToolApproval,
-      onStats: onStats,
-      onTrace: onTrace,
-      cancellationToken: cancellationToken,
-      runId: runId,
-      userRequest: userRequest,
-      selectedConnectionIds: selectedConnectionIds,
-      hasWebViewSession: hasWebViewSession,
-      hasApprovedPlan: hasApprovedPlan,
-      memorySources: memorySources,
-      planMode: planMode,
-      approvedPlanMessage: approvedPlanMessage,
-    );
+  }) async {
+    final buffer = StringBuffer();
+    await for (final chunk in _streamImpl(
+      messages,
+      ToolExposureContext(
+        userRequest: userRequest,
+        planMode: planMode,
+        hasWebViewSession: hasWebViewSession,
+        hasApprovedPlan: hasApprovedPlan,
+        selectedConnectionIds: selectedConnectionIds,
+      ),
+      (
+        modelOverride: modelOverride,
+        forceContextCompression: false,
+        memorySources: memorySources,
+        approvedPlanMessage: approvedPlanMessage,
+        runId: runId,
+      ),
+      (
+        requestToolApproval: requestToolApproval,
+        onStats: onStats,
+        onTrace: onTrace,
+        cancellationToken: cancellationToken,
+      ),
+    )) {
+      buffer.write(chunk);
+    }
+    return buffer.toString();
   }
 
   @override
@@ -417,22 +428,28 @@ class LlmChatService implements LlmClientAdapter {
     AiChatMessageRecord? approvedPlanMessage,
   }) {
     return _streamImpl(
-      messages: messages,
-      modelOverride: modelOverride,
-      requestToolApproval: requestToolApproval,
-      onStats: onStats,
-      onTrace: onTrace,
-      cancellationToken: cancellationToken,
-      runId: runId,
-      allowedTools: allowedTools,
-      userRequest: userRequest,
-      selectedConnectionIds: selectedConnectionIds,
-      hasWebViewSession: hasWebViewSession,
-      hasApprovedPlan: hasApprovedPlan,
-      memorySources: memorySources,
-      forceContextCompression: forceContextCompression,
-      planMode: planMode,
-      approvedPlanMessage: approvedPlanMessage,
+      messages,
+      ToolExposureContext(
+        userRequest: userRequest,
+        planMode: planMode,
+        hasWebViewSession: hasWebViewSession,
+        hasApprovedPlan: hasApprovedPlan,
+        selectedConnectionIds: selectedConnectionIds,
+        allowedTools: allowedTools,
+      ),
+      (
+        modelOverride: modelOverride,
+        forceContextCompression: forceContextCompression,
+        memorySources: memorySources,
+        approvedPlanMessage: approvedPlanMessage,
+        runId: runId,
+      ),
+      (
+        requestToolApproval: requestToolApproval,
+        onStats: onStats,
+        onTrace: onTrace,
+        cancellationToken: cancellationToken,
+      ),
     );
   }
 

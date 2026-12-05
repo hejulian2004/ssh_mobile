@@ -1,13 +1,27 @@
 part of '../llm_chat_service.dart';
 
+typedef _LlmTurnOptions = ({
+  String? modelOverride,
+  bool forceContextCompression,
+  List<String> memorySources,
+  AiChatMessageRecord? approvedPlanMessage,
+  String? runId,
+});
+
+typedef _LlmStreamControls = ({
+  Future<AiToolApprovalDecision> Function(AiToolApprovalRequest request)?
+  requestToolApproval,
+  void Function(LlmRunStats stats)? onStats,
+  void Function(LlmTraceEvent event)? onTrace,
+  LlmCancellationToken? cancellationToken,
+});
+
 class _StreamChatResult {
-  final List<String> contentChunks;
   final String reasoningContent;
   final List<StreamingToolCall> toolCalls;
   final LlmTokenUsage? usage;
 
   const _StreamChatResult({
-    required this.contentChunks,
     required this.reasoningContent,
     required this.toolCalls,
     required this.usage,

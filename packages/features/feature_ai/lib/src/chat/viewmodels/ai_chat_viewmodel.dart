@@ -22,7 +22,6 @@ import '../services/plan_approval_eligibility.dart';
 import '../services/ai_chat_token_estimator.dart';
 import '../services/llm_chat_service.dart';
 import 'package:feature_ai/src/llm/runtime/llm_runtime_types.dart';
-import 'package:feature_ai/src/llm/provider/llm_api_format.dart';
 import 'package:feature_ai/src/tools/tool_secret_policy.dart';
 import 'package:connection_core/connection_core.dart';
 import 'package:feature_ai/src/chat/text_chunker.dart';

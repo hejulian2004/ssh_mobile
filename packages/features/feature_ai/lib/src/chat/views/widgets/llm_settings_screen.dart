@@ -452,33 +452,7 @@ class _LlmSettingsScreenState extends State<LlmSettingsScreen> {
       _errorText = null;
     });
     try {
-      await viewModel.saveAiConnectionSettings(
-        baseUrl: pending.baseUrl,
-        model: pending.model,
-        helperModel: pending.helperModel,
-        auditModel: pending.auditModel,
-        modelFallbackPolicy: pending.modelFallbackPolicy,
-        contextWindowTokens: pending.contextWindowTokens,
-        timeoutSeconds: pending.timeoutSeconds,
-        deepSeekThinkingEnabled: pending.deepSeekThinkingEnabled,
-        deepSeekReasoningEffort: pending.deepSeekReasoningEffort,
-        openAiReasoningEffort: pending.openAiReasoningEffort,
-        webSearchEnabled: pending.webSearchEnabled,
-        webSearchMaxResults: pending.webSearchMaxResults,
-        webSearchEngine: pending.webSearchEngine,
-        quarkSearchEndpoint: pending.quarkSearchEndpoint,
-        quarkApiKey: pending.quarkApiKey,
-        multiAgentEnabled: pending.multiAgentEnabled,
-        multiAgentMaxAgents: pending.multiAgentMaxAgents,
-        postToolReviewEnabled: pending.postToolReviewEnabled,
-        toolCallBudget: pending.toolCallBudget,
-        agentLoopMode: pending.agentLoopMode,
-        maxImageSizeBytes: pending.maxImageSizeBytes,
-        maxFileSizeBytes: pending.maxFileSizeBytes,
-        apiKey: pending.apiKey,
-        selectedApiKeyId: pending.selectedApiKeyId,
-        apiFormat: pending.apiFormat,
-      );
+      await viewModel.saveAiConnectionSettings(pending.toUpdate());
       if (mounted) {
         await appSettings.setRagEnabled(_ragEnabled);
         await appSettings.setRagSearchMode(_ragSearchMode);
@@ -892,4 +866,42 @@ class _PendingAiSettings {
     required this.selectedApiKeyId,
     required this.apiFormat,
   });
+
+  AiConnectionSettingsUpdate toUpdate() {
+    return AiConnectionSettingsUpdate(
+      model: AiModelSettingsUpdate(
+        baseUrl: baseUrl,
+        model: model,
+        helperModel: helperModel,
+        auditModel: auditModel,
+        modelFallbackPolicy: modelFallbackPolicy,
+        contextWindowTokens: contextWindowTokens,
+        timeoutSeconds: timeoutSeconds,
+        deepSeekThinkingEnabled: deepSeekThinkingEnabled,
+        deepSeekReasoningEffort: deepSeekReasoningEffort,
+        openAiReasoningEffort: openAiReasoningEffort,
+        apiFormat: apiFormat,
+      ),
+      search: AiSearchSettingsUpdate(
+        webSearchEnabled: webSearchEnabled,
+        webSearchMaxResults: webSearchMaxResults,
+        webSearchEngine: webSearchEngine,
+        quarkSearchEndpoint: quarkSearchEndpoint,
+      ),
+      limits: AiLimitSettingsUpdate(
+        multiAgentEnabled: multiAgentEnabled,
+        multiAgentMaxAgents: multiAgentMaxAgents,
+        postToolReviewEnabled: postToolReviewEnabled,
+        toolCallBudget: toolCallBudget,
+        agentLoopMode: agentLoopMode,
+        maxImageSizeBytes: maxImageSizeBytes,
+        maxFileSizeBytes: maxFileSizeBytes,
+      ),
+      credentials: AiCredentialUpdate(
+        apiKey: apiKey,
+        selectedApiKeyId: selectedApiKeyId,
+        quarkApiKey: quarkApiKey,
+      ),
+    );
+  }
 }

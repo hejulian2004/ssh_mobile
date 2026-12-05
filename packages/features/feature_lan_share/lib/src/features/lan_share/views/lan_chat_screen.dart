@@ -164,10 +164,229 @@ class _LanChatScreenState extends State<LanChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = context.watch<LanShareSettingsPort>();
-    final strings = settings.strings;
+    final strings = context.watch<LanShareSettingsPort>().strings;
     final vm = context.watch<LanShareViewModel>();
+    final peerState = vm.peerStateFor(widget.targetDeviceId);
 
+    return Scaffold(
+      body: AppPageSurface(
+        child: SafeArea(
+          child: _isCheckingPairing
+              ? _LanChatConversationSkeleton(
+                  strings: strings,
+                  deviceAlias: peerState?.displayAlias ?? widget.initialAlias,
+                )
+              : Column(
+                  children: [
+                    _buildConversationHeader(context, strings, vm, peerState),
+                    const Divider(height: 1),
+                    _buildConversationMessages(context, strings, vm, peerState),
+                    if (peerState?.isOnline != true)
+                      _buildOfflineBanner(context, strings, peerState),
+                    _buildConversationComposer(context, strings, vm, peerState),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildConversationHeader(
+    BuildContext context,
+    LanShareStrings strings,
+    LanShareViewModel vm,
+    LanPeerViewState? peerState,
+  ) {
+    final onlineDevice = peerState?.discovery;
+    final isConnected = vm.isDeviceConnected(widget.targetDeviceId);
+    final deviceAlias = peerState?.displayAlias ?? widget.initialAlias;
+    final deviceSub = onlineDevice != null
+        ? (isConnected
+              ? '${strings.lanShareOnline} · ${onlineDevice.os}'
+              : (strings.isEnglish ? 'Connecting…' : '连接中…'))
+        : strings.lanShareOffline;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+      child: Row(
+        children: [
+          const BackButton(),
+          const SizedBox(width: 4),
+          AppIconBadge(
+            icon: onlineDevice?.deviceType == LanDeviceType.mobile
+                ? Icons.smartphone_rounded
+                : Icons.desktop_windows_rounded,
+            size: 40,
+            iconSize: 20,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  deviceAlias,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.shield_rounded,
+                      size: 12,
+                      color: Color(0xFF29B6F6),
+                    ),
+                    const SizedBox(width: 3),
+                    Flexible(
+                      child: Text(
+                        deviceSub,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: isConnected
+                              ? Theme.of(context).colorScheme.primary
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          ?_screenShareAction(context, strings),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert_rounded),
+            onSelected: (action) =>
+                _handleConversationAction(context, strings, vm, action),
+            itemBuilder: (context) {
+              final peerState = vm.peerStateFor(widget.targetDeviceId);
+              final isRelayAllowed =
+                  peerState?.trust?.authorization.relay ?? false;
+              return [
+                if (peerState?.isTrusted == true)
+                  CheckedPopupMenuItem<String>(
+                    value: 'toggle_relay',
+                    checked: isRelayAllowed,
+                    child: Text(
+                      strings.isEnglish
+                          ? 'Allow Relay for this device'
+                          : '允许中继传输',
+                    ),
+                  ),
+                PopupMenuItem(
+                  value: 'forget',
+                  child: Text(strings.lanShareForgetDevice),
+                ),
+                PopupMenuItem(
+                  value: 'clear',
+                  child: Text(strings.lanShareClearChatHistory),
+                ),
+              ];
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _handleConversationAction(
+    BuildContext context,
+    LanShareStrings strings,
+    LanShareViewModel vm,
+    String action,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (action == 'toggle_relay') {
+      final peerState = vm.peerStateFor(widget.targetDeviceId);
+      final isRelayAllowed = peerState?.trust?.authorization.relay ?? false;
+      final result = await lanUiIgnored(
+        vm.setRelayAuthorization(widget.targetDeviceId, !isRelayAllowed),
+      );
+      if (context.mounted && result.failure != null) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              strings.isEnglish
+                  ? 'Failed to update Relay authorization: ${result.failure!.message}'
+                  : '更新中继授权失败：${result.failure!.message}',
+            ),
+          ),
+        );
+      }
+    } else if (action == 'forget') {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(strings.lanShareForgetConfirm),
+          content: Text(strings.lanShareForgetConfirmMessage),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(strings.cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(strings.lanShareForgetConfirm),
+            ),
+          ],
+        ),
+      );
+      if (confirm == true) {
+        final result = await lanUiIgnored(
+          vm.forgetDevice(widget.targetDeviceId),
+        );
+        if (context.mounted) {
+          if (result.failure != null) {
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  strings.isEnglish
+                      ? 'Failed to forget device: ${result.failure!.message}'
+                      : '解除设备配对失败：${result.failure!.message}',
+                ),
+              ),
+            );
+          } else {
+            _refreshPairing(vm);
+          }
+        }
+      }
+    } else if (action == 'clear') {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(strings.lanShareClearChatHistory),
+          content: Text(strings.deleteConnectionConfirm),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(strings.cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(strings.delete),
+            ),
+          ],
+        ),
+      );
+      if (confirm == true) {
+        await vm.clearChatHistory(widget.targetDeviceId);
+      }
+    }
+  }
+
+  Widget _buildConversationMessages(
+    BuildContext context,
+    LanShareStrings strings,
+    LanShareViewModel vm,
+    LanPeerViewState? peerState,
+  ) {
+    final onlineDevice = peerState?.discovery;
     final currentDeviceId = vm.discoveryService.currentDeviceId;
     final chatMessages = vm.history
         .where(
@@ -179,460 +398,211 @@ class _LanChatScreenState extends State<LanChatScreen> {
         )
         .toList(); // sorted DESC from vm.history, perfect for ListView reverse: true
 
-    final peerState = vm.peerStateFor(widget.targetDeviceId);
+    return Expanded(
+      child: chatMessages.isEmpty
+          ? Center(
+              child: Text(
+                strings.lanShareNoDevices,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            )
+          : ListView.builder(
+              controller: _scrollController,
+              reverse: true,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16.0,
+                vertical: 12.0,
+              ),
+              itemCount: chatMessages.length,
+              itemBuilder: (context, index) {
+                final msg = chatMessages[index];
+                final isMe = !msg.isIncoming;
+                return _buildMessageBubble(
+                  context,
+                  strings,
+                  vm,
+                  msg,
+                  isMe,
+                  onlineDevice,
+                );
+              },
+            ),
+    );
+  }
+
+  Widget _buildOfflineBanner(
+    BuildContext context,
+    LanShareStrings strings,
+    LanPeerViewState? peerState,
+  ) {
+    final relayAuthorized = peerState?.trust?.authorization.relay == true;
+    final relayAvailable = peerState?.route.relayAvailable == true;
+    final String offlineMessage;
+    final IconData offlineIcon;
+    if (relayAvailable) {
+      offlineIcon = Icons.cloud_done_rounded;
+      offlineMessage = strings.isEnglish
+          ? 'Device is offline on LAN. Relay is currently available.'
+          : '设备当前不在局域网，Relay 当前可用。';
+    } else if (relayAuthorized) {
+      offlineIcon = Icons.cloud_queue_rounded;
+      offlineMessage = strings.isEnglish
+          ? 'Device is offline on LAN. Relay authorized, will attempt on send.'
+          : '设备当前不在局域网，已授权中继，发送时将尝试 Relay。';
+    } else {
+      offlineIcon = Icons.info_outline_rounded;
+      offlineMessage = strings.lanShareDeviceOfflineHint;
+    }
+
+    return Container(
+      color: Theme.of(
+        context,
+      ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+      child: Row(
+        children: [
+          Icon(
+            offlineIcon,
+            size: 18,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              offlineMessage,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildConversationComposer(
+    BuildContext context,
+    LanShareStrings strings,
+    LanShareViewModel vm,
+    LanPeerViewState? peerState,
+  ) {
     final onlineDevice = peerState?.discovery;
     final isOnline = peerState?.isOnline == true;
-    final isConnected = vm.isDeviceConnected(widget.targetDeviceId);
-    final deviceAlias = peerState?.displayAlias ?? widget.initialAlias;
-    final deviceSub = onlineDevice != null
-        ? (isConnected
-              ? '${strings.lanShareOnline} · ${onlineDevice.os}'
-              : (strings.isEnglish ? 'Connecting…' : '连接中…'))
-        : strings.lanShareOffline;
-
-    return Scaffold(
-      body: AppPageSurface(
-        child: SafeArea(
-          child: _isCheckingPairing
-              ? _LanChatConversationSkeleton(
-                  strings: strings,
-                  deviceAlias: deviceAlias,
-                )
-              : Column(
-                  children: [
-                    // Custom Top Header
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8.0,
-                        vertical: 4.0,
-                      ),
-                      child: Row(
-                        children: [
-                          const BackButton(),
-                          const SizedBox(width: 4),
-                          AppIconBadge(
-                            icon:
-                                onlineDevice?.deviceType == LanDeviceType.mobile
-                                ? Icons.smartphone_rounded
-                                : Icons.desktop_windows_rounded,
-                            size: 40,
-                            iconSize: 20,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  deviceAlias,
-                                  style: Theme.of(context).textTheme.titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.bold),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 2),
-                                Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.shield_rounded,
-                                      size: 12,
-                                      color: Color(0xFF29B6F6),
-                                    ),
-                                    const SizedBox(width: 3),
-                                    Flexible(
-                                      child: Text(
-                                        deviceSub,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(
-                                              color: isConnected
-                                                  ? Theme.of(
-                                                      context,
-                                                    ).colorScheme.primary
-                                                  : Theme.of(context)
-                                                        .colorScheme
-                                                        .onSurfaceVariant,
-                                            ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          ?_screenShareAction(context, strings),
-                          PopupMenuButton<String>(
-                            icon: const Icon(Icons.more_vert_rounded),
-                            onSelected: (action) async {
-                              final messenger = ScaffoldMessenger.of(context);
-                              if (action == 'toggle_relay') {
-                                final peerState = vm.peerStateFor(
-                                  widget.targetDeviceId,
-                                );
-                                final isRelayAllowed =
-                                    peerState?.trust?.authorization.relay ??
-                                    false;
-                                final result = await lanUiIgnored(
-                                  vm.setRelayAuthorization(
-                                    widget.targetDeviceId,
-                                    !isRelayAllowed,
-                                  ),
-                                );
-                                if (context.mounted && result.failure != null) {
-                                  messenger.showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        strings.isEnglish
-                                            ? 'Failed to update Relay authorization: ${result.failure!.message}'
-                                            : '更新中继授权失败：${result.failure!.message}',
-                                      ),
-                                    ),
-                                  );
-                                }
-                              } else if (action == 'forget') {
-                                final confirm = await showDialog<bool>(
-                                  context: context,
-                                  builder: (ctx) => AlertDialog(
-                                    title: Text(strings.lanShareForgetConfirm),
-                                    content: Text(
-                                      strings.lanShareForgetConfirmMessage,
-                                    ),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(ctx, false),
-                                        child: Text(strings.cancel),
-                                      ),
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(ctx, true),
-                                        child: Text(
-                                          strings.lanShareForgetConfirm,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                                if (confirm == true) {
-                                  final result = await lanUiIgnored(
-                                    vm.forgetDevice(widget.targetDeviceId),
-                                  );
-                                  if (context.mounted) {
-                                    if (result.failure != null) {
-                                      messenger.showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            strings.isEnglish
-                                                ? 'Failed to forget device: ${result.failure!.message}'
-                                                : '解除设备配对失败：${result.failure!.message}',
-                                          ),
-                                        ),
-                                      );
-                                    } else {
-                                      _refreshPairing(vm);
-                                    }
-                                  }
-                                }
-                              } else if (action == 'clear') {
-                                final confirm = await showDialog<bool>(
-                                  context: context,
-                                  builder: (ctx) => AlertDialog(
-                                    title: Text(
-                                      strings.lanShareClearChatHistory,
-                                    ),
-                                    content: Text(
-                                      strings.deleteConnectionConfirm,
-                                    ),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(ctx, false),
-                                        child: Text(strings.cancel),
-                                      ),
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(ctx, true),
-                                        child: Text(strings.delete),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                                if (confirm == true) {
-                                  await vm.clearChatHistory(
-                                    widget.targetDeviceId,
-                                  );
-                                }
-                              }
-                            },
-                            itemBuilder: (context) {
-                              final peerState = vm.peerStateFor(
-                                widget.targetDeviceId,
-                              );
-                              final isRelayAllowed =
-                                  peerState?.trust?.authorization.relay ??
-                                  false;
-                              return [
-                                if (peerState?.isTrusted == true)
-                                  CheckedPopupMenuItem<String>(
-                                    value: 'toggle_relay',
-                                    checked: isRelayAllowed,
-                                    child: Text(
-                                      strings.isEnglish
-                                          ? 'Allow Relay for this device'
-                                          : '允许中继传输',
-                                    ),
-                                  ),
-                                PopupMenuItem(
-                                  value: 'forget',
-                                  child: Text(strings.lanShareForgetDevice),
-                                ),
-                                PopupMenuItem(
-                                  value: 'clear',
-                                  child: Text(strings.lanShareClearChatHistory),
-                                ),
-                              ];
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Divider(height: 1),
-
-                    // Chat Messages List
-                    Expanded(
-                      child: chatMessages.isEmpty
-                          ? Center(
-                              child: Text(
-                                strings.lanShareNoDevices,
-                                style: TextStyle(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            )
-                          : ListView.builder(
-                              controller: _scrollController,
-                              reverse: true,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16.0,
-                                vertical: 12.0,
-                              ),
-                              itemCount: chatMessages.length,
-                              itemBuilder: (context, index) {
-                                final msg = chatMessages[index];
-                                final isMe = !msg.isIncoming;
-                                return _buildMessageBubble(
-                                  context,
-                                  strings,
-                                  vm,
-                                  msg,
-                                  isMe,
-                                  onlineDevice,
-                                );
-                              },
-                            ),
-                    ),
-
-                    // Offline Warn Banner
-                    if (!isOnline)
-                      () {
-                        final relayAuthorized =
-                            peerState?.trust?.authorization.relay == true;
-                        final relayAvailable =
-                            peerState?.route.relayAvailable == true;
-                        final String offlineMessage;
-                        final IconData offlineIcon;
-                        if (relayAvailable) {
-                          offlineIcon = Icons.cloud_done_rounded;
-                          offlineMessage = strings.isEnglish
-                              ? 'Device is offline on LAN. Relay is currently available.'
-                              : '设备当前不在局域网，Relay 当前可用。';
-                        } else if (relayAuthorized) {
-                          offlineIcon = Icons.cloud_queue_rounded;
-                          offlineMessage = strings.isEnglish
-                              ? 'Device is offline on LAN. Relay authorized, will attempt on send.'
-                              : '设备当前不在局域网，已授权中继，发送时将尝试 Relay。';
-                        } else {
-                          offlineIcon = Icons.info_outline_rounded;
-                          offlineMessage = strings.lanShareDeviceOfflineHint;
-                        }
-
-                        return Container(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerHighest
-                              .withValues(alpha: 0.5),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16.0,
-                            vertical: 8.0,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                offlineIcon,
-                                size: 18,
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  offlineMessage,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSurfaceVariant,
-                                      ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }(),
-
-                    // Bottom Input Bar
-                    if (!_isPaired)
-                      Container(
-                        padding: const EdgeInsets.all(16.0),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).cardColor,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.05),
-                              blurRadius: 4,
-                              offset: const Offset(0, -2),
-                            ),
-                          ],
-                        ),
-                        child: SafeArea(
-                          top: false,
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: isOnline
-                                ? ElevatedButton.icon(
-                                    onPressed: () async {
-                                      if (onlineDevice != null) {
-                                        await vm.requestPairing(onlineDevice);
-                                        if (mounted) {
-                                          _refreshPairing(vm);
-                                        }
-                                      }
-                                    },
-                                    icon: const Icon(Icons.lock_open_rounded),
-                                    label: Text(strings.lanShareReauthenticate),
-                                  )
-                                : ElevatedButton.icon(
-                                    onPressed: null, // Disabled when offline
-                                    icon: const Icon(Icons.cloud_off_rounded),
-                                    label: Text(
-                                      strings.lanShareOfflineReauthHint,
-                                    ),
-                                  ),
-                          ),
-                        ),
-                      )
-                    else
-                      AppComposerContainer(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8.0,
-                          vertical: 8.0,
-                        ),
-                        child: Row(
-                          children: [
-                            IconButton(
-                              icon: const Icon(
-                                Icons.add_circle_outline_rounded,
-                              ),
-                              color: Theme.of(context).colorScheme.primary,
-                              onPressed:
-                                  (isOnline ||
-                                      (peerState?.trust?.authorization.relay ==
-                                          true))
-                                  ? () => _showAttachmentOptions(
-                                      context,
-                                      strings,
-                                      vm,
-                                      widget.targetDeviceId,
-                                      onlineDevice,
-                                    )
-                                  : null,
-                            ),
-                            Expanded(
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .surfaceContainerHighest
-                                      .withValues(alpha: 0.5),
-                                  borderRadius: BorderRadius.circular(24.0),
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16.0,
-                                ),
-                                child: TextField(
-                                  controller: _textController,
-                                  enabled: isOnline,
-                                  minLines: 1,
-                                  maxLines: 4,
-                                  keyboardType: TextInputType.multiline,
-                                  textInputAction: TextInputAction.newline,
-                                  decoration: InputDecoration(
-                                    hintText: isOnline
-                                        ? strings.lanShareChatInputHint
-                                        : (strings.isEnglish
-                                              ? 'Text unavailable offline'
-                                              : '文本消息仅局域网内可用'),
-                                    filled: false,
-                                    fillColor: Colors.transparent,
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    isDense: true,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      vertical: 8.0,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.send_rounded),
-                              color: isOnline
-                                  ? Theme.of(context).colorScheme.primary
-                                  : Theme.of(context).disabledColor,
-                              onPressed: isOnline && onlineDevice != null
-                                  ? () async {
-                                      final val = _textController.text.trim();
-                                      if (val.isNotEmpty) {
-                                        _textController.clear();
-                                        final result = await lanUiIgnored(
-                                          vm.sendText(onlineDevice, val),
-                                        );
-                                        if (result.failure?.kind ==
-                                                LanUiFailureKind
-                                                    .authenticationFailed &&
-                                            context.mounted) {
-                                          _showE2ENotSupportedError(
-                                            context,
-                                            strings,
-                                          );
-                                        }
-                                      }
-                                    }
-                                  : null,
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
+    if (!_isPaired) {
+      return Container(
+        padding: const EdgeInsets.all(16.0),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 4,
+              offset: const Offset(0, -2),
+            ),
+          ],
         ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            width: double.infinity,
+            child: isOnline
+                ? ElevatedButton.icon(
+                    onPressed: () async {
+                      if (onlineDevice != null) {
+                        await vm.requestPairing(onlineDevice);
+                        if (mounted) {
+                          _refreshPairing(vm);
+                        }
+                      }
+                    },
+                    icon: const Icon(Icons.lock_open_rounded),
+                    label: Text(strings.lanShareReauthenticate),
+                  )
+                : ElevatedButton.icon(
+                    onPressed: null, // Disabled when offline
+                    icon: const Icon(Icons.cloud_off_rounded),
+                    label: Text(strings.lanShareOfflineReauthHint),
+                  ),
+          ),
+        ),
+      );
+    }
+    return AppComposerContainer(
+      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
+      child: Row(
+        children: [
+          IconButton(
+            icon: const Icon(Icons.add_circle_outline_rounded),
+            color: Theme.of(context).colorScheme.primary,
+            onPressed:
+                (isOnline || (peerState?.trust?.authorization.relay == true))
+                ? () => _showAttachmentOptions(
+                    context,
+                    strings,
+                    vm,
+                    widget.targetDeviceId,
+                    onlineDevice,
+                  )
+                : null,
+          ),
+          Expanded(
+            child: Container(
+              decoration: BoxDecoration(
+                color: Theme.of(
+                  context,
+                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(24.0),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16.0),
+              child: TextField(
+                controller: _textController,
+                enabled: isOnline,
+                minLines: 1,
+                maxLines: 4,
+                keyboardType: TextInputType.multiline,
+                textInputAction: TextInputAction.newline,
+                decoration: InputDecoration(
+                  hintText: isOnline
+                      ? strings.lanShareChatInputHint
+                      : (strings.isEnglish
+                            ? 'Text unavailable offline'
+                            : '文本消息仅局域网内可用'),
+                  filled: false,
+                  fillColor: Colors.transparent,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 8.0),
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.send_rounded),
+            color: isOnline
+                ? Theme.of(context).colorScheme.primary
+                : Theme.of(context).disabledColor,
+            onPressed: isOnline && onlineDevice != null
+                ? () async {
+                    final val = _textController.text.trim();
+                    if (val.isNotEmpty) {
+                      _textController.clear();
+                      final result = await lanUiIgnored(
+                        vm.sendText(onlineDevice, val),
+                      );
+                      if (result.failure?.kind ==
+                              LanUiFailureKind.authenticationFailed &&
+                          context.mounted) {
+                        _showE2ENotSupportedError(context, strings);
+                      }
+                    }
+                  }
+                : null,
+          ),
+        ],
       ),
     );
   }

@@ -219,8 +219,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='
   }
 
   static RawPerformanceCounters _parseProcCounters(String text) {
-    int? cpuTotal;
-    int? cpuBusy;
+    ({int total, int busy})? cpu;
     int? memTotalKb;
     int? memAvailableKb;
     var diskBytes = 0;
@@ -230,17 +229,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='
       final trimmed = line.trim();
       if (trimmed.isEmpty) continue;
       if (trimmed.startsWith('cpu ')) {
-        final values = trimmed
-            .split(RegExp(r'\s+'))
-            .skip(1)
-            .map((value) => int.tryParse(value) ?? 0)
-            .toList();
-        final total = values.fold<int>(0, (sum, value) => sum + value);
-        final idle =
-            (values.length > 3 ? values[3] : 0) +
-            (values.length > 4 ? values[4] : 0);
-        cpuTotal = total;
-        cpuBusy = total - idle;
+        cpu = _parseProcCpuTotals(trimmed);
         continue;
       }
       if (trimmed.startsWith('MemTotal:')) {
@@ -252,45 +241,56 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='
         continue;
       }
       if (trimmed.contains(':')) {
-        final parts = trimmed.split(':');
-        if (parts.length == 2) {
-          final name = parts.first.trim();
-          if (_isPhysicalNetwork(name)) {
-            final fields = parts.last.trim().split(RegExp(r'\s+'));
-            if (fields.length >= 16) {
-              networkBytes +=
-                  (int.tryParse(fields[0]) ?? 0) +
-                  (int.tryParse(fields[8]) ?? 0);
-            }
-          }
-        }
-        continue;
-      }
-
-      final fields = trimmed.split(RegExp(r'\s+'));
-      if (fields.length >= 14 && _isPhysicalDisk(fields[2])) {
-        final sectorsRead = int.tryParse(fields[5]) ?? 0;
-        final sectorsWritten = int.tryParse(fields[9]) ?? 0;
-        diskBytes += (sectorsRead + sectorsWritten) * 512;
+        networkBytes += _parseProcNetworkBytes(trimmed);
+      } else {
+        diskBytes += _parseProcDiskBytes(trimmed);
       }
     }
 
-    if (cpuTotal == null ||
-        cpuBusy == null ||
-        memTotalKb == null ||
-        memAvailableKb == null) {
+    if (cpu == null || memTotalKb == null || memAvailableKb == null) {
       throw StateError('Unsupported Linux /proc performance output.');
     }
 
     final usedKb = max(0, memTotalKb - memAvailableKb);
     return RawPerformanceCounters(
       time: DateTime.now(),
-      cpuTotal: cpuTotal,
-      cpuBusy: cpuBusy,
+      cpuTotal: cpu.total,
+      cpuBusy: cpu.busy,
       memoryPercent: memTotalKb == 0 ? 0 : usedKb / memTotalKb * 100,
       diskBytes: diskBytes,
       networkBytes: networkBytes,
     );
+  }
+
+  static ({int total, int busy}) _parseProcCpuTotals(String line) {
+    final values = line
+        .split(RegExp(r'\s+'))
+        .skip(1)
+        .map((value) => int.tryParse(value) ?? 0)
+        .toList();
+    final total = values.fold<int>(0, (sum, value) => sum + value);
+    final idle =
+        (values.length > 3 ? values[3] : 0) +
+        (values.length > 4 ? values[4] : 0);
+    return (total: total, busy: total - idle);
+  }
+
+  static int _parseProcNetworkBytes(String line) {
+    final parts = line.split(':');
+    if (parts.length != 2 || !_isPhysicalNetwork(parts.first.trim())) return 0;
+    final fields = parts.last.trim().split(RegExp(r'\s+'));
+    if (fields.length < 16) return 0;
+    final bytesReceived = int.tryParse(fields[0]) ?? 0;
+    final bytesSent = int.tryParse(fields[8]) ?? 0;
+    return bytesReceived + bytesSent;
+  }
+
+  static int _parseProcDiskBytes(String line) {
+    final fields = line.split(RegExp(r'\s+'));
+    if (fields.length < 14 || !_isPhysicalDisk(fields[2])) return 0;
+    final sectorsRead = int.tryParse(fields[5]) ?? 0;
+    final sectorsWritten = int.tryParse(fields[9]) ?? 0;
+    return (sectorsRead + sectorsWritten) * 512;
   }
 
   static Map<String, String> _splitSections(String text) {

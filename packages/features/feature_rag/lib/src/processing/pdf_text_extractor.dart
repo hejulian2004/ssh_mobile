@@ -15,25 +15,9 @@ class PdfTextExtractor {
 
   /// 从 PDF 二进制数据中提取纯文本。
   static String extractText(List<int> bytes) {
-    if (bytes.length > maxSourceBytes) {
-      throw const PdfTextLimitExceededException('source_bytes');
-    }
-    if (bytes.length < 4 ||
-        bytes[0] != 0x25 || // %
-        bytes[1] != 0x50 || // P
-        bytes[2] != 0x44 || // D
-        bytes[3] != 0x46) {
-      // F
-      throw ArgumentError('Invalid PDF file header.');
-    }
+    _validateSource(bytes);
 
     final textBuffer = StringBuffer();
-    final sourceText = latin1.decode(bytes, allowInvalid: true);
-    final pageCount = RegExp(r'/Type\s*/Page\b').allMatches(sourceText).length;
-    if (pageCount > maxPageCount) {
-      throw const PdfTextLimitExceededException('page_count');
-    }
-
     // 寻找 PDF 中的数据流
     final streamPattern = [115, 116, 114, 101, 97, 109]; // "stream"
     final endStreamPattern = [
@@ -77,43 +61,13 @@ class PdfTextExtractor {
       if (streamEnd > streamStart && bytes[streamEnd - 1] == 13) streamEnd--;
 
       if (streamEnd > streamStart) {
-        if (streamEnd - streamStart > maxCompressedStreamBytes) {
-          throw const PdfTextLimitExceededException('compressed_stream_bytes');
-        }
-        final streamBytes = bytes.sublist(streamStart, streamEnd);
-        List<int>? decompressedBytes;
-
-        // 尝试使用 ZLib (FlateDecode) 解压
-        try {
-          final output = _BoundedPdfOutputStream(maxExpandedStreamBytes);
-          ZLibDecoder().decodeStream(InputMemoryStream(streamBytes), output);
-          decompressedBytes = output.getBytes();
-        } on PdfTextLimitExceededException {
-          rethrow;
-        } catch (_) {
-          // 解压失败，说明可能不是 Flate 压缩流或是非文本流（如图片），忽略即可
-        }
-
-        if (decompressedBytes != null) {
-          try {
-            // 将解压后的数据流转为 Latin1 字符串，便于按字符检索 PDF 指令
-            final streamStr = latin1.decode(decompressedBytes);
-            final extractedText = _parsePdfStreamText(streamStr);
-            if (extractedText.isNotEmpty) {
-              extractedChars += extractedText.length + 1;
-              if (extractedChars > maxExtractedTextChars) {
-                throw const PdfTextLimitExceededException(
-                  'extracted_text_chars',
-                );
-              }
-              textBuffer.write(extractedText);
-              textBuffer.write('\n');
-            }
-          } on PdfTextLimitExceededException {
-            rethrow;
-          } catch (_) {
-            // 忽略转换失败的流
+        final extractedText = _decodeStreamText(bytes, streamStart, streamEnd);
+        if (extractedText.isNotEmpty) {
+          extractedChars += extractedText.length + 1;
+          if (extractedChars > maxExtractedTextChars) {
+            throw const PdfTextLimitExceededException('extracted_text_chars');
           }
+          textBuffer.writeln(extractedText);
         }
       }
 
@@ -133,6 +87,42 @@ class PdfTextExtractor {
     }
 
     return cleanedLines.join('\n');
+  }
+
+  static void _validateSource(List<int> bytes) {
+    if (bytes.length > maxSourceBytes) {
+      throw const PdfTextLimitExceededException('source_bytes');
+    }
+    if (bytes.length < 4 ||
+        bytes[0] != 0x25 ||
+        bytes[1] != 0x50 ||
+        bytes[2] != 0x44 ||
+        bytes[3] != 0x46) {
+      throw ArgumentError('Invalid PDF file header.');
+    }
+
+    final sourceText = latin1.decode(bytes, allowInvalid: true);
+    final pageCount = RegExp(r'/Type\s*/Page\b').allMatches(sourceText).length;
+    if (pageCount > maxPageCount) {
+      throw const PdfTextLimitExceededException('page_count');
+    }
+  }
+
+  static String _decodeStreamText(List<int> bytes, int start, int end) {
+    if (end - start > maxCompressedStreamBytes) {
+      throw const PdfTextLimitExceededException('compressed_stream_bytes');
+    }
+    final streamBytes = bytes.sublist(start, end);
+    try {
+      final output = _BoundedPdfOutputStream(maxExpandedStreamBytes);
+      ZLibDecoder().decodeStream(InputMemoryStream(streamBytes), output);
+      return _parsePdfStreamText(latin1.decode(output.getBytes()));
+    } on PdfTextLimitExceededException {
+      rethrow;
+    } catch (_) {
+      // 流可能采用其他压缩方式或不包含文本。
+      return '';
+    }
   }
 
   /// 在字节数组中定位子数组索引
@@ -157,13 +147,7 @@ class PdfTextExtractor {
     if (text.length <= 2) {
       // 大部分纯控制指令如 BT, ET, Td, Tj, TJ, g, RG 很短
       final lower = text.toLowerCase();
-      if (lower == 'bt' ||
-          lower == 'et' ||
-          lower == 'q' ||
-          lower == 'q' ||
-          lower == 'cm') {
-        return true;
-      }
+      return const {'bt', 'et', 'q', 'cm'}.contains(lower);
     }
     return false;
   }
@@ -266,21 +250,12 @@ class PdfTextExtractor {
     final decodedStr = buffer.toString();
 
     // 检查是否为 UTF-16 Big Endian 编码（以 FE FF 为特征标记，以支持中文等特殊字符）
-    if (decodedStr.startsWith('þÿ') ||
-        decodedStr.startsWith('þÿ') ||
-        (decodedStr.length >= 2 &&
-            decodedStr.codeUnitAt(0) == 0xFE &&
-            decodedStr.codeUnitAt(1) == 0xFF)) {
-      final bytes = <int>[];
-      final startIdx =
-          (decodedStr.startsWith('þÿ') || decodedStr.startsWith('þÿ')) ? 2 : 2;
-      for (var idx = startIdx; idx < decodedStr.length; idx++) {
-        bytes.add(decodedStr.codeUnitAt(idx) & 0xFF);
-      }
+    if (decodedStr.startsWith('\u00FE\u00FF')) {
       final utfBuffer = StringBuffer();
-      for (var k = 0; k < bytes.length - 1; k += 2) {
-        final code = (bytes[k] << 8) | bytes[k + 1];
-        utfBuffer.write(String.fromCharCode(code));
+      for (var idx = 2; idx + 1 < decodedStr.length; idx += 2) {
+        final high = decodedStr.codeUnitAt(idx) & 0xFF;
+        final low = decodedStr.codeUnitAt(idx + 1) & 0xFF;
+        utfBuffer.writeCharCode((high << 8) | low);
       }
       return utfBuffer.toString();
     }

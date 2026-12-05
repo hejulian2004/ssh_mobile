@@ -14,7 +14,6 @@ import 'package:feature_ai/ai_chat.dart';
 import 'package:feature_ai/feature_ai.dart' as ai;
 import 'package:ssh_mobile/services/app_log_service.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
-import 'package:feature_ai/ai_llm.dart';
 import 'package:feature_monitoring/feature_monitoring.dart' as monitoring;
 
 import 'package:ssh_mobile/app/sftp_backend_adapters.dart';
@@ -483,86 +482,16 @@ class _GuardedSettingsStorage extends TestStorageAdapter {
   }
 
   @override
-  Future<void> saveAiConnectionSettings({
-    required String baseUrl,
-    required String model,
-    String? helperModel,
-    String? auditModel,
-    String? modelFallbackPolicy,
-    int? contextWindowTokens,
-    int? timeoutSeconds,
-    bool? deepSeekThinkingEnabled,
-    String? deepSeekReasoningEffort,
-    String? openAiReasoningEffort,
-    bool? webSearchEnabled,
-    int? webSearchMaxResults,
-    String? webSearchEngine,
-    bool? multiAgentEnabled,
-    int? multiAgentMaxAgents,
-    bool? postToolReviewEnabled,
-    int? toolCallBudget,
-    String? agentLoopMode,
-    int? maxImageSizeBytes,
-    int? maxFileSizeBytes,
-    String? apiKey,
-    String? selectedApiKeyId,
-    bool clearApiKey = false,
-    String? quarkSearchEndpoint,
-    String? quarkApiKey,
-    bool clearQuarkApiKey = false,
-    bool? useCustomPrompts,
-    String? customSystemPrompt,
-    String? customPlannerPrompt,
-    String? customOperatorPrompt,
-    String? customExplorePrompt,
-    String? customReviewerPrompt,
-    String? customSummarizerPrompt,
-    String? customCoordinatorPrompt,
-    LlmApiFormat? apiFormat,
-  }) async {
+  Future<void> applyAiConnectionSettings(
+    ai.AiConnectionSettingsUpdate update,
+  ) async {
     if (failNextSettingsSave) {
       failNextSettingsSave = false;
       throw StateError(
         r'failed to write C:\private\llm-config.json?token=raw-secret',
       );
     }
-    await super.saveAiConnectionSettings(
-      baseUrl: baseUrl,
-      model: model,
-      helperModel: helperModel,
-      auditModel: auditModel,
-      modelFallbackPolicy: modelFallbackPolicy,
-      contextWindowTokens: contextWindowTokens,
-      timeoutSeconds: timeoutSeconds,
-      deepSeekThinkingEnabled: deepSeekThinkingEnabled,
-      deepSeekReasoningEffort: deepSeekReasoningEffort,
-      openAiReasoningEffort: openAiReasoningEffort,
-      webSearchEnabled: webSearchEnabled,
-      webSearchMaxResults: webSearchMaxResults,
-      webSearchEngine: webSearchEngine,
-      multiAgentEnabled: multiAgentEnabled,
-      multiAgentMaxAgents: multiAgentMaxAgents,
-      postToolReviewEnabled: postToolReviewEnabled,
-      toolCallBudget: toolCallBudget,
-      agentLoopMode: agentLoopMode,
-      maxImageSizeBytes: maxImageSizeBytes,
-      maxFileSizeBytes: maxFileSizeBytes,
-      apiKey: apiKey,
-      selectedApiKeyId: selectedApiKeyId,
-      clearApiKey: clearApiKey,
-      quarkSearchEndpoint: quarkSearchEndpoint,
-      quarkApiKey: quarkApiKey,
-      clearQuarkApiKey: clearQuarkApiKey,
-      useCustomPrompts: useCustomPrompts,
-      customSystemPrompt: customSystemPrompt,
-      customPlannerPrompt: customPlannerPrompt,
-      customOperatorPrompt: customOperatorPrompt,
-      customExplorePrompt: customExplorePrompt,
-      customReviewerPrompt: customReviewerPrompt,
-      customSummarizerPrompt: customSummarizerPrompt,
-      customCoordinatorPrompt: customCoordinatorPrompt,
-      apiFormat: apiFormat,
-    );
+    await super.applyAiConnectionSettings(update);
   }
 
   @override

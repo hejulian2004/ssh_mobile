@@ -1,6 +1,18 @@
 part of 'ai_chat_viewmodel.dart';
 
 extension AiChatContextActions on AiChatViewModel {
+  void updateSelectedConnections(Set<String> connectionIds) {
+    _selectedConnectionIds.clear();
+    _selectedConnectionIds.addAll(connectionIds);
+    notify();
+  }
+
+  ConnectionConfig? getConnection(String id) {
+    return _storageService.getConnection(id);
+  }
+
+  List<ConnectionConfig> get connections => _storageService.connections;
+
   Future<String?> contextTextForUser(
     String text, {
     List<RagChunk> ragChunks = const [],

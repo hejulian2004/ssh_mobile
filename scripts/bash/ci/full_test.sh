@@ -125,10 +125,11 @@ fi
 
 if [[ -z "$ONLY_JOBS" ]]; then
   printf '\nPlatform-only CI jobs not runnable from WSL/Linux:\n'
-  printf '  [SKIP] terminal-smoke-build — Windows Flutter desktop toolchain\n'
   printf '  [SKIP] windows-build         — Windows Flutter desktop toolchain\n'
   printf '  [SKIP] macos-build            — macOS/Xcode toolchain\n'
   printf '  [SKIP] ios-build              — macOS/Xcode/CocoaPods toolchain\n'
+elif should_run terminal-smoke-build; then
+  record_skip terminal-smoke-build 'Terminal smoke build requires native Windows PowerShell.'
 fi
 
 printf '\nFinal local CI summary:\n'

@@ -15,7 +15,8 @@ function Assert-AppSecurityIdentifiers{
   foreach($needle in $forbidden){$matches=@(Get-ChildItem (Join-Path $directory 'lib') -Recurse -File -Filter '*.dart'|Select-String -SimpleMatch $needle);if($matches){$matches|Write-Host;throw "Security regression grep found $needle"}}
 }
 function JobApp([int]$Shard){
-  if(-not(Need @('flutter'))){exit$gap};$directory=Join-Path $root 'apps\ssh_mobile_full';$files=@(Partition-AppFiles @(AppFiles) $Shard)
+  if(-not(Need @('flutter'))){exit $gap};$directory=Join-Path $root 'apps\ssh_mobile_full';$files=@(Partition-AppFiles @(AppFiles) $Shard)
+  Initialize-ShardFlutterBuild "full-test-shard-$Shard"
   $coverageDir=Join-Path $LogDir "coverage\shard-$Shard";New-Item -ItemType Directory $coverageDir -Force|Out-Null
   $batchSize=10
   for($offset=0;$offset -lt $files.Count;$offset+=$batchSize){

@@ -158,29 +158,43 @@ extension AppBackupOps on AppAiStorageAdapter {
     final settings = value is Map<String, dynamic>
         ? value
         : const <String, dynamic>{};
-    await saveAiConnectionSettingsLegacy(
-      baseUrl: settings['baseUrl'] as String? ?? 'https://api.deepseek.com',
-      model: settings['model'] as String? ?? 'deepseek-v4-flash',
-      helperModel: settings['helperModel'] as String?,
-      auditModel: settings['auditModel'] as String?,
-      modelFallbackPolicy: settings['modelFallbackPolicy'] as String?,
-      contextWindowTokens: (settings['contextWindowTokens'] as num?)?.toInt(),
-      timeoutSeconds: (settings['timeoutSeconds'] as num?)?.toInt(),
-      deepSeekThinkingEnabled: settings['deepSeekThinkingEnabled'] as bool?,
-      deepSeekReasoningEffort: settings['deepSeekReasoningEffort'] as String?,
-      openAiReasoningEffort: settings['openAiReasoningEffort'] as String?,
-      webSearchEnabled: settings['webSearchEnabled'] as bool?,
-      webSearchMaxResults: (settings['webSearchMaxResults'] as num?)?.toInt(),
-      webSearchEngine: settings['webSearchEngine'] as String?,
-      quarkSearchEndpoint: settings['quarkSearchEndpoint'] as String?,
-      multiAgentEnabled: settings['multiAgentEnabled'] as bool?,
-      multiAgentMaxAgents: (settings['multiAgentMaxAgents'] as num?)?.toInt(),
-      toolCallBudget: (settings['toolCallBudget'] as num?)?.toInt(),
-      agentLoopMode: settings['agentLoopMode'] as String?,
-      maxImageSizeBytes: (settings['maxImageSizeBytes'] as num?)?.toInt(),
-      maxFileSizeBytes: (settings['maxFileSizeBytes'] as num?)?.toInt(),
-      clearApiKey: true,
-      clearQuarkApiKey: true,
+    await applyAiConnectionSettings(
+      AiConnectionSettingsUpdate(
+        model: AiModelSettingsUpdate(
+          baseUrl: settings['baseUrl'] as String? ?? 'https://api.deepseek.com',
+          model: settings['model'] as String? ?? 'deepseek-v4-flash',
+          helperModel: settings['helperModel'] as String? ?? '',
+          auditModel: settings['auditModel'] as String? ?? '',
+          modelFallbackPolicy: settings['modelFallbackPolicy'] as String?,
+          contextWindowTokens: (settings['contextWindowTokens'] as num?)
+              ?.toInt(),
+          timeoutSeconds: (settings['timeoutSeconds'] as num?)?.toInt(),
+          deepSeekThinkingEnabled: settings['deepSeekThinkingEnabled'] as bool?,
+          deepSeekReasoningEffort:
+              settings['deepSeekReasoningEffort'] as String?,
+          openAiReasoningEffort: settings['openAiReasoningEffort'] as String?,
+        ),
+        search: AiSearchSettingsUpdate(
+          webSearchEnabled: settings['webSearchEnabled'] as bool?,
+          webSearchMaxResults: (settings['webSearchMaxResults'] as num?)
+              ?.toInt(),
+          webSearchEngine: settings['webSearchEngine'] as String?,
+          quarkSearchEndpoint: settings['quarkSearchEndpoint'] as String?,
+        ),
+        limits: AiLimitSettingsUpdate(
+          multiAgentEnabled: settings['multiAgentEnabled'] as bool?,
+          multiAgentMaxAgents: (settings['multiAgentMaxAgents'] as num?)
+              ?.toInt(),
+          toolCallBudget: (settings['toolCallBudget'] as num?)?.toInt(),
+          agentLoopMode: settings['agentLoopMode'] as String?,
+          maxImageSizeBytes: (settings['maxImageSizeBytes'] as num?)?.toInt(),
+          maxFileSizeBytes: (settings['maxFileSizeBytes'] as num?)?.toInt(),
+        ),
+        credentials: const AiCredentialUpdate(
+          clearApiKey: true,
+          clearQuarkApiKey: true,
+        ),
+      ),
     );
   }
 

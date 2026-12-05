@@ -1,64 +1,29 @@
 part of '../llm_chat_service.dart';
 
 extension LlmChatServiceStreamHandler on LlmChatService {
-  Future<String> _sendImpl({
-    required List<Map<String, dynamic>> messages,
-    String? modelOverride,
-    Future<AiToolApprovalDecision> Function(AiToolApprovalRequest request)?
-    requestToolApproval,
-    void Function(LlmRunStats stats)? onStats,
-    void Function(LlmTraceEvent event)? onTrace,
-    LlmCancellationToken? cancellationToken,
-    String? runId,
-    String userRequest = '',
-    Set<String> selectedConnectionIds = const {},
-    bool hasWebViewSession = false,
-    bool hasApprovedPlan = false,
-    List<String> memorySources = const [],
-    bool planMode = false,
-    AiChatMessageRecord? approvedPlanMessage,
-  }) async {
-    final buffer = StringBuffer();
-    await for (final chunk in _streamImpl(
-      messages: messages,
-      modelOverride: modelOverride,
-      requestToolApproval: requestToolApproval,
-      onStats: onStats,
-      onTrace: onTrace,
-      cancellationToken: cancellationToken,
-      runId: runId,
-      userRequest: userRequest,
-      selectedConnectionIds: selectedConnectionIds,
-      hasWebViewSession: hasWebViewSession,
-      hasApprovedPlan: hasApprovedPlan,
-      memorySources: memorySources,
-      planMode: planMode,
-      approvedPlanMessage: approvedPlanMessage,
-    )) {
-      buffer.write(chunk);
-    }
-    return buffer.toString();
-  }
-
-  Stream<String> _streamImpl({
-    required List<Map<String, dynamic>> messages,
-    String? modelOverride,
-    Future<AiToolApprovalDecision> Function(AiToolApprovalRequest request)?
-    requestToolApproval,
-    void Function(LlmRunStats stats)? onStats,
-    void Function(LlmTraceEvent event)? onTrace,
-    LlmCancellationToken? cancellationToken,
-    String? runId,
-    Set<String>? allowedTools,
-    String userRequest = '',
-    Set<String> selectedConnectionIds = const {},
-    bool hasWebViewSession = false,
-    bool hasApprovedPlan = false,
-    List<String> memorySources = const [],
-    bool forceContextCompression = false,
-    bool planMode = false,
-    AiChatMessageRecord? approvedPlanMessage,
-  }) async* {
+  Stream<String> _streamImpl(
+    List<Map<String, dynamic>> messages,
+    ToolExposureContext exposure,
+    _LlmTurnOptions options,
+    _LlmStreamControls controls,
+  ) async* {
+    final ToolExposureContext(
+      :userRequest,
+      :planMode,
+      :hasWebViewSession,
+      :hasApprovedPlan,
+      :selectedConnectionIds,
+      :allowedTools,
+    ) = exposure;
+    final (
+      :modelOverride,
+      :forceContextCompression,
+      :memorySources,
+      :approvedPlanMessage,
+      :runId,
+    ) = options;
+    final (:requestToolApproval, :onStats, :onTrace, :cancellationToken) =
+        controls;
     final settings =
         _runtimeSettings ?? await storageService.loadAiConnectionSettings();
     final provider = LlmProviderFactory.fromSettings(settings);
@@ -129,7 +94,6 @@ extension LlmChatServiceStreamHandler on LlmChatService {
     ToolLoopController? toolLoopController;
     LlmToolBudgetController? toolBudget;
     MultiAgentRunResult? multiAgentResult;
-    var summaryEmitted = false;
 
     try {
       if (shouldCompressFromUsageThreshold || forceContextCompression) {
@@ -182,46 +146,22 @@ extension LlmChatServiceStreamHandler on LlmChatService {
       final availableTools = await toolService.tools();
       final normalizedAllowedTools = _normalizeToolNames(allowedTools);
 
+      final exposureContext = ToolExposureContext(
+        userRequest: userRequest,
+        planMode: planMode,
+        hasWebViewSession: hasWebViewSession,
+        hasApprovedPlan: hasApprovedPlan,
+        selectedConnectionIds: selectedConnectionIds,
+        allowedTools: normalizedAllowedTools,
+      );
       final toolSelection = toolExposureRouter.selectTools(
         availableTools,
-        context: ToolExposureContext(
-          userRequest: userRequest,
-          planMode: planMode,
-          hasWebViewSession: hasWebViewSession,
-          hasApprovedPlan: hasApprovedPlan,
-          selectedConnectionIds: selectedConnectionIds,
-          allowedTools: normalizedAllowedTools,
-        ),
+        context: exposureContext,
       );
       final visibleTools = toolSelection.tools;
-
-      final hiddenTools = toolSelection.decisions
-          .where((d) => !d.selected)
-          .toList();
-      final hiddenReasons = hiddenTools.expand((d) => d.blockedBy).toList();
-      final topHiddenReasons = <String, int>{};
-      for (final reason in hiddenReasons) {
-        topHiddenReasons[reason] = (topHiddenReasons[reason] ?? 0) + 1;
+      if (onTrace != null) {
+        onTrace(_toolExposureTrace(toolSelection, exposureContext));
       }
-
-      onTrace?.call(
-        LlmTraceEvent(
-          kind: 'tool_exposure',
-          title: 'Tool exposure selection',
-          content: _prettyJson({
-            'requestedCapabilities': toolSelection.requestedCapabilities
-                .map((c) => c.name)
-                .toList(),
-            'selectedTools': visibleTools.map((t) => t.name).toList(),
-            'hiddenToolsCount': hiddenTools.length,
-            'topHiddenReasons': topHiddenReasons,
-            'planMode': planMode,
-            'hasApprovedPlan': hasApprovedPlan,
-            'hasWebViewSession': hasWebViewSession,
-            'selectedConnectionIdsCount': selectedConnectionIds.length,
-          }),
-        ),
-      );
 
       selectedToolSet = visibleTools
           .map((tool) => tool.name)
@@ -257,54 +197,11 @@ extension LlmChatServiceStreamHandler on LlmChatService {
         );
       }
 
-      final isMultiAgent = settings.multiAgentEnabled || planMode;
-      final activeMaxAgents = planMode ? 5 : settings.multiAgentMaxAgents;
-
-      multiAgentResult = await multiAgentCoordinator.run(
-        messages: workingMessages,
-        enabled: isMultiAgent,
-        maxAgents: activeMaxAgents,
-        checkCancelled: cancellationToken?.throwIfCancelled,
-        language: language,
-        plannerPrompt: plannerPrompt,
-        operatorPrompt: operatorPrompt,
-        explorePrompt: explorePrompt,
-        reviewerPrompt: reviewerPrompt,
-        summarizerPrompt: summarizerPrompt,
-        coordinatorPrompt: coordinatorPrompt,
-        planMode: planMode,
-        classify: (classificationMessages) async {
-          final response = await provider.complete(
-            LlmProviderRequest(
-              baseUrl: settings.baseUrl,
-              apiKey: apiKey,
-              model: helperModel,
-              messages: classificationMessages,
-              deepSeekThinkingEnabled: false,
-              deepSeekReasoningEffort: settings.deepSeekReasoningEffort,
-              openAiReasoningEffort: 'low',
-              cancellationToken: cancellationToken,
-              timeoutSeconds: settings.timeoutSeconds,
-            ),
-          );
-          return response.text;
-        },
-        complete: (role, roleMessages, {required thinkingSettings}) async {
-          final response = await provider.complete(
-            LlmProviderRequest(
-              baseUrl: settings.baseUrl,
-              apiKey: apiKey,
-              model: helperModel,
-              messages: roleMessages,
-              deepSeekThinkingEnabled: thinkingSettings.thinkingEnabled,
-              deepSeekReasoningEffort: settings.deepSeekReasoningEffort,
-              openAiReasoningEffort: thinkingSettings.reasoningEffort,
-              cancellationToken: cancellationToken,
-              timeoutSeconds: settings.timeoutSeconds,
-            ),
-          );
-          return response.text;
-        },
+      multiAgentResult = await _coordinateInitialAgents(
+        provider,
+        workingMessages,
+        (settings: settings, apiKey: apiKey, helperModel: helperModel),
+        (planMode: planMode, cancellationToken: cancellationToken),
       );
       if (multiAgentResult != null) {
         workingMessages.add({
@@ -407,74 +304,33 @@ extension LlmChatServiceStreamHandler on LlmChatService {
             }),
           ),
         );
-        final content = StringBuffer();
-        final chunkController = StreamController<String>();
-        _StreamChatResult? streamedResponse;
-        Object? streamedError;
-        StackTrace? streamedStackTrace;
+        final round = _LlmModelRound(cancellationToken);
+        unawaited(
+          round.pump(
+            provider,
+            LlmProviderRequest(
+              baseUrl: settings.baseUrl,
+              apiKey: apiKey,
+              model: model,
+              messages: workingMessages,
+              tools: currentToolDefinitions,
+              deepSeekThinkingEnabled: settings.deepSeekThinkingEnabled,
+              deepSeekReasoningEffort: settings.deepSeekReasoningEffort,
+              openAiReasoningEffort: settings.openAiReasoningEffort,
+              cancellationToken: cancellationToken,
+              includeTools: currentToolDefinitions.isNotEmpty,
+              onTextDelta: round.addText,
+              timeoutSeconds: settings.timeoutSeconds,
+            ),
+          ),
+        );
 
-        Future<void> pumpStream() async {
-          try {
-            final result = await provider.streamChat(
-              LlmProviderRequest(
-                baseUrl: settings.baseUrl,
-                apiKey: apiKey,
-                model: model,
-                messages: workingMessages,
-                tools: currentToolDefinitions,
-                deepSeekThinkingEnabled: settings.deepSeekThinkingEnabled,
-                deepSeekReasoningEffort: settings.deepSeekReasoningEffort,
-                openAiReasoningEffort: settings.openAiReasoningEffort,
-                cancellationToken: cancellationToken,
-                includeTools: currentToolDefinitions.isNotEmpty,
-                onTextDelta: (chunk) {
-                  cancellationToken?.throwIfCancelled();
-                  content.write(chunk);
-                  chunkController.add(chunk);
-                },
-                timeoutSeconds: settings.timeoutSeconds,
-              ),
-            );
-            streamedResponse = _StreamChatResult(
-              contentChunks: [result.text],
-              reasoningContent: result.reasoningContent ?? '',
-              toolCalls: result.toolCalls
-                  .map(
-                    (c) => StreamingToolCall(
-                      id: c.id,
-                      name: c.name,
-                      arguments: c.argumentsJson,
-                    ),
-                  )
-                  .toList(),
-              usage: result.usage,
-            );
-          } catch (e, stackTrace) {
-            streamedError = e;
-            streamedStackTrace = stackTrace;
-          } finally {
-            await chunkController.close();
-          }
-        }
-
-        unawaited(pumpStream());
-
-        await for (final chunk in chunkController.stream) {
-          if (planMode) {
-            visibleOutput.write(chunk);
-            continue;
-          }
+        await for (final chunk in round.chunks) {
           visibleOutput.write(chunk);
-          yield chunk;
+          if (!planMode) yield chunk;
         }
-        if (streamedError != null) {
-          Error.throwWithStackTrace(streamedError!, streamedStackTrace!);
-        }
-        cancellationToken?.throwIfCancelled();
-        final response = streamedResponse;
-        if (response == null) {
-          throw StateError('LLM stream ended without a response.');
-        }
+        final response = round.finish();
+        final content = round.content;
         onTrace?.call(
           LlmTraceEvent(
             kind: 'model_round_completed',
@@ -495,8 +351,8 @@ extension LlmChatServiceStreamHandler on LlmChatService {
         _emitReasoningTrace(onTrace, response.reasoningContent);
 
         if (response.toolCalls.isEmpty) {
-          var answer = content.toString().trim().isNotEmpty
-              ? content.toString()
+          var answer = content.trim().isNotEmpty
+              ? content
               : (language == AppLanguage.en ? 'Done.' : '已完成。');
 
           if (planMode) {
@@ -525,44 +381,28 @@ extension LlmChatServiceStreamHandler on LlmChatService {
             'LLM chat completed',
             details: 'rounds=$roundNumber answerChars=${answer.length}',
           );
-          final elapsedMs = DateTime.now()
-              .difference(runStartedAt)
-              .inMilliseconds;
-          final promptTokens =
-              response.usage?.promptTokens ??
-              LlmChatService.estimateMessagesTokens(workingMessages);
-          final completionTokens =
-              response.usage?.completionTokens ??
-              LlmChatService.estimateTextTokens(answer);
           onStats?.call(
-            LlmRunStats(
-              promptTokens: promptTokens,
-              completionTokens: completionTokens,
-              totalTokens:
-                  response.usage?.totalTokens ??
-                  promptTokens + completionTokens,
-              elapsedMs: elapsedMs,
-              usageFromProvider: response.usage != null,
-              promptCacheHitTokens: response.usage?.promptCacheHitTokens,
-              promptCacheMissTokens: response.usage?.promptCacheMissTokens,
-              reasoningTokens: response.usage?.reasoningTokens,
-              contextTokensBeforeCompression: estimatedBeforeCompression,
-              contextWindowTokens: settings.contextWindowTokens,
-              compressed: compressed,
-              toolCalls: toolLedger.length,
-              cacheHits: toolLoopController.cacheHitCount,
-              dedupBlockedCalls: toolLoopController.dedupBlockedCount,
-              helperFanout: multiAgentResult?.agentCount ?? 0,
-              auditEscalationLevel: toolBudget.auditCount,
-              selectedToolSet: selectedToolSet,
-              memorySources: memorySources,
-              approvalCount: toolLoopController.approvalCount,
-              approvedCount: toolLoopController.approvedCount,
-              agentLoopMode: agentLoopGuard.mode,
-              modelRoundsUsed: agentLoopGuard.modelRoundsUsed,
-              modelRoundLimit: agentLoopGuard.modelRoundLimit,
-              loopExtensionCount: agentLoopGuard.loopExtensionCount,
-              loopStopReason: agentLoopGuard.loopStopReason,
+            _modelRoundStats(
+              (
+                answer: answer,
+                messages: workingMessages,
+                usage: response.usage,
+              ),
+              (
+                startedAt: runStartedAt,
+                initialTokens: estimatedBeforeCompression,
+                windowTokens: settings.contextWindowTokens,
+                compressed: compressed,
+                selectedTools: selectedToolSet,
+                memorySources: memorySources,
+              ),
+              (
+                loop: toolLoopController,
+                budget: toolBudget,
+                toolCalls: toolLedger.length,
+                helpers: multiAgentResult?.agentCount ?? 0,
+              ),
+              agentLoopGuard,
             ),
           );
           return;
@@ -574,7 +414,7 @@ extension LlmChatServiceStreamHandler on LlmChatService {
               'round=$roundNumber tools=${response.toolCalls.map((call) => call.name).join(',')}',
         );
         final assistantToolMessage = provider.buildAssistantToolCallMessage(
-          text: content.toString(),
+          text: content,
           toolCalls: response.toolCalls
               .map(
                 (c) => LlmProviderToolCall(
@@ -671,46 +511,43 @@ extension LlmChatServiceStreamHandler on LlmChatService {
       }
       rethrow;
     } finally {
-      if (!summaryEmitted) {
-        summaryEmitted = true;
-        final finishedAt = DateTime.now();
-        final summary = AgentRunSummary(
-          runId: resolvedRunId,
-          startedAt: runStartedAt,
-          finishedAt: finishedAt,
-          model: model,
-          helperModel: helperModel,
-          auditModel: auditModel,
-          planMode: planMode,
-          promptTokens: LlmChatService.estimateMessagesTokens(workingMessages),
-          completionTokens: LlmChatService.estimateTextTokens(
-            visibleOutput.toString(),
-          ),
-          toolCalls: toolLedger.length,
-          cacheHits: toolLoopController?.cacheHitCount ?? 0,
-          dedupBlockedCalls: toolLoopController?.dedupBlockedCount ?? 0,
-          approvalCount: toolLoopController?.approvalCount ?? 0,
-          approvedCount: toolLoopController?.approvedCount ?? 0,
-          helperFanout: multiAgentResult?.agentCount ?? 0,
-          auditEscalationLevel: toolBudget?.auditCount ?? 0,
-          selectedToolSet: selectedToolSet,
-          memorySources: memorySources,
-          finalOutcome: finalOutcome,
-          agentLoopMode: agentLoopGuard.mode,
-          modelRoundsUsed: agentLoopGuard.modelRoundsUsed,
-          modelRoundLimit: agentLoopGuard.modelRoundLimit,
-          loopExtensionCount: agentLoopGuard.loopExtensionCount,
-          loopStopReason: agentLoopGuard.loopStopReason,
-        );
+      final finishedAt = DateTime.now();
+      final summary = AgentRunSummary(
+        runId: resolvedRunId,
+        startedAt: runStartedAt,
+        finishedAt: finishedAt,
+        model: model,
+        helperModel: helperModel,
+        auditModel: auditModel,
+        planMode: planMode,
+        promptTokens: LlmChatService.estimateMessagesTokens(workingMessages),
+        completionTokens: LlmChatService.estimateTextTokens(
+          visibleOutput.toString(),
+        ),
+        toolCalls: toolLedger.length,
+        cacheHits: toolLoopController?.cacheHitCount ?? 0,
+        dedupBlockedCalls: toolLoopController?.dedupBlockedCount ?? 0,
+        approvalCount: toolLoopController?.approvalCount ?? 0,
+        approvedCount: toolLoopController?.approvedCount ?? 0,
+        helperFanout: multiAgentResult?.agentCount ?? 0,
+        auditEscalationLevel: toolBudget?.auditCount ?? 0,
+        selectedToolSet: selectedToolSet,
+        memorySources: memorySources,
+        finalOutcome: finalOutcome,
+        agentLoopMode: agentLoopGuard.mode,
+        modelRoundsUsed: agentLoopGuard.modelRoundsUsed,
+        modelRoundLimit: agentLoopGuard.modelRoundLimit,
+        loopExtensionCount: agentLoopGuard.loopExtensionCount,
+        loopStopReason: agentLoopGuard.loopStopReason,
+      );
 
-        onTrace?.call(
-          LlmTraceEvent(
-            kind: 'agent_run_summary',
-            title: 'Agent run summary',
-            content: _prettyJson(summary.toJson()),
-          ),
-        );
-      }
+      onTrace?.call(
+        LlmTraceEvent(
+          kind: 'agent_run_summary',
+          title: 'Agent run summary',
+          content: _prettyJson(summary.toJson()),
+        ),
+      );
     }
   }
 }

@@ -31,6 +31,52 @@ typedef LanPreviewImageProviderBuilder =
 
 enum _LanPreviewKind { image, markdown, html, text, unsupported }
 
+const _previewKindsByExtension = {
+  '.bash': _LanPreviewKind.text,
+  '.bat': _LanPreviewKind.text,
+  '.bmp': _LanPreviewKind.image,
+  '.c': _LanPreviewKind.text,
+  '.cmd': _LanPreviewKind.text,
+  '.conf': _LanPreviewKind.text,
+  '.cpp': _LanPreviewKind.text,
+  '.css': _LanPreviewKind.text,
+  '.csv': _LanPreviewKind.text,
+  '.dart': _LanPreviewKind.text,
+  '.gif': _LanPreviewKind.image,
+  '.go': _LanPreviewKind.text,
+  '.h': _LanPreviewKind.text,
+  '.hpp': _LanPreviewKind.text,
+  '.htm': _LanPreviewKind.html,
+  '.html': _LanPreviewKind.html,
+  '.ini': _LanPreviewKind.text,
+  '.java': _LanPreviewKind.text,
+  '.jpeg': _LanPreviewKind.image,
+  '.jpg': _LanPreviewKind.image,
+  '.js': _LanPreviewKind.text,
+  '.json': _LanPreviewKind.text,
+  '.kt': _LanPreviewKind.text,
+  '.log': _LanPreviewKind.text,
+  '.markdown': _LanPreviewKind.markdown,
+  '.md': _LanPreviewKind.markdown,
+  '.png': _LanPreviewKind.image,
+  '.properties': _LanPreviewKind.text,
+  '.ps1': _LanPreviewKind.text,
+  '.py': _LanPreviewKind.text,
+  '.rb': _LanPreviewKind.text,
+  '.rs': _LanPreviewKind.text,
+  '.sh': _LanPreviewKind.text,
+  '.sql': _LanPreviewKind.text,
+  '.swift': _LanPreviewKind.text,
+  '.toml': _LanPreviewKind.text,
+  '.ts': _LanPreviewKind.text,
+  '.txt': _LanPreviewKind.text,
+  '.webp': _LanPreviewKind.image,
+  '.xml': _LanPreviewKind.text,
+  '.yaml': _LanPreviewKind.text,
+  '.yml': _LanPreviewKind.text,
+  '.zsh': _LanPreviewKind.text,
+};
+
 class LanPreviewViewerScreen extends StatefulWidget {
   const LanPreviewViewerScreen({super.key, required this.message})
     : readBytesForTesting = null,
@@ -780,55 +826,8 @@ _LanPreviewKind _previewKind(LanMessage message) {
     return _LanPreviewKind.image;
   }
 
-  final lower = message.fileName?.toLowerCase() ?? '';
-  if (lower.endsWith('.md') || lower.endsWith('.markdown')) {
-    return _LanPreviewKind.markdown;
-  }
-  if (lower.endsWith('.html') || lower.endsWith('.htm')) {
-    return _LanPreviewKind.html;
-  }
-  if (lower.endsWith('.jpg') ||
-      lower.endsWith('.jpeg') ||
-      lower.endsWith('.png') ||
-      lower.endsWith('.gif') ||
-      lower.endsWith('.webp') ||
-      lower.endsWith('.bmp')) {
-    return _LanPreviewKind.image;
-  }
-  if (lower.endsWith('.txt') ||
-      lower.endsWith('.log') ||
-      lower.endsWith('.json') ||
-      lower.endsWith('.yaml') ||
-      lower.endsWith('.yml') ||
-      lower.endsWith('.toml') ||
-      lower.endsWith('.xml') ||
-      lower.endsWith('.csv') ||
-      lower.endsWith('.ini') ||
-      lower.endsWith('.conf') ||
-      lower.endsWith('.properties') ||
-      lower.endsWith('.sh') ||
-      lower.endsWith('.bash') ||
-      lower.endsWith('.zsh') ||
-      lower.endsWith('.ps1') ||
-      lower.endsWith('.bat') ||
-      lower.endsWith('.cmd') ||
-      lower.endsWith('.py') ||
-      lower.endsWith('.rb') ||
-      lower.endsWith('.go') ||
-      lower.endsWith('.rs') ||
-      lower.endsWith('.java') ||
-      lower.endsWith('.kt') ||
-      lower.endsWith('.swift') ||
-      lower.endsWith('.c') ||
-      lower.endsWith('.h') ||
-      lower.endsWith('.cpp') ||
-      lower.endsWith('.hpp') ||
-      lower.endsWith('.js') ||
-      lower.endsWith('.ts') ||
-      lower.endsWith('.css') ||
-      lower.endsWith('.sql') ||
-      lower.endsWith('.dart')) {
-    return _LanPreviewKind.text;
-  }
-  return _LanPreviewKind.unsupported;
+  final filename = message.fileName ?? '';
+  final dot = filename.lastIndexOf('.');
+  final extension = dot < 0 ? '' : filename.substring(dot).toLowerCase();
+  return _previewKindsByExtension[extension] ?? _LanPreviewKind.unsupported;
 }

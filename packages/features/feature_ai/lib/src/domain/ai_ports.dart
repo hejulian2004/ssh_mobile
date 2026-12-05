@@ -9,9 +9,11 @@ import 'package:feature_playbook/feature_playbook.dart';
 import 'package:flutter/foundation.dart';
 import 'package:ssh_core/ssh_core.dart' as ssh_core;
 
+import 'ai_connection_settings_update.dart';
 import 'ai_models.dart';
 import 'ai_webview_models.dart';
-import '../llm/provider/llm_api_format.dart';
+
+export 'ai_connection_settings_update.dart';
 
 /// AI 运行时读取和修改聊天、技能、模型设置及应用备份所需的存储能力。
 abstract interface class AiStoragePort {
@@ -63,44 +65,8 @@ abstract interface class AiStoragePort {
 
   Future<void> saveAiConnectionSettings(AiConnectionSettings settings);
 
-  /// 兼容工具侧的增量更新；App Shell 负责合并并持久化完整设置。
-  Future<void> saveAiConnectionSettingsLegacy({
-    required String baseUrl,
-    required String model,
-    String? helperModel,
-    String? auditModel,
-    String? modelFallbackPolicy,
-    int? contextWindowTokens,
-    int? timeoutSeconds,
-    bool? deepSeekThinkingEnabled,
-    String? deepSeekReasoningEffort,
-    String? openAiReasoningEffort,
-    bool? webSearchEnabled,
-    int? webSearchMaxResults,
-    String? webSearchEngine,
-    bool? multiAgentEnabled,
-    int? multiAgentMaxAgents,
-    bool? postToolReviewEnabled,
-    int? toolCallBudget,
-    String? agentLoopMode,
-    int? maxImageSizeBytes,
-    int? maxFileSizeBytes,
-    String? apiKey,
-    String? selectedApiKeyId,
-    bool clearApiKey = false,
-    String? quarkSearchEndpoint,
-    String? quarkApiKey,
-    bool clearQuarkApiKey = false,
-    bool? useCustomPrompts,
-    String? customSystemPrompt,
-    String? customPlannerPrompt,
-    String? customOperatorPrompt,
-    String? customExplorePrompt,
-    String? customReviewerPrompt,
-    String? customSummarizerPrompt,
-    String? customCoordinatorPrompt,
-    LlmApiFormat? apiFormat,
-  });
+  /// 按 [AiConnectionSettingsUpdate] 合并并持久化设置。省略的分区保持原值。
+  Future<void> applyAiConnectionSettings(AiConnectionSettingsUpdate update);
 
   Future<AiRuntimeConnectionSnapshot> loadAiRuntimeConnectionSnapshot();
 

@@ -294,19 +294,6 @@ extension AiChatHistoryActions on AiChatViewModel {
     notify();
   }
 
-  // 选择服务器连接
-  void updateSelectedConnections(Set<String> connectionIds) {
-    _selectedConnectionIds.clear();
-    _selectedConnectionIds.addAll(connectionIds);
-    notify();
-  }
-
-  ConnectionConfig? getConnection(String id) {
-    return _storageService.getConnection(id);
-  }
-
-  List<ConnectionConfig> get connections => _storageService.connections;
-
   String? checkPendingDiagnosticPrompt() {
     final prompt = _playbookService.pendingDiagnosticPrompt;
     if (prompt != null) {
@@ -342,88 +329,20 @@ extension AiChatHistoryActions on AiChatViewModel {
     return await _storageService.loadAiConnectionSettings();
   }
 
-  Future<void> saveAiConnectionSettings({
-    required String baseUrl,
-    required String model,
-    String? helperModel,
-    String? auditModel,
-    String? modelFallbackPolicy,
-    int? contextWindowTokens,
-    int? timeoutSeconds,
-    bool? deepSeekThinkingEnabled,
-    String? deepSeekReasoningEffort,
-    String? openAiReasoningEffort,
-    bool? webSearchEnabled,
-    int? webSearchMaxResults,
-    String? webSearchEngine,
-    bool? multiAgentEnabled,
-    int? multiAgentMaxAgents,
-    bool? postToolReviewEnabled,
-    int? toolCallBudget,
-    String? agentLoopMode,
-    int? maxImageSizeBytes,
-    int? maxFileSizeBytes,
-    String? apiKey,
-    String? selectedApiKeyId,
-    bool clearApiKey = false,
-    String? quarkSearchEndpoint,
-    String? quarkApiKey,
-    bool clearQuarkApiKey = false,
-    bool? useCustomPrompts,
-    String? customSystemPrompt,
-    String? customPlannerPrompt,
-    String? customOperatorPrompt,
-    String? customExplorePrompt,
-    String? customReviewerPrompt,
-    String? customSummarizerPrompt,
-    String? customCoordinatorPrompt,
-    LlmApiFormat? apiFormat,
-  }) async {
+  Future<void> saveAiConnectionSettings(
+    AiConnectionSettingsUpdate update,
+  ) async {
     try {
-      await _storageService.saveAiConnectionSettingsLegacy(
-        baseUrl: baseUrl,
-        model: model,
-        helperModel: helperModel,
-        auditModel: auditModel,
-        modelFallbackPolicy: modelFallbackPolicy,
-        contextWindowTokens: contextWindowTokens,
-        timeoutSeconds: timeoutSeconds,
-        deepSeekThinkingEnabled: deepSeekThinkingEnabled,
-        deepSeekReasoningEffort: deepSeekReasoningEffort,
-        openAiReasoningEffort: openAiReasoningEffort,
-        webSearchEnabled: webSearchEnabled,
-        webSearchMaxResults: webSearchMaxResults,
-        webSearchEngine: webSearchEngine,
-        multiAgentEnabled: multiAgentEnabled,
-        multiAgentMaxAgents: multiAgentMaxAgents,
-        postToolReviewEnabled: postToolReviewEnabled,
-        toolCallBudget: toolCallBudget,
-        agentLoopMode: agentLoopMode,
-        maxImageSizeBytes: maxImageSizeBytes,
-        maxFileSizeBytes: maxFileSizeBytes,
-        apiKey: apiKey,
-        selectedApiKeyId: selectedApiKeyId,
-        clearApiKey: clearApiKey,
-        quarkSearchEndpoint: quarkSearchEndpoint,
-        quarkApiKey: quarkApiKey,
-        clearQuarkApiKey: clearQuarkApiKey,
-        useCustomPrompts: useCustomPrompts,
-        customSystemPrompt: customSystemPrompt,
-        customPlannerPrompt: customPlannerPrompt,
-        customOperatorPrompt: customOperatorPrompt,
-        customExplorePrompt: customExplorePrompt,
-        customReviewerPrompt: customReviewerPrompt,
-        customSummarizerPrompt: customSummarizerPrompt,
-        customCoordinatorPrompt: customCoordinatorPrompt,
-        apiFormat: apiFormat,
-      );
+      await _storageService.applyAiConnectionSettings(update);
       notify();
     } catch (_, stackTrace) {
+      final model = update.model;
+      final credentials = update.credentials;
       AppLogService.instance.error(
         'LLM settings save failed',
         stackTrace: stackTrace,
         details:
-            'hasBaseUrl=${baseUrl.trim().isNotEmpty} modelConfigured=${model.trim().isNotEmpty} hasApiKeyInput=${apiKey?.trim().isNotEmpty == true} selectedApiKey=${selectedApiKeyId?.trim().isNotEmpty == true}',
+            'hasBaseUrl=${model?.baseUrl.trim().isNotEmpty == true} modelConfigured=${model?.model.trim().isNotEmpty == true} hasApiKeyInput=${credentials?.apiKey?.trim().isNotEmpty == true} selectedApiKey=${credentials?.selectedApiKeyId?.trim().isNotEmpty == true}',
       );
       rethrow;
     }

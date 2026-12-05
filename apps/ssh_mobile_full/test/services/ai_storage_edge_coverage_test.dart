@@ -60,6 +60,36 @@ void main() {
   });
 
   test(
+    'reads legacy blanks, explicit false values and absent preferences',
+    () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'ai_base_url': '   ',
+        'ai_model': '   ',
+        'ai_quark_search_endpoint': '   ',
+        'ai_custom_system_prompt': '  literal prompt\n',
+        'ai_web_search_enabled': false,
+        'ai_multi_agent_enabled': false,
+      });
+      await initialize();
+
+      final settings = await storage.loadAiConnectionSettings();
+      expect(settings.baseUrl, 'https://api.deepseek.com');
+      expect(settings.model, 'deepseek-v4-flash');
+      expect(settings.quarkSearchEndpoint, isEmpty);
+      expect(settings.customSystemPrompt, '  literal prompt\n');
+      expect(settings.customPlannerPrompt, isEmpty);
+      expect(settings.webSearchEnabled, isFalse);
+      expect(settings.multiAgentEnabled, isFalse);
+      expect(settings.postToolReviewEnabled, isTrue);
+      expect(settings.useCustomPrompts, isFalse);
+      expect(settings.hasApiKey, isFalse);
+      expect(settings.activeApiKeyId, isNull);
+      expect(settings.activeApiKeyMasked, isNull);
+      expect(settings.hasQuarkApiKey, isFalse);
+    },
+  );
+
+  test(
     'AI settings persist optional prompts, API keys, and normalized values',
     () async {
       await initialize();
@@ -118,6 +148,23 @@ void main() {
       expect(settings.useCustomPrompts, isTrue);
       expect(settings.customCoordinatorPrompt, 'coordinator');
       expect(settings.apiFormat, ai.LlmApiFormat.anthropicMessages);
+      expect(await storage.getQuarkApiKey(), 'quark-secret');
+      await storage.saveAiConnectionSettings(
+        baseUrl: settings.baseUrl,
+        model: settings.model,
+        customSystemPrompt: '  preserve prompt whitespace\n',
+        customCoordinatorPrompt: '',
+      );
+      final partialUpdate = await storage.loadAiConnectionSettings();
+      expect(
+        partialUpdate.customSystemPrompt,
+        '  preserve prompt whitespace\n',
+      );
+      expect(partialUpdate.customCoordinatorPrompt, isEmpty);
+      expect(partialUpdate.customPlannerPrompt, 'planner');
+      expect(partialUpdate.useCustomPrompts, isTrue);
+      expect(partialUpdate.apiFormat, ai.LlmApiFormat.anthropicMessages);
+      expect(partialUpdate.activeApiKeyId, settings.activeApiKeyId);
       expect(await storage.getQuarkApiKey(), 'quark-secret');
       await storage.saveQuarkApiKey('');
       expect(await storage.getQuarkApiKey(), isNull);

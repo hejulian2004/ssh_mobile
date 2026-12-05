@@ -1017,8 +1017,10 @@ _RepositoryIndex _buildRepositoryIndex(Directory root) {
     for (final entity in entities) {
       final name = _basename(entity.path);
       if (entity is Directory) {
-        if (_ignoredDirectoryNames.contains(name)) continue;
         final path = _relativePath(root.path, entity.path);
+        if (_ignoredDirectoryNames.contains(name) || path == '.worktrees') {
+          continue;
+        }
         directories.add(path);
         visit(entity);
       } else if (entity is File) {

@@ -86,7 +86,6 @@ run_app_test_with_retry() {
   local -a coverage_args=()
   local flutter_config_root
   flutter_config_root="$(flutter_test_config_root "$shard")"
-  prepare_flutter_test_config "$shard"
   if ((APP_COVERAGE_ENABLED)); then
     coverage_args=(--coverage --coverage-path "$coverage_path")
   fi
@@ -137,12 +136,13 @@ job_app_unit() {
   mkdir -p "$coverage_dir"
   local flutter_config_root
   flutter_config_root="$(flutter_test_config_root "$shard")"
+  prepare_flutter_test_config "$shard" || return "$?"
   local batch_size=10 batch=0 test_status=0 batch_coverage batch_end
   while ((batch * batch_size < ${#app_test_files[@]})); do
     batch_end=$(((batch + 1) * batch_size))
     batch_coverage="$coverage_dir/lcov-batch-$batch.info"
     if ((batch_end > ${#app_test_files[@]})); then batch_end=${#app_test_files[@]}; fi
-    run_in apps/ssh_mobile_full run_app_test_with_retry "$shard-batch-$batch" "$batch_coverage" \
+    run_in apps/ssh_mobile_full run_app_test_with_retry "$shard" "$batch_coverage" \
       "${app_test_files[@]:batch * batch_size:batch_end - batch * batch_size}"
     test_status=$?
     if ((test_status != 0)); then return "$test_status"; fi

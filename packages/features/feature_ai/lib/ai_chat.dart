@@ -4,6 +4,7 @@
 // ViewModel、编排器、LLM 聊天服务及其子控件由同一个 Feature 维护。
 library;
 
+export 'src/domain/ai_connection_settings_update.dart';
 export 'src/domain/ai_models.dart';
 export 'src/domain/ai_compat.dart' show AgentTraceRepository;
 export 'src/domain/ai_webview_models.dart';
