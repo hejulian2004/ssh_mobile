@@ -48,9 +48,11 @@ extension LanShareViewModelNetworkEvents on LanShareViewModel {
             if (!await _eventMatchesRecordPeer(transferId, peerId)) return;
             await historyDao.updateRecordStatus(
               transferId,
-              LanTransferStatus.transferring.toJson(),
-              bytesTransferred: bytesTransferred,
-              bytesTotal: totalBytes > 0 ? totalBytes : null,
+              LanHistoryStatusUpdate(LanTransferStatus.transferring.toJson()),
+              progress: LanHistoryProgressUpdate(
+                bytesTransferred: bytesTransferred,
+                bytesTotal: totalBytes > 0 ? totalBytes : null,
+              ),
             );
           }),
           'LAN transfer progress persistence failed',
@@ -74,8 +76,10 @@ extension LanShareViewModelNetworkEvents on LanShareViewModel {
                     );
                 await historyDao.updateRecordStatus(
                   transferId,
-                  LanTransferStatus.completed.toJson(),
-                  localPath: adoptedFile.path,
+                  LanHistoryStatusUpdate(LanTransferStatus.completed.toJson()),
+                  progress: LanHistoryProgressUpdate(
+                    localPath: adoptedFile.path,
+                  ),
                 );
                 _emitNotification(
                   incomingTransferTerminalNotification(
@@ -91,8 +95,10 @@ extension LanShareViewModelNetworkEvents on LanShareViewModel {
               } catch (error) {
                 await historyDao.updateRecordStatus(
                   transferId,
-                  LanTransferStatus.failed.toJson(),
-                  failureReason: NetworkErrorCode.ioError.name,
+                  LanHistoryStatusUpdate(
+                    LanTransferStatus.failed.toJson(),
+                    failureReason: NetworkErrorCode.ioError.name,
+                  ),
                 );
                 _emitNotification(
                   incomingTransferTerminalNotification(
@@ -109,8 +115,10 @@ extension LanShareViewModelNetworkEvents on LanShareViewModel {
             } else {
               await historyDao.updateRecordStatus(
                 transferId,
-                LanTransferStatus.completed.toJson(),
-                localPath: localPath.isEmpty ? null : localPath,
+                LanHistoryStatusUpdate(LanTransferStatus.completed.toJson()),
+                progress: LanHistoryProgressUpdate(
+                  localPath: localPath.isEmpty ? null : localPath,
+                ),
               );
               _emitNotification(
                 incomingTransferTerminalNotification(
@@ -134,8 +142,10 @@ extension LanShareViewModelNetworkEvents on LanShareViewModel {
             final record = await historyDao.getRecord(transferId);
             await historyDao.updateRecordStatus(
               transferId,
-              LanTransferStatus.failed.toJson(),
-              failureReason: error.code.name,
+              LanHistoryStatusUpdate(
+                LanTransferStatus.failed.toJson(),
+                failureReason: error.code.name,
+              ),
             );
             if (record != null) {
               _emitNotification(

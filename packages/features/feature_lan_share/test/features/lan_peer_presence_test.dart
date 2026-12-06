@@ -128,8 +128,10 @@ void main() {
 
     await fixture.database.lanHistoryDao.updateRecordStatus(
       transferId,
-      LanTransferStatus.failed.toJson(),
-      failureReason: NetworkErrorCode.authenticationFailed.name,
+      LanHistoryStatusUpdate(
+        LanTransferStatus.failed.toJson(),
+        failureReason: NetworkErrorCode.authenticationFailed.name,
+      ),
     );
     final blockedMessage = await _historyMessage(
       fixture.vm,
@@ -144,8 +146,10 @@ void main() {
 
     await fixture.database.lanHistoryDao.updateRecordStatus(
       transferId,
-      LanTransferStatus.failed.toJson(),
-      failureReason: NetworkErrorCode.timeout.name,
+      LanHistoryStatusUpdate(
+        LanTransferStatus.failed.toJson(),
+        failureReason: NetworkErrorCode.timeout.name,
+      ),
     );
     await file.delete();
     final missingSource = await _historyMessage(

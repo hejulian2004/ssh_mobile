@@ -117,8 +117,10 @@ extension LanReceiverCoordinatorIncoming on LanReceiverCoordinator {
         try {
           await historyRepository.dao.updateRecordStatus(
             offer.transferId,
-            LanTransferStatus.failed.toJson(),
-            failureReason: nativeResult.error.code.name,
+            LanHistoryStatusUpdate(
+              LanTransferStatus.failed.toJson(),
+              failureReason: nativeResult.error.code.name,
+            ),
           );
         } catch (error, stackTrace) {
           logger.warning(

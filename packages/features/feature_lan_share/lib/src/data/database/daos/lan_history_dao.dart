@@ -1,5 +1,48 @@
 part of '../lan_share_database.dart';
 
+/// 本次传输结果。未提供失败原因时保留旧值，重试可显式清空。
+final class LanHistoryStatusUpdate {
+  const LanHistoryStatusUpdate(
+    this.status, {
+    this.isRecalled,
+    this.failureReason,
+    this.clearFailureReason = false,
+  });
+
+  final String status;
+  final bool? isRecalled;
+  final String? failureReason;
+  final bool clearFailureReason;
+
+  Value<String?> get _failureReasonPatch {
+    final reason = failureReason;
+    if (reason != null) return Value(reason);
+    return clearFailureReason ? const Value(null) : const Value.absent();
+  }
+}
+
+/// 只更新本次已知的文件进度；省略的值保留现有记录。
+final class LanHistoryProgressUpdate {
+  const LanHistoryProgressUpdate({
+    this.bytesTransferred,
+    this.bytesTotal,
+    this.localPath,
+  });
+
+  final int? bytesTransferred;
+  final int? bytesTotal;
+  final String? localPath;
+}
+
+/// 传输路由的可选数据库补丁。
+final class LanHistoryRouteUpdate {
+  const LanHistoryRouteUpdate({this.transport, this.routeType, this.avgRtt});
+
+  final String? transport;
+  final String? routeType;
+  final int? avgRtt;
+}
+
 /// LAN 传输历史的查询和状态更新 DAO。
 @DriftAccessor(tables: [LanTransferRecords])
 class LanHistoryDao extends DatabaseAccessor<LanShareDatabase>
@@ -57,49 +100,29 @@ class LanHistoryDao extends DatabaseAccessor<LanShareDatabase>
   /// 更新传输状态和可选进度元数据。
   Future<bool> updateRecordStatus(
     String id,
-    String status, {
-    int? bytesTransferred,
-    bool? isRecalled,
-    String? localPath,
-    String? transport,
-    String? routeType,
-    int? avgRtt,
-    int? bytesTotal,
-    String? failureReason,
-    bool clearFailureReason = false,
+    LanHistoryStatusUpdate state, {
+    LanHistoryProgressUpdate? progress,
+    LanHistoryRouteUpdate? route,
   }) async {
     final count =
         await (update(lanTransferRecords)..where((t) => t.id.equals(id))).write(
           LanTransferRecordsCompanion(
-            status: Value(status),
-            bytesTransferred: bytesTransferred != null
-                ? Value(bytesTransferred)
-                : const Value.absent(),
-            isRecalled: isRecalled != null
-                ? Value(isRecalled)
-                : const Value.absent(),
-            localPath: localPath != null
-                ? Value(localPath)
-                : const Value.absent(),
-            transport: transport != null
-                ? Value(transport)
-                : const Value.absent(),
-            routeType: routeType != null
-                ? Value(routeType)
-                : const Value.absent(),
-            avgRtt: avgRtt != null ? Value(avgRtt) : const Value.absent(),
-            bytesTotal: bytesTotal != null
-                ? Value(bytesTotal)
-                : const Value.absent(),
-            failureReason: failureReason != null
-                ? Value(failureReason)
-                : clearFailureReason
-                ? const Value<String?>(null)
-                : const Value.absent(),
+            status: Value(state.status),
+            bytesTransferred: _presentIfKnown(progress?.bytesTransferred),
+            isRecalled: _presentIfKnown(state.isRecalled),
+            localPath: _presentIfKnown(progress?.localPath),
+            transport: _presentIfKnown(route?.transport),
+            routeType: _presentIfKnown(route?.routeType),
+            avgRtt: _presentIfKnown(route?.avgRtt),
+            bytesTotal: _presentIfKnown(progress?.bytesTotal),
+            failureReason: state._failureReasonPatch,
           ),
         );
     return count > 0;
   }
+
+  static Value<T> _presentIfKnown<T>(T? value) =>
+      value == null ? const Value.absent() : Value(value);
 
   /// 删除一条历史记录。
   Future<int> deleteRecord(String id) =>

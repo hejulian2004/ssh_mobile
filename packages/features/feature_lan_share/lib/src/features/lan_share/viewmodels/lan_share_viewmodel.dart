@@ -245,8 +245,10 @@ class LanShareViewModel extends ChangeNotifier {
       messageId,
       () => historyDao.updateRecordStatus(
         messageId,
-        LanTransferStatus.failed.toJson(),
-        failureReason: error.code.name,
+        LanHistoryStatusUpdate(
+          LanTransferStatus.failed.toJson(),
+          failureReason: error.code.name,
+        ),
       ),
     );
     return NetworkFailure<T>(error);

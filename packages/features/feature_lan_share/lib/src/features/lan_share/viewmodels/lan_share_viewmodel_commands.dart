@@ -82,12 +82,14 @@ extension LanShareViewModelCommands on LanShareViewModel {
     );
     await historyDao.updateRecordStatus(
       msg.id,
-      result is NetworkSuccess<void>
-          ? LanTransferStatus.completed.toJson()
-          : LanTransferStatus.failed.toJson(),
-      failureReason: result is NetworkFailure<void>
-          ? result.error.code.name
-          : null,
+      LanHistoryStatusUpdate(
+        result is NetworkSuccess<void>
+            ? LanTransferStatus.completed.toJson()
+            : LanTransferStatus.failed.toJson(),
+        failureReason: result is NetworkFailure<void>
+            ? result.error.code.name
+            : null,
+      ),
     );
     return result;
   }
@@ -131,12 +133,14 @@ extension LanShareViewModelCommands on LanShareViewModel {
     );
     await historyDao.updateRecordStatus(
       msg.id,
-      result is NetworkSuccess<void>
-          ? LanTransferStatus.completed.toJson()
-          : LanTransferStatus.failed.toJson(),
-      failureReason: result is NetworkFailure<void>
-          ? result.error.code.name
-          : null,
+      LanHistoryStatusUpdate(
+        result is NetworkSuccess<void>
+            ? LanTransferStatus.completed.toJson()
+            : LanTransferStatus.failed.toJson(),
+        failureReason: result is NetworkFailure<void>
+            ? result.error.code.name
+            : null,
+      ),
     );
     return result;
   }
@@ -181,8 +185,10 @@ extension LanShareViewModelCommands on LanShareViewModel {
       );
       await historyDao.updateRecordStatus(
         transferId,
-        LanTransferStatus.failed.toJson(),
-        failureReason: error.code.name,
+        LanHistoryStatusUpdate(
+          LanTransferStatus.failed.toJson(),
+          failureReason: error.code.name,
+        ),
       );
       return NetworkFailure<TransferSession>(error);
     }
@@ -197,8 +203,10 @@ extension LanShareViewModelCommands on LanShareViewModel {
     if (result is NetworkFailure<TransferSession>) {
       await historyDao.updateRecordStatus(
         transferId,
-        LanTransferStatus.failed.toJson(),
-        failureReason: result.error.code.name,
+        LanHistoryStatusUpdate(
+          LanTransferStatus.failed.toJson(),
+          failureReason: result.error.code.name,
+        ),
       );
     }
     return result;
@@ -240,17 +248,21 @@ extension LanShareViewModelCommands on LanShareViewModel {
       );
       await historyDao.updateRecordStatus(
         current.id,
-        LanTransferStatus.failed.toJson(),
-        failureReason: error.code.name,
+        LanHistoryStatusUpdate(
+          LanTransferStatus.failed.toJson(),
+          failureReason: error.code.name,
+        ),
       );
       return NetworkFailure<TransferSession>(error);
     }
 
     await historyDao.updateRecordStatus(
       current.id,
-      LanTransferStatus.transferring.toJson(),
-      bytesTransferred: 0,
-      clearFailureReason: true,
+      LanHistoryStatusUpdate(
+        LanTransferStatus.transferring.toJson(),
+        clearFailureReason: true,
+      ),
+      progress: LanHistoryProgressUpdate(bytesTransferred: 0),
     );
     final result = await coordinator.sendFile(
       peerId: current.receiverId,
@@ -261,8 +273,10 @@ extension LanShareViewModelCommands on LanShareViewModel {
     if (result is NetworkFailure<TransferSession>) {
       await historyDao.updateRecordStatus(
         current.id,
-        LanTransferStatus.failed.toJson(),
-        failureReason: result.error.code.name,
+        LanHistoryStatusUpdate(
+          LanTransferStatus.failed.toJson(),
+          failureReason: result.error.code.name,
+        ),
       );
     }
     return result;
@@ -289,8 +303,10 @@ extension LanShareViewModelCommands on LanShareViewModel {
     }
     await historyDao.updateRecordStatus(
       message.id,
-      LanTransferStatus.recalled.toJson(),
-      isRecalled: true,
+      LanHistoryStatusUpdate(
+        LanTransferStatus.recalled.toJson(),
+        isRecalled: true,
+      ),
     );
     return result;
   }

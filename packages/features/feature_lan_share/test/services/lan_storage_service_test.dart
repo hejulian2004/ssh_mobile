@@ -62,6 +62,45 @@ void main() {
       },
     );
 
+    test(
+      'configured disk source does not fall through after unknown capacity',
+      () async {
+        final queried = <String>[];
+        final portBacked = LanStorageService(
+          sandboxDirectoryProvider: () async => Directory.systemTemp,
+          diskSpacePort: _MockDiskSpacePort(freeBytes: null),
+          freeDiskSpaceBytesProvider: () async {
+            queried.add('bytes');
+            return null;
+          },
+          freeDiskSpaceMbProvider: () async {
+            queried.add('megabytes');
+            return 200;
+          },
+        );
+        expect(await portBacked.hasSufficientSpace(1), isFalse);
+        expect(queried, isEmpty);
+
+        final bytesBacked = LanStorageService(
+          sandboxDirectoryProvider: () async => Directory.systemTemp,
+          freeDiskSpaceBytesProvider: portBacked.freeDiskSpaceBytesProvider,
+          freeDiskSpaceMbProvider: portBacked.freeDiskSpaceMbProvider,
+        );
+        expect(await bytesBacked.hasSufficientSpace(1), isFalse);
+        expect(queried, ['bytes']);
+
+        final megabytesBacked = LanStorageService(
+          sandboxDirectoryProvider: () async => Directory.systemTemp,
+          freeDiskSpaceMbProvider: () async => 100.5,
+        );
+        expect(await megabytesBacked.hasSufficientSpace(512 * 1024), isTrue);
+        expect(
+          await megabytesBacked.hasSufficientSpace(512 * 1024 + 1),
+          isFalse,
+        );
+      },
+    );
+
     test('hasSufficientSpace uses LanDiskSpacePort correctly', () async {
       final mockPort = _MockDiskSpacePort(
         freeBytes: 80 * 1024 * 1024,
@@ -140,6 +179,36 @@ void main() {
         // Deleting outside file is rejected
         expect(await storage.deleteSandboxFile(outsideFile.path), isFalse);
         expect(outsideFile.existsSync(), isTrue);
+      },
+    );
+
+    test(
+      'garbage collection removes only expired files in the sandbox',
+      () async {
+        final temp = await Directory.systemTemp.createTemp('lan-storage-gc-');
+        addTearDown(() => temp.delete(recursive: true));
+        final sandbox = Directory('${temp.path}/sandbox');
+        final nested = Directory('${sandbox.path}/nested')
+          ..createSync(recursive: true);
+        final expired = File('${nested.path}/expired.txt')
+          ..writeAsStringSync('expired');
+        final fresh = File('${nested.path}/fresh.txt')
+          ..writeAsStringSync('fresh');
+        final outside = File('${temp.path}/outside.txt')
+          ..writeAsStringSync('outside');
+        final oldTime = DateTime.now().subtract(const Duration(days: 8));
+        await expired.setLastModified(oldTime);
+        await outside.setLastModified(oldTime);
+        final storage = LanStorageService(
+          sandboxDirectoryProvider: () async => sandbox,
+        );
+
+        expect(await storage.perform7DayGarbageCollection(), 1);
+        expect(expired.existsSync(), isFalse);
+        expect(fresh.existsSync(), isTrue);
+        expect(outside.existsSync(), isTrue);
+        expect(nested.existsSync(), isTrue);
+        expect(await storage.perform7DayGarbageCollection(), 0);
       },
     );
 

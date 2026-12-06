@@ -185,48 +185,38 @@ class LanStorageService {
 
   Future<int?> _queryFreeDiskBytes(Directory directory) async {
     final port = diskSpacePort;
-    if (port != null) {
-      return await port.getFreeBytes(directory);
-    }
+    if (port != null) return await port.getFreeBytes(directory);
     final bytesProvider = freeDiskSpaceBytesProvider;
-    if (bytesProvider != null) {
-      return await bytesProvider();
-    }
+    if (bytesProvider != null) return await bytesProvider();
     final mbProvider = freeDiskSpaceMbProvider;
-    if (mbProvider != null) {
-      final mb = await mbProvider();
-      return mb != null ? (mb * 1024 * 1024).toInt() : null;
-    }
+    if (mbProvider != null) return _megabytesToBytes(await mbProvider());
     if (Platform.isMacOS || Platform.isLinux) {
-      try {
-        final result = await Process.run('df', ['-k', directory.path]);
-        if (result.exitCode == 0) {
-          final lines = (result.stdout as String).split('\n');
-          if (lines.length > 1) {
-            final parts = lines[1].split(RegExp(r'\s+'));
-            if (parts.length >= 4) {
-              final availableKb = int.tryParse(parts[3]);
-              if (availableKb != null) {
-                return availableKb * 1024;
-              }
-            }
-          }
-        }
-      } catch (_) {
-        return null;
-      }
-    } else {
-      try {
-        final freeMb = await DiskSpace.getFreeDiskSpace;
-        if (freeMb != null) {
-          return (freeMb * 1024 * 1024).toInt();
-        }
-      } catch (_) {
-        return null;
-      }
+      return await _queryUnixFreeDiskBytes(directory);
     }
-    return null;
+    try {
+      return _megabytesToBytes(await DiskSpace.getFreeDiskSpace);
+    } catch (_) {
+      return null;
+    }
   }
+
+  Future<int?> _queryUnixFreeDiskBytes(Directory directory) async {
+    try {
+      final result = await Process.run('df', ['-k', directory.path]);
+      if (result.exitCode != 0) return null;
+      final lines = (result.stdout as String).split('\n');
+      if (lines.length < 2) return null;
+      final parts = lines[1].split(RegExp(r'\s+'));
+      if (parts.length < 4) return null;
+      final availableKb = int.tryParse(parts[3]);
+      return availableKb == null ? null : availableKb * 1024;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  int? _megabytesToBytes(double? megabytes) =>
+      megabytes == null ? null : (megabytes * 1024 * 1024).toInt();
 
   /// Disk space pre-flight check before accepting large file downloads
   Future<bool> hasSufficientSpace(int requiredBytes) async {
@@ -333,15 +323,13 @@ class LanStorageService {
         recursive: true,
         followLinks: false,
       )) {
-        if (entity is File) {
-          try {
-            final stat = await entity.stat();
-            if (stat.modified.isBefore(cutoff)) {
-              await entity.delete();
-              deletedCount++;
-              logger?.info('LAN storage GC removed an expired file');
-            }
-          } catch (_) {}
+        if (entity is! File) continue;
+        try {
+          if (!await _removeExpiredFile(entity, cutoff)) continue;
+          deletedCount++;
+          logger?.info('LAN storage GC removed an expired file');
+        } catch (_) {
+          // A single inaccessible file must not prevent other files expiring.
         }
       }
     } catch (e) {
@@ -351,5 +339,12 @@ class LanStorageService {
       );
     }
     return deletedCount;
+  }
+
+  Future<bool> _removeExpiredFile(File file, DateTime cutoff) async {
+    final stat = await file.stat();
+    if (!stat.modified.isBefore(cutoff)) return false;
+    await file.delete();
+    return true;
   }
 }
