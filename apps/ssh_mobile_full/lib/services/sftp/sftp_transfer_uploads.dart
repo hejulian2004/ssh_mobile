@@ -88,11 +88,11 @@ extension SftpServiceTransferUploads on SftpService {
         activeSession.connectionId,
         activeSession.targetFingerprint,
       );
-      await SftpFileCache.invalidate(
-        activeSession.connectionId,
-        activeSession.targetFingerprint,
-        remotePath,
-      );
+      await SftpFileCache.invalidate((
+        connectionId: activeSession.connectionId,
+        targetFingerprint: activeSession.targetFingerprint,
+        path: remotePath,
+      ));
       AppLogService.instance.info(
         'SFTP file uploaded via stream',
         details: SftpLogSafety.details(
@@ -201,11 +201,11 @@ extension SftpServiceTransferUploads on SftpService {
         session.connectionId,
         session.targetFingerprint,
       );
-      await SftpFileCache.invalidate(
-        session.connectionId,
-        session.targetFingerprint,
-        remotePath,
-      );
+      await SftpFileCache.invalidate((
+        connectionId: session.connectionId,
+        targetFingerprint: session.targetFingerprint,
+        path: remotePath,
+      ));
       AppLogService.instance.info(
         'SFTP file uploaded',
         details: SftpLogSafety.details(
@@ -275,11 +275,11 @@ extension SftpServiceTransferUploads on SftpService {
         );
         await file.writeBytes(bytes);
         _directoryCache.invalidate(connectionId, targetBinding.fingerprint);
-        await SftpFileCache.invalidate(
-          connectionId,
-          targetBinding.fingerprint,
-          absolutePath,
-        );
+        await SftpFileCache.invalidate((
+          connectionId: connectionId,
+          targetFingerprint: targetBinding.fingerprint,
+          path: absolutePath,
+        ));
         AppLogService.instance.info(
           'SFTP file uploaded for tool',
           details: SftpLogSafety.details(

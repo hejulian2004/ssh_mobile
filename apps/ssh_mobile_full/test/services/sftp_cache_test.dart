@@ -47,11 +47,12 @@ void main() {
     final bytes = Uint8List.fromList('hello-cache'.codeUnits);
 
     await SftpFileCache.put(
-      'server-1',
-      serverOneTarget,
-      '/tmp/demo.txt',
-      bytes.length,
-      modifiedAt,
+      (
+        connectionId: 'server-1',
+        targetFingerprint: serverOneTarget,
+        path: '/tmp/demo.txt',
+      ),
+      (size: bytes.length, modifiedAt: modifiedAt),
       bytes,
     );
 
@@ -63,22 +64,24 @@ void main() {
     expect(String.fromCharCodes(diskBytes), startsWith('ssh-mobile-bin-v1:'));
 
     final cached = await SftpFileCache.get(
-      'server-1',
-      serverOneTarget,
-      '/tmp/demo.txt',
-      bytes.length,
-      modifiedAt,
+      (
+        connectionId: 'server-1',
+        targetFingerprint: serverOneTarget,
+        path: '/tmp/demo.txt',
+      ),
+      (size: bytes.length, modifiedAt: modifiedAt),
     );
     expect(cached, bytes);
   });
 
   test('does not write cache for sensitive paths', () async {
     await SftpFileCache.put(
-      'server-1',
-      serverOneTarget,
-      '/home/demo/.ssh/id_rsa',
-      4,
-      DateTime.utc(2026, 6, 18),
+      (
+        connectionId: 'server-1',
+        targetFingerprint: serverOneTarget,
+        path: '/home/demo/.ssh/id_rsa',
+      ),
+      (size: 4, modifiedAt: DateTime.utc(2026, 6, 18)),
       Uint8List.fromList([1, 2, 3, 4]),
     );
 
@@ -90,22 +93,24 @@ void main() {
     final modifiedAt = DateTime.utc(2026, 6, 18);
     final bytes = Uint8List.fromList([1, 2, 3, 4]);
     await SftpFileCache.put(
-      'server-1',
-      serverOneTarget,
-      '/tmp/demo.txt',
-      bytes.length,
-      modifiedAt,
+      (
+        connectionId: 'server-1',
+        targetFingerprint: serverOneTarget,
+        path: '/tmp/demo.txt',
+      ),
+      (size: bytes.length, modifiedAt: modifiedAt),
       bytes,
     );
     final file = (await _cacheFiles(tempDir)).single;
     await file.writeAsString('ssh-mobile-bin-v1:not-valid-base64');
 
     final cached = await SftpFileCache.get(
-      'server-1',
-      serverOneTarget,
-      '/tmp/demo.txt',
-      bytes.length,
-      modifiedAt,
+      (
+        connectionId: 'server-1',
+        targetFingerprint: serverOneTarget,
+        path: '/tmp/demo.txt',
+      ),
+      (size: bytes.length, modifiedAt: modifiedAt),
     );
 
     expect(cached, isNull);
@@ -115,19 +120,21 @@ void main() {
   test('clearConnection removes only the selected connection cache', () async {
     final modifiedAt = DateTime.utc(2026, 6, 18);
     await SftpFileCache.put(
-      'server-1',
-      serverOneTarget,
-      '/tmp/one.txt',
-      1,
-      modifiedAt,
+      (
+        connectionId: 'server-1',
+        targetFingerprint: serverOneTarget,
+        path: '/tmp/one.txt',
+      ),
+      (size: 1, modifiedAt: modifiedAt),
       Uint8List.fromList([1]),
     );
     await SftpFileCache.put(
-      'server-2',
-      serverTwoTarget,
-      '/tmp/two.txt',
-      1,
-      modifiedAt,
+      (
+        connectionId: 'server-2',
+        targetFingerprint: serverTwoTarget,
+        path: '/tmp/two.txt',
+      ),
+      (size: 1, modifiedAt: modifiedAt),
       Uint8List.fromList([2]),
     );
 
@@ -135,21 +142,23 @@ void main() {
 
     expect(
       await SftpFileCache.get(
-        'server-1',
-        serverOneTarget,
-        '/tmp/one.txt',
-        1,
-        modifiedAt,
+        (
+          connectionId: 'server-1',
+          targetFingerprint: serverOneTarget,
+          path: '/tmp/one.txt',
+        ),
+        (size: 1, modifiedAt: modifiedAt),
       ),
       isNull,
     );
     expect(
       await SftpFileCache.get(
-        'server-2',
-        serverTwoTarget,
-        '/tmp/two.txt',
-        1,
-        modifiedAt,
+        (
+          connectionId: 'server-2',
+          targetFingerprint: serverTwoTarget,
+          path: '/tmp/two.txt',
+        ),
+        (size: 1, modifiedAt: modifiedAt),
       ),
       Uint8List.fromList([2]),
     );
@@ -165,51 +174,56 @@ void main() {
       final newBytes = Uint8List.fromList('new-host'.codeUnits);
 
       await SftpFileCache.put(
-        'server-1',
-        oldTarget,
-        '/srv/status.txt',
-        oldBytes.length,
-        modifiedAt,
+        (
+          connectionId: 'server-1',
+          targetFingerprint: oldTarget,
+          path: '/srv/status.txt',
+        ),
+        (size: oldBytes.length, modifiedAt: modifiedAt),
         oldBytes,
       );
 
       expect(
         await SftpFileCache.get(
-          'server-1',
-          newTarget,
-          '/srv/status.txt',
-          oldBytes.length,
-          modifiedAt,
+          (
+            connectionId: 'server-1',
+            targetFingerprint: newTarget,
+            path: '/srv/status.txt',
+          ),
+          (size: oldBytes.length, modifiedAt: modifiedAt),
         ),
         isNull,
       );
 
       await SftpFileCache.put(
-        'server-1',
-        newTarget,
-        '/srv/status.txt',
-        newBytes.length,
-        modifiedAt,
+        (
+          connectionId: 'server-1',
+          targetFingerprint: newTarget,
+          path: '/srv/status.txt',
+        ),
+        (size: newBytes.length, modifiedAt: modifiedAt),
         newBytes,
       );
 
       expect(
         await SftpFileCache.get(
-          'server-1',
-          oldTarget,
-          '/srv/status.txt',
-          oldBytes.length,
-          modifiedAt,
+          (
+            connectionId: 'server-1',
+            targetFingerprint: oldTarget,
+            path: '/srv/status.txt',
+          ),
+          (size: oldBytes.length, modifiedAt: modifiedAt),
         ),
         oldBytes,
       );
       expect(
         await SftpFileCache.get(
-          'server-1',
-          newTarget,
-          '/srv/status.txt',
-          newBytes.length,
-          modifiedAt,
+          (
+            connectionId: 'server-1',
+            targetFingerprint: newTarget,
+            path: '/srv/status.txt',
+          ),
+          (size: newBytes.length, modifiedAt: modifiedAt),
         ),
         newBytes,
       );
@@ -223,6 +237,35 @@ void main() {
         expect(name, isNot(contains(oldTarget)));
         expect(name, isNot(contains(newTarget)));
       }
+
+      await SftpFileCache.invalidate((
+        connectionId: 'server-1',
+        targetFingerprint: oldTarget,
+        path: '/srv/status.txt',
+      ));
+      expect(await _cacheFiles(tempDir), hasLength(1));
+      expect(
+        await SftpFileCache.get(
+          (
+            connectionId: 'server-1',
+            targetFingerprint: oldTarget,
+            path: '/srv/status.txt',
+          ),
+          (size: oldBytes.length, modifiedAt: modifiedAt),
+        ),
+        isNull,
+      );
+      expect(
+        await SftpFileCache.get(
+          (
+            connectionId: 'server-1',
+            targetFingerprint: newTarget,
+            path: '/srv/status.txt',
+          ),
+          (size: newBytes.length, modifiedAt: modifiedAt),
+        ),
+        newBytes,
+      );
     },
   );
 

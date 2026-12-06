@@ -77,6 +77,16 @@ class SftpDirectoryCache {
   }
 }
 
+/// Identity of one cached remote file, scoped to an immutable target binding.
+typedef SftpFileCacheKey = ({
+  String connectionId,
+  String targetFingerprint,
+  String path,
+});
+
+/// Remote metadata that determines whether the cached bytes are still current.
+typedef SftpFileCacheVersion = ({int? size, DateTime? modifiedAt});
+
 class SftpFileCache {
   const SftpFileCache._();
   static const ToolSecretPolicy _secretPolicy = ToolSecretPolicy();
@@ -97,11 +107,8 @@ class SftpFileCache {
   static bool isCacheablePath(String path) =>
       _secretPolicy.suspiciousPathReason(path) == null;
 
-  static Future<File?> _findCachedFile(
-    String connectionId,
-    String targetFingerprint,
-    String path,
-  ) async {
+  static Future<File?> _findCachedFile(SftpFileCacheKey key) async {
+    final (:connectionId, :targetFingerprint, :path) = key;
     try {
       final tempDir = await getTemporaryDirectory();
       final connectionHash = _getConnectionHash(connectionId);
@@ -132,80 +139,62 @@ class SftpFileCache {
   }
 
   static Future<Uint8List?> get(
-    String connectionId,
-    String targetFingerprint,
-    String path,
-    int? size,
-    DateTime? modifiedAt, {
+    SftpFileCacheKey key,
+    SftpFileCacheVersion version, {
     int? maxBytes,
   }) async {
+    final (:connectionId, :path, targetFingerprint: _) = key;
     if (maxBytes != null && maxBytes < 0) {
       throw ArgumentError.value(maxBytes, 'maxBytes', 'must not be negative');
     }
     if (!isCacheablePath(path)) {
-      await invalidate(connectionId, targetFingerprint, path);
+      await invalidate(key);
       return null;
     }
     try {
-      final cachedFile = await _findCachedFile(
-        connectionId,
-        targetFingerprint,
-        path,
-      );
-      if (cachedFile != null) {
-        final filename = p.basename(cachedFile.path);
-        final parts = filename.split('_');
-        if (parts.length >= 7) {
-          final cachedSize = int.tryParse(parts[5]);
-          final cachedTime = int.tryParse(parts[6]);
-          if (cachedSize == size &&
-              cachedTime == (modifiedAt?.millisecondsSinceEpoch ?? 0)) {
-            if (maxBytes != null) {
-              final encryptedFileBytes = await cachedFile.length();
-              final conservativeEnvelopeLimit = (maxBytes * 2) + 512;
-              if (encryptedFileBytes > conservativeEnvelopeLimit) {
-                await cachedFile.delete();
-                AppLogService.instance.warning(
-                  'SFTP cache entry exceeded the bounded read envelope',
-                  details: SftpLogSafety.details(
-                    operation: 'cache_envelope_rejected',
-                    connectionId: connectionId,
-                    path: path,
-                    maxBytes: maxBytes,
-                  ),
-                );
-                return null;
-              }
-            }
-            final encryptedBytes = await cachedFile.readAsBytes();
-            if (!DataProtectionService.instance.isEncryptedBytes(
-              encryptedBytes,
-            )) {
-              await cachedFile.delete();
-              return null;
-            }
-            try {
-              final bytes = await DataProtectionService.instance.decryptBytes(
-                encryptedBytes,
-                maxPlaintextBytes: maxBytes,
-              );
-              AppLogService.instance.info(
-                'SFTP preview Cache hit',
-                details: SftpLogSafety.details(
-                  operation: 'cache_hit',
-                  connectionId: connectionId,
-                  path: path,
-                  bytes: bytes.length,
-                ),
-              );
-              return bytes;
-            } catch (_) {
-              await cachedFile.delete();
-              return null;
-            }
-          }
-        }
+      final cachedFile = await _findCachedFile(key);
+      if (cachedFile == null) return null;
+      if (!_matchesCachedVersion(cachedFile, version)) {
         await cachedFile.delete();
+        return null;
+      }
+      if (maxBytes != null &&
+          await cachedFile.length() > (maxBytes * 2) + 512) {
+        await cachedFile.delete();
+        AppLogService.instance.warning(
+          'SFTP cache entry exceeded the bounded read envelope',
+          details: SftpLogSafety.details(
+            operation: 'cache_envelope_rejected',
+            connectionId: connectionId,
+            path: path,
+            maxBytes: maxBytes,
+          ),
+        );
+        return null;
+      }
+      final encryptedBytes = await cachedFile.readAsBytes();
+      if (!DataProtectionService.instance.isEncryptedBytes(encryptedBytes)) {
+        await cachedFile.delete();
+        return null;
+      }
+      try {
+        final bytes = await DataProtectionService.instance.decryptBytes(
+          encryptedBytes,
+          maxPlaintextBytes: maxBytes,
+        );
+        AppLogService.instance.info(
+          'SFTP preview Cache hit',
+          details: SftpLogSafety.details(
+            operation: 'cache_hit',
+            connectionId: connectionId,
+            path: path,
+            bytes: bytes.length,
+          ),
+        );
+        return bytes;
+      } catch (_) {
+        await cachedFile.delete();
+        return null;
       }
     } catch (e) {
       AppLogService.instance.warning(
@@ -221,16 +210,23 @@ class SftpFileCache {
     return null;
   }
 
+  static bool _matchesCachedVersion(File file, SftpFileCacheVersion version) {
+    final nameParts = p.basename(file.path).split('_');
+    if (nameParts.length < 7) return false;
+    final cachedSize = int.tryParse(nameParts[5]);
+    final cachedTime = int.tryParse(nameParts[6]);
+    return cachedSize == version.size &&
+        cachedTime == (version.modifiedAt?.millisecondsSinceEpoch ?? 0);
+  }
+
   static Future<void> put(
-    String connectionId,
-    String targetFingerprint,
-    String path,
-    int? size,
-    DateTime? modifiedAt,
+    SftpFileCacheKey key,
+    SftpFileCacheVersion version,
     Uint8List bytes,
   ) async {
+    final (:connectionId, :targetFingerprint, :path) = key;
     if (!isCacheablePath(path)) {
-      await invalidate(connectionId, targetFingerprint, path);
+      await invalidate(key);
       AppLogService.instance.info(
         'SFTP preview Cache skipped for sensitive path',
         details: SftpLogSafety.details(
@@ -242,11 +238,7 @@ class SftpFileCache {
       return;
     }
     try {
-      final stale = await _findCachedFile(
-        connectionId,
-        targetFingerprint,
-        path,
-      );
+      final stale = await _findCachedFile(key);
       if (stale != null) {
         await stale.delete();
       }
@@ -255,8 +247,9 @@ class SftpFileCache {
       final connectionHash = _getConnectionHash(connectionId);
       final targetHash = _getTargetHash(targetFingerprint);
       final pathHash = _getPathHash(path);
-      final sizeStr = (size ?? 0).toString();
-      final timeStr = (modifiedAt?.millisecondsSinceEpoch ?? 0).toString();
+      final sizeStr = (version.size ?? 0).toString();
+      final timeStr = (version.modifiedAt?.millisecondsSinceEpoch ?? 0)
+          .toString();
       final file = File(
         p.join(
           tempDir.path,
@@ -290,17 +283,10 @@ class SftpFileCache {
     }
   }
 
-  static Future<void> invalidate(
-    String connectionId,
-    String targetFingerprint,
-    String path,
-  ) async {
+  static Future<void> invalidate(SftpFileCacheKey key) async {
+    final (:connectionId, :path, targetFingerprint: _) = key;
     try {
-      final cachedFile = await _findCachedFile(
-        connectionId,
-        targetFingerprint,
-        path,
-      );
+      final cachedFile = await _findCachedFile(key);
       if (cachedFile != null) {
         await cachedFile.delete();
         AppLogService.instance.info(

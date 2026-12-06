@@ -67,11 +67,12 @@ void main() {
     final entry = service.entries.single;
     await service.openPath('/other');
     await SftpFileCache.put(
-      connection.id,
-      targetFingerprint,
-      entry.path,
-      entry.size,
-      entry.modifiedAt,
+      (
+        connectionId: connection.id,
+        targetFingerprint: targetFingerprint,
+        path: entry.path,
+      ),
+      (size: entry.size, modifiedAt: entry.modifiedAt),
       Uint8List.fromList(utf8.encode('old')),
     );
     remote.setListing('/srv', [_remoteFile('fresh.txt', size: 5)]);
@@ -88,11 +89,12 @@ void main() {
     expect(remote.closedWritePaths, contains(entry.path));
     expect(
       await SftpFileCache.get(
-        connection.id,
-        targetFingerprint,
-        entry.path,
-        entry.size,
-        entry.modifiedAt,
+        (
+          connectionId: connection.id,
+          targetFingerprint: targetFingerprint,
+          path: entry.path,
+        ),
+        (size: entry.size, modifiedAt: entry.modifiedAt),
       ),
       isNull,
     );
