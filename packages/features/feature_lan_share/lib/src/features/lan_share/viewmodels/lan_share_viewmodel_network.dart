@@ -82,8 +82,10 @@ extension LanShareViewModelNetworkEvents on LanShareViewModel {
                     isIncoming: true,
                     succeeded: true,
                     transferId: transferId,
-                    peerId: record.senderId,
-                    displayName: record.senderAlias,
+                    peer: LanNotificationPeer(
+                      peerId: record.senderId,
+                      displayName: record.senderAlias,
+                    ),
                   ),
                 );
               } catch (error) {
@@ -97,8 +99,10 @@ extension LanShareViewModelNetworkEvents on LanShareViewModel {
                     isIncoming: true,
                     succeeded: false,
                     transferId: transferId,
-                    peerId: record.senderId,
-                    displayName: record.senderAlias,
+                    peer: LanNotificationPeer(
+                      peerId: record.senderId,
+                      displayName: record.senderAlias,
+                    ),
                   ),
                 );
               }
@@ -113,8 +117,10 @@ extension LanShareViewModelNetworkEvents on LanShareViewModel {
                   isIncoming: record.isIncoming,
                   succeeded: true,
                   transferId: transferId,
-                  peerId: record.senderId,
-                  displayName: record.senderAlias,
+                  peer: LanNotificationPeer(
+                    peerId: record.senderId,
+                    displayName: record.senderAlias,
+                  ),
                 ),
               );
             }
@@ -137,8 +143,10 @@ extension LanShareViewModelNetworkEvents on LanShareViewModel {
                   isIncoming: record.isIncoming,
                   succeeded: false,
                   transferId: transferId,
-                  peerId: record.senderId,
-                  displayName: record.senderAlias,
+                  peer: LanNotificationPeer(
+                    peerId: record.senderId,
+                    displayName: record.senderAlias,
+                  ),
                 ),
               );
             }

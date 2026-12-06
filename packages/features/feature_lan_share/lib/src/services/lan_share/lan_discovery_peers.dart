@@ -14,13 +14,7 @@ extension LanDiscoveryPeerOperations on LanDiscoveryService {
     // A packet/manual route observation identifies the interface actually used
     // to reach this peer. A multi-interface mDNS host/TXT address must not
     // replace that endpoint while the observation remains fresh.
-    final observed = _peerMap[id];
-    if (!_nsdPeerIds.contains(id) &&
-        observed != null &&
-        DateTime.now().difference(observed.lastSeen) <
-            LanDiscoveryService.devicePresenceTtl) {
-      return;
-    }
+    if (_keepFreshManualObservation(id)) return;
 
     final rawAlias = txt['alias'] != null
         ? utf8.decode(txt['alias']!)
@@ -30,27 +24,15 @@ extension LanDiscoveryPeerOperations on LanDiscoveryService {
     // NSD host is a canonical hostname on Android/Windows, while addresses
     // contains the resolved endpoint. LAN listeners bind IPv4; do not hand a
     // .local name or an unusable interface address to the HTTPS client.
-    String? usableIpv4(String? raw) {
-      if (raw == null) return null;
-      final value = raw.startsWith('::ffff:') ? raw.substring(7) : raw;
-      final address = InternetAddress.tryParse(value);
-      if (address == null ||
-          address.type != InternetAddressType.IPv4 ||
-          address.isLoopback ||
-          address.isMulticast ||
-          address.address == '0.0.0.0') {
-        return null;
-      }
-      return address.address;
-    }
-
     String? hostIp;
     for (final address in service.addresses ?? <InternetAddress>[]) {
-      hostIp = usableIpv4(address.address);
+      hostIp = _usableDiscoveryIpv4(address.address);
       if (hostIp != null) break;
     }
-    hostIp ??= usableIpv4(service.host);
-    hostIp ??= usableIpv4(txt['ip'] != null ? utf8.decode(txt['ip']!) : null);
+    hostIp ??= _usableDiscoveryIpv4(service.host);
+    hostIp ??= _usableDiscoveryIpv4(
+      txt['ip'] != null ? utf8.decode(txt['ip']!) : null,
+    );
     final port = service.port ?? LanDiscoveryService.defaultPort;
     final nativePort = int.tryParse(
       txt['nativePort'] == null ? '' : utf8.decode(txt['nativePort']!),
@@ -72,6 +54,29 @@ extension LanDiscoveryPeerOperations on LanDiscoveryService {
     _peerMap[id] = peer;
     _nsdPeerIds.add(id);
     _notifyPeersUpdated();
+  }
+
+  bool _keepFreshManualObservation(String id) {
+    if (_nsdPeerIds.contains(id)) return false;
+    final observed = _peerMap[id];
+    if (observed == null) return false;
+    return DateTime.now().difference(observed.lastSeen) <
+        LanDiscoveryService.devicePresenceTtl;
+  }
+
+  /// LAN listeners bind IPv4. Hostnames, loopback, and multicast stay unused.
+  String? _usableDiscoveryIpv4(String? raw) {
+    if (raw == null) return null;
+    final value = raw.startsWith('::ffff:') ? raw.substring(7) : raw;
+    final address = InternetAddress.tryParse(value);
+    if (address == null ||
+        address.type != InternetAddressType.IPv4 ||
+        address.isLoopback ||
+        address.isMulticast ||
+        address.address == '0.0.0.0') {
+      return null;
+    }
+    return address.address;
   }
 
   /// Maps the observed operating system to the Feature device category.

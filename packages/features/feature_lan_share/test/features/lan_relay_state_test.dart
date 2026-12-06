@@ -129,13 +129,17 @@ LanRelayRetryDecision _decide(
   NetworkError? error,
   int attempt = 0,
 }) => policy.decide(
-  timerScheduled: timerScheduled,
-  reconnectEnabled: reconnectEnabled,
-  explicitlyDisconnected: explicitlyDisconnected,
-  enrolled: enrolled,
-  state: state,
-  error: error,
-  attempt: attempt,
+  gate: LanRelayRetryGate(
+    timerScheduled: timerScheduled,
+    reconnectEnabled: reconnectEnabled,
+    explicitlyDisconnected: explicitlyDisconnected,
+    enrolled: enrolled,
+  ),
+  observation: LanRelayRetryObservation(
+    state: state,
+    error: error,
+    attempt: attempt,
+  ),
 );
 
 NetworkError _error({

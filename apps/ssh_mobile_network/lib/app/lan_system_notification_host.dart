@@ -36,11 +36,13 @@ class _LanSystemNotificationHostState extends State<LanSystemNotificationHost> {
       payload.peerId,
     );
     final decision = decideLanNotificationClick(
-      kind: _kind(payload.kind),
-      peerId: payload.peerId,
-      businessId: payload.businessId,
-      history: clickContext.history,
-      visiblePeerId: _visibleChat.peerId,
+      LanNotificationClickQuery(
+        kind: _kind(payload.kind),
+        peerId: payload.peerId,
+        businessId: payload.businessId,
+        visiblePeerId: _visibleChat.peerId,
+      ),
+      clickContext.history,
     );
     openLanNotificationChat(
       navigator: widget.navigatorKey.currentState,

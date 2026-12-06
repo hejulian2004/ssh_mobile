@@ -163,11 +163,13 @@ extension LanNativeTransferValidation on LanNativeTransferCoordinator {
       final body = await _transferService.readBoundedJsonResponse(response);
       if (response.statusCode != HttpStatus.ok) {
         throw lanHttpException(
-          statusCode: response.statusCode,
-          body: body,
+          response: LanHttpErrorResponse(
+            statusCode: response.statusCode,
+            body: body,
+            peerId: device.deviceId,
+            fallbackMessage: 'LAN capability query failed.',
+          ),
           operation: NetworkOperation.fetchCapabilities,
-          peerId: device.deviceId,
-          fallbackMessage: 'LAN capability query failed.',
         );
       }
       final protocolVersion = body['protocolVersion'];

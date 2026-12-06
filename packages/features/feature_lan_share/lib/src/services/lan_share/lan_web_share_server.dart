@@ -24,15 +24,29 @@ LanMessage _toLanMessage(LanWebShareMessage message) {
   );
 }
 
+/// WebShare 绑定所需的已有安全、存储和传输服务。
+final class _LanWebShareServices {
+  const _LanWebShareServices({
+    required this.securityService,
+    required this.storageService,
+    required this.transferService,
+  });
+
+  final LanSecurityService securityService;
+  final LanStorageService storageService;
+  final LanTransferService transferService;
+}
+
 extension _LanWebShareServerOperations on LanDiscoveryService {
   /// 启动 WebShare，并尝试候选端口直到绑定成功。
   Future<String?> _startWebShareServer({
-    int port = 53319,
     required String hostIp,
-    required LanSecurityService securityService,
-    required LanStorageService storageService,
-    required LanTransferService transferService,
+    required _LanWebShareServices services,
+    int port = 53319,
   }) async {
+    final securityService = services.securityService;
+    final storageService = services.storageService;
+    final transferService = services.transferService;
     if (_isWebShareActive) return _webShareUrl;
 
     final candidates = [port, 53322, 53327, 53332, 53337]..remove(port);

@@ -10,15 +10,16 @@ extension LanShareDocumentCommands on LanShareViewModel {
   }) {
     final generation = _lifecycleGeneration;
     final operation = LanDocumentExchange(storageService).sendFromDocument(
-      source: source,
-      maxBytes: maxBytes,
-      peerId: peerId,
-      isCancelled: () =>
-          _disposed ||
-          _shutdownFuture != null ||
-          generation != _lifecycleGeneration,
-      sendRegularFile: (path) =>
-          sendFile(peerId: peerId, filePath: path, discovery: discovery),
+      LanDocumentSendRequest(
+        source: source,
+        maxBytes: maxBytes,
+        peerId: peerId,
+        isCancelled: () =>
+            _disposed ||
+            _shutdownFuture != null ||
+            generation != _lifecycleGeneration,
+      ),
+      (path) => sendFile(peerId: peerId, filePath: path, discovery: discovery),
     );
     _trackDocumentOperation(operation, source: source);
     return operation;

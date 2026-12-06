@@ -48,11 +48,13 @@ extension LanTransferPeerClient on LanTransferService {
           final json = await readBoundedJsonResponse(response);
           if (response.statusCode != HttpStatus.ok) {
             throw lanHttpException(
-              statusCode: response.statusCode,
-              body: json,
+              response: LanHttpErrorResponse(
+                statusCode: response.statusCode,
+                body: json,
+                peerId: targetDevice.deviceId,
+                fallbackMessage: 'LAN announcement was rejected.',
+              ),
               operation: NetworkOperation.sendAnnouncement,
-              peerId: targetDevice.deviceId,
-              fallbackMessage: 'LAN announcement was rejected.',
             );
           }
           final remoteDeviceId = json['deviceId'];
@@ -147,11 +149,13 @@ extension LanTransferPeerClient on LanTransferService {
       }
       if (response.statusCode != HttpStatus.ok) {
         throw lanHttpException(
-          statusCode: response.statusCode,
-          body: json,
+          response: LanHttpErrorResponse(
+            statusCode: response.statusCode,
+            body: json,
+            peerId: targetDevice.deviceId,
+            fallbackMessage: 'LAN pairing invitation was rejected.',
+          ),
           operation: NetworkOperation.sendPairingInvite,
-          peerId: targetDevice.deviceId,
-          fallbackMessage: 'LAN pairing invitation was rejected.',
         );
       }
       final remoteDeviceId = json['deviceId'];

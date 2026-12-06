@@ -252,11 +252,15 @@ extension _LanShareDialogActions on _LanShareScreenState {
 
     return LanManualAddDialog.show(
       context,
-      title: title,
-      description: description,
-      hint: hint,
-      cancelLabel: cancelLabel,
-      confirmLabel: confirmLabel,
+      copy: LanManualAddCopy(
+        title: title,
+        description: description,
+        hint: hint,
+      ),
+      actions: LanManualAddActions(
+        cancelLabel: cancelLabel,
+        confirmLabel: confirmLabel,
+      ),
     );
   }
 

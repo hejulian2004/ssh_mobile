@@ -420,12 +420,14 @@ class _LanChatScreenState extends State<LanChatScreen> {
                 final msg = chatMessages[index];
                 final isMe = !msg.isIncoming;
                 return _buildMessageBubble(
-                  context,
-                  strings,
-                  vm,
-                  msg,
-                  isMe,
-                  onlineDevice,
+                  _LanChatBubbleRequest(
+                    context: context,
+                    strings: strings,
+                    viewModel: vm,
+                    message: msg,
+                  ),
+                  isMe: isMe,
+                  device: onlineDevice,
                 );
               },
             ),
@@ -539,11 +541,13 @@ class _LanChatScreenState extends State<LanChatScreen> {
             onPressed:
                 (isOnline || (peerState?.trust?.authorization.relay == true))
                 ? () => _showAttachmentOptions(
-                    context,
-                    strings,
-                    vm,
-                    widget.targetDeviceId,
-                    onlineDevice,
+                    _LanAttachmentSession(
+                      context: context,
+                      strings: strings,
+                      viewModel: vm,
+                      peerId: widget.targetDeviceId,
+                    ),
+                    device: onlineDevice,
                   )
                 : null,
           ),
@@ -608,51 +612,20 @@ class _LanChatScreenState extends State<LanChatScreen> {
   }
 
   Widget _buildMessageBubble(
-    BuildContext context,
-    LanShareStrings strings,
-    LanShareViewModel vm,
-    LanMessage msg,
-    bool isMe,
+    _LanChatBubbleRequest request, {
+    required bool isMe,
     LanDiscoveredPeer? device,
-  ) {
+  }) {
+    final context = request.context;
+    final strings = request.strings;
+    final msg = request.message;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-
-    Widget bubbleContent;
-    if (msg.isRecalled) {
-      bubbleContent = Text(
-        strings.lanShareRecalled,
-        style: TextStyle(
-          fontStyle: FontStyle.italic,
-          color: colors.onSurfaceVariant,
-        ),
-      );
-    } else {
-      switch (msg.payloadType) {
-        case LanPayloadType.text:
-        case LanPayloadType.clipboard:
-          bubbleContent = Text(
-            msg.textContent ?? '',
-            style: TextStyle(color: isMe ? colors.onPrimary : colors.onSurface),
-          );
-          break;
-        case LanPayloadType.image:
-        case LanPayloadType.video:
-        case LanPayloadType.audio:
-        case LanPayloadType.file:
-        case LanPayloadType.directory:
-        case LanPayloadType.sftpRelay:
-          bubbleContent = _buildFileBubbleContent(
-            context,
-            strings,
-            vm,
-            msg,
-            isMe,
-            device,
-          );
-          break;
-      }
-    }
+    final bubbleContent = _messageBubbleContent(
+      request,
+      isMe: isMe,
+      device: device,
+    );
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8.0),
@@ -671,41 +644,16 @@ class _LanChatScreenState extends State<LanChatScreen> {
               Flexible(
                 child: GestureDetector(
                   onLongPress: () => _showMessageContextMenu(
-                    context,
-                    strings,
-                    vm,
-                    msg,
-                    isMe,
-                    device,
+                    request,
+                    isMe: isMe,
+                    device: device,
                   ),
                   child: Container(
-                    padding: msg.isRecalled
-                        ? const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          )
-                        : (msg.payloadType == LanPayloadType.text ||
-                                  msg.payloadType == LanPayloadType.clipboard
-                              ? const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 10,
-                                )
-                              : const EdgeInsets.all(12)),
-                    decoration: BoxDecoration(
-                      color: msg.isRecalled
-                          ? Colors.transparent
-                          : (isMe
-                                ? colors.primary
-                                : colors.surfaceContainerHighest),
-                      borderRadius: BorderRadius.only(
-                        topLeft: const Radius.circular(16),
-                        topRight: const Radius.circular(16),
-                        bottomLeft: Radius.circular(isMe ? 16 : 4),
-                        bottomRight: Radius.circular(isMe ? 4 : 16),
-                      ),
-                      border: msg.isRecalled
-                          ? Border.all(color: colors.outlineVariant)
-                          : null,
+                    padding: _messageBubblePadding(msg),
+                    decoration: _messageBubbleDecoration(
+                      recalled: msg.isRecalled,
+                      isMe: isMe,
+                      colors: colors,
                     ),
                     child: bubbleContent,
                   ),
@@ -759,14 +707,78 @@ class _LanChatScreenState extends State<LanChatScreen> {
     );
   }
 
+  Widget _messageBubbleContent(
+    _LanChatBubbleRequest request, {
+    required bool isMe,
+    required LanDiscoveredPeer? device,
+  }) {
+    final message = request.message;
+    final colors = Theme.of(request.context).colorScheme;
+    if (message.isRecalled) {
+      return Text(
+        request.strings.lanShareRecalled,
+        style: TextStyle(
+          fontStyle: FontStyle.italic,
+          color: colors.onSurfaceVariant,
+        ),
+      );
+    }
+    switch (message.payloadType) {
+      case LanPayloadType.text:
+      case LanPayloadType.clipboard:
+        return Text(
+          message.textContent ?? '',
+          style: TextStyle(color: isMe ? colors.onPrimary : colors.onSurface),
+        );
+      case LanPayloadType.image:
+      case LanPayloadType.video:
+      case LanPayloadType.audio:
+      case LanPayloadType.file:
+      case LanPayloadType.directory:
+      case LanPayloadType.sftpRelay:
+        return _buildFileBubbleContent(request, isMe: isMe, device: device);
+    }
+  }
+
+  EdgeInsets _messageBubblePadding(LanMessage message) {
+    if (message.isRecalled) {
+      return const EdgeInsets.symmetric(horizontal: 12, vertical: 8);
+    }
+    if (message.payloadType == LanPayloadType.text ||
+        message.payloadType == LanPayloadType.clipboard) {
+      return const EdgeInsets.symmetric(horizontal: 16, vertical: 10);
+    }
+    return const EdgeInsets.all(12);
+  }
+
+  BoxDecoration _messageBubbleDecoration({
+    required bool recalled,
+    required bool isMe,
+    required ColorScheme colors,
+  }) {
+    return BoxDecoration(
+      color: recalled
+          ? Colors.transparent
+          : (isMe ? colors.primary : colors.surfaceContainerHighest),
+      borderRadius: BorderRadius.only(
+        topLeft: const Radius.circular(16),
+        topRight: const Radius.circular(16),
+        bottomLeft: Radius.circular(isMe ? 16 : 4),
+        bottomRight: Radius.circular(isMe ? 4 : 16),
+      ),
+      border: recalled ? Border.all(color: colors.outlineVariant) : null,
+    );
+  }
+
   Widget _buildFileBubbleContent(
-    BuildContext context,
-    LanShareStrings strings,
-    LanShareViewModel vm,
-    LanMessage msg,
-    bool isMe,
+    _LanChatBubbleRequest request, {
+    required bool isMe,
     LanDiscoveredPeer? device,
-  ) {
+  }) {
+    final context = request.context;
+    final strings = request.strings;
+    final vm = request.viewModel;
+    final msg = request.message;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final titleColor = isMe ? colors.onPrimary : colors.onSurface;
@@ -865,10 +877,12 @@ class _LanChatScreenState extends State<LanChatScreen> {
             onRetry: () {
               unawaited(
                 retryOutgoingLanFile(
-                  context: context,
-                  strings: strings,
-                  viewModel: vm,
-                  message: msg,
+                  LanOutgoingRetryTarget(
+                    context: context,
+                    strings: strings,
+                    viewModel: vm,
+                    message: msg,
+                  ),
                   discovery: device,
                 ),
               );
@@ -904,13 +918,14 @@ class _LanChatScreenState extends State<LanChatScreen> {
   }
 
   void _showMessageContextMenu(
-    BuildContext context,
-    LanShareStrings strings,
-    LanShareViewModel vm,
-    LanMessage msg,
-    bool isMe,
+    _LanChatBubbleRequest request, {
+    required bool isMe,
     LanDiscoveredPeer? device,
-  ) {
+  }) {
+    final context = request.context;
+    final strings = request.strings;
+    final vm = request.viewModel;
+    final msg = request.message;
     showModalBottomSheet(
       context: context,
       builder: (ctx) => SafeArea(
@@ -969,6 +984,20 @@ class _LanChatScreenState extends State<LanChatScreen> {
       ),
     );
   }
+}
+
+final class _LanChatBubbleRequest {
+  const _LanChatBubbleRequest({
+    required this.context,
+    required this.strings,
+    required this.viewModel,
+    required this.message,
+  });
+
+  final BuildContext context;
+  final LanShareStrings strings;
+  final LanShareViewModel viewModel;
+  final LanMessage message;
 }
 
 class _LanChatConversationSkeleton extends StatelessWidget {

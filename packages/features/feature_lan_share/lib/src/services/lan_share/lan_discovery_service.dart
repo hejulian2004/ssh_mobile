@@ -29,6 +29,21 @@ part 'lan_web_share_lifecycle.dart';
 part 'lan_discovery_advertising.dart';
 part 'lan_discovery_peers.dart';
 
+/// 本机 UDP 发现身份。原生端口是另一条通道，不放进这个对象。
+final class LanDiscoveryIdentity {
+  const LanDiscoveryIdentity({
+    required this.deviceId,
+    required this.alias,
+    required this.os,
+    required this.port,
+  });
+
+  final String deviceId;
+  final String alias;
+  final String os;
+  final int port;
+}
+
 /// 负责 LAN 设备发现（mDNS 与 UDP 备用路径）以及 Web Share 服务。
 class LanDiscoveryService {
   static const String serviceType = '_ssh-mobile-share._tcp';
@@ -437,20 +452,17 @@ class LanDiscoveryService {
 
   /// 构建稳定的 V2 UDP 发现载荷。
   @visibleForTesting
-  static Map<String, Object> createUdpPingPayload({
-    required String deviceId,
-    required String alias,
-    required String os,
-    required int port,
+  static Map<String, Object> createUdpPingPayload(
+    LanDiscoveryIdentity identity, {
     int? nativePort,
   }) {
     return {
       'type': 'PING',
-      'id': deviceId,
-      'alias': alias,
-      'port': port,
+      'id': identity.deviceId,
+      'alias': identity.alias,
+      'port': identity.port,
       'nativePort': ?nativePort,
-      'os': os,
+      'os': identity.os,
     };
   }
 

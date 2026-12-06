@@ -131,11 +131,13 @@ extension LanTransferClientApi on LanTransferService {
           final json = await readBoundedJsonResponse(response);
           if (response.statusCode != HttpStatus.ok) {
             throw lanHttpException(
-              statusCode: response.statusCode,
-              body: json,
+              response: LanHttpErrorResponse(
+                statusCode: response.statusCode,
+                body: json,
+                peerId: device.deviceId,
+                fallbackMessage: 'LAN metadata request was rejected.',
+              ),
               operation: NetworkOperation.sendMeta,
-              peerId: device.deviceId,
-              fallbackMessage: 'LAN metadata request was rejected.',
             );
           }
           if (json['id'] != message.id) {
@@ -191,11 +193,13 @@ extension LanTransferClientApi on LanTransferService {
           );
           if (response.statusCode != HttpStatus.ok) {
             throw lanHttpException(
-              statusCode: response.statusCode,
-              body: json,
+              response: LanHttpErrorResponse(
+                statusCode: response.statusCode,
+                body: json,
+                peerId: device.deviceId,
+                fallbackMessage: 'LAN recall request was rejected.',
+              ),
               operation: NetworkOperation.sendRecall,
-              peerId: device.deviceId,
-              fallbackMessage: 'LAN recall request was rejected.',
             );
           }
           if (json['messageId'] != messageId) {

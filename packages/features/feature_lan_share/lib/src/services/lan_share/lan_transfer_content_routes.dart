@@ -15,32 +15,7 @@ extension LanTransferContentRoutes on LanTransferService {
         'LAN metadata requires application E2E encryption.',
       );
     }
-    Map<String, dynamic> json;
-    final blob = await _protocolGuard.readBytes(
-      request,
-      maxBytes: LanTransferProtocolGuard.maxMetadataBodyBytes + 60,
-    );
-    try {
-      final plainBytes = await securityService.decryptE2E(blob);
-      if (plainBytes.length > LanTransferProtocolGuard.maxMetadataBodyBytes) {
-        throw const LanHttpException(
-          HttpStatus.requestEntityTooLarge,
-          'Metadata is too large.',
-        );
-      }
-      final decoded = jsonDecode(utf8.decode(plainBytes));
-      if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('Expected a JSON object.');
-      }
-      json = decoded;
-    } on LanHttpException {
-      rethrow;
-    } catch (_) {
-      throw const LanHttpException(
-        HttpStatus.badRequest,
-        'Encrypted metadata is invalid.',
-      );
-    }
+    final json = await _readEncryptedMetadata(request);
 
     final payloadName = json['payloadType'];
     final validPayload =
@@ -67,19 +42,7 @@ extension LanTransferContentRoutes on LanTransferService {
         'Invalid LAN message metadata.',
       );
     }
-    if (decodedMessage.id.isEmpty ||
-        decodedMessage.id.length > 128 ||
-        decodedMessage.senderId != senderDeviceId ||
-        decodedMessage.receiverId != currentDeviceId ||
-        decodedMessage.senderAlias.isEmpty ||
-        decodedMessage.senderAlias.length > 128 ||
-        decodedMessage.fileSize != 0 ||
-        (decodedMessage.textContent?.length ?? 0) > 512 * 1024) {
-      throw const LanHttpException(
-        HttpStatus.badRequest,
-        'Invalid LAN message metadata.',
-      );
-    }
+    _rejectInvalidLanMetadata(decodedMessage, senderDeviceId);
 
     final message = LanMessage(
       id: decodedMessage.id,
@@ -109,6 +72,53 @@ extension LanTransferContentRoutes on LanTransferService {
     request.response.headers.contentType = ContentType.json;
     request.response.write(jsonEncode({'id': message.id}));
     await request.response.close();
+  }
+
+  Future<Map<String, dynamic>> _readEncryptedMetadata(
+    HttpRequest request,
+  ) async {
+    final blob = await _protocolGuard.readBytes(
+      request,
+      maxBytes: LanTransferProtocolGuard.maxMetadataBodyBytes + 60,
+    );
+    try {
+      final plainBytes = await securityService.decryptE2E(blob);
+      if (plainBytes.length > LanTransferProtocolGuard.maxMetadataBodyBytes) {
+        throw const LanHttpException(
+          HttpStatus.requestEntityTooLarge,
+          'Metadata is too large.',
+        );
+      }
+      final decoded = jsonDecode(utf8.decode(plainBytes));
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Expected a JSON object.');
+      }
+      return decoded;
+    } on LanHttpException {
+      rethrow;
+    } catch (_) {
+      throw const LanHttpException(
+        HttpStatus.badRequest,
+        'Encrypted metadata is invalid.',
+      );
+    }
+  }
+
+  void _rejectInvalidLanMetadata(LanMessage message, String senderDeviceId) {
+    final textLength = message.textContent?.length ?? 0;
+    if (message.id.isEmpty ||
+        message.id.length > 128 ||
+        message.senderId != senderDeviceId ||
+        message.receiverId != currentDeviceId ||
+        message.senderAlias.isEmpty ||
+        message.senderAlias.length > 128 ||
+        message.fileSize != 0 ||
+        textLength > 512 * 1024) {
+      throw const LanHttpException(
+        HttpStatus.badRequest,
+        'Invalid LAN message metadata.',
+      );
+    }
   }
 
   /// 校验并广播已配对对端发来的撤回请求。

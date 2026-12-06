@@ -23,11 +23,34 @@ class LanSelfDeviceInfoBar extends StatelessWidget {
   final bool refreshing;
   final VoidCallback onSelect;
   final VoidCallback onRefresh;
+  Widget _addressLine(
+    BuildContext context,
+    AsyncSnapshot<Map<String, String>> snapshot,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return RichText(
+      maxLines: 1,
+      text: TextSpan(
+        children: _selfDeviceSpans(
+          _SelfDeviceSpanStyle(
+            theme: theme,
+            colors: colors,
+            strings: strings,
+            alias: alias,
+          ),
+          ipMap: snapshot.data ?? {},
+          customIp: customIp,
+          selection: selection,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final label = strings.isEnglish ? 'This Device: ' : '本机设备：';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
@@ -59,93 +82,7 @@ class LanSelfDeviceInfoBar extends StatelessWidget {
                     scrollDirection: Axis.horizontal,
                     child: FutureBuilder<Map<String, String>>(
                       future: interfaces,
-                      builder: (context, snapshot) {
-                        final ipMap = snapshot.data ?? {};
-                        final ips = ipMap.keys.toList();
-                        final addressSelection = selection;
-                        final automaticIp =
-                            addressSelection is LanShareLocalAddressSelected
-                            ? addressSelection.candidate.address
-                            : null;
-                        final List<InlineSpan> spans = [
-                          TextSpan(
-                            text: label,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colors.primary.withValues(alpha: 0.7),
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          TextSpan(
-                            text: alias,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: colors.onSurface,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ];
-
-                        if (ips.isEmpty) {
-                          spans.add(
-                            TextSpan(
-                              text:
-                                  '  ${strings.isEnglish ? "Loading…" : "获取中…"}',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          );
-                        } else {
-                          spans.add(const TextSpan(text: '  '));
-                          for (int i = 0; i < ips.length; i++) {
-                            final ip = ips[i];
-                            final isSelected =
-                                customIp == ip ||
-                                (customIp == null && automaticIp == ip);
-                            spans.add(
-                              TextSpan(
-                                text: ip,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: isSelected
-                                      ? colors.primary
-                                      : colors.onSurfaceVariant,
-                                  fontWeight: isSelected
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                ),
-                              ),
-                            );
-                            if (isSelected) {
-                              spans.add(
-                                TextSpan(
-                                  text:
-                                      '(${strings.isEnglish ? "active" : "使用中"})',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: colors.primary,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              );
-                            }
-                            if (i < ips.length - 1) {
-                              spans.add(
-                                TextSpan(
-                                  text: ' · ',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: colors.onSurfaceVariant.withValues(
-                                      alpha: 0.5,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }
-                          }
-                        }
-                        return RichText(
-                          maxLines: 1,
-                          text: TextSpan(children: spans),
-                        );
-                      },
+                      builder: _addressLine,
                     ),
                   ),
                 ),
@@ -175,4 +112,99 @@ class LanSelfDeviceInfoBar extends StatelessWidget {
       ),
     );
   }
+}
+
+final class _SelfDeviceSpanStyle {
+  const _SelfDeviceSpanStyle({
+    required this.theme,
+    required this.colors,
+    required this.strings,
+    required this.alias,
+  });
+
+  final ThemeData theme;
+  final ColorScheme colors;
+  final LanShareStrings strings;
+  final String alias;
+}
+
+List<InlineSpan> _selfDeviceSpans(
+  _SelfDeviceSpanStyle style, {
+  required Map<String, String> ipMap,
+  required String? customIp,
+  required LanShareLocalAddressSelectionResult? selection,
+}) {
+  final theme = style.theme;
+  final colors = style.colors;
+  final strings = style.strings;
+  final label = strings.isEnglish ? 'This Device: ' : '本机设备：';
+  final automaticIp = selection is LanShareLocalAddressSelected
+      ? selection.candidate.address
+      : null;
+  final spans = <InlineSpan>[
+    TextSpan(
+      text: label,
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: colors.primary.withValues(alpha: 0.7),
+        fontWeight: FontWeight.w500,
+      ),
+    ),
+    TextSpan(
+      text: style.alias,
+      style: theme.textTheme.labelMedium?.copyWith(
+        color: colors.onSurface,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  ];
+  final ips = ipMap.keys.toList();
+  if (ips.isEmpty) {
+    spans.add(
+      TextSpan(
+        text: '  ${strings.isEnglish ? "Loading…" : "获取中…"}',
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: colors.onSurfaceVariant,
+        ),
+      ),
+    );
+    return spans;
+  }
+  spans.add(const TextSpan(text: '  '));
+  for (var i = 0; i < ips.length; i++) {
+    final ip = ips[i];
+    final isSelected =
+        customIp == ip || (customIp == null && automaticIp == ip);
+    spans.add(
+      TextSpan(
+        text: ip,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: isSelected ? colors.primary : colors.onSurfaceVariant,
+          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+        ),
+      ),
+    );
+    if (isSelected) {
+      spans.add(
+        TextSpan(
+          text: '(${strings.isEnglish ? "active" : "使用中"})',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: colors.primary,
+            fontSize: 9,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      );
+    }
+    if (i < ips.length - 1) {
+      spans.add(
+        TextSpan(
+          text: ' · ',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: colors.onSurfaceVariant.withValues(alpha: 0.5),
+          ),
+        ),
+      );
+    }
+  }
+  return spans;
 }

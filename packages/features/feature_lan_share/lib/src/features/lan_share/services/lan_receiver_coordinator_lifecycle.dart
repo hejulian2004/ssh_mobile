@@ -194,45 +194,63 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
     // the corresponding native peers must already be registered. The native
     // endpoint is independent of the HTTPS listener's bound port, so a
     // control-listener failure must not suppress inbound trust restoration.
-    int? nativePort;
-    if (_networkFacade == null) {
-      final storage = _lanStorageService;
-      if (storage != null) {
-        try {
-          await networkRuntime.ensureRuntime();
-          final facade = await networkAccess.borrowFacade();
-          if (facade != null) {
-            _networkFacade = facade;
-            peerRegistry.attachFacade(facade);
-            await peerRegistry.restoreAll();
-            _nativeTransferCoordinator = LanNativeTransferCoordinator(
-              transferService: transfer,
-              networkFacade: facade,
-              policyPort: peerRegistry,
-              storageService: storage,
-            );
-            await _bindNativeOfferStream(_nativeTransferCoordinator!);
-            final discoveredPeers = discovery.currentDiscoveredPeers;
-            if (discoveredPeers.isNotEmpty) {
-              await peerRegistry.syncDiscoveredEndpoints(discoveredPeers);
-            }
-            nativePort = networkRuntime.boundLocalPort;
-            await _relayCoordinator?.attachFacade(facade);
-            _relayCoordinator?.connectConfiguredInBackground();
-          }
-        } on Object catch (error, stackTrace) {
-          logger.warning(
-            'Native network runtime initialization failed',
-            details: '$error\n$stackTrace',
-          );
-          await _detachBorrowedNetworkFacade();
-        }
-      }
-    } else {
-      nativePort = networkRuntime.boundLocalPort;
-    }
+    final nativePort = await _borrowNativePort(transfer, discovery);
+    final boundPort = await _bindTransferListener(transfer);
+    await _advertiseListener(
+      discovery: discovery,
+      boundPort: boundPort,
+      nativePort: nativePort,
+    );
+  }
 
-    int? boundPort;
+  Future<int?> _borrowNativePort(
+    LanTransferService transfer,
+    LanDiscoveryService discovery,
+  ) async {
+    if (_networkFacade != null) return networkRuntime.boundLocalPort;
+    final storage = _lanStorageService;
+    if (storage == null) return null;
+    try {
+      await networkRuntime.ensureRuntime();
+      final facade = await networkAccess.borrowFacade();
+      if (facade == null) return null;
+      return await _attachNativeFacade(transfer, discovery, storage, facade);
+    } on Object catch (error, stackTrace) {
+      logger.warning(
+        'Native network runtime initialization failed',
+        details: '$error\n$stackTrace',
+      );
+      await _detachBorrowedNetworkFacade();
+      return null;
+    }
+  }
+
+  Future<int?> _attachNativeFacade(
+    LanTransferService transfer,
+    LanDiscoveryService discovery,
+    LanStorageService storage,
+    NetworkFacade facade,
+  ) async {
+    _networkFacade = facade;
+    peerRegistry.attachFacade(facade);
+    await peerRegistry.restoreAll();
+    _nativeTransferCoordinator = LanNativeTransferCoordinator(
+      transferService: transfer,
+      networkFacade: facade,
+      policyPort: peerRegistry,
+      storageService: storage,
+    );
+    await _bindNativeOfferStream(_nativeTransferCoordinator!);
+    final discoveredPeers = discovery.currentDiscoveredPeers;
+    if (discoveredPeers.isNotEmpty) {
+      await peerRegistry.syncDiscoveredEndpoints(discoveredPeers);
+    }
+    await _relayCoordinator?.attachFacade(facade);
+    _relayCoordinator?.connectConfiguredInBackground();
+    return networkRuntime.boundLocalPort;
+  }
+
+  Future<int?> _bindTransferListener(LanTransferService transfer) async {
     if (!transfer.isListening) {
       final listenerResult = await transfer.startListening();
       if (listenerResult is NetworkFailure<int>) {
@@ -240,12 +258,18 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
           'LAN listener failed',
           details: listenerResult.error.toString(),
         );
-      } else {
-        boundPort = (listenerResult as NetworkSuccess<int>).data;
+        return null;
       }
-    } else {
-      boundPort = transfer.activePort;
+      return (listenerResult as NetworkSuccess<int>).data;
     }
+    return transfer.activePort;
+  }
+
+  Future<void> _advertiseListener({
+    required LanDiscoveryService discovery,
+    required int? boundPort,
+    required int? nativePort,
+  }) async {
     if (boundPort != null && nativePort == null) {
       final advertisingResult = await discovery.startAdvertising(
         port: boundPort,
@@ -257,7 +281,6 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
         );
       }
     }
-
     if (boundPort != null && nativePort != null) {
       final nativeAdvertisingResult = await discovery.startAdvertising(
         port: boundPort,

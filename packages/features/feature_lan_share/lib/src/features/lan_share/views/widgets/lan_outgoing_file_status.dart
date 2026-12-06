@@ -63,20 +63,34 @@ class LanOutgoingFileStatus extends StatelessWidget {
   }
 }
 
+/// 一次本机媒体重试需要的界面和消息。发现记录是可选的另一条路径。
+final class LanOutgoingRetryTarget {
+  const LanOutgoingRetryTarget({
+    required this.context,
+    required this.strings,
+    required this.viewModel,
+    required this.message,
+  });
+
+  final BuildContext context;
+  final LanShareStrings strings;
+  final LanShareViewModel viewModel;
+  final LanMessage message;
+}
+
 /// 重发一条已经结束的本机媒体消息，并把即时失败显示出来。
-Future<void> retryOutgoingLanFile({
-  required BuildContext context,
-  required LanShareStrings strings,
-  required LanShareViewModel viewModel,
-  required LanMessage message,
+Future<void> retryOutgoingLanFile(
+  LanOutgoingRetryTarget target, {
   LanDiscoveredPeer? discovery,
 }) async {
   final result = await lanUiIgnored(
-    viewModel.retryOutgoingFile(message, discovery: discovery),
+    target.viewModel.retryOutgoingFile(target.message, discovery: discovery),
   );
-  if (!context.mounted || result.failure == null) return;
+  if (!target.context.mounted || result.failure == null) return;
   final failure = result.failure!;
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text('${strings.lanShareFailed}: ${failure.message}')),
+  ScaffoldMessenger.of(target.context).showSnackBar(
+    SnackBar(
+      content: Text('${target.strings.lanShareFailed}: ${failure.message}'),
+    ),
   );
 }

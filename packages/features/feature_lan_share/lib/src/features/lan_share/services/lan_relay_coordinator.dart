@@ -420,13 +420,17 @@ final class LanRelayCoordinator {
 
   void _scheduleReconnect() {
     final decision = _retryPolicy.decide(
-      timerScheduled: _reconnectTimer != null,
-      reconnectEnabled: _reconnectEnabled,
-      explicitlyDisconnected: _explicitlyDisconnected,
-      enrolled: _enrolled,
-      state: _connectionState,
-      error: _error,
-      attempt: _reconnectAttempt,
+      gate: LanRelayRetryGate(
+        timerScheduled: _reconnectTimer != null,
+        reconnectEnabled: _reconnectEnabled,
+        explicitlyDisconnected: _explicitlyDisconnected,
+        enrolled: _enrolled,
+      ),
+      observation: LanRelayRetryObservation(
+        state: _connectionState,
+        error: _error,
+        attempt: _reconnectAttempt,
+      ),
     );
     if (decision.action == LanRelayRetryAction.none) return;
     if (decision.action == LanRelayRetryAction.stop) {

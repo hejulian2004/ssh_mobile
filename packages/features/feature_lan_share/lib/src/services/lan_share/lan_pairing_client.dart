@@ -236,11 +236,13 @@ extension LanPairingClient on LanTransferService {
       final json = await readBoundedJsonResponse(response);
       if (response.statusCode != HttpStatus.ok) {
         throw lanHttpException(
-          statusCode: response.statusCode,
-          body: json,
+          response: LanHttpErrorResponse(
+            statusCode: response.statusCode,
+            body: json,
+            peerId: device.deviceId,
+            fallbackMessage: 'LAN pairing challenge was rejected.',
+          ),
           operation: NetworkOperation.sendHandshake,
-          peerId: device.deviceId,
-          fallbackMessage: 'LAN pairing challenge was rejected.',
         );
       }
       if (json['protocolVersion'] != LanPairingCrypto.protocolVersion) {
@@ -374,11 +376,13 @@ extension LanPairingClient on LanTransferService {
           _discardReciprocalPairing(device.deviceId);
         }
         throw lanHttpException(
-          statusCode: response.statusCode,
-          body: json,
+          response: LanHttpErrorResponse(
+            statusCode: response.statusCode,
+            body: json,
+            peerId: device.deviceId,
+            fallbackMessage: 'LAN pairing confirmation was rejected.',
+          ),
           operation: NetworkOperation.sendHandshake,
-          peerId: device.deviceId,
-          fallbackMessage: 'LAN pairing confirmation was rejected.',
         );
       }
       final encryptedCredential = json['credential'];

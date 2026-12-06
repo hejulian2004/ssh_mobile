@@ -85,12 +85,28 @@ extension LanShareViewModelPresence on LanShareViewModel {
     LanDiscoveredPeer? discovery,
   }) {
     if (_disposed) return;
+    final since = _advanceOnlineSince(id, observed);
+    if (!_trustRecords.containsKey(id)) return;
+    final metadata = _nextPeerMetadata(id, since, discovery);
+    if (metadata == null) return;
+    _peerMetadata[id] = metadata;
+    _persistPeerMetadata(id, metadata);
+  }
+
+  DateTime _advanceOnlineSince(String id, DateTime observed) {
     final newPeriod = _onlinePeerIds.add(id);
     var since = newPeriod ? observed : _onlineSince[id] ?? observed;
     final saved = _savedOnlineTime(id);
     if (saved != null && since.isBefore(saved)) since = saved;
     _onlineSince[id] = since;
-    if (!_trustRecords.containsKey(id)) return;
+    return since;
+  }
+
+  LanPairingMetadataData? _nextPeerMetadata(
+    String id,
+    DateTime since,
+    LanDiscoveredPeer? discovery,
+  ) {
     final previous = _peerMetadata[id];
     final lastSeen = since.millisecondsSinceEpoch;
     final alias = discovery?.alias ?? previous?.alias ?? id;
@@ -101,17 +117,19 @@ extension LanShareViewModelPresence on LanShareViewModel {
     if (previous?.lastSeen == lastSeen &&
         previous?.alias == alias &&
         previous?.deviceType == type) {
-      return;
+      return null;
     }
-    _peerMetadata[id] = LanPairingMetadataData(
+    return LanPairingMetadataData(
       deviceId: id,
       alias: alias,
       deviceType: type,
       lastSeen: lastSeen,
     );
+  }
+
+  void _persistPeerMetadata(String id, LanPairingMetadataData snapshot) {
     final dao = pairingMetadataDao;
     if (dao == null) return;
-    final snapshot = _peerMetadata[id]!;
     final operation = _peerMetadataWrites.then((_) async {
       if (!_trustRecords.containsKey(id)) return;
       await dao.upsert(snapshot.toCompanion(true));

@@ -295,10 +295,12 @@ class _LanPreviewViewerScreenState extends State<LanPreviewViewerScreen> {
     final sandboxedHtml = buildLanPreviewSandboxedHtml(
       html,
       brightness: theme.brightness,
-      backgroundColor: colors.surface,
-      foregroundColor: colors.onSurface,
-      linkColor: colors.primary,
-      codeBackgroundColor: colors.surfaceContainerHighest,
+      palette: LanPreviewPalette(
+        background: colors.surface,
+        foreground: colors.onSurface,
+        link: colors.primary,
+        codeBackground: colors.surfaceContainerHighest,
+      ),
     );
     final loadingWidget = _PreviewLoading(strings: strings);
     Widget errorBuilder(BuildContext context, Object error) {
@@ -392,10 +394,12 @@ class _LanPreviewViewerScreenState extends State<LanPreviewViewerScreen> {
     final documents = _documentPort(context);
     if (documents != null && documents.usesSystemDocuments) {
       await _exportSystemDocument(
-        context,
-        strings,
-        path,
-        documents,
+        _LanPreviewExportRequest(
+          context: context,
+          strings: strings,
+          path: path,
+          documents: documents,
+        ),
         fileName: widget.message.fileName,
         payloadType: widget.message.payloadType,
       );
@@ -431,11 +435,22 @@ LanDocumentAccessPort? _documentPort(BuildContext context) {
   }
 }
 
+final class _LanPreviewExportRequest {
+  const _LanPreviewExportRequest({
+    required this.context,
+    required this.strings,
+    required this.path,
+    required this.documents,
+  });
+
+  final BuildContext context;
+  final LanShareStrings strings;
+  final String path;
+  final LanDocumentAccessPort documents;
+}
+
 Future<void> _exportSystemDocument(
-  BuildContext context,
-  LanShareStrings strings,
-  String path,
-  LanDocumentAccessPort documents, {
+  _LanPreviewExportRequest request, {
   required String? fileName,
   required LanPayloadType payloadType,
 }) async {
@@ -444,6 +459,8 @@ Future<void> _exportSystemDocument(
     LanPayloadType.video => 'video/*',
     _ => 'application/octet-stream',
   };
+  final context = request.context;
+  final documents = request.documents;
   try {
     final sink = await documents.createForWrite(
       suggestedName: fileName ?? 'download',
@@ -455,17 +472,19 @@ Future<void> _exportSystemDocument(
       return;
     }
     await context.read<LanShareViewModel>().exportSandboxToDocument(
-      sandboxPath: path,
+      sandboxPath: request.path,
       sink: sink,
     );
     if (!context.mounted) return;
-    final saved = LanDocumentStrings(isEnglish: strings.isEnglish).saved;
+    final saved = LanDocumentStrings(
+      isEnglish: request.strings.isEnglish,
+    ).saved;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(saved)));
   } catch (_) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text(strings.lanShareSaveFailed)));
+    ).showSnackBar(SnackBar(content: Text(request.strings.lanShareSaveFailed)));
   }
 }
 

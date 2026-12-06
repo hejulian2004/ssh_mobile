@@ -10,24 +10,19 @@ extension _LanChatAttachments on _LanChatScreenState {
     }
   }
 
-  Future<void> _pickAndSend({
-    required BuildContext sheetContext,
-    required BuildContext context,
-    required LanShareStrings strings,
-    required LanShareViewModel vm,
-    required String peerId,
-    required LanDiscoveredPeer? device,
-    required String mimeType,
-    required FileType? fileType,
-    required String englishFailure,
-    required String chineseFailure,
-  }) async {
+  Future<void> _pickAndSend(
+    _LanAttachmentSession session,
+    BuildContext sheetContext,
+    _LanAttachmentPayload payload,
+    LanDiscoveredPeer? device,
+  ) async {
+    final context = session.context;
     Navigator.pop(sheetContext);
     final documents = _documentPort(context);
     if (documents != null && documents.usesSystemDocuments) {
       try {
         final source = await documents.openForRead(
-          mimeType: mimeType,
+          mimeType: payload.mimeType,
           maxBytes: LanDocumentLimits.maxSendBytes,
         );
         if (source == null) return;
@@ -36,96 +31,76 @@ extension _LanChatAttachments on _LanChatScreenState {
           return;
         }
         final result = await lanUiIgnored(
-          vm.sendDocument(peerId: peerId, source: source, discovery: device),
+          session.viewModel.sendDocument(
+            peerId: session.peerId,
+            source: source,
+            discovery: device,
+          ),
         );
         if (result.failure != null && context.mounted) {
-          _showAttachmentFailure(
-            context,
-            strings,
-            result.failure!,
-            englishFailure,
-            chineseFailure,
-          );
+          _showAttachmentFailure(session, result.failure!, payload.failure);
         }
       } catch (_) {
         if (!context.mounted) return;
-        _showAttachmentFailureMessage(
-          context,
-          strings,
-          englishFailure,
-          chineseFailure,
-        );
+        _showAttachmentFailureMessage(session, payload.failure);
       }
       return;
     }
 
+    final fileType = payload.fileType;
     final file = fileType == null
         ? await FilePicker.pickFile()
         : await FilePicker.pickFile(type: fileType);
     if (file == null || file.path == null || !context.mounted) return;
     final result = await lanUiIgnored(
-      vm.sendFile(peerId: peerId, filePath: file.path!, discovery: device),
+      session.viewModel.sendFile(
+        peerId: session.peerId,
+        filePath: file.path!,
+        discovery: device,
+      ),
     );
     if (result.failure != null && context.mounted) {
-      _showAttachmentFailure(
-        context,
-        strings,
-        result.failure!,
-        englishFailure,
-        chineseFailure,
-      );
+      _showAttachmentFailure(session, result.failure!, payload.failure);
     }
   }
 
   void _showAttachmentFailure(
-    BuildContext context,
-    LanShareStrings strings,
+    _LanAttachmentSession session,
     LanUiFailure failure,
-    String englishFailure,
-    String chineseFailure,
+    _LanAttachmentFailureCopy copy,
   ) {
     if (failure.kind == LanUiFailureKind.authenticationFailed) {
-      _showE2ENotSupportedError(context, strings);
+      _showE2ENotSupportedError(session.context, session.strings);
       return;
     }
-    _showAttachmentFailureMessage(
-      context,
-      strings,
-      englishFailure,
-      chineseFailure,
-      failure.message,
-    );
+    _showAttachmentFailureMessage(session, copy, failure.message);
   }
 
   void _showAttachmentFailureMessage(
-    BuildContext context,
-    LanShareStrings strings,
-    String englishFailure,
-    String chineseFailure, [
+    _LanAttachmentSession session,
+    _LanAttachmentFailureCopy copy, [
     String? detail,
   ]) {
     final suffix = detail == null || detail.isEmpty ? '' : ': $detail';
     final chineseSuffix = detail == null || detail.isEmpty ? '' : '：$detail';
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(session.context).showSnackBar(
       SnackBar(
         content: Text(
-          strings.isEnglish
-              ? '$englishFailure$suffix'
-              : '$chineseFailure$chineseSuffix',
+          session.strings.isEnglish
+              ? '${copy.english}$suffix'
+              : '${copy.chinese}$chineseSuffix',
         ),
       ),
     );
   }
 
   void _showAttachmentOptions(
-    BuildContext context,
-    LanShareStrings strings,
-    LanShareViewModel vm,
-    String peerId,
-    LanDiscoveredPeer? device,
-  ) {
+    _LanAttachmentSession session, {
+    required LanDiscoveredPeer? device,
+  }) {
+    final strings = session.strings;
     showModalBottomSheet(
-      context: context,
+      context: session.context,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -134,48 +109,50 @@ extension _LanChatAttachments on _LanChatScreenState {
               leading: const Icon(Icons.photo_library_rounded),
               title: Text(strings.lanShareSelectImage),
               onTap: () => _pickAndSend(
-                sheetContext: ctx,
-                context: context,
-                strings: strings,
-                vm: vm,
-                peerId: peerId,
-                device: device,
-                mimeType: 'image/*',
-                fileType: FileType.image,
-                englishFailure: 'Failed to send image',
-                chineseFailure: '发送图片失败',
+                session,
+                ctx,
+                const _LanAttachmentPayload(
+                  mimeType: 'image/*',
+                  fileType: FileType.image,
+                  failure: _LanAttachmentFailureCopy(
+                    english: 'Failed to send image',
+                    chinese: '发送图片失败',
+                  ),
+                ),
+                device,
               ),
             ),
             ListTile(
               leading: const Icon(Icons.video_library_rounded),
               title: Text(strings.lanShareSelectVideo),
               onTap: () => _pickAndSend(
-                sheetContext: ctx,
-                context: context,
-                strings: strings,
-                vm: vm,
-                peerId: peerId,
-                device: device,
-                mimeType: 'video/*',
-                fileType: FileType.video,
-                englishFailure: 'Failed to send video',
-                chineseFailure: '发送视频失败',
+                session,
+                ctx,
+                const _LanAttachmentPayload(
+                  mimeType: 'video/*',
+                  fileType: FileType.video,
+                  failure: _LanAttachmentFailureCopy(
+                    english: 'Failed to send video',
+                    chinese: '发送视频失败',
+                  ),
+                ),
+                device,
               ),
             ),
             ListTile(
               leading: const Icon(Icons.insert_drive_file_rounded),
               title: Text(strings.lanShareSelectFile),
               onTap: () => _pickAndSend(
-                sheetContext: ctx,
-                context: context,
-                strings: strings,
-                vm: vm,
-                peerId: peerId,
-                device: device,
-                mimeType: '*/*',
-                fileType: null,
-                englishFailure: 'Failed to send file',
-                chineseFailure: '发送文件失败',
+                session,
+                ctx,
+                const _LanAttachmentPayload(
+                  mimeType: '*/*',
+                  failure: _LanAttachmentFailureCopy(
+                    english: 'Failed to send file',
+                    chinese: '发送文件失败',
+                  ),
+                ),
+                device,
               ),
             ),
 
@@ -185,7 +162,7 @@ extension _LanChatAttachments on _LanChatScreenState {
               onTap: () async {
                 Navigator.pop(ctx);
                 if (device == null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  ScaffoldMessenger.of(session.context).showSnackBar(
                     SnackBar(
                       content: Text(
                         strings.isEnglish
@@ -201,12 +178,12 @@ extension _LanChatAttachments on _LanChatScreenState {
                     data.text != null &&
                     data.text!.isNotEmpty) {
                   final result = await lanUiIgnored(
-                    vm.sendClipboard(device, data.text!),
+                    session.viewModel.sendClipboard(device, data.text!),
                   );
                   if (result.failure?.kind ==
                           LanUiFailureKind.authenticationFailed &&
-                      context.mounted) {
-                    _showE2ENotSupportedError(context, strings);
+                      session.context.mounted) {
+                    _showE2ENotSupportedError(session.context, strings);
                   }
                 }
               },
@@ -216,4 +193,40 @@ extension _LanChatAttachments on _LanChatScreenState {
       ),
     );
   }
+}
+
+final class _LanAttachmentSession {
+  const _LanAttachmentSession({
+    required this.context,
+    required this.strings,
+    required this.viewModel,
+    required this.peerId,
+  });
+
+  final BuildContext context;
+  final LanShareStrings strings;
+  final LanShareViewModel viewModel;
+  final String peerId;
+}
+
+final class _LanAttachmentFailureCopy {
+  const _LanAttachmentFailureCopy({
+    required this.english,
+    required this.chinese,
+  });
+
+  final String english;
+  final String chinese;
+}
+
+final class _LanAttachmentPayload {
+  const _LanAttachmentPayload({
+    required this.mimeType,
+    required this.failure,
+    this.fileType,
+  });
+
+  final String mimeType;
+  final FileType? fileType;
+  final _LanAttachmentFailureCopy failure;
 }
