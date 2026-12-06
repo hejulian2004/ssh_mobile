@@ -131,6 +131,8 @@ describe('TelemetrySettingsPage boundary behavior', () => {
       redisMaxRecords: 10000,
     });
 
+    // Reset uses the version in the refreshed form, not the completed PUT.
+    expect(await screen.findByText(/ACTIVE \(v9\)/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '恢复默认推荐配置' }));
     await waitFor(() => expect(screen.getByText(/ACTIVE \(v10\)/)).toBeInTheDocument());
     expect(screen.getByDisplayValue('50')).toBeInTheDocument();
