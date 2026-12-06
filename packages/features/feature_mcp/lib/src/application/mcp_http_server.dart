@@ -167,13 +167,17 @@ final class McpHttpRequestHandler {
         final failed =
             result.body is Map && (result.body as Map)['error'] != null;
         _record(
-          kind: McpActivityKind.protocol,
-          outcome: failed
-              ? McpActivityOutcome.failed
-              : McpActivityOutcome.success,
-          method: method,
-          policyReason: failed ? 'json_rpc_error' : null,
-          durationMs: watch.elapsedMilliseconds,
+          McpActivityRequest(
+            identity: McpActivityIdentity(
+              kind: McpActivityKind.protocol,
+              method: method,
+            ),
+            outcome: failed
+                ? McpActivityOutcome.failed
+                : McpActivityOutcome.success,
+            policyReason: failed ? 'json_rpc_error' : null,
+            durationMs: watch.elapsedMilliseconds,
+          ),
         );
       }
       return McpHttpResponseData(
@@ -209,31 +213,58 @@ final class McpHttpRequestHandler {
     McpActivityOutcome outcome = McpActivityOutcome.denied,
   }) {
     _record(
-      kind: McpActivityKind.security,
-      outcome: outcome,
-      policyReason: reason,
-    );
-  }
-
-  void _record({
-    required McpActivityKind kind,
-    required McpActivityOutcome outcome,
-    String? method,
-    String? policyReason,
-    int? durationMs,
-  }) {
-    final recorder = activityRecorder;
-    if (recorder == null) return;
-    unawaited(
-      recorder.record(
-        kind: kind,
+      McpActivityRequest(
+        identity: const McpActivityIdentity(kind: McpActivityKind.security),
         outcome: outcome,
-        method: method,
-        policyReason: policyReason,
-        durationMs: durationMs,
+        policyReason: reason,
       ),
     );
   }
+
+  void _record(McpActivityRequest request) {
+    final recorder = activityRecorder;
+    if (recorder == null) return;
+    unawaited(recorder.record(request));
+  }
+}
+
+/// Loopback address and bearer token for one MCP listener.
+final class McpHttpBindEndpoint {
+  const McpHttpBindEndpoint({
+    required this.host,
+    required this.port,
+    required this.token,
+  });
+
+  final String host;
+  final int port;
+  final String token;
+}
+
+/// Optional guard, activity, and log dependencies for one listener.
+final class McpHttpBindDiagnostics {
+  const McpHttpBindDiagnostics({
+    this.authGuard = const McpAuthGuard(),
+    this.activityRecorder,
+    this.logger,
+  });
+
+  final McpAuthGuard authGuard;
+  final McpActivityRecorder? activityRecorder;
+  final McpLoggerPort? logger;
+}
+
+/// Router plus the endpoint it serves. Diagnostics stay optional.
+final class McpHttpBindRequest {
+  const McpHttpBindRequest({
+    required this.endpoint,
+    required this.router,
+    this.diagnostics = const McpHttpBindDiagnostics(),
+  });
+
+  final McpHttpBindEndpoint endpoint;
+  final McpJsonRpcRouter router;
+  final McpHttpBindDiagnostics diagnostics;
 }
 
 /// The lifecycle surface a controller needs from an MCP HTTP server.
@@ -268,32 +299,26 @@ class McpHttpServer implements McpHttpServerHandle {
   int get port => _server.port;
   InternetAddress get address => _server.address;
 
-  static Future<McpHttpServer> bind({
-    required String host,
-    required int port,
-    required String token,
-    required McpJsonRpcRouter router,
-    McpAuthGuard authGuard = const McpAuthGuard(),
-    McpActivityRecorder? activityRecorder,
-    McpLoggerPort? logger,
-  }) async {
+  static Future<McpHttpServer> bind(McpHttpBindRequest request) async {
+    final endpoint = request.endpoint;
+    final diagnostics = request.diagnostics;
     final server = await HttpServer.bind(
-      host,
-      port,
+      endpoint.host,
+      endpoint.port,
       shared: false,
     ).timeout(const Duration(seconds: 5));
     return McpHttpServer._(
       server: server,
       handler: McpHttpRequestHandler(
         port: server.port,
-        token: token,
-        router: router,
-        authGuard: authGuard,
-        activityRecorder: activityRecorder,
-        logger: logger,
+        token: endpoint.token,
+        router: request.router,
+        authGuard: diagnostics.authGuard,
+        activityRecorder: diagnostics.activityRecorder,
+        logger: diagnostics.logger,
       ),
-      activityRecorder: activityRecorder,
-      logger: logger,
+      activityRecorder: diagnostics.activityRecorder,
+      logger: diagnostics.logger,
     );
   }
 
@@ -343,9 +368,11 @@ class McpHttpServer implements McpHttpServerHandle {
     if (recorder != null) {
       unawaited(
         recorder.record(
-          kind: McpActivityKind.security,
-          outcome: McpActivityOutcome.failed,
-          policyReason: 'request_failed',
+          const McpActivityRequest(
+            identity: McpActivityIdentity(kind: McpActivityKind.security),
+            outcome: McpActivityOutcome.failed,
+            policyReason: 'request_failed',
+          ),
         ),
       );
     }

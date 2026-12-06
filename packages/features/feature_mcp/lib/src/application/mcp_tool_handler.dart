@@ -75,10 +75,14 @@ class McpToolHandler {
     }
     watch.stop();
     _record(
-      kind: McpActivityKind.protocol,
-      outcome: McpActivityOutcome.success,
-      method: 'tools/list',
-      durationMs: watch.elapsedMilliseconds,
+      McpActivityRequest(
+        identity: const McpActivityIdentity(
+          kind: McpActivityKind.protocol,
+          method: 'tools/list',
+        ),
+        outcome: McpActivityOutcome.success,
+        durationMs: watch.elapsedMilliseconds,
+      ),
     );
     return {'tools': exposed};
   }
@@ -119,10 +123,8 @@ class McpToolHandler {
     final matches = tools.where((tool) => tool.name == name).toList();
     if (matches.isEmpty) {
       watch.stop();
-      _record(
-        kind: McpActivityKind.tool,
+      _recordToolCall(
         outcome: McpActivityOutcome.denied,
-        method: 'tools/call',
         toolName: name,
         policyReason: 'unknown_tool',
         durationMs: watch.elapsedMilliseconds,
@@ -144,10 +146,8 @@ class McpToolHandler {
         details: 'tool=$name reason=${decision.reason}',
       );
       watch.stop();
-      _record(
-        kind: McpActivityKind.tool,
+      _recordToolCall(
         outcome: McpActivityOutcome.denied,
-        method: 'tools/call',
         toolName: name,
         policyReason: decision.reason,
         durationMs: watch.elapsedMilliseconds,
@@ -165,26 +165,28 @@ class McpToolHandler {
     switch (invocation.action) {
       case McpInvocationAction.execute:
         return _executeDirectlyAuthorized(
-          name: name,
-          arguments: arguments,
-          policyReason: invocation.reason,
-          decision: decision,
-          watch: watch,
+          _McpToolExecution(
+            name: name,
+            arguments: arguments,
+            policyReason: invocation.reason,
+            decision: decision,
+          ),
+          watch,
         );
       case McpInvocationAction.secondaryApproval:
         return _executeWithSecondaryApproval(
-          name: name,
-          arguments: arguments,
-          policyReason: invocation.reason,
-          decision: decision,
-          watch: watch,
+          _McpToolExecution(
+            name: name,
+            arguments: arguments,
+            policyReason: invocation.reason,
+            decision: decision,
+          ),
+          watch,
         );
       case McpInvocationAction.denied:
         watch.stop();
-        _record(
-          kind: McpActivityKind.tool,
+        _recordToolCall(
           outcome: McpActivityOutcome.denied,
-          method: 'tools/call',
           toolName: name,
           policyReason: invocation.reason,
           durationMs: watch.elapsedMilliseconds,
@@ -197,13 +199,13 @@ class McpToolHandler {
     }
   }
 
-  Future<Map<String, dynamic>> _executeDirectlyAuthorized({
-    required String name,
-    required Map<String, dynamic> arguments,
-    required String policyReason,
-    required McpToolPolicyDecision decision,
-    required Stopwatch watch,
-  }) async {
+  Future<Map<String, dynamic>> _executeDirectlyAuthorized(
+    _McpToolExecution execution,
+    Stopwatch watch,
+  ) async {
+    final name = execution.name;
+    final arguments = execution.arguments;
+    final policyReason = execution.policyReason;
     try {
       // A dynamically bound approval request must always use the approval
       // guard, even when the MCP invocation itself is not queued. This keeps
@@ -235,11 +237,10 @@ class McpToolHandler {
       );
     } on _ApprovalGuardUnavailableException {
       return _finishError(
-        name: name,
+        execution,
+        watch,
         error: 'approval_guard_unavailable',
         policyReason: 'approval_guard_unavailable',
-        decision: decision,
-        watch: watch,
       );
     } catch (e) {
       return _finishExecutionError(
@@ -251,13 +252,12 @@ class McpToolHandler {
     }
   }
 
-  Future<Map<String, dynamic>> _executeWithSecondaryApproval({
-    required String name,
-    required Map<String, dynamic> arguments,
-    required String policyReason,
-    required McpToolPolicyDecision decision,
-    required Stopwatch watch,
-  }) async {
+  Future<Map<String, dynamic>> _executeWithSecondaryApproval(
+    _McpToolExecution execution,
+    Stopwatch watch,
+  ) async {
+    final name = execution.name;
+    final arguments = execution.arguments;
     try {
       final approvalRequest = await _approvalRequestFor(name, arguments);
       if (approvalRequest == null) {
@@ -266,11 +266,10 @@ class McpToolHandler {
         // external caller sees an explicit approval-required error instead of
         // a write executing without user review.
         return _finishError(
-          name: name,
+          execution,
+          watch,
           error: 'approval_required',
           policyReason: 'approval_request_unavailable',
-          decision: decision,
-          watch: watch,
         );
       }
 
@@ -280,11 +279,10 @@ class McpToolHandler {
           : null;
       if (queue == null || approvalGuard == null) {
         return _finishError(
-          name: name,
+          execution,
+          watch,
           error: 'approval_required',
           policyReason: 'approval_queue_unavailable',
-          decision: decision,
-          watch: watch,
         );
       }
       final text = await queue.enqueue(
@@ -363,10 +361,8 @@ class McpToolHandler {
   }) {
     final isError = _looksLikeToolError(text);
     watch.stop();
-    _record(
-      kind: McpActivityKind.tool,
+    _recordToolCall(
       outcome: isError ? McpActivityOutcome.failed : McpActivityOutcome.success,
-      method: 'tools/call',
       toolName: name,
       policyReason: policyReason,
       durationMs: watch.elapsedMilliseconds,
@@ -379,28 +375,25 @@ class McpToolHandler {
     };
   }
 
-  Map<String, dynamic> _finishError({
-    required String name,
+  Map<String, dynamic> _finishError(
+    _McpToolExecution execution,
+    Stopwatch watch, {
     required String error,
     required String policyReason,
-    required McpToolPolicyDecision decision,
-    required Stopwatch watch,
   }) {
     watch.stop();
-    _record(
-      kind: McpActivityKind.tool,
+    _recordToolCall(
       outcome: McpActivityOutcome.denied,
-      method: 'tools/call',
-      toolName: name,
+      toolName: execution.name,
       policyReason: policyReason,
       durationMs: watch.elapsedMilliseconds,
     );
     return _toolError({
       'error': error,
-      'tool': name,
+      'tool': execution.name,
       'reason': policyReason,
-      'approvalType': decision.approvalType,
-      'destructive': decision.destructive,
+      'approvalType': execution.decision.approvalType,
+      'destructive': execution.decision.destructive,
     });
   }
 
@@ -415,10 +408,8 @@ class McpToolHandler {
       details: 'tool=$name errorType=${error.runtimeType}',
     );
     watch.stop();
-    _record(
-      kind: McpActivityKind.tool,
+    _recordToolCall(
       outcome: McpActivityOutcome.failed,
-      method: 'tools/call',
       toolName: name,
       policyReason: policyReason,
       durationMs: watch.elapsedMilliseconds,
@@ -448,27 +439,45 @@ class McpToolHandler {
     }
   }
 
-  void _record({
-    required McpActivityKind kind,
-    required McpActivityOutcome outcome,
-    required String method,
-    String? toolName,
-    String? policyReason,
-    int? durationMs,
-  }) {
+  void _record(McpActivityRequest request) {
     final recorder = activityRecorder;
     if (recorder == null) return;
-    unawaited(
-      recorder.record(
-        kind: kind,
+    unawaited(recorder.record(request));
+  }
+
+  void _recordToolCall({
+    required McpActivityOutcome outcome,
+    required String toolName,
+    required String policyReason,
+    required int durationMs,
+  }) {
+    _record(
+      McpActivityRequest(
+        identity: McpActivityIdentity(
+          kind: McpActivityKind.tool,
+          method: 'tools/call',
+          toolName: toolName,
+        ),
         outcome: outcome,
-        method: method,
-        toolName: toolName,
         policyReason: policyReason,
         durationMs: durationMs,
       ),
     );
   }
+}
+
+final class _McpToolExecution {
+  const _McpToolExecution({
+    required this.name,
+    required this.arguments,
+    required this.policyReason,
+    required this.decision,
+  });
+
+  final String name;
+  final Map<String, dynamic> arguments;
+  final String policyReason;
+  final McpToolPolicyDecision decision;
 }
 
 class _ApprovalGuardUnavailableException implements Exception {

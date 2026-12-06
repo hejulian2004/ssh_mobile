@@ -10,14 +10,18 @@ import 'package:feature_mcp/feature_mcp.dart';
 void main() {
   test('McpHttpServer serves initialize over native loopback', () async {
     final server = await McpHttpServer.bind(
-      host: '127.0.0.1',
-      port: 0,
-      token: 'secret',
-      router: McpJsonRpcRouter(
-        lifecycleHandler: const McpLifecycleHandler(),
-        toolHandler: McpToolHandler(
-          aiToolService: _NativeTestToolExecutor(),
-          settingsProvider: () => const McpServerSettings(token: 'secret'),
+      McpHttpBindRequest(
+        endpoint: const McpHttpBindEndpoint(
+          host: '127.0.0.1',
+          port: 0,
+          token: 'secret',
+        ),
+        router: McpJsonRpcRouter(
+          lifecycleHandler: const McpLifecycleHandler(),
+          toolHandler: McpToolHandler(
+            aiToolService: _NativeTestToolExecutor(),
+            settingsProvider: () => const McpServerSettings(token: 'secret'),
+          ),
         ),
       ),
     );

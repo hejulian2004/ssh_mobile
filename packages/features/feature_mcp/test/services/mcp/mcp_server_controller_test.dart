@@ -34,15 +34,7 @@ void main() {
       final controller = _createController(
         settings,
         () => executor,
-        serverFactory:
-            ({
-              required host,
-              required port,
-              required token,
-              required router,
-              required activityRecorder,
-              required logger,
-            }) async => server,
+        serverFactory: (McpHttpBindRequest request) async => server,
         selfTestTransport: selfTestTransport,
       );
       addTearDown(() {
@@ -96,18 +88,10 @@ void main() {
           return _FakePortReservation();
         },
       ),
-      serverFactory:
-          ({
-            required host,
-            required port,
-            required token,
-            required router,
-            required activityRecorder,
-            required logger,
-          }) async {
-            serverFactoryCalls += 1;
-            return _FakeHttpServerHandle();
-          },
+      serverFactory: (McpHttpBindRequest request) async {
+        serverFactoryCalls += 1;
+        return _FakeHttpServerHandle();
+      },
     );
     addTearDown(() {
       controller.dispose();
@@ -136,19 +120,11 @@ void main() {
     final controller = _createController(
       settings,
       _FakeToolExecutor.new,
-      serverFactory:
-          ({
-            required host,
-            required port,
-            required token,
-            required router,
-            required activityRecorder,
-            required logger,
-          }) async {
-            factoryEntered.complete();
-            await releaseFactory.future;
-            return server;
-          },
+      serverFactory: (McpHttpBindRequest request) async {
+        factoryEntered.complete();
+        await releaseFactory.future;
+        return server;
+      },
     );
     addTearDown(settings.dispose);
 
@@ -172,15 +148,7 @@ void main() {
     final controller = _createController(
       settings,
       _FakeToolExecutor.new,
-      serverFactory:
-          ({
-            required host,
-            required port,
-            required token,
-            required router,
-            required activityRecorder,
-            required logger,
-          }) async => server,
+      serverFactory: (McpHttpBindRequest request) async => server,
     );
     addTearDown(() {
       controller.dispose();
@@ -315,17 +283,9 @@ void main() {
       settings,
       _FakeToolExecutor.new,
       logger: logger,
-      serverFactory:
-          ({
-            required host,
-            required port,
-            required token,
-            required router,
-            required activityRecorder,
-            required logger,
-          }) async {
-            throw StateError('Authorization: Bearer $secret');
-          },
+      serverFactory: (McpHttpBindRequest request) async {
+        throw StateError('Authorization: Bearer $secret');
+      },
     );
     addTearDown(() {
       controller.dispose();
@@ -400,14 +360,7 @@ McpServerController _createController(
         McpPortProbe(bind: (host, port) async => _FakePortReservation()),
     serverFactory:
         serverFactory ??
-        ({
-          required host,
-          required port,
-          required token,
-          required router,
-          required activityRecorder,
-          required logger,
-        }) async => _FakeHttpServerHandle(),
+        (McpHttpBindRequest request) async => _FakeHttpServerHandle(),
     selfTestTransport: selfTestTransport ?? _FakeSelfTestTransport([]),
   );
 }

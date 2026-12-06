@@ -61,31 +61,10 @@ class McpToolPolicySnapshot {
 
 /// Factory used by the controller to own the MCP HTTP server lifecycle.
 typedef McpHttpServerFactory =
-    Future<McpHttpServerHandle> Function({
-      required String host,
-      required int port,
-      required String token,
-      required McpJsonRpcRouter router,
-      required McpActivityRecorder? activityRecorder,
-      required McpLoggerPort? logger,
-    });
+    Future<McpHttpServerHandle> Function(McpHttpBindRequest request);
 
-Future<McpHttpServerHandle> _bindMcpHttpServer({
-  required String host,
-  required int port,
-  required String token,
-  required McpJsonRpcRouter router,
-  required McpActivityRecorder? activityRecorder,
-  required McpLoggerPort? logger,
-}) {
-  return McpHttpServer.bind(
-    host: host,
-    port: port,
-    token: token,
-    router: router,
-    activityRecorder: activityRecorder,
-    logger: logger,
-  );
+Future<McpHttpServerHandle> _bindMcpHttpServer(McpHttpBindRequest request) {
+  return McpHttpServer.bind(request);
 }
 
 class McpServerStatusSnapshot {
@@ -309,9 +288,11 @@ class McpServerController extends ChangeNotifier {
 
     unawaited(
       _activityRecorder.record(
-        kind: McpActivityKind.lifecycle,
-        outcome: McpActivityOutcome.success,
-        policyReason: 'start_requested',
+        const McpActivityRequest(
+          identity: McpActivityIdentity(kind: McpActivityKind.lifecycle),
+          outcome: McpActivityOutcome.success,
+          policyReason: 'start_requested',
+        ),
       ),
     );
 
@@ -372,12 +353,18 @@ class McpServerController extends ChangeNotifier {
         ),
       );
       final server = await serverFactory(
-        host: settings.host,
-        port: settings.port,
-        token: token,
-        router: router,
-        activityRecorder: _activityRecorder,
-        logger: logger,
+        McpHttpBindRequest(
+          endpoint: McpHttpBindEndpoint(
+            host: settings.host,
+            port: settings.port,
+            token: token,
+          ),
+          router: router,
+          diagnostics: McpHttpBindDiagnostics(
+            activityRecorder: _activityRecorder,
+            logger: logger,
+          ),
+        ),
       );
       if (!_isCurrentStart(generation)) {
         await _closeSupersededServer(server);
@@ -391,9 +378,11 @@ class McpServerController extends ChangeNotifier {
       _status = McpServerRunStatus.running;
       unawaited(
         _activityRecorder.record(
-          kind: McpActivityKind.lifecycle,
-          outcome: McpActivityOutcome.success,
-          policyReason: 'server_started',
+          const McpActivityRequest(
+            identity: McpActivityIdentity(kind: McpActivityKind.lifecycle),
+            outcome: McpActivityOutcome.success,
+            policyReason: 'server_started',
+          ),
         ),
       );
       logger.info(
@@ -448,9 +437,11 @@ class McpServerController extends ChangeNotifier {
     if (!_disposed) {
       unawaited(
         _activityRecorder.record(
-          kind: McpActivityKind.lifecycle,
-          outcome: McpActivityOutcome.success,
-          policyReason: 'server_stopped',
+          const McpActivityRequest(
+            identity: McpActivityIdentity(kind: McpActivityKind.lifecycle),
+            outcome: McpActivityOutcome.success,
+            policyReason: 'server_stopped',
+          ),
         ),
       );
     }
@@ -561,9 +552,11 @@ class McpServerController extends ChangeNotifier {
     _lastError = error;
     unawaited(
       _activityRecorder.record(
-        kind: McpActivityKind.lifecycle,
-        outcome: McpActivityOutcome.failed,
-        policyReason: 'server_start_failed',
+        const McpActivityRequest(
+          identity: McpActivityIdentity(kind: McpActivityKind.lifecycle),
+          outcome: McpActivityOutcome.failed,
+          policyReason: 'server_start_failed',
+        ),
       ),
     );
     _notify();
