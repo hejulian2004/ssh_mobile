@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:ui' show Size;
 
 import 'package:feature_screen_share/feature_screen_share.dart';
