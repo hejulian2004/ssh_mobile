@@ -20,24 +20,23 @@ class MultiAgentCoordinator implements MultiAgentCoordinatorAdapter {
   });
 
   @override
-  Future<MultiAgentRunResult?> run({
-    required List<Map<String, dynamic>> messages,
-    required bool enabled,
-    required int maxAgents,
-    required MultiAgentCompletion complete,
-    required MultiAgentClassificationCompletion classify,
-    void Function()? checkCancelled,
-    AppLanguage language = AppLanguage.zh,
-    String? plannerPrompt,
-    String? operatorPrompt,
-    String? explorePrompt,
-    String? reviewerPrompt,
-    String? summarizerPrompt,
-    String? coordinatorPrompt,
-    bool planMode = false,
-    MultiAgentTrigger trigger = MultiAgentTrigger.preflight,
-    String? postToolContext,
-  }) async {
+  Future<MultiAgentRunResult?> run(MultiAgentRunRequest request) async {
+    final messages = request.messages;
+    final enabled = request.policy.enabled;
+    final maxAgents = request.policy.maxAgents;
+    final complete = request.callbacks.complete;
+    final classify = request.callbacks.classify;
+    final checkCancelled = request.context.checkCancelled;
+    final language = request.context.language;
+    final plannerPrompt = request.context.prompts.planner;
+    final operatorPrompt = request.context.prompts.operator;
+    final explorePrompt = request.context.prompts.explore;
+    final reviewerPrompt = request.context.prompts.reviewer;
+    final summarizerPrompt = request.context.prompts.summarizer;
+    final coordinatorPrompt = request.context.prompts.coordinator;
+    final planMode = request.policy.planMode;
+    final trigger = request.policy.trigger;
+    final postToolContext = request.context.postToolContext;
     checkCancelled?.call();
 
     final List<MultiAgentRole> roles;

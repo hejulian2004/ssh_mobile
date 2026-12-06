@@ -1,4 +1,4 @@
-最新更新时间：2026-12-05
+最新更新时间：2026-12-06
 
 # feature_ai 维护约束
 
@@ -10,6 +10,8 @@
 - 公开 API 只能从 `package:feature_ai/feature_ai.dart`/分类出口使用。修改 `AiStoragePort`、
   `AiSshPort`、安全策略或 Module 时同步 App adapters、测试、架构守卫/文档。
   连接设置的部分写入只通过 `AiConnectionSettingsUpdate`，不恢复多参数保存方法。
+  多智能体协作只通过 `MultiAgentRunRequest` 调用
+  `MultiAgentCoordinatorAdapter.run`，不恢复多参数 `run`。
 - `AiModule` 独占 `ai.db`；chat/metrics/trace 等敏感字段写入前加密，DB 打开
   失败不得回退内存，凭据/API key 只进 Secure Storage。
 - Module 负责 DB/Repository；Route Scope 负责 Chat/Skills ViewModel、Stream、

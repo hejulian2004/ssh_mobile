@@ -814,15 +814,23 @@ extension ToolLoopControllerHelpers on ToolLoopController {
     chatService._emitPostToolReviewTrace(onTrace, trigger, postToolContext);
 
     final reviewResult = await chatService.multiAgentCoordinator.run(
-      messages: workingMessages,
-      enabled: settings.postToolReviewEnabled,
-      maxAgents: settings.multiAgentMaxAgents,
-      trigger: trigger,
-      postToolContext: postToolContext,
-      checkCancelled: cancellationToken?.throwIfCancelled,
-      language: language,
-      complete: complete,
-      classify: classify,
+      MultiAgentRunRequest(
+        messages: workingMessages,
+        policy: MultiAgentRunPolicy(
+          enabled: settings.postToolReviewEnabled,
+          maxAgents: settings.multiAgentMaxAgents,
+          trigger: trigger,
+        ),
+        callbacks: MultiAgentRunCallbacks(
+          complete: complete,
+          classify: classify,
+        ),
+        context: MultiAgentRunContext(
+          postToolContext: postToolContext,
+          checkCancelled: cancellationToken?.throwIfCancelled,
+          language: language,
+        ),
+      ),
     );
 
     if (reviewResult != null) {

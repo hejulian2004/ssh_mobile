@@ -1,4 +1,4 @@
-最新更新时间：2026-12-05
+最新更新时间：2026-12-06
 
 # feature_ai
 
@@ -48,6 +48,8 @@ flutter test
 - 数据库：`AiModule` 独占 `ai.db`，正文/trace/metrics 等敏感字段写入前加密。
 - 历史面板通过 `AiStoragePort` 读取会话摘要，按 ID 加载会话正文。正文搜索
   按批读取并解密正文和上下文列，查询结束后仅保留命中的 ID。
+- 多智能体协作通过 `MultiAgentRunRequest` 进入 `MultiAgentCoordinatorAdapter.run`。
+  策略、模型回调和语言/提示词/取消上下文分开携带，空提示词字段保留内置角色提示词。
 - AI 连接设置的部分写入使用 `AiConnectionSettingsUpdate`。未提供的分区不写；
   分区内的 null 保留原值。助手模型和审核模型用空字符串清除。凭据只在
   `AiCredentialUpdate` 中替换，并用 `clearApiKey` / `clearQuarkApiKey` 显式清除。

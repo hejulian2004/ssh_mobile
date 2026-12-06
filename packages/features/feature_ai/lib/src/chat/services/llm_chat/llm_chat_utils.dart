@@ -66,27 +66,38 @@ extension LlmChatServiceUtils on LlmChatService {
     }
 
     return multiAgentCoordinator.run(
-      messages: messages,
-      enabled: settings.multiAgentEnabled || planMode,
-      maxAgents: planMode ? 5 : settings.multiAgentMaxAgents,
-      checkCancelled: cancellationToken?.throwIfCancelled,
-      language: language,
-      plannerPrompt: plannerPrompt,
-      operatorPrompt: operatorPrompt,
-      explorePrompt: explorePrompt,
-      reviewerPrompt: reviewerPrompt,
-      summarizerPrompt: summarizerPrompt,
-      coordinatorPrompt: coordinatorPrompt,
-      planMode: planMode,
-      classify: (classificationMessages) => complete(
-        classificationMessages,
-        thinkingEnabled: false,
-        reasoningEffort: 'low',
-      ),
-      complete: (role, roleMessages, {required thinkingSettings}) => complete(
-        roleMessages,
-        thinkingEnabled: thinkingSettings.thinkingEnabled,
-        reasoningEffort: thinkingSettings.reasoningEffort,
+      MultiAgentRunRequest(
+        messages: messages,
+        policy: MultiAgentRunPolicy(
+          enabled: settings.multiAgentEnabled || planMode,
+          maxAgents: planMode ? 5 : settings.multiAgentMaxAgents,
+          planMode: planMode,
+        ),
+        callbacks: MultiAgentRunCallbacks(
+          classify: (classificationMessages) => complete(
+            classificationMessages,
+            thinkingEnabled: false,
+            reasoningEffort: 'low',
+          ),
+          complete: (role, roleMessages, {required thinkingSettings}) =>
+              complete(
+                roleMessages,
+                thinkingEnabled: thinkingSettings.thinkingEnabled,
+                reasoningEffort: thinkingSettings.reasoningEffort,
+              ),
+        ),
+        context: MultiAgentRunContext(
+          checkCancelled: cancellationToken?.throwIfCancelled,
+          language: language,
+          prompts: (
+            planner: plannerPrompt,
+            operator: operatorPrompt,
+            explore: explorePrompt,
+            reviewer: reviewerPrompt,
+            summarizer: summarizerPrompt,
+            coordinator: coordinatorPrompt,
+          ),
+        ),
       ),
     );
   }

@@ -88,31 +88,34 @@ void main() {
       final roleMessages = <List<Map<String, dynamic>>>[];
 
       final result = await coordinator.run(
-        enabled: true,
-        maxAgents: 99,
-        messages: const [
-          {'role': 'user', 'content': 'Implement and review an SSH fix'},
-        ],
-        classify: (messages) async => jsonEncode({
-          'shouldCollaborate': true,
-          'reason': 'complex fix',
-          'thinkingEnabled': false,
-          'reasoningEffort': 'low',
-          'agentCount': 4,
-        }),
-        complete: (role, messages, {required thinkingSettings}) async {
-          roles.add(role.name);
-          roleMessages.add(messages);
-          if (role.name == 'summarizer') {
-            return jsonEncode({
-              'summary': 'consolidated helper summary',
-              'recommendedActions': ['review planner output'],
-              'risks': ['operator drift'],
-              'openQuestions': ['need final confirmation'],
-            });
-          }
-          return 'advice from ${role.label}';
-        },
+        MultiAgentRunRequest(
+          messages: const [
+            {'role': 'user', 'content': 'Implement and review an SSH fix'},
+          ],
+          policy: MultiAgentRunPolicy(enabled: true, maxAgents: 99),
+          callbacks: MultiAgentRunCallbacks(
+            classify: (messages) async => jsonEncode({
+              'shouldCollaborate': true,
+              'reason': 'complex fix',
+              'thinkingEnabled': false,
+              'reasoningEffort': 'low',
+              'agentCount': 4,
+            }),
+            complete: (role, messages, {required thinkingSettings}) async {
+              roles.add(role.name);
+              roleMessages.add(messages);
+              if (role.name == 'summarizer') {
+                return jsonEncode({
+                  'summary': 'consolidated helper summary',
+                  'recommendedActions': ['review planner output'],
+                  'risks': ['operator drift'],
+                  'openQuestions': ['need final confirmation'],
+                });
+              }
+              return 'advice from ${role.label}';
+            },
+          ),
+        ),
       );
 
       expect(result, isNotNull);
@@ -133,24 +136,27 @@ void main() {
       const coordinator = MultiAgentCoordinator(retryBackoffMultiplierMs: 0);
 
       final result = await coordinator.run(
-        enabled: true,
-        maxAgents: 4,
-        messages: const [
-          {'role': 'user', 'content': 'debug logs and fix the server'},
-        ],
-        classify: (messages) async => jsonEncode({
-          'shouldCollaborate': true,
-          'reason': 'debug troubleshooting',
-          'thinkingEnabled': false,
-          'reasoningEffort': 'low',
-          'agentCount': 4,
-        }),
-        complete: (role, messages, {required thinkingSettings}) async {
-          if (role.name == 'operator') {
-            throw StateError('password=supersecret');
-          }
-          return 'check password=supersecret in logs';
-        },
+        MultiAgentRunRequest(
+          messages: const [
+            {'role': 'user', 'content': 'debug logs and fix the server'},
+          ],
+          policy: MultiAgentRunPolicy(enabled: true, maxAgents: 4),
+          callbacks: MultiAgentRunCallbacks(
+            classify: (messages) async => jsonEncode({
+              'shouldCollaborate': true,
+              'reason': 'debug troubleshooting',
+              'thinkingEnabled': false,
+              'reasoningEffort': 'low',
+              'agentCount': 4,
+            }),
+            complete: (role, messages, {required thinkingSettings}) async {
+              if (role.name == 'operator') {
+                throw StateError('password=supersecret');
+              }
+              return 'check password=supersecret in logs';
+            },
+          ),
+        ),
       );
 
       expect(result, isNotNull);
@@ -166,22 +172,25 @@ void main() {
       var called = false;
 
       final result = await coordinator.run(
-        enabled: true,
-        maxAgents: 3,
-        messages: const [
-          {'role': 'user', 'content': 'hello'},
-        ],
-        classify: (messages) async => jsonEncode({
-          'shouldCollaborate': false,
-          'reason': 'simple greeting',
-          'thinkingEnabled': false,
-          'reasoningEffort': 'low',
-          'agentCount': 2,
-        }),
-        complete: (role, messages, {required thinkingSettings}) async {
-          called = true;
-          return jsonEncode({'role': role.name});
-        },
+        MultiAgentRunRequest(
+          messages: const [
+            {'role': 'user', 'content': 'hello'},
+          ],
+          policy: MultiAgentRunPolicy(enabled: true, maxAgents: 3),
+          callbacks: MultiAgentRunCallbacks(
+            classify: (messages) async => jsonEncode({
+              'shouldCollaborate': false,
+              'reason': 'simple greeting',
+              'thinkingEnabled': false,
+              'reasoningEffort': 'low',
+              'agentCount': 2,
+            }),
+            complete: (role, messages, {required thinkingSettings}) async {
+              called = true;
+              return jsonEncode({'role': role.name});
+            },
+          ),
+        ),
       );
 
       expect(result, isNull);
@@ -193,25 +202,28 @@ void main() {
       var operatorCalls = 0;
 
       final result = await coordinator.run(
-        enabled: true,
-        maxAgents: 4,
-        messages: const [
-          {'role': 'user', 'content': 'debug logs and fix the server'},
-        ],
-        classify: (messages) async => jsonEncode({
-          'shouldCollaborate': true,
-          'reason': 'complex fix',
-          'thinkingEnabled': false,
-          'reasoningEffort': 'low',
-          'agentCount': 4,
-        }),
-        complete: (role, messages, {required thinkingSettings}) async {
-          if (role.name == 'operator') {
-            operatorCalls++;
-            throw StateError('transient rate limit');
-          }
-          return 'advice from ${role.label}';
-        },
+        MultiAgentRunRequest(
+          messages: const [
+            {'role': 'user', 'content': 'debug logs and fix the server'},
+          ],
+          policy: MultiAgentRunPolicy(enabled: true, maxAgents: 4),
+          callbacks: MultiAgentRunCallbacks(
+            classify: (messages) async => jsonEncode({
+              'shouldCollaborate': true,
+              'reason': 'complex fix',
+              'thinkingEnabled': false,
+              'reasoningEffort': 'low',
+              'agentCount': 4,
+            }),
+            complete: (role, messages, {required thinkingSettings}) async {
+              if (role.name == 'operator') {
+                operatorCalls++;
+                throw StateError('transient rate limit');
+              }
+              return 'advice from ${role.label}';
+            },
+          ),
+        ),
       );
 
       expect(result, isNotNull);
@@ -224,28 +236,31 @@ void main() {
       var operatorCalls = 0;
 
       final result = await coordinator.run(
-        enabled: true,
-        maxAgents: 4,
-        messages: const [
-          {'role': 'user', 'content': 'debug logs and fix the server'},
-        ],
-        classify: (messages) async => jsonEncode({
-          'shouldCollaborate': true,
-          'reason': 'complex fix',
-          'thinkingEnabled': false,
-          'reasoningEffort': 'low',
-          'agentCount': 4,
-        }),
-        complete: (role, messages, {required thinkingSettings}) async {
-          if (role.name == 'operator') {
-            operatorCalls++;
-            if (operatorCalls < 3) {
-              throw StateError('transient rate limit');
-            }
-            return 'resolved advice';
-          }
-          return 'advice from ${role.label}';
-        },
+        MultiAgentRunRequest(
+          messages: const [
+            {'role': 'user', 'content': 'debug logs and fix the server'},
+          ],
+          policy: MultiAgentRunPolicy(enabled: true, maxAgents: 4),
+          callbacks: MultiAgentRunCallbacks(
+            classify: (messages) async => jsonEncode({
+              'shouldCollaborate': true,
+              'reason': 'complex fix',
+              'thinkingEnabled': false,
+              'reasoningEffort': 'low',
+              'agentCount': 4,
+            }),
+            complete: (role, messages, {required thinkingSettings}) async {
+              if (role.name == 'operator') {
+                operatorCalls++;
+                if (operatorCalls < 3) {
+                  throw StateError('transient rate limit');
+                }
+                return 'resolved advice';
+              }
+              return 'advice from ${role.label}';
+            },
+          ),
+        ),
       );
 
       expect(result, isNotNull);
@@ -266,25 +281,31 @@ void main() {
 ''';
 
         final result = await coordinator.run(
-          enabled: true,
-          maxAgents: 5,
-          planMode: true,
-          messages: const [
-            {'role': 'user', 'content': 'Plan a long maintenance workflow'},
-          ],
-          classify: (messages) async => jsonEncode({
-            'shouldCollaborate': true,
-            'reason': 'complex plan',
-            'thinkingEnabled': false,
-            'reasoningEffort': 'low',
-            'agentCount': 5,
-          }),
-          complete: (role, messages, {required thinkingSettings}) async {
-            if (role.name == 'summarizer') {
-              return playbook;
-            }
-            return 'helper output from ${role.name}';
-          },
+          MultiAgentRunRequest(
+            messages: const [
+              {'role': 'user', 'content': 'Plan a long maintenance workflow'},
+            ],
+            policy: MultiAgentRunPolicy(
+              enabled: true,
+              maxAgents: 5,
+              planMode: true,
+            ),
+            callbacks: MultiAgentRunCallbacks(
+              classify: (messages) async => jsonEncode({
+                'shouldCollaborate': true,
+                'reason': 'complex plan',
+                'thinkingEnabled': false,
+                'reasoningEffort': 'low',
+                'agentCount': 5,
+              }),
+              complete: (role, messages, {required thinkingSettings}) async {
+                if (role.name == 'summarizer') {
+                  return playbook;
+                }
+                return 'helper output from ${role.name}';
+              },
+            ),
+          ),
         );
 
         expect(result, isNotNull);
@@ -301,31 +322,36 @@ void main() {
 
       try {
         await coordinator.run(
-          enabled: true,
-          maxAgents: 4,
-          messages: const [
-            {'role': 'user', 'content': 'debug logs and fix the server'},
-          ],
-          classify: (messages) async => jsonEncode({
-            'shouldCollaborate': true,
-            'reason': 'complex fix',
-            'thinkingEnabled': false,
-            'reasoningEffort': 'low',
-            'agentCount': 4,
-          }),
-          checkCancelled: () {
-            if (cancelled) {
-              throw StateError('cancelled');
-            }
-          },
-          complete: (role, messages, {required thinkingSettings}) async {
-            if (role.name == 'operator') {
-              operatorCalls++;
-              cancelled = true;
-              throw StateError('some error');
-            }
-            return 'advice';
-          },
+          MultiAgentRunRequest(
+            messages: const [
+              {'role': 'user', 'content': 'debug logs and fix the server'},
+            ],
+            policy: MultiAgentRunPolicy(enabled: true, maxAgents: 4),
+            callbacks: MultiAgentRunCallbacks(
+              classify: (messages) async => jsonEncode({
+                'shouldCollaborate': true,
+                'reason': 'complex fix',
+                'thinkingEnabled': false,
+                'reasoningEffort': 'low',
+                'agentCount': 4,
+              }),
+              complete: (role, messages, {required thinkingSettings}) async {
+                if (role.name == 'operator') {
+                  operatorCalls++;
+                  cancelled = true;
+                  throw StateError('some error');
+                }
+                return 'advice';
+              },
+            ),
+            context: MultiAgentRunContext(
+              checkCancelled: () {
+                if (cancelled) {
+                  throw StateError('cancelled');
+                }
+              },
+            ),
+          ),
         );
         fail('Should have thrown cancellation exception');
       } catch (e) {
@@ -341,23 +367,26 @@ void main() {
       String? propagatedEffort;
 
       final result = await coordinator.run(
-        enabled: true,
-        maxAgents: 3,
-        messages: const [
-          {'role': 'user', 'content': 'debug logs and fix the server'},
-        ],
-        classify: (messages) async => jsonEncode({
-          'shouldCollaborate': true,
-          'reason': 'complex fix',
-          'thinkingEnabled': true,
-          'reasoningEffort': 'medium',
-          'agentCount': 3,
-        }),
-        complete: (role, messages, {required thinkingSettings}) async {
-          propagatedThinking = thinkingSettings.thinkingEnabled;
-          propagatedEffort = thinkingSettings.reasoningEffort;
-          return 'advice from ${role.label}';
-        },
+        MultiAgentRunRequest(
+          messages: const [
+            {'role': 'user', 'content': 'debug logs and fix the server'},
+          ],
+          policy: MultiAgentRunPolicy(enabled: true, maxAgents: 3),
+          callbacks: MultiAgentRunCallbacks(
+            classify: (messages) async => jsonEncode({
+              'shouldCollaborate': true,
+              'reason': 'complex fix',
+              'thinkingEnabled': true,
+              'reasoningEffort': 'medium',
+              'agentCount': 3,
+            }),
+            complete: (role, messages, {required thinkingSettings}) async {
+              propagatedThinking = thinkingSettings.thinkingEnabled;
+              propagatedEffort = thinkingSettings.reasoningEffort;
+              return 'advice from ${role.label}';
+            },
+          ),
+        ),
       );
 
       expect(result, isNotNull);
@@ -372,30 +401,33 @@ void main() {
         final roleReceivedMessages = <String, List<Map<String, dynamic>>>{};
 
         final result = await coordinator.run(
-          enabled: true,
-          maxAgents: 5,
-          messages: const [
-            {'role': 'user', 'content': 'inspect logs and fix system'},
-          ],
-          classify: (messages) async => jsonEncode({
-            'shouldCollaborate': true,
-            'reason': 'multi-phase troubleshooting',
-            'thinkingEnabled': false,
-            'reasoningEffort': 'low',
-            'agentCount': 5,
-          }),
-          complete: (role, messages, {required thinkingSettings}) async {
-            roleReceivedMessages[role.name] = messages;
-            if (role.name == 'summarizer') {
-              return jsonEncode({
-                'summary': 'merged findings',
-                'recommendedActions': ['apply operator fix'],
-                'risks': ['needs reviewer sign-off'],
-                'openQuestions': [],
-              });
-            }
-            return 'mock output from ${role.label}';
-          },
+          MultiAgentRunRequest(
+            messages: const [
+              {'role': 'user', 'content': 'inspect logs and fix system'},
+            ],
+            policy: MultiAgentRunPolicy(enabled: true, maxAgents: 5),
+            callbacks: MultiAgentRunCallbacks(
+              classify: (messages) async => jsonEncode({
+                'shouldCollaborate': true,
+                'reason': 'multi-phase troubleshooting',
+                'thinkingEnabled': false,
+                'reasoningEffort': 'low',
+                'agentCount': 5,
+              }),
+              complete: (role, messages, {required thinkingSettings}) async {
+                roleReceivedMessages[role.name] = messages;
+                if (role.name == 'summarizer') {
+                  return jsonEncode({
+                    'summary': 'merged findings',
+                    'recommendedActions': ['apply operator fix'],
+                    'risks': ['needs reviewer sign-off'],
+                    'openQuestions': [],
+                  });
+                }
+                return 'mock output from ${role.label}';
+              },
+            ),
+          ),
         );
 
         expect(result, isNotNull);
@@ -428,29 +460,35 @@ void main() {
       const coordinator = MultiAgentCoordinator(retryBackoffMultiplierMs: 0);
 
       final result = await coordinator.run(
-        enabled: true,
-        maxAgents: 4,
-        messages: const [
-          {'role': 'user', 'content': 'review and summarize the rollout plan'},
-        ],
-        classify: (messages) async => jsonEncode({
-          'shouldCollaborate': true,
-          'reason': 'structured summary',
-          'thinkingEnabled': false,
-          'reasoningEffort': 'low',
-          'agentCount': 4,
-        }),
-        complete: (role, messages, {required thinkingSettings}) async {
-          if (role.name == 'summarizer') {
-            return jsonEncode({
-              'summary': 'helper consensus',
-              'recommendedActions': ['run smoke tests'],
-              'risks': ['stale config'],
-              'openQuestions': ['which shard goes first'],
-            });
-          }
-          return 'analysis from ${role.label}';
-        },
+        MultiAgentRunRequest(
+          messages: const [
+            {
+              'role': 'user',
+              'content': 'review and summarize the rollout plan',
+            },
+          ],
+          policy: MultiAgentRunPolicy(enabled: true, maxAgents: 4),
+          callbacks: MultiAgentRunCallbacks(
+            classify: (messages) async => jsonEncode({
+              'shouldCollaborate': true,
+              'reason': 'structured summary',
+              'thinkingEnabled': false,
+              'reasoningEffort': 'low',
+              'agentCount': 4,
+            }),
+            complete: (role, messages, {required thinkingSettings}) async {
+              if (role.name == 'summarizer') {
+                return jsonEncode({
+                  'summary': 'helper consensus',
+                  'recommendedActions': ['run smoke tests'],
+                  'risks': ['stale config'],
+                  'openQuestions': ['which shard goes first'],
+                });
+              }
+              return 'analysis from ${role.label}';
+            },
+          ),
+        ),
       );
 
       expect(result, isNotNull);
@@ -468,17 +506,20 @@ void main() {
         var completeCalled = false;
 
         final result = await coordinator.run(
-          enabled: true,
-          maxAgents: 3,
-          messages: const [
-            {'role': 'user', 'content': 'debug logs and fix the server'},
-          ],
-          classify: (messages) async =>
-              'invalid markdown json ```json {invalid} ```',
-          complete: (role, messages, {required thinkingSettings}) async {
-            completeCalled = true;
-            return 'advice';
-          },
+          MultiAgentRunRequest(
+            messages: const [
+              {'role': 'user', 'content': 'debug logs and fix the server'},
+            ],
+            policy: MultiAgentRunPolicy(enabled: true, maxAgents: 3),
+            callbacks: MultiAgentRunCallbacks(
+              classify: (messages) async =>
+                  'invalid markdown json ```json {invalid} ```',
+              complete: (role, messages, {required thinkingSettings}) async {
+                completeCalled = true;
+                return 'advice';
+              },
+            ),
+          ),
         );
 
         expect(result, isNull);
@@ -495,24 +536,29 @@ void main() {
 
         try {
           await coordinator.run(
-            enabled: true,
-            maxAgents: 3,
-            messages: const [
-              {'role': 'user', 'content': 'debug logs and fix the server'},
-            ],
-            classify: (messages) async {
-              throw StateError('cancelled exception during classify');
-            },
-            checkCancelled: () {
-              checkCancelledCalled++;
-              if (checkCancelledCalled >= 2) {
-                throw StateError('cancelled');
-              }
-            },
-            complete: (role, messages, {required thinkingSettings}) async {
-              completeCalled = true;
-              return 'advice';
-            },
+            MultiAgentRunRequest(
+              messages: const [
+                {'role': 'user', 'content': 'debug logs and fix the server'},
+              ],
+              policy: MultiAgentRunPolicy(enabled: true, maxAgents: 3),
+              callbacks: MultiAgentRunCallbacks(
+                classify: (messages) async {
+                  throw StateError('cancelled exception during classify');
+                },
+                complete: (role, messages, {required thinkingSettings}) async {
+                  completeCalled = true;
+                  return 'advice';
+                },
+              ),
+              context: MultiAgentRunContext(
+                checkCancelled: () {
+                  checkCancelledCalled++;
+                  if (checkCancelledCalled >= 2) {
+                    throw StateError('cancelled');
+                  }
+                },
+              ),
+            ),
           );
           fail('Should have thrown cancellation exception');
         } catch (e) {
@@ -531,30 +577,33 @@ void main() {
       final roles = <String>[];
 
       final result = await coordinator.run(
-        enabled: true,
-        maxAgents: 4,
-        messages: const [
-          {'role': 'user', 'content': '帮我删除服务器上的旧日志文件'},
-        ],
-        classify: (messages) async => jsonEncode({
-          'shouldCollaborate': true,
-          'reason': 'high-risk chinese action',
-          'thinkingEnabled': false,
-          'reasoningEffort': 'low',
-          'agentCount': 3,
-        }),
-        complete: (role, messages, {required thinkingSettings}) async {
-          roles.add(role.name);
-          if (role.name == 'summarizer') {
-            return jsonEncode({
-              'summary': 'done',
-              'recommendedActions': [],
-              'risks': [],
-              'openQuestions': [],
-            });
-          }
-          return 'advice';
-        },
+        MultiAgentRunRequest(
+          messages: const [
+            {'role': 'user', 'content': '帮我删除服务器上的旧日志文件'},
+          ],
+          policy: MultiAgentRunPolicy(enabled: true, maxAgents: 4),
+          callbacks: MultiAgentRunCallbacks(
+            classify: (messages) async => jsonEncode({
+              'shouldCollaborate': true,
+              'reason': 'high-risk chinese action',
+              'thinkingEnabled': false,
+              'reasoningEffort': 'low',
+              'agentCount': 3,
+            }),
+            complete: (role, messages, {required thinkingSettings}) async {
+              roles.add(role.name);
+              if (role.name == 'summarizer') {
+                return jsonEncode({
+                  'summary': 'done',
+                  'recommendedActions': [],
+                  'risks': [],
+                  'openQuestions': [],
+                });
+              }
+              return 'advice';
+            },
+          ),
+        ),
       );
 
       expect(result, isNotNull);
@@ -566,30 +615,33 @@ void main() {
       final roles = <String>[];
 
       final result = await coordinator.run(
-        enabled: true,
-        maxAgents: 4,
-        messages: const [
-          {'role': 'user', 'content': '帮我排查服务器的当前语言设置'},
-        ],
-        classify: (messages) async => jsonEncode({
-          'shouldCollaborate': true,
-          'reason': 'low-risk query',
-          'thinkingEnabled': false,
-          'reasoningEffort': 'low',
-          'agentCount': 3,
-        }),
-        complete: (role, messages, {required thinkingSettings}) async {
-          roles.add(role.name);
-          if (role.name == 'summarizer') {
-            return jsonEncode({
-              'summary': 'done',
-              'recommendedActions': [],
-              'risks': [],
-              'openQuestions': [],
-            });
-          }
-          return 'advice';
-        },
+        MultiAgentRunRequest(
+          messages: const [
+            {'role': 'user', 'content': '帮我排查服务器的当前语言设置'},
+          ],
+          policy: MultiAgentRunPolicy(enabled: true, maxAgents: 4),
+          callbacks: MultiAgentRunCallbacks(
+            classify: (messages) async => jsonEncode({
+              'shouldCollaborate': true,
+              'reason': 'low-risk query',
+              'thinkingEnabled': false,
+              'reasoningEffort': 'low',
+              'agentCount': 3,
+            }),
+            complete: (role, messages, {required thinkingSettings}) async {
+              roles.add(role.name);
+              if (role.name == 'summarizer') {
+                return jsonEncode({
+                  'summary': 'done',
+                  'recommendedActions': [],
+                  'risks': [],
+                  'openQuestions': [],
+                });
+              }
+              return 'advice';
+            },
+          ),
+        ),
       );
 
       expect(result, isNotNull);
@@ -604,27 +656,36 @@ void main() {
         var summarizerReceivedContext = '';
 
         final result = await coordinator.run(
-          enabled: true,
-          maxAgents: 5,
-          trigger: MultiAgentTrigger.postToolFailure,
-          postToolContext: 'Failed tool: run_command with exit code 127',
-          messages: const [
-            {'role': 'user', 'content': 'inspect logs and fix system'},
-          ],
-          classify: (messages) async => '{}', // 因为是非 preflight，这不会被调用
-          complete: (role, messages, {required thinkingSettings}) async {
-            roles.add(role.name);
-            if (role.name == 'summarizer') {
-              summarizerReceivedContext = messages.last['content'] as String;
-              return jsonEncode({
-                'summary': 'fixed',
-                'recommendedActions': [],
-                'risks': [],
-                'openQuestions': [],
-              });
-            }
-            return 'reviewer advice';
-          },
+          MultiAgentRunRequest(
+            messages: const [
+              {'role': 'user', 'content': 'inspect logs and fix system'},
+            ],
+            policy: MultiAgentRunPolicy(
+              enabled: true,
+              maxAgents: 5,
+              trigger: MultiAgentTrigger.postToolFailure,
+            ),
+            callbacks: MultiAgentRunCallbacks(
+              classify: (messages) async => '{}',
+              complete: (role, messages, {required thinkingSettings}) async {
+                roles.add(role.name);
+                if (role.name == 'summarizer') {
+                  summarizerReceivedContext =
+                      messages.last['content'] as String;
+                  return jsonEncode({
+                    'summary': 'fixed',
+                    'recommendedActions': [],
+                    'risks': [],
+                    'openQuestions': [],
+                  });
+                }
+                return 'reviewer advice';
+              },
+            ),
+            context: MultiAgentRunContext(
+              postToolContext: 'Failed tool: run_command with exit code 127',
+            ),
+          ),
         );
 
         expect(result, isNotNull);
@@ -650,27 +711,36 @@ void main() {
         var summarizerReceivedContext = '';
 
         final result = await coordinator.run(
-          enabled: true,
-          maxAgents: 5,
-          trigger: MultiAgentTrigger.postBudgetAudit,
-          postToolContext: 'Budget audit rejected context info',
-          messages: const [
-            {'role': 'user', 'content': 'inspect logs and fix system'},
-          ],
-          classify: (messages) async => '{}',
-          complete: (role, messages, {required thinkingSettings}) async {
-            roles.add(role.name);
-            if (role.name == 'summarizer') {
-              summarizerReceivedContext = messages.last['content'] as String;
-              return jsonEncode({
-                'summary': 'fixed',
-                'recommendedActions': [],
-                'risks': [],
-                'openQuestions': [],
-              });
-            }
-            return 'reviewer advice';
-          },
+          MultiAgentRunRequest(
+            messages: const [
+              {'role': 'user', 'content': 'inspect logs and fix system'},
+            ],
+            policy: MultiAgentRunPolicy(
+              enabled: true,
+              maxAgents: 5,
+              trigger: MultiAgentTrigger.postBudgetAudit,
+            ),
+            callbacks: MultiAgentRunCallbacks(
+              classify: (messages) async => '{}',
+              complete: (role, messages, {required thinkingSettings}) async {
+                roles.add(role.name);
+                if (role.name == 'summarizer') {
+                  summarizerReceivedContext =
+                      messages.last['content'] as String;
+                  return jsonEncode({
+                    'summary': 'fixed',
+                    'recommendedActions': [],
+                    'risks': [],
+                    'openQuestions': [],
+                  });
+                }
+                return 'reviewer advice';
+              },
+            ),
+            context: MultiAgentRunContext(
+              postToolContext: 'Budget audit rejected context info',
+            ),
+          ),
         );
 
         expect(result, isNotNull);
@@ -684,6 +754,53 @@ void main() {
         );
       },
     );
+
+    test('applies prompt overrides from the run request', () async {
+      const coordinator = MultiAgentCoordinator(retryBackoffMultiplierMs: 0);
+      String? plannerSystem;
+      String? classifySystem;
+
+      final result = await coordinator.run(
+        MultiAgentRunRequest(
+          messages: const [
+            {'role': 'user', 'content': 'debug logs and fix the server'},
+          ],
+          policy: const MultiAgentRunPolicy(enabled: true, maxAgents: 2),
+          callbacks: MultiAgentRunCallbacks(
+            classify: (messages) async {
+              classifySystem = messages.first['content'] as String;
+              return jsonEncode({
+                'shouldCollaborate': true,
+                'reason': 'custom prompts',
+                'thinkingEnabled': false,
+                'reasoningEffort': 'low',
+                'agentCount': 2,
+              });
+            },
+            complete: (role, messages, {required thinkingSettings}) async {
+              if (role.name == 'planner') {
+                plannerSystem = messages.first['content'] as String;
+              }
+              return 'advice from ${role.label}';
+            },
+          ),
+          context: const MultiAgentRunContext(
+            prompts: (
+              planner: 'CUSTOM_PLANNER_PROMPT',
+              operator: null,
+              explore: null,
+              reviewer: null,
+              summarizer: null,
+              coordinator: 'CUSTOM_COORDINATOR_PROMPT',
+            ),
+          ),
+        ),
+      );
+
+      expect(result, isNotNull);
+      expect(plannerSystem, 'CUSTOM_PLANNER_PROMPT');
+      expect(classifySystem, 'CUSTOM_COORDINATOR_PROMPT');
+    });
   });
 
   test('normalizes max agent count', () {

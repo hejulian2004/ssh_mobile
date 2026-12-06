@@ -29,25 +29,85 @@ enum MultiAgentTrigger {
   postLoopGuard,
 }
 
-abstract interface class MultiAgentCoordinatorAdapter {
-  Future<MultiAgentRunResult?> run({
-    required List<Map<String, dynamic>> messages,
-    required bool enabled,
-    required int maxAgents,
-    required MultiAgentCompletion complete,
-    required MultiAgentClassificationCompletion classify,
-    void Function()? checkCancelled,
-    AppLanguage language = AppLanguage.zh,
-    String? plannerPrompt,
-    String? operatorPrompt,
-    String? explorePrompt,
-    String? reviewerPrompt,
-    String? summarizerPrompt,
-    String? coordinatorPrompt,
-    bool planMode = false,
-    MultiAgentTrigger trigger = MultiAgentTrigger.preflight,
-    String? postToolContext,
+/// Role prompt overrides for one collaboration. A null or blank field keeps
+/// the built-in prompt for that role.
+typedef MultiAgentPromptOverrides = ({
+  String? planner,
+  String? operator,
+  String? explore,
+  String? reviewer,
+  String? summarizer,
+  String? coordinator,
+});
+
+const MultiAgentPromptOverrides multiAgentEmptyPromptOverrides = (
+  planner: null,
+  operator: null,
+  explore: null,
+  reviewer: null,
+  summarizer: null,
+  coordinator: null,
+);
+
+/// Whether a collaboration runs, and which trigger selects its roles.
+final class MultiAgentRunPolicy {
+  const MultiAgentRunPolicy({
+    required this.enabled,
+    required this.maxAgents,
+    this.planMode = false,
+    this.trigger = MultiAgentTrigger.preflight,
   });
+
+  final bool enabled;
+  final int maxAgents;
+  final bool planMode;
+  final MultiAgentTrigger trigger;
+}
+
+/// Caller-supplied model ports for classification and role completion.
+final class MultiAgentRunCallbacks {
+  const MultiAgentRunCallbacks({
+    required this.complete,
+    required this.classify,
+  });
+
+  final MultiAgentCompletion complete;
+  final MultiAgentClassificationCompletion classify;
+}
+
+/// Language, cancellation, prompt overrides, and post-tool context.
+final class MultiAgentRunContext {
+  const MultiAgentRunContext({
+    this.language = AppLanguage.zh,
+    this.checkCancelled,
+    this.prompts = multiAgentEmptyPromptOverrides,
+    this.postToolContext,
+  });
+
+  final AppLanguage language;
+  final void Function()? checkCancelled;
+  final MultiAgentPromptOverrides prompts;
+  final String? postToolContext;
+}
+
+/// One multi-agent collaboration. The adapter accepts this protocol instead
+/// of a long parameter list.
+final class MultiAgentRunRequest {
+  const MultiAgentRunRequest({
+    required this.messages,
+    required this.policy,
+    required this.callbacks,
+    this.context = const MultiAgentRunContext(),
+  });
+
+  final List<Map<String, dynamic>> messages;
+  final MultiAgentRunPolicy policy;
+  final MultiAgentRunCallbacks callbacks;
+  final MultiAgentRunContext context;
+}
+
+abstract interface class MultiAgentCoordinatorAdapter {
+  Future<MultiAgentRunResult?> run(MultiAgentRunRequest request);
 }
 
 class MultiAgentDecision {
