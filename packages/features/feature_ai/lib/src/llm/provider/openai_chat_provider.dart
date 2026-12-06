@@ -120,26 +120,7 @@ class OpenAiChatProvider implements LlmProviderAdapter {
       try {
         request.cancellationToken?.throwIfCancelled();
 
-        final useTools = request.includeTools && request.tools.isNotEmpty;
-        final hasStrictTools = useTools && _hasStrictTools(request.tools);
-
-        final requestBody = <String, dynamic>{
-          'model': request.model,
-          'messages': request.messages,
-          if (useTools) ...{
-            'tools': request.tools,
-            'tool_choice': 'auto',
-            if (hasStrictTools) 'parallel_tool_calls': false,
-          },
-          if (request.includeReasoningParams)
-            ..._providerReasoningParams(
-              baseUrl: request.baseUrl,
-              model: request.model,
-              deepSeekThinkingEnabled: request.deepSeekThinkingEnabled,
-              deepSeekReasoningEffort: request.deepSeekReasoningEffort,
-              openAiReasoningEffort: request.openAiReasoningEffort,
-            ),
-        };
+        final requestBody = _buildRequestBody(request, stream: false);
 
         request.cancellationToken?.throwIfCancelled();
 
@@ -159,60 +140,20 @@ class OpenAiChatProvider implements LlmProviderAdapter {
         final body = response.body;
 
         if (response.statusCode < 200 || response.statusCode >= 300) {
-          if (request.includeReasoningParams &&
-              response.statusCode == 400 &&
-              _looksLikeReasoningParamUnsupportedError(body)) {
-            AppLogService.instance.warning(
-              'LLM completion reasoning params unsupported, retrying without them',
+          final fallback = _compatibilityFallback(
+            request,
+            response.statusCode,
+            body,
+            stream: false,
+          );
+          if (fallback != null) {
+            _logCompatibilityFallback(
+              fallback,
+              stream: false,
               details:
                   'endpoint=$endpoint model=${request.model} bodyChars=${body.length}',
             );
-
-            return await complete(
-              LlmProviderRequest(
-                baseUrl: request.baseUrl,
-                apiKey: request.apiKey,
-                model: request.model,
-                messages: request.messages,
-                tools: request.tools,
-                openAiReasoningEffort: request.openAiReasoningEffort,
-                deepSeekThinkingEnabled: request.deepSeekThinkingEnabled,
-                deepSeekReasoningEffort: request.deepSeekReasoningEffort,
-                includeTools: request.includeTools,
-                includeUsage: request.includeUsage,
-                includeReasoningParams: false,
-                cancellationToken: request.cancellationToken,
-                onTextDelta: request.onTextDelta,
-                timeoutSeconds: request.timeoutSeconds,
-              ),
-            );
-          }
-
-          if (useTools && looksLikeToolUnsupportedError(body)) {
-            AppLogService.instance.warning(
-              'LLM completion tools unsupported, retrying without them',
-              details:
-                  'endpoint=$endpoint model=${request.model} bodyChars=${body.length}',
-            );
-
-            return await complete(
-              LlmProviderRequest(
-                baseUrl: request.baseUrl,
-                apiKey: request.apiKey,
-                model: request.model,
-                messages: request.messages,
-                tools: const [],
-                openAiReasoningEffort: request.openAiReasoningEffort,
-                deepSeekThinkingEnabled: request.deepSeekThinkingEnabled,
-                deepSeekReasoningEffort: request.deepSeekReasoningEffort,
-                includeTools: false,
-                includeUsage: request.includeUsage,
-                includeReasoningParams: request.includeReasoningParams,
-                cancellationToken: request.cancellationToken,
-                onTextDelta: request.onTextDelta,
-                timeoutSeconds: request.timeoutSeconds,
-              ),
-            );
+            return await complete(_withoutOption(request, fallback));
           }
 
           AppLogService.instance.warning(
@@ -225,72 +166,13 @@ class OpenAiChatProvider implements LlmProviderAdapter {
           );
         }
 
-        final data = jsonDecode(body);
-
-        if (data is! Map) {
-          throw StateError('Unexpected completion response body shape.');
-        }
-
-        final choices = data['choices'] as List?;
-
-        if (choices == null || choices.isEmpty) {
-          throw StateError('No choices in completion response.');
-        }
-
-        final firstChoice = choices.first as Map;
-
-        final message = firstChoice['message'] as Map;
-
-        final contentText = message['content'] as String? ?? '';
-
-        String? reasoningContent;
-
-        if (message.containsKey('reasoning_content')) {
-          reasoningContent = message['reasoning_content'] as String?;
-        } else if (message.containsKey('reasoning')) {
-          reasoningContent = message['reasoning'] as String?;
-        }
-
-        final rawToolCalls = message['tool_calls'] as List?;
-
-        final toolCalls = <LlmProviderToolCall>[];
-
-        if (rawToolCalls != null) {
-          for (final rawCall in rawToolCalls) {
-            if (rawCall is Map) {
-              final id = rawCall['id'] as String? ?? '';
-
-              final function = rawCall['function'] as Map?;
-
-              final name = (function?['name'] as String?) ?? '';
-
-              final args = (function?['arguments'] as String?) ?? '';
-
-              toolCalls.add(
-                LlmProviderToolCall(id: id, name: name, argumentsJson: args),
-              );
-            }
-          }
-        }
-
-        final usageJson = data['usage'];
-
-        final usage = usageJson is Map
-            ? LlmTokenUsage.fromJson(Map<String, dynamic>.from(usageJson))
-            : null;
-
+        final result = _parseCompletion(body);
         AppLogService.instance.info(
           'LLM completion completed',
           details:
-              'elapsedMs=${DateTime.now().difference(startedAt).inMilliseconds} chars=${contentText.length} toolCalls=${toolCalls.length} attempt=${attempt + 1}',
+              'elapsedMs=${DateTime.now().difference(startedAt).inMilliseconds} chars=${result.text.length} toolCalls=${result.toolCalls.length} attempt=${attempt + 1}',
         );
-
-        return LlmProviderResult(
-          text: contentText,
-          reasoningContent: reasoningContent,
-          toolCalls: toolCalls,
-          usage: usage,
-        );
+        return result;
       } catch (e) {
         if (request.cancellationToken?.isCancelled == true ||
             e is LlmCancelledException) {
@@ -339,13 +221,7 @@ class OpenAiChatProvider implements LlmProviderAdapter {
 
       final startedAt = DateTime.now();
 
-      final contentChunks = <String>[];
-
-      final reasoningContent = StringBuffer();
-
-      final toolCalls = <int, _StreamingToolCall>{};
-
-      LlmTokenUsage? usage;
+      final events = _ChatStreamEvents(request.onTextDelta);
 
       AppLogService.instance.info(
         'LLM stream request sent',
@@ -356,31 +232,7 @@ class OpenAiChatProvider implements LlmProviderAdapter {
       try {
         request.cancellationToken?.throwIfCancelled();
 
-        final useTools = request.includeTools && request.tools.isNotEmpty;
-        final hasStrictTools = useTools && _hasStrictTools(request.tools);
-
-        final requestBody = <String, dynamic>{
-          'model': request.model,
-          'messages': request.messages,
-          'stream': true,
-          if (useTools) ...{
-            'tools': request.tools,
-            'tool_choice': 'auto',
-            if (hasStrictTools) 'parallel_tool_calls': false,
-          },
-          if (request.includeReasoningParams)
-            ..._providerReasoningParams(
-              baseUrl: request.baseUrl,
-              model: request.model,
-              deepSeekThinkingEnabled: request.deepSeekThinkingEnabled,
-              deepSeekReasoningEffort: request.deepSeekReasoningEffort,
-              openAiReasoningEffort: request.openAiReasoningEffort,
-            ),
-        };
-
-        if (request.includeUsage) {
-          requestBody['stream_options'] = {'include_usage': true};
-        }
+        final requestBody = _buildRequestBody(request, stream: true);
 
         final encodedBody = encodeBoundedJsonRequest(requestBody);
 
@@ -400,92 +252,20 @@ class OpenAiChatProvider implements LlmProviderAdapter {
         if (response.statusCode < 200 || response.statusCode >= 300) {
           final body = await response.stream.bytesToString();
 
-          if (request.includeUsage &&
-              response.statusCode == 400 &&
-              (body.toLowerCase().contains('stream_options') ||
-                  body.toLowerCase().contains('streamoptions'))) {
-            AppLogService.instance.warning(
-              'LLM stream options usage unsupported, retrying without them',
+          final fallback = _compatibilityFallback(
+            request,
+            response.statusCode,
+            body,
+            stream: true,
+          );
+          if (fallback != null) {
+            _logCompatibilityFallback(
+              fallback,
+              stream: true,
               details:
                   'endpoint=$endpoint model=${request.model} bodyChars=${body.length}',
             );
-
-            return await streamChat(
-              LlmProviderRequest(
-                baseUrl: request.baseUrl,
-                apiKey: request.apiKey,
-                model: request.model,
-                messages: request.messages,
-                tools: request.tools,
-                openAiReasoningEffort: request.openAiReasoningEffort,
-                deepSeekThinkingEnabled: request.deepSeekThinkingEnabled,
-                deepSeekReasoningEffort: request.deepSeekReasoningEffort,
-                includeTools: request.includeTools,
-                includeUsage: false,
-                includeReasoningParams: request.includeReasoningParams,
-                cancellationToken: request.cancellationToken,
-                onTextDelta: request.onTextDelta,
-                timeoutSeconds: request.timeoutSeconds,
-              ),
-            );
-          }
-
-          if (useTools &&
-              response.statusCode == 400 &&
-              looksLikeToolUnsupportedError(body)) {
-            AppLogService.instance.warning(
-              'LLM stream tools unsupported, retrying without them',
-              details:
-                  'endpoint=$endpoint model=${request.model} bodyChars=${body.length}',
-            );
-
-            return await streamChat(
-              LlmProviderRequest(
-                baseUrl: request.baseUrl,
-                apiKey: request.apiKey,
-                model: request.model,
-                messages: request.messages,
-                tools: const [],
-                openAiReasoningEffort: request.openAiReasoningEffort,
-                deepSeekThinkingEnabled: request.deepSeekThinkingEnabled,
-                deepSeekReasoningEffort: request.deepSeekReasoningEffort,
-                includeTools: false,
-                includeUsage: request.includeUsage,
-                includeReasoningParams: request.includeReasoningParams,
-                cancellationToken: request.cancellationToken,
-                onTextDelta: request.onTextDelta,
-                timeoutSeconds: request.timeoutSeconds,
-              ),
-            );
-          }
-
-          if (request.includeReasoningParams &&
-              response.statusCode == 400 &&
-              _looksLikeReasoningParamUnsupportedError(body)) {
-            AppLogService.instance.warning(
-              'LLM reasoning params unsupported, retrying without them',
-              details:
-                  'endpoint=$endpoint model=${request.model} bodyChars=${body.length}',
-            );
-
-            return await streamChat(
-              LlmProviderRequest(
-                baseUrl: request.baseUrl,
-                apiKey: request.apiKey,
-                model: request.model,
-                messages: request.messages,
-                tools: request.tools,
-                openAiReasoningEffort: request.openAiReasoningEffort,
-                deepSeekThinkingEnabled: request.deepSeekThinkingEnabled,
-                deepSeekReasoningEffort: request.deepSeekReasoningEffort,
-                includeTools: request.includeTools,
-                includeUsage: request.includeUsage,
-                includeReasoningParams: false,
-                cancellationToken: request.cancellationToken,
-                onTextDelta: request.onTextDelta,
-                timeoutSeconds: request.timeoutSeconds,
-              ),
-            );
+            return await streamChat(_withoutOption(request, fallback));
           }
 
           AppLogService.instance.warning(
@@ -502,124 +282,16 @@ class OpenAiChatProvider implements LlmProviderAdapter {
 
         await for (final line in lines) {
           request.cancellationToken?.throwIfCancelled();
-
-          if (line.trim().isEmpty) continue;
-
-          if (!line.startsWith('data:')) continue;
-
-          final dataStr = line.substring(5).trim();
-
-          if (dataStr == '[DONE]') break;
-
-          Map<dynamic, dynamic> parsed;
-
-          try {
-            parsed = jsonDecode(dataStr) as Map;
-          } catch (_) {
-            continue;
-          }
-
-          final usageJson = parsed['usage'];
-
-          if (usageJson is Map) {
-            usage = LlmTokenUsage.fromJson(
-              Map<String, dynamic>.from(usageJson),
-            );
-          }
-
-          final choices = parsed['choices'] as List?;
-
-          if (choices == null || choices.isEmpty) continue;
-
-          final firstChoice = choices.first as Map;
-
-          final delta = firstChoice['delta'] as Map?;
-
-          if (delta == null) continue;
-
-          final text = delta['content'];
-
-          if (text is String && text.isNotEmpty) {
-            contentChunks.add(text);
-
-            if (request.onTextDelta != null) {
-              request.onTextDelta!(text);
-            }
-          }
-
-          final reasoning = delta['reasoning_content'];
-
-          if (reasoning is String && reasoning.isNotEmpty) {
-            reasoningContent.write(reasoning);
-          }
-
-          final rawToolCalls = delta['tool_calls'];
-
-          if (rawToolCalls is List) {
-            for (final rawCall in rawToolCalls) {
-              if (rawCall is! Map) continue;
-
-              final index = rawCall['index'] as int? ?? 0;
-
-              final current = toolCalls.putIfAbsent(
-                index,
-                () => _StreamingToolCall(id: '', name: '', arguments: ''),
-              );
-
-              final id = rawCall['id'];
-
-              if (id is String && id.isNotEmpty) current.id = id;
-
-              final function = rawCall['function'];
-
-              if (function is Map) {
-                final name = function['name'];
-
-                if (name is String && name.isNotEmpty) current.name += name;
-
-                final arguments = function['arguments'];
-
-                if (arguments is String && arguments.isNotEmpty) {
-                  current.arguments += arguments;
-                }
-              }
-            }
-          }
+          if (events.acceptLine(line)) break;
         }
 
-        final calls = toolCalls.entries
-            .where((entry) => entry.value.name.trim().isNotEmpty)
-            .map((entry) {
-              final call = entry.value;
-
-              if (call.id.trim().isEmpty) {
-                call.id = 'call_${entry.key}';
-              }
-
-              return call;
-            })
-            .toList();
-
+        final result = events.result();
         AppLogService.instance.info(
           'LLM stream response completed',
           details:
-              'elapsedMs=${DateTime.now().difference(startedAt).inMilliseconds} chunks=${contentChunks.length} toolCalls=${calls.length} attempt=${attempt + 1}',
+              'elapsedMs=${DateTime.now().difference(startedAt).inMilliseconds} chunks=${events.chunkCount} toolCalls=${result.toolCalls.length} attempt=${attempt + 1}',
         );
-
-        return LlmProviderResult(
-          text: contentChunks.join(),
-          reasoningContent: reasoningContent.toString(),
-          toolCalls: calls
-              .map(
-                (c) => LlmProviderToolCall(
-                  id: c.id,
-                  name: c.name,
-                  argumentsJson: c.arguments,
-                ),
-              )
-              .toList(),
-          usage: usage,
-        );
+        return result;
       } catch (e) {
         if (request.cancellationToken?.isCancelled == true ||
             e is LlmCancelledException) {
@@ -632,11 +304,7 @@ class OpenAiChatProvider implements LlmProviderAdapter {
         }
 
         final canRetry =
-            _isRetryableNetworkError(e) &&
-            contentChunks.isEmpty &&
-            reasoningContent.isEmpty &&
-            toolCalls.isEmpty &&
-            attempt < 3;
+            _isRetryableNetworkError(e) && !events.hasOutput && attempt < 3;
 
         if (canRetry) {
           AppLogService.instance.warning(
@@ -696,31 +364,166 @@ class OpenAiChatProvider implements LlmProviderAdapter {
     return LlmUrlUtils.looksLikeToolUnsupportedError(body);
   }
 
-  Map<String, dynamic> _providerReasoningParams({
-    required String baseUrl,
-    required String model,
-    required bool deepSeekThinkingEnabled,
-    required String deepSeekReasoningEffort,
-    required String openAiReasoningEffort,
+  Map<String, dynamic> _buildRequestBody(
+    LlmProviderRequest request, {
+    required bool stream,
   }) {
-    if (isDeepSeekModelId(model) || _isDeepSeekBaseUrl(baseUrl)) {
+    return {
+      'model': request.model,
+      'messages': request.messages,
+      if (stream) 'stream': true,
+      if (_usesTools(request)) ...{
+        'tools': request.tools,
+        'tool_choice': 'auto',
+        if (_hasStrictTools(request.tools)) 'parallel_tool_calls': false,
+      },
+      if (request.includeReasoningParams) ..._providerReasoningParams(request),
+      if (stream && request.includeUsage)
+        'stream_options': {'include_usage': true},
+    };
+  }
+
+  bool _usesTools(LlmProviderRequest request) =>
+      request.includeTools && request.tools.isNotEmpty;
+
+  _ChatCompatibilityOption? _compatibilityFallback(
+    LlmProviderRequest request,
+    int statusCode,
+    String body, {
+    required bool stream,
+  }) {
+    if (stream && statusCode != 400) return null;
+    final rejectedReasoning =
+        request.includeReasoningParams &&
+        statusCode == 400 &&
+        _looksLikeReasoningParamUnsupportedError(body);
+    if (!stream && rejectedReasoning) return _ChatCompatibilityOption.reasoning;
+    if (stream && request.includeUsage && _rejectsStreamUsage(body)) {
+      return _ChatCompatibilityOption.usage;
+    }
+    if (_usesTools(request) && looksLikeToolUnsupportedError(body)) {
+      return _ChatCompatibilityOption.tools;
+    }
+    return rejectedReasoning ? _ChatCompatibilityOption.reasoning : null;
+  }
+
+  bool _rejectsStreamUsage(String body) {
+    final lower = body.toLowerCase();
+    return lower.contains('stream_options') || lower.contains('streamoptions');
+  }
+
+  LlmProviderRequest _withoutOption(
+    LlmProviderRequest request,
+    _ChatCompatibilityOption option,
+  ) {
+    final keepsTools = option != _ChatCompatibilityOption.tools;
+    return LlmProviderRequest(
+      baseUrl: request.baseUrl,
+      apiKey: request.apiKey,
+      model: request.model,
+      messages: request.messages,
+      tools: keepsTools ? request.tools : const [],
+      openAiReasoningEffort: request.openAiReasoningEffort,
+      deepSeekThinkingEnabled: request.deepSeekThinkingEnabled,
+      deepSeekReasoningEffort: request.deepSeekReasoningEffort,
+      includeTools: keepsTools && request.includeTools,
+      includeUsage:
+          option != _ChatCompatibilityOption.usage && request.includeUsage,
+      includeReasoningParams:
+          option != _ChatCompatibilityOption.reasoning &&
+          request.includeReasoningParams,
+      cancellationToken: request.cancellationToken,
+      onTextDelta: request.onTextDelta,
+      timeoutSeconds: request.timeoutSeconds,
+    );
+  }
+
+  void _logCompatibilityFallback(
+    _ChatCompatibilityOption option, {
+    required bool stream,
+    required String details,
+  }) {
+    final message = switch ((stream, option)) {
+      (_, _ChatCompatibilityOption.usage) =>
+        'LLM stream options usage unsupported, retrying without them',
+      (true, _ChatCompatibilityOption.tools) =>
+        'LLM stream tools unsupported, retrying without them',
+      (false, _ChatCompatibilityOption.tools) =>
+        'LLM completion tools unsupported, retrying without them',
+      (true, _ChatCompatibilityOption.reasoning) =>
+        'LLM reasoning params unsupported, retrying without them',
+      (false, _ChatCompatibilityOption.reasoning) =>
+        'LLM completion reasoning params unsupported, retrying without them',
+    };
+    AppLogService.instance.warning(message, details: details);
+  }
+
+  LlmProviderResult _parseCompletion(String body) {
+    final data = jsonDecode(body);
+    if (data is! Map) {
+      throw StateError('Unexpected completion response body shape.');
+    }
+    final choices = data['choices'] as List?;
+    if (choices == null || choices.isEmpty) {
+      throw StateError('No choices in completion response.');
+    }
+    final firstChoice = choices.first as Map;
+    final message = firstChoice['message'] as Map;
+    final text = message['content'] as String? ?? '';
+    final reasoning = message.containsKey('reasoning_content')
+        ? message['reasoning_content'] as String?
+        : message['reasoning'] as String?;
+    final toolCalls = _parseToolCalls(message['tool_calls'] as List?);
+    final usage = data['usage'];
+    return LlmProviderResult(
+      text: text,
+      reasoningContent: reasoning,
+      toolCalls: toolCalls,
+      usage: usage is Map
+          ? LlmTokenUsage.fromJson(Map<String, dynamic>.from(usage))
+          : null,
+    );
+  }
+
+  List<LlmProviderToolCall> _parseToolCalls(List<dynamic>? rawCalls) {
+    final calls = <LlmProviderToolCall>[];
+    for (final raw in rawCalls ?? const []) {
+      if (raw is! Map) continue;
+      final id = raw['id'] as String? ?? '';
+      final function = raw['function'] as Map?;
+      calls.add(
+        LlmProviderToolCall(
+          id: id,
+          name: function?['name'] as String? ?? '',
+          argumentsJson: function?['arguments'] as String? ?? '',
+        ),
+      );
+    }
+    return calls;
+  }
+
+  Map<String, dynamic> _providerReasoningParams(LlmProviderRequest request) {
+    if (isDeepSeekModelId(request.model) ||
+        _isDeepSeekBaseUrl(request.baseUrl)) {
       final params = <String, dynamic>{
-        'thinking': {'type': deepSeekThinkingEnabled ? 'enabled' : 'disabled'},
+        'thinking': {
+          'type': request.deepSeekThinkingEnabled ? 'enabled' : 'disabled',
+        },
       };
 
-      if (deepSeekThinkingEnabled) {
+      if (request.deepSeekThinkingEnabled) {
         params['reasoning_effort'] = DeepSeekReasoningEffort.normalize(
-          deepSeekReasoningEffort,
+          request.deepSeekReasoningEffort,
         );
       }
 
       return params;
     }
 
-    if (supportsOpenAiReasoningEffort(model)) {
+    if (supportsOpenAiReasoningEffort(request.model)) {
       return {
         'reasoning_effort': OpenAiReasoningEffort.normalize(
-          openAiReasoningEffort,
+          request.openAiReasoningEffort,
         ),
       };
     }
@@ -803,4 +606,92 @@ class _StreamingToolCall {
     required this.name,
     required this.arguments,
   });
+}
+
+enum _ChatCompatibilityOption { usage, tools, reasoning }
+
+/// Collects the decoded SSE events for one Chat Completions request attempt.
+final class _ChatStreamEvents {
+  _ChatStreamEvents(this._onTextDelta);
+
+  final void Function(String)? _onTextDelta;
+  final _chunks = <String>[];
+  final _reasoning = StringBuffer();
+  final _toolCalls = <int, _StreamingToolCall>{};
+  LlmTokenUsage? _usage;
+
+  bool get hasOutput =>
+      _chunks.isNotEmpty || _reasoning.isNotEmpty || _toolCalls.isNotEmpty;
+  int get chunkCount => _chunks.length;
+
+  /// Returns true on the explicit end-of-stream marker.
+  bool acceptLine(String line) {
+    if (!line.startsWith('data:')) return false;
+    final data = line.substring(5).trim();
+    if (data == '[DONE]') return true;
+    final Map<dynamic, dynamic> event;
+    try {
+      event = jsonDecode(data) as Map;
+    } catch (_) {
+      return false;
+    }
+    final usage = event['usage'];
+    if (usage is Map) {
+      _usage = LlmTokenUsage.fromJson(Map<String, dynamic>.from(usage));
+    }
+    final choices = event['choices'] as List?;
+    if (choices == null || choices.isEmpty) return false;
+    final firstChoice = choices.first as Map;
+    final delta = firstChoice['delta'] as Map?;
+    if (delta != null) _appendDelta(delta);
+    return false;
+  }
+
+  void _appendDelta(Map<dynamic, dynamic> delta) {
+    final text = delta['content'];
+    if (text is String && text.isNotEmpty) {
+      _chunks.add(text);
+      _onTextDelta?.call(text);
+    }
+    final reasoning = delta['reasoning_content'];
+    if (reasoning is String && reasoning.isNotEmpty)
+      _reasoning.write(reasoning);
+    final toolCalls = delta['tool_calls'];
+    if (toolCalls is! List) return;
+    for (final raw in toolCalls) {
+      if (raw is Map) _appendToolCall(raw);
+    }
+  }
+
+  void _appendToolCall(Map<dynamic, dynamic> raw) {
+    final index = raw['index'] as int? ?? 0;
+    final call = _toolCalls.putIfAbsent(
+      index,
+      () => _StreamingToolCall(id: '', name: '', arguments: ''),
+    );
+    final id = raw['id'];
+    if (id is String && id.isNotEmpty) call.id = id;
+    final function = raw['function'];
+    if (function is! Map) return;
+    final name = function['name'];
+    if (name is String && name.isNotEmpty) call.name += name;
+    final arguments = function['arguments'];
+    if (arguments is String && arguments.isNotEmpty)
+      call.arguments += arguments;
+  }
+
+  LlmProviderResult result() => LlmProviderResult(
+    text: _chunks.join(),
+    reasoningContent: _reasoning.toString(),
+    toolCalls: [
+      for (final MapEntry(key: index, value: call) in _toolCalls.entries)
+        if (call.name.trim().isNotEmpty)
+          LlmProviderToolCall(
+            id: call.id.trim().isEmpty ? 'call_$index' : call.id,
+            name: call.name,
+            argumentsJson: call.arguments,
+          ),
+    ],
+    usage: _usage,
+  );
 }
