@@ -140,6 +140,19 @@ void main() {
       expect(monitorVm.monitoringConnectionIds, {'conn_123', 'conn_456'});
       expect(adminVm.connectIfNeededCalls, 0);
       expect(monitorVm.fetchPortsCalls, isEmpty);
+
+      final cpuHeader = find
+          .ancestor(of: find.text('CPU'), matching: find.byType(InkWell))
+          .first;
+      findIcon(IconData icon) =>
+          find.descendant(of: cpuHeader, matching: find.byIcon(icon));
+      expect(findIcon(Icons.expand_less_rounded), findsOneWidget);
+      await tester.tap(find.text('CPU'));
+      await tester.pump();
+      expect(findIcon(Icons.expand_more_rounded), findsOneWidget);
+      await tester.tap(find.text('CPU'));
+      await tester.pump();
+      expect(findIcon(Icons.expand_less_rounded), findsOneWidget);
     },
   );
 

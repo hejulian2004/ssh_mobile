@@ -36,22 +36,10 @@ class _MonitorTabState extends State<_MonitorTab>
   late PerformanceMonitorViewModel monitor;
   late List<ConnectionConfig> connections;
 
-  List<ConnectionConfig> _getActiveConnections(
-    PerformanceMonitorViewModel monitor,
-    List<ConnectionConfig> connections,
-  ) {
-    return monitor.isRunning
-        ? [
-            for (final connection in connections)
-              if (monitor.monitoringConnectionIds.contains(connection.id))
-                connection,
-          ]
-        : [
-            for (final connection in connections)
-              if (monitor.selectedConnectionIds.contains(connection.id))
-                connection,
-          ];
-  }
+  List<ConnectionConfig> _connectionsMatching(Set<String> ids) => [
+    for (final connection in connections)
+      if (ids.contains(connection.id)) connection,
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -108,14 +96,10 @@ class _MonitorTabState extends State<_MonitorTab>
                 PerformanceMonitorViewModel,
                 _MonitorPerformanceSnapshot
               >(
-                selector: (_, monitor) =>
-                    _MonitorPerformanceSnapshot.from(monitor, [
-                      for (final connection in connections)
-                        if (monitor.monitoringConnectionIds.contains(
-                          connection.id,
-                        ))
-                          connection,
-                    ]),
+                selector: (_, monitor) => _MonitorPerformanceSnapshot.from(
+                  monitor,
+                  _connectionsMatching(monitor.monitoringConnectionIds),
+                ),
                 builder: (context, _, _) => _buildPerformanceTab(context),
               ),
         ),
@@ -125,28 +109,10 @@ class _MonitorTabState extends State<_MonitorTab>
 
   Widget _buildPerformanceTab(BuildContext context) {
     final monitor = context.read<PerformanceMonitorViewModel>();
-    final chartConnections = _getActiveConnections(monitor, connections);
-    final monitoringConnections = [
-      for (final connection in connections)
-        if (monitor.monitoringConnectionIds.contains(connection.id)) connection,
-    ];
-    final samplesByConnection = {
-      for (final connection in monitoringConnections)
-        connection.id: monitor.visibleSamplesFor(connection.id),
-    };
-    final hasSamples = samplesByConnection.values.any((samples) {
-      return samples.isNotEmpty;
-    });
-
     if (!monitor.isRunning) {
       return _MonitorResponsiveEmptyState(
         strings: strings,
-        message:
-            [
-              for (final connection in connections)
-                if (monitor.selectedConnectionIds.contains(connection.id))
-                  connection,
-            ].isEmpty
+        message: _connectionsMatching(monitor.selectedConnectionIds).isEmpty
             ? null
             : _monitorText(
                 strings,
@@ -155,6 +121,9 @@ class _MonitorTabState extends State<_MonitorTab>
               ),
       );
     }
+    final monitoringConnections = _connectionsMatching(
+      monitor.monitoringConnectionIds,
+    );
     if (monitoringConnections.isEmpty) {
       return _MonitorResponsiveEmptyState(
         strings: strings,
@@ -165,6 +134,13 @@ class _MonitorTabState extends State<_MonitorTab>
         ),
       );
     }
+    final samplesByConnection = {
+      for (final connection in monitoringConnections)
+        connection.id: monitor.visibleSamplesFor(connection.id),
+    };
+    final hasSamples = samplesByConnection.values.any(
+      (samples) => samples.isNotEmpty,
+    );
     if (!hasSamples) {
       return AppSkeletonizer.zone(
         enabled: true,
@@ -172,58 +148,71 @@ class _MonitorTabState extends State<_MonitorTab>
         child: const _MonitorOverviewSkeleton(),
       );
     }
+    return _buildPerformanceCharts(
+      monitor,
+      monitoringConnections,
+      samplesByConnection,
+    );
+  }
+
+  Widget _buildPerformanceCharts(
+    PerformanceMonitorViewModel monitor,
+    List<ConnectionConfig> chartConnections,
+    Map<String, List<PerformanceSample>> samplesByConnection,
+  ) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final twoColumns = constraints.maxWidth >= 860;
+        final chartHeight = constraints.maxWidth >= 860 ? 178.0 : 168.0;
         final chartItems = _metricChartItems(chartConnections);
         return ListView.builder(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
           itemCount: chartItems.length + 1,
-          itemBuilder: (context, index) {
-            if (index == 0) {
-              return RepaintBoundary(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _MonitorOverviewPanel(
-                    strings: strings,
-                    connections: chartConnections,
-                    monitor: monitor,
-                    diskExpanded: _diskExpanded,
-                    onDiskToggle: () =>
-                        setState(() => _diskExpanded = !_diskExpanded),
-                  ),
-                ),
-              );
-            }
-            final item = chartItems[index - 1];
-            return RepaintBoundary(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _MetricChart(
-                  metricKey: item.spec.key,
-                  title: item.title,
-                  unit: item.spec.unit,
-                  connections: item.connections,
-                  samplesByConnection: samplesByConnection,
-                  chartHeight: twoColumns ? 178 : 168,
-                  maxY: item.spec.maxY,
-                  valueFor: item.spec.valueFor,
-                  latestTextFor: item.spec.latestTextFor,
-                  expanded: !_collapsedChartKeys.contains(item.key),
-                  onToggle: () {
-                    setState(() {
-                      if (!_collapsedChartKeys.remove(item.key)) {
-                        _collapsedChartKeys.add(item.key);
-                      }
-                    });
-                  },
-                ),
-              ),
-            );
-          },
+          itemBuilder: (context, index) => RepaintBoundary(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: index == 0
+                  ? _MonitorOverviewPanel(
+                      strings: strings,
+                      connections: chartConnections,
+                      monitor: monitor,
+                      diskExpanded: _diskExpanded,
+                      onDiskToggle: () =>
+                          setState(() => _diskExpanded = !_diskExpanded),
+                    )
+                  : _buildMetricChart(
+                      chartItems[index - 1],
+                      samplesByConnection,
+                      chartHeight,
+                    ),
+            ),
+          ),
         );
       },
     );
+  }
+
+  Widget _buildMetricChart(
+    _MetricChartItem item,
+    Map<String, List<PerformanceSample>> samplesByConnection,
+    double height,
+  ) => _MetricChart(
+    metricKey: item.spec.key,
+    title: item.title,
+    unit: item.spec.unit,
+    connections: item.connections,
+    samplesByConnection: samplesByConnection,
+    chartHeight: height,
+    maxY: item.spec.maxY,
+    valueFor: item.spec.valueFor,
+    latestTextFor: item.spec.latestTextFor,
+    expanded: !_collapsedChartKeys.contains(item.key),
+    onToggle: () => _toggleChart(item.key),
+  );
+
+  void _toggleChart(String key) {
+    setState(() {
+      if (!_collapsedChartKeys.remove(key)) _collapsedChartKeys.add(key);
+    });
   }
 
   List<_MetricChartItem> _metricChartItems(
