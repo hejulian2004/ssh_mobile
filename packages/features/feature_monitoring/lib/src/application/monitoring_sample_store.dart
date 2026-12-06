@@ -6,6 +6,21 @@ import '../domain/monitoring_models.dart';
 
 typedef MonitoringClock = DateTime Function();
 
+/// 一次计数器采样的输入。时间是采样时刻，可以晚于计数器自身的时间戳。
+final class MonitoringCounterSample {
+  const MonitoringCounterSample({
+    required this.counters,
+    required this.time,
+    required this.diskUsage,
+    required this.interval,
+  });
+
+  final RawPerformanceCounters counters;
+  final DateTime time;
+  final List<DiskUsageSnapshot> diskUsage;
+  final Duration interval;
+}
+
 /// 独占受限采样窗口、累计计数和不可变派生视图。
 final class MonitoringSampleStore {
   MonitoringSampleStore({
@@ -152,11 +167,12 @@ final class MonitoringSampleStore {
 
   PerformanceSample sampleFromCounters(
     String connectionId,
-    RawPerformanceCounters counters,
-    DateTime time,
-    List<DiskUsageSnapshot> diskUsage,
-    Duration interval,
+    MonitoringCounterSample measurement,
   ) {
+    final counters = measurement.counters;
+    final time = measurement.time;
+    final diskUsage = measurement.diskUsage;
+    final interval = measurement.interval;
     final previous = _previousCounters[connectionId];
     final cpuPercent = previous == null
         ? 0.0

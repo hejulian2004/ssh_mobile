@@ -88,10 +88,12 @@ void main() {
     );
     final first = store.sampleFromCounters(
       'a',
-      firstCounters,
-      firstCounters.time,
-      const <DiskUsageSnapshot>[],
-      const Duration(seconds: 10),
+      MonitoringCounterSample(
+        counters: firstCounters,
+        time: firstCounters.time,
+        diskUsage: const <DiskUsageSnapshot>[],
+        interval: const Duration(seconds: 10),
+      ),
     );
     expect(first.cpuPercent, 0);
     expect(first.memoryPercent, 100);
@@ -112,10 +114,12 @@ void main() {
     );
     final second = store.sampleFromCounters(
       'a',
-      secondCounters,
-      now,
-      const <DiskUsageSnapshot>[],
-      const Duration(seconds: 10),
+      MonitoringCounterSample(
+        counters: secondCounters,
+        time: now,
+        diskUsage: const <DiskUsageSnapshot>[],
+        interval: const Duration(seconds: 10),
+      ),
     );
     expect(second.cpuPercent, 50);
     expect(second.memoryPercent, 0);
@@ -125,17 +129,19 @@ void main() {
 
     final regressed = store.sampleFromCounters(
       'a',
-      RawPerformanceCounters(
+      MonitoringCounterSample(
+        counters: RawPerformanceCounters(
+          time: now,
+          cpuTotal: 200,
+          cpuBusy: 100,
+          memoryPercent: 10,
+          diskBytes: 100,
+          networkBytes: 100,
+        ),
         time: now,
-        cpuTotal: 200,
-        cpuBusy: 100,
-        memoryPercent: 10,
-        diskBytes: 100,
-        networkBytes: 100,
+        diskUsage: const <DiskUsageSnapshot>[],
+        interval: const Duration(seconds: 10),
       ),
-      now,
-      const <DiskUsageSnapshot>[],
-      const Duration(seconds: 10),
     );
     expect(regressed.cpuPercent, 0);
     expect(regressed.diskBytesPerSecond, 0);

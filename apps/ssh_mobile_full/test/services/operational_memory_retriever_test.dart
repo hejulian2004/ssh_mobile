@@ -195,6 +195,93 @@ body instructions here''',
     },
   );
 
+  test(
+    'trace hits skip rag context and bonus the selected connection',
+    () async {
+      final now = DateTime.utc(2026, 12, 6, 8);
+      await storage.saveAiChat(
+        AiChatRecord(
+          id: 'chat-trace',
+          title: 'Ops',
+          model: 'test-model',
+          createdAt: now,
+          updatedAt: now,
+          messages: [
+            AiChatMessageRecord(
+              role: 'user',
+              text: 'nginx reload',
+              createdAt: now,
+              traces: [
+                AiMessageTrace(
+                  id: 'user-trace',
+                  kind: 'tool',
+                  title: 'nginx reload user',
+                  content: 'nginx reload from the user role',
+                  createdAt: now,
+                ),
+              ],
+            ),
+            AiChatMessageRecord(
+              role: 'assistant',
+              text: 'Checked the service',
+              createdAt: now,
+              traces: [
+                AiMessageTrace(
+                  id: 'rag-trace',
+                  kind: 'rag_context',
+                  title: 'nginx reload rag',
+                  content: 'secret-rag-body',
+                  createdAt: now,
+                ),
+                AiMessageTrace(
+                  id: 'tool-trace',
+                  kind: 'tool',
+                  title: 'nginx reload failed',
+                  content: 'systemctl reload nginx',
+                  createdAt: now,
+                ),
+              ],
+              todoSteps: const [
+                AiTodoStep(
+                  id: 'step-1',
+                  name: 'Reload',
+                  command: 'systemctl reload nginx',
+                  description: 'Reload the service',
+                  connectionId: 'conn-1',
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      final scoped = await retriever.retrieve(
+        query: 'nginx',
+        selectedConnectionIds: const {'conn-1'},
+      );
+      final unscoped = await retriever.retrieve(query: 'nginx');
+      final scopedTrace = scoped.hits.singleWhere(
+        (hit) => hit.sourceType == 'trace',
+      );
+      final unscopedTrace = unscoped.hits.singleWhere(
+        (hit) => hit.sourceType == 'trace',
+      );
+
+      expect(scopedTrace.title, 'nginx reload failed');
+      expect(scopedTrace.content, 'systemctl reload nginx');
+      expect(scopedTrace.score, 2);
+      expect(unscopedTrace.score, 1);
+      expect(
+        scoped.hits.map((hit) => hit.content).join('\n'),
+        isNot(contains('secret-rag-body')),
+      );
+      expect(
+        scoped.hits.map((hit) => hit.content).join('\n'),
+        isNot(contains('user role')),
+      );
+    },
+  );
+
   test('forwards the turn-scoped RAG mode, limit, and key', () async {
     final recordingRag = _RecordingTestRagService(storage: storage);
     final scopedRetriever = OperationalMemoryRetriever(
@@ -226,15 +313,11 @@ class _RecordingTestRagService extends ChangeNotifier
 
   @override
   Future<List<RagChunk>> retrieve(
-    String query, {
-    int limit = 3,
-    Set<String>? filterDocumentIds,
-    String? searchMode,
-    String? aliyunApiKey,
-  }) async {
-    receivedLimit = limit;
-    receivedSearchMode = searchMode;
-    receivedExpectedKey = aliyunApiKey == 'turn-key';
+    feature_rag.RagRetrievalRequest request,
+  ) async {
+    receivedLimit = request.limit;
+    receivedSearchMode = request.options.searchMode;
+    receivedExpectedKey = request.options.aliyunApiKey == 'turn-key';
     return const [];
   }
 }

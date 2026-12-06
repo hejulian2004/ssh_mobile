@@ -292,31 +292,68 @@ class OperationalMemoryRetriever {
     final hits = <OperationalMemoryHit>[];
     final chats = await storageService.loadAiChats();
     for (final chat in chats.take(12)) {
-      for (final message in chat.messages.reversed) {
-        if (message.role != 'assistant') continue;
-        for (final trace in message.traces.reversed) {
-          if (trace.kind == 'rag_context') continue;
-          final haystack = '${trace.title}\n${trace.content}'.toLowerCase();
-          var score = _keywordScore(haystack, keywords);
-          if (score <= 0) continue;
-          for (final step in message.todoSteps) {
-            if (selectedConnectionIds.contains(step.connectionId)) {
-              score += 1;
-              break;
-            }
-          }
-          hits.add(
-            OperationalMemoryHit(
-              sourceType: 'trace',
-              title: trace.title,
-              content: _clip(trace.content),
-              score: score,
-            ),
-          );
-        }
-      }
+      hits.addAll(_traceHitsForChat(chat, keywords, selectedConnectionIds));
     }
     return hits;
+  }
+
+  List<OperationalMemoryHit> _traceHitsForChat(
+    AiChatRecord chat,
+    Set<String> keywords,
+    Set<String> selectedConnectionIds,
+  ) {
+    final hits = <OperationalMemoryHit>[];
+    for (final message in chat.messages.reversed) {
+      if (message.role != 'assistant') continue;
+      hits.addAll(
+        _traceHitsForMessage(message, keywords, selectedConnectionIds),
+      );
+    }
+    return hits;
+  }
+
+  List<OperationalMemoryHit> _traceHitsForMessage(
+    AiChatMessageRecord message,
+    Set<String> keywords,
+    Set<String> selectedConnectionIds,
+  ) {
+    final hits = <OperationalMemoryHit>[];
+    final connectionBonus = _traceConnectionBonus(
+      message,
+      selectedConnectionIds,
+    );
+    for (final trace in message.traces.reversed) {
+      final hit = _traceHit(trace, keywords, connectionBonus);
+      if (hit != null) hits.add(hit);
+    }
+    return hits;
+  }
+
+  int _traceConnectionBonus(
+    AiChatMessageRecord message,
+    Set<String> selectedConnectionIds,
+  ) {
+    for (final step in message.todoSteps) {
+      if (selectedConnectionIds.contains(step.connectionId)) return 1;
+    }
+    return 0;
+  }
+
+  OperationalMemoryHit? _traceHit(
+    AiMessageTrace trace,
+    Set<String> keywords,
+    int connectionBonus,
+  ) {
+    if (trace.kind == 'rag_context') return null;
+    final haystack = '${trace.title}\n${trace.content}'.toLowerCase();
+    final score = _keywordScore(haystack, keywords);
+    if (score <= 0) return null;
+    return OperationalMemoryHit(
+      sourceType: 'trace',
+      title: trace.title,
+      content: _clip(trace.content),
+      score: score + connectionBonus,
+    );
   }
 
   Set<String> _keywords(String text) {

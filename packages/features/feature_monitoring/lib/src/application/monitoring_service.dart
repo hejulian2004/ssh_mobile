@@ -329,10 +329,12 @@ class MonitoringService extends ChangeNotifier {
       );
       final sample = _sampleStore.sampleFromCounters(
         connectionId,
-        raw.counters,
-        DateTime.now(),
-        raw.diskUsage,
-        _interval,
+        MonitoringCounterSample(
+          counters: raw.counters,
+          time: DateTime.now(),
+          diskUsage: raw.diskUsage,
+          interval: _interval,
+        ),
       );
       if (!_isCurrentTarget(epoch, connectionId, targetBinding)) {
         return;
