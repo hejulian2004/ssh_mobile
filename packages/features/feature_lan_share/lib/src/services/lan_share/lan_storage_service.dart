@@ -247,11 +247,15 @@ class LanStorageService {
     try {
       if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
         final provided = desktopExportDirectoryProvider;
-        final outputDirectory = provided != null
-            ? await provided()
-            : await FilePicker.getDirectoryPath(
-                dialogTitle: 'Select export folder',
-              );
+        final String? outputDirectory;
+        if (provided != null) {
+          outputDirectory = await provided();
+        } else {
+          final picked = await FilePicker.pickDirectory(
+            dialogTitle: 'Select export folder',
+          );
+          outputDirectory = picked?.toFilePath();
+        }
         if (outputDirectory == null) return false;
         final directory = Directory(outputDirectory);
         if (!await directory.exists()) return false;

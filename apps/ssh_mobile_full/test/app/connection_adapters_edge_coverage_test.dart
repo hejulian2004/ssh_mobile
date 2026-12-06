@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:connection_core/connection_core.dart';
 import 'package:feature_connection/feature_connection.dart';
 import 'package:feature_monitoring/feature_monitoring.dart' as monitoring;
 import 'package:flutter/material.dart';

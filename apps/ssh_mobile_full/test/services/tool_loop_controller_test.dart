@@ -8,8 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:feature_ai/ai_tools.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 import 'package:ssh_mobile/services/client_system_tool_service.dart';
-import 'package:feature_ai/feature_ai.dart'
-    show AiConnectionSettingsUpdate, AiLimitSettingsUpdate;
 import 'package:feature_ai/ai_chat.dart';
 import 'package:feature_ai/ai_llm.dart';
 import 'package:ssh_mobile/services/server_diagnostics_service.dart';
