@@ -24,13 +24,18 @@ class _ImagePreview extends StatelessWidget {
         final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
         final targetSize = _boundedPixelSize(
           metadata.size,
-          maxWidth: math.min(4096, constraints.maxWidth * devicePixelRatio * 2),
-          maxHeight: math.min(
-            4096,
-            constraints.maxHeight * devicePixelRatio * 2,
+          _PixelSizeBudget(
+            maxWidth: math.min(
+              4096,
+              constraints.maxWidth * devicePixelRatio * 2,
+            ),
+            maxHeight: math.min(
+              4096,
+              constraints.maxHeight * devicePixelRatio * 2,
+            ),
+            maxPixels: _maxDecodedImagePixels,
+            allowUpscaling: false,
           ),
-          maxPixels: _maxDecodedImagePixels,
-          allowUpscaling: false,
         );
         final targetWidth = targetSize.width.round();
         final targetHeight = targetSize.height.round();

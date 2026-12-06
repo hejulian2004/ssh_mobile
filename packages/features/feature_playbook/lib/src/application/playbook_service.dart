@@ -158,19 +158,26 @@ class PlaybookService extends ChangeNotifier implements PlaybookAutomationPort {
       lastConnectionId: connectionId,
     );
     final run = _createRun(
-      playbookId: runningPlaybook.id,
-      connectionId: connectionId,
-      commandSteps: commandSteps,
+      _PlaybookRunRequest(
+        identity: _PlaybookRunIdentity(
+          playbookId: runningPlaybook.id,
+          connectionId: connectionId,
+          commandSteps: commandSteps,
+        ),
+        approval: const _PlaybookRunApproval(),
+      ),
     );
     _activatePendingRun(run, runningPlaybook);
 
     if (!await _persistRunState(run, runningPlaybook)) return;
     if (!_publishRunState(
       run,
-      playbook: runningPlaybook,
-      stepIndex: 0,
-      isRunning: true,
-      isPaused: false,
+      _PlaybookPublishedState(
+        playbook: runningPlaybook,
+        stepIndex: 0,
+        isRunning: true,
+        isPaused: false,
+      ),
     )) {
       return;
     }
@@ -197,12 +204,18 @@ class PlaybookService extends ChangeNotifier implements PlaybookAutomationPort {
       lastConnectionId: connectionTarget.id,
     );
     final run = _createRun(
-      playbookId: runningPlaybook.id,
-      connectionId: connectionTarget.id,
-      commandSteps: approvedSteps,
-      connectionBinding: connectionTarget,
-      approvedActionFingerprint: actionFingerprint,
-      expectedRevision: approvedPlaybook.revision,
+      _PlaybookRunRequest(
+        identity: _PlaybookRunIdentity(
+          playbookId: runningPlaybook.id,
+          connectionId: connectionTarget.id,
+          commandSteps: approvedSteps,
+        ),
+        approval: _PlaybookRunApproval(
+          connectionBinding: connectionTarget,
+          approvedActionFingerprint: actionFingerprint,
+          expectedRevision: approvedPlaybook.revision,
+        ),
+      ),
     );
     _activatePendingRun(run, runningPlaybook);
 
@@ -215,10 +228,12 @@ class PlaybookService extends ChangeNotifier implements PlaybookAutomationPort {
     }
     if (!_publishRunState(
       run,
-      playbook: runningPlaybook,
-      stepIndex: 0,
-      isRunning: true,
-      isPaused: false,
+      _PlaybookPublishedState(
+        playbook: runningPlaybook,
+        stepIndex: 0,
+        isRunning: true,
+        isPaused: false,
+      ),
     )) {
       return false;
     }
@@ -308,10 +323,12 @@ class PlaybookService extends ChangeNotifier implements PlaybookAutomationPort {
       final shouldContinue = wasPaused;
       if (!_publishRunState(
         run,
-        playbook: skippedPlaybook,
-        stepIndex: nextStepIndex,
-        isRunning: shouldContinue,
-        isPaused: !shouldContinue && wasPaused,
+        _PlaybookPublishedState(
+          playbook: skippedPlaybook,
+          stepIndex: nextStepIndex,
+          isRunning: shouldContinue,
+          isPaused: !shouldContinue && wasPaused,
+        ),
       )) {
         return;
       }
@@ -321,10 +338,12 @@ class PlaybookService extends ChangeNotifier implements PlaybookAutomationPort {
     } else {
       _publishRunState(
         run,
-        playbook: skippedPlaybook,
-        stepIndex: _currentStepIndex,
-        isRunning: false,
-        isPaused: false,
+        _PlaybookPublishedState(
+          playbook: skippedPlaybook,
+          stepIndex: _currentStepIndex,
+          isRunning: false,
+          isPaused: false,
+        ),
       );
     }
   }
@@ -338,141 +357,10 @@ class PlaybookService extends ChangeNotifier implements PlaybookAutomationPort {
     var stepIndex = initialStepIndex;
 
     while (stepIndex < run.commandSteps.length) {
-      if (!_isCurrentRun(run) || !_isRunning) return;
-      if (stepIndex < 0 || stepIndex >= playbook.steps.length) {
-        _stopCurrentRun(run, paused: true);
-        return;
-      }
-
-      final step = run.commandSteps[stepIndex];
-      final stepsBefore = [...playbook.steps];
-      stepsBefore[stepIndex] = _stepWithResult(
-        step,
-        status: StepStatus.running,
-      );
-      playbook = playbook.copyWith(steps: stepsBefore);
-      if (!await _persistRunState(run, playbook)) return;
-      if (!_publishRunState(
-        run,
-        playbook: playbook,
-        stepIndex: stepIndex,
-        isRunning: true,
-        isPaused: false,
-      )) {
-        return;
-      }
-      if (!_isCurrentRun(run) || !_isRunning) return;
-
-      _logger.info(
-        'Executing Playbook Step',
-        details:
-            'playbook=${run.playbookId} generation=${run.generation} '
-            'step=${step.id} name=${step.name}',
-      );
-
-      try {
-        final connectionBinding = run.connectionBinding;
-        final result = await _runCommandIfCurrent(
-          run,
-          () => connectionBinding == null
-              ? _sshPort.runCommand(
-                  connectionId: run.connectionId,
-                  command: step.command,
-                  timeout: const Duration(seconds: 15),
-                )
-              : _sshPort.runCommandForBinding(
-                  binding: connectionBinding,
-                  command: step.command,
-                  timeout: const Duration(seconds: 15),
-                ),
-        );
-        if (result == null) return;
-        if (!_isCurrentRun(run)) return;
-
-        final stdout = result.stdout;
-        final stderr = result.stderr;
-        final exitCode = result.exitCode;
-
-        StepStatus finalStatus = StepStatus.success;
-        if (exitCode != 0) {
-          finalStatus = StepStatus.failed;
-        } else if (step.expectedOutcomeRegex != null &&
-            step.expectedOutcomeRegex!.isNotEmpty) {
-          try {
-            final reg = RegExp(step.expectedOutcomeRegex!);
-            if (!reg.hasMatch(stdout)) {
-              finalStatus = StepStatus.failed;
-            }
-          } catch (_) {
-            finalStatus = StepStatus.failed;
-          }
-        }
-
-        final stepsAfter = [...playbook.steps];
-        stepsAfter[stepIndex] = _stepWithResult(
-          step,
-          status: finalStatus,
-          stdout: stdout,
-          stderr: stderr,
-          exitCode: exitCode,
-        );
-        playbook = playbook.copyWith(steps: stepsAfter);
-        if (!await _persistRunState(run, playbook)) return;
-
-        if (finalStatus == StepStatus.failed) {
-          _logger.warning(
-            'Playbook Step Failed',
-            details:
-                'playbook=${run.playbookId} generation=${run.generation} '
-                'step=${step.id} name=${step.name} exitCode=$exitCode',
-          );
-          _publishRunState(
-            run,
-            playbook: playbook,
-            stepIndex: stepIndex,
-            isRunning: false,
-            isPaused: true,
-          );
-          return;
-        }
-
-        stepIndex++;
-        if (!_publishRunState(
-          run,
-          playbook: playbook,
-          stepIndex: stepIndex,
-          isRunning: true,
-          isPaused: false,
-        )) {
-          return;
-        }
-      } catch (e) {
-        if (!_isCurrentRun(run)) return;
-        final stepsAfter = [...playbook.steps];
-        stepsAfter[stepIndex] = _stepWithResult(
-          step,
-          status: StepStatus.failed,
-          stderr: e.toString(),
-          exitCode: -1,
-        );
-        playbook = playbook.copyWith(steps: stepsAfter);
-        if (!await _persistRunState(run, playbook)) return;
-        _logger.error(
-          'Playbook Step Exception',
-          error: e,
-          details:
-              'playbook=${run.playbookId} generation=${run.generation} '
-              'step=${step.id} name=${step.name}',
-        );
-        _publishRunState(
-          run,
-          playbook: playbook,
-          stepIndex: stepIndex,
-          isRunning: false,
-          isPaused: true,
-        );
-        return;
-      }
+      final advance = await _executeCurrentStep(run, playbook, stepIndex);
+      if (advance == null) return;
+      playbook = advance.playbook;
+      stepIndex = advance.stepIndex;
     }
 
     if (_isCurrentRun(run) && stepIndex >= run.commandSteps.length) {
@@ -482,12 +370,219 @@ class PlaybookService extends ChangeNotifier implements PlaybookAutomationPort {
       );
       _publishRunState(
         run,
-        playbook: playbook,
-        stepIndex: stepIndex,
-        isRunning: false,
-        isPaused: false,
+        _PlaybookPublishedState(
+          playbook: playbook,
+          stepIndex: stepIndex,
+          isRunning: false,
+          isPaused: false,
+        ),
       );
     }
+  }
+
+  Future<_PlaybookStepAdvance?> _executeCurrentStep(
+    _PlaybookExecutionRun run,
+    Playbook playbook,
+    int stepIndex,
+  ) async {
+    if (!_isCurrentRun(run) || !_isRunning) return null;
+    if (stepIndex < 0 || stepIndex >= playbook.steps.length) {
+      _stopCurrentRun(run, paused: true);
+      return null;
+    }
+
+    final step = run.commandSteps[stepIndex];
+    final running = await _markStepRunning(run, playbook, step, stepIndex);
+    if (running == null || !_isCurrentRun(run) || !_isRunning) return null;
+    _logger.info(
+      'Executing Playbook Step',
+      details:
+          'playbook=${run.playbookId} generation=${run.generation} '
+          'step=${step.id} name=${step.name}',
+    );
+
+    try {
+      final result = await _runCurrentCommand(run, step);
+      if (result == null || !_isCurrentRun(run)) return null;
+      return await _recordCommandResult(
+        run,
+        _PlaybookCommandOutcome(
+          playbook: running,
+          step: step,
+          stepIndex: stepIndex,
+          result: result,
+        ),
+      );
+    } catch (error) {
+      if (!_isCurrentRun(run)) return null;
+      return await _recordStepException(
+        run,
+        _PlaybookStepFailure(
+          playbook: running,
+          step: step,
+          stepIndex: stepIndex,
+          error: error,
+        ),
+      );
+    }
+  }
+
+  Future<Playbook?> _markStepRunning(
+    _PlaybookExecutionRun run,
+    Playbook playbook,
+    PlaybookStep step,
+    int stepIndex,
+  ) async {
+    final stepsBefore = [...playbook.steps];
+    stepsBefore[stepIndex] = _stepWithResult(
+      step,
+      const _PlaybookStepResult(status: StepStatus.running),
+    );
+    final running = playbook.copyWith(steps: stepsBefore);
+    if (!await _persistRunState(run, running)) return null;
+    if (!_publishRunState(
+      run,
+      _PlaybookPublishedState(
+        playbook: running,
+        stepIndex: stepIndex,
+        isRunning: true,
+        isPaused: false,
+      ),
+    )) {
+      return null;
+    }
+    return running;
+  }
+
+  Future<ssh_core.RemoteCommandResult?> _runCurrentCommand(
+    _PlaybookExecutionRun run,
+    PlaybookStep step,
+  ) {
+    final connectionBinding = run.connectionBinding;
+    return _runCommandIfCurrent(
+      run,
+      () => connectionBinding == null
+          ? _sshPort.runCommand(
+              connectionId: run.connectionId,
+              command: step.command,
+              timeout: const Duration(seconds: 15),
+            )
+          : _sshPort.runCommandForBinding(
+              binding: connectionBinding,
+              command: step.command,
+              timeout: const Duration(seconds: 15),
+            ),
+    );
+  }
+
+  Future<_PlaybookStepAdvance?> _recordCommandResult(
+    _PlaybookExecutionRun run,
+    _PlaybookCommandOutcome outcome,
+  ) async {
+    final result = outcome.result;
+    final stdout = result.stdout;
+    final stderr = result.stderr;
+    final exitCode = result.exitCode;
+    final finalStatus = _stepOutcome(
+      outcome.step,
+      exitCode: exitCode,
+      stdout: stdout,
+    );
+    final stepsAfter = [...outcome.playbook.steps];
+    stepsAfter[outcome.stepIndex] = _stepWithResult(
+      outcome.step,
+      _PlaybookStepResult(
+        status: finalStatus,
+        stdout: stdout,
+        stderr: stderr,
+        exitCode: exitCode,
+      ),
+    );
+    final playbook = outcome.playbook.copyWith(steps: stepsAfter);
+    if (!await _persistRunState(run, playbook)) return null;
+    if (finalStatus == StepStatus.failed) {
+      _logger.warning(
+        'Playbook Step Failed',
+        details:
+            'playbook=${run.playbookId} generation=${run.generation} '
+            'step=${outcome.step.id} name=${outcome.step.name} '
+            'exitCode=$exitCode',
+      );
+      _publishRunState(
+        run,
+        _PlaybookPublishedState(
+          playbook: playbook,
+          stepIndex: outcome.stepIndex,
+          isRunning: false,
+          isPaused: true,
+        ),
+      );
+      return null;
+    }
+
+    final nextIndex = outcome.stepIndex + 1;
+    if (!_publishRunState(
+      run,
+      _PlaybookPublishedState(
+        playbook: playbook,
+        stepIndex: nextIndex,
+        isRunning: true,
+        isPaused: false,
+      ),
+    )) {
+      return null;
+    }
+    return _PlaybookStepAdvance(playbook: playbook, stepIndex: nextIndex);
+  }
+
+  Future<_PlaybookStepAdvance?> _recordStepException(
+    _PlaybookExecutionRun run,
+    _PlaybookStepFailure failure,
+  ) async {
+    final stepsAfter = [...failure.playbook.steps];
+    stepsAfter[failure.stepIndex] = _stepWithResult(
+      failure.step,
+      _PlaybookStepResult(
+        status: StepStatus.failed,
+        stderr: failure.error.toString(),
+        exitCode: -1,
+      ),
+    );
+    final playbook = failure.playbook.copyWith(steps: stepsAfter);
+    if (!await _persistRunState(run, playbook)) return null;
+    _logger.error(
+      'Playbook Step Exception',
+      error: failure.error,
+      details:
+          'playbook=${run.playbookId} generation=${run.generation} '
+          'step=${failure.step.id} name=${failure.step.name}',
+    );
+    _publishRunState(
+      run,
+      _PlaybookPublishedState(
+        playbook: playbook,
+        stepIndex: failure.stepIndex,
+        isRunning: false,
+        isPaused: true,
+      ),
+    );
+    return null;
+  }
+
+  static StepStatus _stepOutcome(
+    PlaybookStep step, {
+    required int? exitCode,
+    required String stdout,
+  }) {
+    if (exitCode != 0) return StepStatus.failed;
+    final pattern = step.expectedOutcomeRegex;
+    if (pattern == null || pattern.isEmpty) return StepStatus.success;
+    try {
+      if (!RegExp(pattern).hasMatch(stdout)) return StepStatus.failed;
+    } catch (_) {
+      return StepStatus.failed;
+    }
+    return StepStatus.success;
   }
 
   Future<bool> _persistRunState(
@@ -650,24 +745,18 @@ class PlaybookService extends ChangeNotifier implements PlaybookAutomationPort {
     }
   }
 
-  _PlaybookExecutionRun _createRun({
-    required String playbookId,
-    required String connectionId,
-    required List<PlaybookStep> commandSteps,
-    ssh_core.SshTargetBinding? connectionBinding,
-    String? approvedActionFingerprint,
-    int? expectedRevision,
-    DateTime? startedAt,
-  }) {
+  _PlaybookExecutionRun _createRun(_PlaybookRunRequest request) {
+    final identity = request.identity;
+    final approval = request.approval;
     return _PlaybookExecutionRun(
       generation: ++_nextRunGeneration,
-      playbookId: playbookId,
-      connectionId: connectionId,
-      commandSteps: _snapshotSteps(commandSteps),
-      connectionBinding: connectionBinding,
-      approvedActionFingerprint: approvedActionFingerprint,
-      expectedRevision: expectedRevision,
-      startedAt: startedAt ?? DateTime.now(),
+      playbookId: identity.playbookId,
+      connectionId: identity.connectionId,
+      commandSteps: _snapshotSteps(identity.commandSteps),
+      connectionBinding: approval.connectionBinding,
+      approvedActionFingerprint: approval.approvedActionFingerprint,
+      expectedRevision: approval.expectedRevision,
+      startedAt: identity.startedAt ?? DateTime.now(),
     );
   }
 
@@ -676,13 +765,19 @@ class PlaybookService extends ChangeNotifier implements PlaybookAutomationPort {
     String? connectionId,
   }) {
     return _createRun(
-      playbookId: previous.playbookId,
-      connectionId: connectionId ?? previous.connectionId,
-      commandSteps: previous.commandSteps,
-      connectionBinding: previous.connectionBinding,
-      approvedActionFingerprint: previous.approvedActionFingerprint,
-      expectedRevision: previous.expectedRevision,
-      startedAt: previous.startedAt,
+      _PlaybookRunRequest(
+        identity: _PlaybookRunIdentity(
+          playbookId: previous.playbookId,
+          connectionId: connectionId ?? previous.connectionId,
+          commandSteps: previous.commandSteps,
+          startedAt: previous.startedAt,
+        ),
+        approval: _PlaybookRunApproval(
+          connectionBinding: previous.connectionBinding,
+          approvedActionFingerprint: previous.approvedActionFingerprint,
+          expectedRevision: previous.expectedRevision,
+        ),
+      ),
     );
   }
 
@@ -696,18 +791,17 @@ class PlaybookService extends ChangeNotifier implements PlaybookAutomationPort {
   }
 
   bool _publishRunState(
-    _PlaybookExecutionRun run, {
-    required Playbook playbook,
-    required int stepIndex,
-    required bool isRunning,
-    required bool isPaused,
-  }) {
-    if (!_isCurrentRun(run) || playbook.id != run.playbookId) return false;
-    _activePlaybook = playbook;
+    _PlaybookExecutionRun run,
+    _PlaybookPublishedState state,
+  ) {
+    if (!_isCurrentRun(run) || state.playbook.id != run.playbookId) {
+      return false;
+    }
+    _activePlaybook = state.playbook;
     _activeConnectionId = run.connectionId;
-    _currentStepIndex = stepIndex;
-    _isRunning = isRunning;
-    _isPaused = isPaused;
+    _currentStepIndex = state.stepIndex;
+    _isRunning = state.isRunning;
+    _isPaused = state.isPaused;
     _notifyListeners();
     return true;
   }
@@ -744,26 +838,25 @@ class PlaybookService extends ChangeNotifier implements PlaybookAutomationPort {
         steps.map((step) => PlaybookStep.fromJson(step.toJson())),
       );
 
-  static PlaybookStep _cleanStep(PlaybookStep step) =>
-      _stepWithResult(step, status: StepStatus.pending);
+  static PlaybookStep _cleanStep(PlaybookStep step) => _stepWithResult(
+    step,
+    const _PlaybookStepResult(status: StepStatus.pending),
+  );
 
   static PlaybookStep _stepWithResult(
-    PlaybookStep step, {
-    required StepStatus status,
-    String? stdout,
-    String? stderr,
-    int? exitCode,
-  }) {
+    PlaybookStep step,
+    _PlaybookStepResult result,
+  ) {
     return PlaybookStep(
       id: step.id,
       name: step.name,
       command: step.command,
       description: step.description,
       expectedOutcomeRegex: step.expectedOutcomeRegex,
-      status: status,
-      stdout: stdout,
-      stderr: stderr,
-      exitCode: exitCode,
+      status: result.status,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      exitCode: result.exitCode,
     );
   }
 
@@ -783,6 +876,102 @@ class PlaybookService extends ChangeNotifier implements PlaybookAutomationPort {
         )
         .toList(growable: false),
   });
+}
+
+final class _PlaybookRunIdentity {
+  const _PlaybookRunIdentity({
+    required this.playbookId,
+    required this.connectionId,
+    required this.commandSteps,
+    this.startedAt,
+  });
+
+  final String playbookId;
+  final String connectionId;
+  final List<PlaybookStep> commandSteps;
+  final DateTime? startedAt;
+}
+
+final class _PlaybookRunApproval {
+  const _PlaybookRunApproval({
+    this.connectionBinding,
+    this.approvedActionFingerprint,
+    this.expectedRevision,
+  });
+
+  final ssh_core.SshTargetBinding? connectionBinding;
+  final String? approvedActionFingerprint;
+  final int? expectedRevision;
+}
+
+final class _PlaybookRunRequest {
+  const _PlaybookRunRequest({required this.identity, required this.approval});
+
+  final _PlaybookRunIdentity identity;
+  final _PlaybookRunApproval approval;
+}
+
+final class _PlaybookPublishedState {
+  const _PlaybookPublishedState({
+    required this.playbook,
+    required this.stepIndex,
+    required this.isRunning,
+    required this.isPaused,
+  });
+
+  final Playbook playbook;
+  final int stepIndex;
+  final bool isRunning;
+  final bool isPaused;
+}
+
+final class _PlaybookStepResult {
+  const _PlaybookStepResult({
+    required this.status,
+    this.stdout,
+    this.stderr,
+    this.exitCode,
+  });
+
+  final StepStatus status;
+  final String? stdout;
+  final String? stderr;
+  final int? exitCode;
+}
+
+final class _PlaybookStepAdvance {
+  const _PlaybookStepAdvance({required this.playbook, required this.stepIndex});
+
+  final Playbook playbook;
+  final int stepIndex;
+}
+
+final class _PlaybookCommandOutcome {
+  const _PlaybookCommandOutcome({
+    required this.playbook,
+    required this.step,
+    required this.stepIndex,
+    required this.result,
+  });
+
+  final Playbook playbook;
+  final PlaybookStep step;
+  final int stepIndex;
+  final ssh_core.RemoteCommandResult result;
+}
+
+final class _PlaybookStepFailure {
+  const _PlaybookStepFailure({
+    required this.playbook,
+    required this.step,
+    required this.stepIndex,
+    required this.error,
+  });
+
+  final Playbook playbook;
+  final PlaybookStep step;
+  final int stepIndex;
+  final Object error;
 }
 
 class _PlaybookExecutionRun {

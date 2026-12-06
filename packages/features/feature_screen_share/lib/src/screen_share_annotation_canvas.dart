@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'screen_share_annotation_codec.dart';
 import 'screen_share_annotation_session.dart';
+import 'screen_share_models.dart';
 
 /// Capture-frame ink drawn inside the unrotated video child.
 final class ScreenShareAnnotationCanvas extends StatelessWidget {
@@ -86,10 +87,12 @@ final class ScreenShareAnnotationCanvas extends StatelessWidget {
     double width,
     double height,
   ) => mapViewPointToFrame(
-    dx: position.dx,
-    dy: position.dy,
-    viewWidth: width,
-    viewHeight: height,
+    AnnotationViewMapping(
+      dx: position.dx,
+      dy: position.dy,
+      viewWidth: width,
+      viewHeight: height,
+    ),
   );
 }
 

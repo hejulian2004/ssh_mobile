@@ -488,11 +488,13 @@ class _SftpFileViewerScreenState extends State<SftpFileViewerScreen> {
     final colors = theme.colorScheme;
     final sandboxedHtml = _sandboxHtml(
       html,
-      brightness: theme.brightness,
-      backgroundColor: colors.surface,
-      foregroundColor: colors.onSurface,
-      linkColor: colors.primary,
-      codeBackgroundColor: colors.surfaceContainerHighest,
+      theme.brightness,
+      _SandboxPalette(
+        backgroundColor: colors.surface,
+        foregroundColor: colors.onSurface,
+        linkColor: colors.primary,
+        codeBackgroundColor: colors.surfaceContainerHighest,
+      ),
     );
     final loadingWidget = _InlineLoading(label: strings.loadingFilePreview);
     Widget errorBuilder(BuildContext context, Object error) {
@@ -685,13 +687,11 @@ bool sftpViewerImageMetadataWithinBudget(
       pixelsPerFrame * frameCount <= _maxImageAnimationPixels;
 }
 
-Size _boundedPixelSize(
-  Size source, {
-  required double maxWidth,
-  required double maxHeight,
-  required int maxPixels,
-  required bool allowUpscaling,
-}) {
+Size _boundedPixelSize(Size source, _PixelSizeBudget budget) {
+  final maxWidth = budget.maxWidth;
+  final maxHeight = budget.maxHeight;
+  final maxPixels = budget.maxPixels;
+  final allowUpscaling = budget.allowUpscaling;
   if (!source.width.isFinite ||
       !source.height.isFinite ||
       source.width <= 0 ||
@@ -750,18 +750,15 @@ const _htmlPreviewCsp =
     "navigate-to 'none'";
 
 String _sandboxHtml(
-  String rawHtml, {
-  required Brightness brightness,
-  required Color backgroundColor,
-  required Color foregroundColor,
-  required Color linkColor,
-  required Color codeBackgroundColor,
-}) {
+  String rawHtml,
+  Brightness brightness,
+  _SandboxPalette palette,
+) {
   final colorScheme = brightness == Brightness.dark ? 'dark' : 'light';
-  final background = _cssColor(backgroundColor);
-  final foreground = _cssColor(foregroundColor);
-  final link = _cssColor(linkColor);
-  final codeBackground = _cssColor(codeBackgroundColor);
+  final background = _cssColor(palette.backgroundColor);
+  final foreground = _cssColor(palette.foregroundColor);
+  final link = _cssColor(palette.linkColor);
+  final codeBackground = _cssColor(palette.codeBackgroundColor);
   return '''
 <!doctype html>
 <html>
@@ -794,6 +791,34 @@ $rawHtml
 </body>
 </html>
 ''';
+}
+
+final class _PixelSizeBudget {
+  const _PixelSizeBudget({
+    required this.maxWidth,
+    required this.maxHeight,
+    required this.maxPixels,
+    required this.allowUpscaling,
+  });
+
+  final double maxWidth;
+  final double maxHeight;
+  final int maxPixels;
+  final bool allowUpscaling;
+}
+
+final class _SandboxPalette {
+  const _SandboxPalette({
+    required this.backgroundColor,
+    required this.foregroundColor,
+    required this.linkColor,
+    required this.codeBackgroundColor,
+  });
+
+  final Color backgroundColor;
+  final Color foregroundColor;
+  final Color linkColor;
+  final Color codeBackgroundColor;
 }
 
 String _cssColor(Color color) {

@@ -57,6 +57,8 @@ final class FakePlaybookLogger implements PlaybookLoggerPort {
 final class FakePlaybookSshPort implements PlaybookSshPort {
   final List<String> commands = [];
   final List<ssh_core.SshTargetBinding> bindings = [];
+  ssh_core.RemoteCommandResult? result;
+  Object? error;
 
   @override
   Future<ssh_core.RemoteCommandResult> runCommand({
@@ -65,7 +67,7 @@ final class FakePlaybookSshPort implements PlaybookSshPort {
     Duration timeout = const Duration(seconds: 15),
   }) async {
     commands.add('$connectionId:$command');
-    return _success;
+    return _nextResult();
   }
 
   @override
@@ -76,7 +78,13 @@ final class FakePlaybookSshPort implements PlaybookSshPort {
   }) async {
     bindings.add(binding);
     commands.add('${binding.id}:$command');
-    return _success;
+    return _nextResult();
+  }
+
+  Future<ssh_core.RemoteCommandResult> _nextResult() async {
+    final thrown = error;
+    if (thrown != null) throw thrown;
+    return result ?? _success;
   }
 
   static const _success = ssh_core.RemoteCommandResult(

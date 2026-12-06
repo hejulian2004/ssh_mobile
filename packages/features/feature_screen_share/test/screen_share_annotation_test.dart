@@ -67,58 +67,30 @@ void main() {
   });
 
   test('view points invert clockwise quarter turns and reject the margin', () {
+    AnnotationViewMapping view(double dx, double dy) =>
+        AnnotationViewMapping(dx: dx, dy: dy, viewWidth: 100, viewHeight: 100);
     expect(
-      mapViewPointToFrame(dx: 0, dy: 0, viewWidth: 100, viewHeight: 100),
+      mapViewPointToFrame(view(0, 0)),
       const ScreenShareAnnotationPoint(0, 0),
     );
     expect(
-      mapViewPointToFrame(
-        dx: 100,
-        dy: 0,
-        viewWidth: 100,
-        viewHeight: 100,
-        quarterTurns: 1,
-      ),
+      mapViewPointToFrame(view(100, 0), quarterTurns: 1),
       const ScreenShareAnnotationPoint(0, 0),
     );
     expect(
-      mapViewPointToFrame(
-        dx: 0,
-        dy: 0,
-        viewWidth: 100,
-        viewHeight: 100,
-        quarterTurns: 1,
-      ),
+      mapViewPointToFrame(view(0, 0), quarterTurns: 1),
       const ScreenShareAnnotationPoint(0, 65535),
     );
     expect(
-      mapViewPointToFrame(
-        dx: 100,
-        dy: 100,
-        viewWidth: 100,
-        viewHeight: 100,
-        quarterTurns: 2,
-      ),
+      mapViewPointToFrame(view(100, 100), quarterTurns: 2),
       const ScreenShareAnnotationPoint(0, 0),
     );
     expect(
-      mapViewPointToFrame(
-        dx: 0,
-        dy: 0,
-        viewWidth: 100,
-        viewHeight: 100,
-        quarterTurns: 3,
-      ),
+      mapViewPointToFrame(view(0, 0), quarterTurns: 3),
       const ScreenShareAnnotationPoint(65535, 0),
     );
-    expect(
-      mapViewPointToFrame(dx: -1, dy: 0, viewWidth: 100, viewHeight: 100),
-      isNull,
-    );
-    expect(
-      mapViewPointToFrame(dx: 101, dy: 0, viewWidth: 100, viewHeight: 100),
-      isNull,
-    );
+    expect(mapViewPointToFrame(view(-1, 0)), isNull);
+    expect(mapViewPointToFrame(view(101, 0)), isNull);
     expect(annotationStrokeWidth(width: 24, frameShortSide: 1000), 24);
     expect(annotationStrokeWidth(width: 1, frameShortSide: 1000), 4);
   });

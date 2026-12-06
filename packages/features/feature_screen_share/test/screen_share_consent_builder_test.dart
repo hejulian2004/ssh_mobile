@@ -4,16 +4,23 @@ import 'package:network_sdk/network_sdk.dart';
 
 void main() {
   final localNow = DateTime.utc(2026, 10, 23);
+  const identity = ScreenShareConsentIdentity(
+    operationId: 'public-operation',
+    realtimeId: '00112233445566778899aabbccddeeff',
+    sharedSessionInstanceId: '00112233445566778899aabbccddeeff',
+    senderPeerId: 'public-peer',
+  );
   RealtimeConsent build(RealtimeConsentDecision decision, DateTime expiry) =>
       buildScreenShareConsent(
-        operationId: 'public-operation',
-        realtimeId: '00112233445566778899aabbccddeeff',
-        sharedSessionInstanceId: '00112233445566778899aabbccddeeff',
-        issuedAt: localNow,
-        expiresAt: expiry,
-        decision: decision,
-        senderPeerId: 'public-peer',
-        actionRevision: 1,
+        ScreenShareConsentRequest(
+          identity: identity,
+          window: ScreenShareConsentWindow(
+            issuedAt: localNow,
+            expiresAt: expiry,
+            decision: decision,
+            actionRevision: 1,
+          ),
+        ),
       );
 
   for (final decision in [

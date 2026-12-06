@@ -12,6 +12,19 @@ import '../domain/sftp_document.dart';
 import '../domain/sftp_models.dart';
 
 /// SFTP 文档传输使用的分块复制。
+/// Bounds and progress callbacks for one document copy.
+final class SftpDocumentCopyLimits {
+  const SftpDocumentCopyLimits({
+    required this.maxBytes,
+    required this.isCancelled,
+    this.onProgress,
+  });
+
+  final int maxBytes;
+  final bool Function() isCancelled;
+  final void Function(int bytes)? onProgress;
+}
+
 abstract final class SftpDocumentTransfer {
   static const int chunkBytes = 16 * 1024;
 
@@ -28,15 +41,17 @@ abstract final class SftpDocumentTransfer {
 
   /// 把 [source] 完整写入一个临时文件。
   ///
-  /// 声明长度或累计长度超过 [maxBytes] 时抛出 [SftpFileSizeLimitException]，
-  /// 并且不留下临时文件。取消和读取失败同样删除已写出的部分。
+  /// 声明长度或累计长度超过 [SftpDocumentCopyLimits.maxBytes] 时抛出
+  /// [SftpFileSizeLimitException]，并且不留下临时文件。取消和读取失败同样
+  /// 删除已写出的部分。
   static Future<File> copySource({
     required SftpDocumentSource source,
     required Directory directory,
-    required int maxBytes,
-    required bool Function() isCancelled,
-    void Function(int bytes)? onProgress,
+    required SftpDocumentCopyLimits limits,
   }) async {
+    final maxBytes = limits.maxBytes;
+    final isCancelled = limits.isCancelled;
+    final onProgress = limits.onProgress;
     final declared = source.sizeBytes;
     if (declared != null && declared > maxBytes) {
       throw SftpFileSizeLimitException(

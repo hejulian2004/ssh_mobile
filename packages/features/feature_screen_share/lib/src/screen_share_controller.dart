@@ -110,15 +110,15 @@ final class ScreenShareController extends ChangeNotifier
     );
     _armExpiry(expires);
     final result = await _send(
-      buildScreenShareConsent(
+      _consentFor(
+        this,
+        ScreenShareConsentWindow(
+          issuedAt: issued,
+          expiresAt: expires,
+          decision: RealtimeConsentDecision.request,
+          actionRevision: _nextLocalActionRevision,
+        ),
         operationId: id,
-        realtimeId: realtimeId,
-        sharedSessionInstanceId: sharedSessionInstanceId,
-        issuedAt: issued,
-        expiresAt: expires,
-        decision: RealtimeConsentDecision.request,
-        senderPeerId: localPeerId,
-        actionRevision: _nextLocalActionRevision,
       ),
     );
     if (!_isCurrent(
@@ -145,15 +145,15 @@ final class ScreenShareController extends ChangeNotifier
     }
     _nextLocalActionRevision++;
     final result = await _send(
-      buildScreenShareConsent(
+      _consentFor(
+        this,
+        ScreenShareConsentWindow(
+          issuedAt: _now(),
+          expiresAt: expires,
+          decision: RealtimeConsentDecision.accept,
+          actionRevision: _nextLocalActionRevision,
+        ),
         operationId: id,
-        realtimeId: realtimeId,
-        sharedSessionInstanceId: sharedSessionInstanceId,
-        issuedAt: _now(),
-        expiresAt: expires,
-        decision: RealtimeConsentDecision.accept,
-        senderPeerId: localPeerId,
-        actionRevision: _nextLocalActionRevision,
       ),
     );
     if (!_isCurrent(
@@ -338,15 +338,15 @@ final class ScreenShareController extends ChangeNotifier
     if (id != null && expires != null && _now().isBefore(expires)) {
       _nextLocalActionRevision++;
       final sent = await _send(
-        buildScreenShareConsent(
+        _consentFor(
+          this,
+          ScreenShareConsentWindow(
+            issuedAt: _now(),
+            expiresAt: expires,
+            decision: decision,
+            actionRevision: _nextLocalActionRevision,
+          ),
           operationId: id,
-          realtimeId: realtimeId,
-          sharedSessionInstanceId: sharedSessionInstanceId,
-          issuedAt: _now(),
-          expiresAt: expires,
-          decision: decision,
-          senderPeerId: localPeerId,
-          actionRevision: _nextLocalActionRevision,
         ),
       );
       if (!_isCurrent(epoch, id)) return;
