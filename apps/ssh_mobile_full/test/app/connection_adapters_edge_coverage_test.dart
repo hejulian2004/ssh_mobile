@@ -228,7 +228,7 @@ void main() {
       credentialRepository: storage.credentialRepository,
       hostKeyRepository: storage.hostKeyRepository,
       logger: AppLogService.instance,
-      connector: (_, __, ___) async => failing,
+      connector: (_, _, _) async => failing,
     );
     await expectLater(
       failingAdapter.verify(config, password: null, privateKey: null),
