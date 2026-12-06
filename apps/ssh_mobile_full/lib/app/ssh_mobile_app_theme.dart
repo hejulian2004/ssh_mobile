@@ -162,50 +162,69 @@ final class _SshMobileAppThemes {
     AppVisualStyle visualStyle = AppVisualStyle.standard,
   }) {
     final dark = brightness == Brightness.dark;
+    final materialTheme = _materialThemeForShad(
+      palette: palette,
+      dark: dark,
+      visualStyle: visualStyle,
+    );
+    return ShadThemeData(
+      brightness: brightness,
+      radius: _shadRadius(materialTheme),
+      colorScheme: _shadColorScheme(materialTheme, dark),
+    );
+  }
+
+  static ThemeData _materialThemeForShad({
+    required AppColorPalette palette,
+    required bool dark,
+    required AppVisualStyle visualStyle,
+  }) {
     final baseMaterialTheme = dark
         ? AppTheme.darkThemeFor(palette: palette)
         : AppTheme.lightThemeFor(palette: palette);
-    final materialTheme = visualStyle == AppVisualStyle.liquidGlass
-        ? (dark
-              ? LiquidGlassTheme.dark(base: baseMaterialTheme, palette: palette)
-              : LiquidGlassTheme.light(
-                  base: baseMaterialTheme,
-                  palette: palette,
-                ))
-        : baseMaterialTheme;
+    if (visualStyle != AppVisualStyle.liquidGlass) {
+      return baseMaterialTheme;
+    }
+    return dark
+        ? LiquidGlassTheme.dark(base: baseMaterialTheme, palette: palette)
+        : LiquidGlassTheme.light(base: baseMaterialTheme, palette: palette);
+  }
+
+  static BorderRadius _shadRadius(ThemeData materialTheme) {
+    final glassSpec = materialTheme.extension<LiquidGlassSpecExtension>()?.spec;
+    return BorderRadius.all(
+      Radius.circular(glassSpec?.cardRadius ?? AppTheme.radiusSmall),
+    );
+  }
+
+  static ShadColorScheme _shadColorScheme(ThemeData materialTheme, bool dark) {
     final glassSpec = materialTheme.extension<LiquidGlassSpecExtension>()?.spec;
     final colors = materialTheme.colorScheme;
     final base = dark
         ? const ShadVioletColorScheme.dark()
         : const ShadVioletColorScheme.light();
-    return ShadThemeData(
-      brightness: brightness,
-      radius: BorderRadius.all(
-        Radius.circular(glassSpec?.cardRadius ?? AppTheme.radiusSmall),
+    return base.copyWith(
+      background: materialTheme.scaffoldBackgroundColor,
+      foreground: colors.onSurface,
+      card: glassSpec?.cardTint ?? colors.surface,
+      cardForeground: colors.onSurface,
+      popover: glassSpec?.sheetTint ?? colors.surface,
+      popoverForeground: colors.onSurface,
+      primary: colors.primary,
+      primaryForeground: colors.onPrimary,
+      secondary: glassSpec?.cardTint ?? colors.surfaceContainer,
+      secondaryForeground: colors.onSurface,
+      muted: glassSpec?.pageVeil ?? colors.surfaceContainer,
+      mutedForeground: colors.onSurfaceVariant,
+      accent: Color.alphaBlend(
+        colors.primary.withValues(alpha: 0.14),
+        glassSpec?.cardTint ?? colors.surfaceContainer,
       ),
-      colorScheme: base.copyWith(
-        background: materialTheme.scaffoldBackgroundColor,
-        foreground: colors.onSurface,
-        card: glassSpec?.cardTint ?? colors.surface,
-        cardForeground: colors.onSurface,
-        popover: glassSpec?.sheetTint ?? colors.surface,
-        popoverForeground: colors.onSurface,
-        primary: colors.primary,
-        primaryForeground: colors.onPrimary,
-        secondary: glassSpec?.cardTint ?? colors.surfaceContainer,
-        secondaryForeground: colors.onSurface,
-        muted: glassSpec?.pageVeil ?? colors.surfaceContainer,
-        mutedForeground: colors.onSurfaceVariant,
-        accent: Color.alphaBlend(
-          colors.primary.withValues(alpha: 0.14),
-          glassSpec?.cardTint ?? colors.surfaceContainer,
-        ),
-        accentForeground: colors.onSurface,
-        border: glassSpec?.hairline ?? colors.outline,
-        input: glassSpec?.hairline ?? colors.outline,
-        ring: colors.primary,
-        selection: colors.primary.withValues(alpha: 0.2),
-      ),
+      accentForeground: colors.onSurface,
+      border: glassSpec?.hairline ?? colors.outline,
+      input: glassSpec?.hairline ?? colors.outline,
+      ring: colors.primary,
+      selection: colors.primary.withValues(alpha: 0.2),
     );
   }
 }

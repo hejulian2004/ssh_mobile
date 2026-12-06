@@ -714,6 +714,20 @@ final class _AppSftpModuleScopeState extends State<AppSftpModuleScope> {
   }
 }
 
+final class _SftpSkeletonEntry {
+  const _SftpSkeletonEntry({
+    required this.icon,
+    required this.iconColor,
+    required this.name,
+    required this.meta,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String name;
+  final String meta;
+}
+
 class _SftpModuleScopeSkeleton extends StatelessWidget {
   const _SftpModuleScopeSkeleton({required this.strings});
 
@@ -854,38 +868,48 @@ class _SftpModuleScopeSkeleton extends StatelessWidget {
                   children: [
                     _buildEntryTile(
                       context,
-                      Icons.folder_rounded,
-                      colorScheme.primary,
-                      'assets',
-                      'Directory · 4 KB',
+                      _SftpSkeletonEntry(
+                        icon: Icons.folder_rounded,
+                        iconColor: colorScheme.primary,
+                        name: 'assets',
+                        meta: 'Directory · 4 KB',
+                      ),
                     ),
                     _buildEntryTile(
                       context,
-                      Icons.folder_rounded,
-                      colorScheme.primary,
-                      'config',
-                      'Directory · 4 KB',
+                      _SftpSkeletonEntry(
+                        icon: Icons.folder_rounded,
+                        iconColor: colorScheme.primary,
+                        name: 'config',
+                        meta: 'Directory · 4 KB',
+                      ),
                     ),
                     _buildEntryTile(
                       context,
-                      Icons.description_outlined,
-                      colorScheme.onSurfaceVariant,
-                      'index.html',
-                      '12.4 KB · 2026-09-01',
+                      _SftpSkeletonEntry(
+                        icon: Icons.description_outlined,
+                        iconColor: colorScheme.onSurfaceVariant,
+                        name: 'index.html',
+                        meta: '12.4 KB · 2026-09-01',
+                      ),
                     ),
                     _buildEntryTile(
                       context,
-                      Icons.code_rounded,
-                      colorScheme.onSurfaceVariant,
-                      'server.js',
-                      '45.2 KB · 2026-09-01',
+                      _SftpSkeletonEntry(
+                        icon: Icons.code_rounded,
+                        iconColor: colorScheme.onSurfaceVariant,
+                        name: 'server.js',
+                        meta: '45.2 KB · 2026-09-01',
+                      ),
                     ),
                     _buildEntryTile(
                       context,
-                      Icons.text_snippet_outlined,
-                      colorScheme.onSurfaceVariant,
-                      'README.md',
-                      '3.1 KB · 2026-09-01',
+                      _SftpSkeletonEntry(
+                        icon: Icons.text_snippet_outlined,
+                        iconColor: colorScheme.onSurfaceVariant,
+                        name: 'README.md',
+                        meta: '3.1 KB · 2026-09-01',
+                      ),
                     ),
                   ],
                 ),
@@ -897,13 +921,7 @@ class _SftpModuleScopeSkeleton extends StatelessWidget {
     );
   }
 
-  Widget _buildEntryTile(
-    BuildContext context,
-    IconData icon,
-    Color iconColor,
-    String name,
-    String meta,
-  ) {
+  Widget _buildEntryTile(BuildContext context, _SftpSkeletonEntry entry) {
     final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -916,16 +934,19 @@ class _SftpModuleScopeSkeleton extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(icon, color: iconColor, size: 24),
+          Icon(entry.icon, color: entry.iconColor, size: 24),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text(
+                  entry.name,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(height: 2),
                 Text(
-                  meta,
+                  entry.meta,
                   style: TextStyle(
                     fontSize: 11,
                     color: colorScheme.onSurfaceVariant,

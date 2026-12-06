@@ -400,9 +400,13 @@ class SshService extends ChangeNotifier
     final String? details = data['details'];
 
     AppLogService.instance.add(
-      levelName,
-      '[Background] $message',
-      details: details,
+      AppLogAddRequest(
+        content: AppLogAddContent(
+          level: levelName,
+          message: '[Background] $message',
+          details: details,
+        ),
+      ),
     );
   }
 

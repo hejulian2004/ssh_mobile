@@ -183,7 +183,12 @@ class AppLogService extends ChangeNotifier implements app_core.AppLogger {
     // ignore: prefer_function_declarations_over_variables
     final debugPrintHandler = (String? message, {int? wrapWidth}) {
       if (message != null && message.isNotEmpty) {
-        add('debug', message, captureSource: false);
+        add(
+          AppLogAddRequest(
+            content: AppLogAddContent(level: 'debug', message: message),
+            source: const AppLogAddSource(captureSource: false),
+          ),
+        );
       }
       _previousDebugPrint?.call(message, wrapWidth: wrapWidth);
     };
@@ -195,10 +200,14 @@ class AppLogService extends ChangeNotifier implements app_core.AppLogger {
     final flutterErrorHandler = (FlutterErrorDetails details) {
       // 保留完整诊断树，避免 RenderFlex 等错误只显示简短摘要。
       add(
-        'flutter',
-        details.exceptionAsString(),
-        stackTrace: details.stack,
-        details: details.toString(),
+        AppLogAddRequest(
+          content: AppLogAddContent(
+            level: 'flutter',
+            message: details.exceptionAsString(),
+            stackTrace: details.stack,
+            details: details.toString(),
+          ),
+        ),
       );
       _previousFlutterError?.call(details);
     };
@@ -208,13 +217,25 @@ class AppLogService extends ChangeNotifier implements app_core.AppLogger {
     _previousPlatformError = PlatformDispatcher.instance.onError;
     // ignore: prefer_function_declarations_over_variables
     final platformErrorHandler = (Object error, StackTrace stack) {
-      add('platform', error.toString(), stackTrace: stack);
+      add(
+        AppLogAddRequest(
+          content: AppLogAddContent(
+            level: 'platform',
+            message: error.toString(),
+            stackTrace: stack,
+          ),
+        ),
+      );
       return _previousPlatformError?.call(error, stack) ?? false;
     };
     _installedPlatformError = platformErrorHandler;
     PlatformDispatcher.instance.onError = platformErrorHandler;
 
-    add('app', 'Log service started');
+    add(
+      const AppLogAddRequest(
+        content: AppLogAddContent(level: 'app', message: 'Log service started'),
+      ),
+    );
   }
 
   /// Adds an independently-owned structured output sink.
@@ -260,12 +281,28 @@ class AppLogService extends ChangeNotifier implements app_core.AppLogger {
 
   /// 写入普通信息日志。
   void info(String message, {String? details}) {
-    add('info', message, details: details);
+    add(
+      AppLogAddRequest(
+        content: AppLogAddContent(
+          level: 'info',
+          message: message,
+          details: details,
+        ),
+      ),
+    );
   }
 
   /// 写入警告日志。
   void warning(String message, {String? details}) {
-    add('warning', message, details: details);
+    add(
+      AppLogAddRequest(
+        content: AppLogAddContent(
+          level: 'warning',
+          message: message,
+          details: details,
+        ),
+      ),
+    );
   }
 
   /// 写入错误日志，并保留错误对象和堆栈。
@@ -276,10 +313,14 @@ class AppLogService extends ChangeNotifier implements app_core.AppLogger {
     String? details,
   }) {
     add(
-      'error',
-      error == null ? message : '$message: $error',
-      stackTrace: stackTrace,
-      details: details,
+      AppLogAddRequest(
+        content: AppLogAddContent(
+          level: 'error',
+          message: error == null ? message : '$message: $error',
+          stackTrace: stackTrace,
+          details: details,
+        ),
+      ),
     );
   }
 
@@ -296,15 +337,21 @@ class AppLogService extends ChangeNotifier implements app_core.AppLogger {
     final source = record.source;
     final hasSource = source?.isNotEmpty == true;
     _add(
-      _legacyLevelName(record.level),
-      record.error == null
-          ? record.message
-          : '${record.message}: ${record.error}',
-      stackTrace: record.stackTrace,
-      details: record.details,
-      captureSource: !hasSource,
-      sourceLocation: hasSource ? source : null,
-      structuredRecord: record,
+      AppLogAddRequest(
+        content: AppLogAddContent(
+          level: _legacyLevelName(record.level),
+          message: record.error == null
+              ? record.message
+              : '${record.message}: ${record.error}',
+          stackTrace: record.stackTrace,
+          details: record.details,
+        ),
+        source: AppLogAddSource(
+          captureSource: !hasSource,
+          sourceLocation: hasSource ? source : null,
+        ),
+        structuredRecord: record,
+      ),
     );
   }
 

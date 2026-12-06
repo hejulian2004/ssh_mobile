@@ -87,9 +87,13 @@ class ShortcutCommandService extends ChangeNotifier {
             );
         } catch (e, stackTrace) {
           AppLogService.instance.add(
-            'warning',
-            'Failed to decode shortcut usage data: $e',
-            stackTrace: stackTrace,
+            AppLogAddRequest(
+              content: AppLogAddContent(
+                level: 'warning',
+                message: 'Failed to decode shortcut usage data: $e',
+                stackTrace: stackTrace,
+              ),
+            ),
           );
         }
       }
@@ -103,9 +107,13 @@ class ShortcutCommandService extends ChangeNotifier {
             ..addAll(decoded.whereType<String>());
         } catch (e, stackTrace) {
           AppLogService.instance.add(
-            'warning',
-            'Failed to decode shortcut order data: $e',
-            stackTrace: stackTrace,
+            AppLogAddRequest(
+              content: AppLogAddContent(
+                level: 'warning',
+                message: 'Failed to decode shortcut order data: $e',
+                stackTrace: stackTrace,
+              ),
+            ),
           );
         }
       }
@@ -125,9 +133,13 @@ class ShortcutCommandService extends ChangeNotifier {
           _refreshCustomCommandsView();
         } catch (e, stackTrace) {
           AppLogService.instance.add(
-            'warning',
-            'Failed to decode custom shortcut commands data: $e',
-            stackTrace: stackTrace,
+            AppLogAddRequest(
+              content: AppLogAddContent(
+                level: 'warning',
+                message: 'Failed to decode custom shortcut commands data: $e',
+                stackTrace: stackTrace,
+              ),
+            ),
           );
         }
       }
@@ -150,9 +162,13 @@ class ShortcutCommandService extends ChangeNotifier {
           }
         } catch (e, stackTrace) {
           AppLogService.instance.add(
-            'warning',
-            'Failed to decode terminal keyboard quick keys: $e',
-            stackTrace: stackTrace,
+            AppLogAddRequest(
+              content: AppLogAddContent(
+                level: 'warning',
+                message: 'Failed to decode terminal keyboard quick keys: $e',
+                stackTrace: stackTrace,
+              ),
+            ),
           );
         }
       }

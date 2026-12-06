@@ -234,108 +234,7 @@ class AppSettings extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance().timeout(
         const Duration(seconds: 3),
       );
-      final languageName = prefs.getString(_languageKey);
-      _language = languageName == AppLanguage.en.name
-          ? AppLanguage.en
-          : AppLanguage.zh;
-      _themeMode = _themeModeFromPrefs(prefs);
-      _sftpDownloadLimitBytes = _normalizeSftpLimit(
-        prefs.getInt(_sftpDownloadLimitBytesKey),
-        defaultSftpDownloadLimitBytes,
-      );
-      _sftpTextPreviewLimitBytes = _normalizeSftpLimit(
-        prefs.getInt(_sftpTextPreviewLimitBytesKey),
-        defaultSftpTextPreviewLimitBytes,
-      );
-      _sftpRichPreviewLimitBytes = _normalizeSftpLimit(
-        prefs.getInt(_sftpRichPreviewLimitBytesKey),
-        defaultSftpRichPreviewLimitBytes,
-      );
-      _sftpTextEditLimitBytes = _normalizeSftpLimit(
-        prefs.getInt(_sftpTextEditLimitBytesKey),
-        defaultSftpTextEditLimitBytes,
-      );
-      _ragEnabled = prefs.getBool(_ragEnabledKey) ?? false;
-      _ragSearchMode = prefs.getString(_ragSearchModeKey) ?? 'bm25';
-      _ragTopN = prefs.getInt(_ragTopNKey) ?? 3;
-      _showServerNamesInNotifications =
-          prefs.getBool(_showServerNamesInNotificationsKey) ?? false;
-      _mcpServerEnabled = prefs.getBool(_mcpServerEnabledKey) ?? false;
-      final host = prefs.getString(_mcpServerHostKey);
-      _mcpServerHost = McpServerSettings.isAllowedHost(host ?? '')
-          ? McpServerSettings.normalizeHost(host!)
-          : McpServerSettings.defaultHost;
-      _mcpServerPort = McpServerSettings.normalizePort(
-        prefs.getInt(_mcpServerPortKey),
-      );
-      // Read legacy keys only to keep migration compatibility. Their values
-      // intentionally do not influence the new invocation policy.
-      if (prefs.containsKey(_mcpAllowWriteToolsKey) ||
-          prefs.containsKey(_mcpRequireApprovalForWriteToolsKey)) {
-        AppLogService.instance.info('Legacy MCP approval settings detected');
-      }
-      final approvalModeName = prefs.getString(_mcpApprovalModeKey);
-      _mcpApprovalMode = McpApprovalMode.values.firstWhere(
-        (mode) => mode.name == approvalModeName,
-        orElse: () => McpApprovalMode.reviewConfiguredTools,
-      );
-      final storedReviewTools = prefs.getStringList(
-        _mcpSecondaryReviewToolsKey,
-      );
-      _mcpSecondaryReviewTools = storedReviewTools == null
-          ? Set.unmodifiable(McpInvocationPolicy.defaultSecondaryReviewTools)
-          : Set.unmodifiable(
-              storedReviewTools
-                  .map((tool) => tool.trim())
-                  .where((tool) => tool.isNotEmpty),
-            );
-      final storedExposedTools = prefs.getStringList(_mcpExposedToolsKey);
-      _mcpExposureToolsConfigured = storedExposedTools != null;
-      _mcpExposedTools = storedExposedTools == null
-          ? const {}
-          : Set.unmodifiable(
-              storedExposedTools
-                  .map((tool) => tool.trim())
-                  .where((tool) => tool.isNotEmpty),
-            );
-      _mcpEnableSse = prefs.getBool(_mcpEnableSseKey) ?? false;
-      _oledDark = prefs.getBool(_oledDarkKey) ?? false;
-      final colorPaletteName = prefs.getString(_colorPaletteKey);
-      _colorPalette = AppColorPalette.values.firstWhere(
-        (palette) => palette.name == colorPaletteName,
-        orElse: () => AppColorPalette.monochrome,
-      );
-      final visualStyleName = prefs.getString(_visualStyleKey);
-      _visualStyle = AppVisualStyle.values.firstWhere(
-        (style) => style.name == visualStyleName,
-        orElse: () => AppVisualStyle.liquidGlass,
-      );
-      final uiStyleName = prefs.getString(_uiStyleKey);
-      _uiStyle = AppUiStyle.values.firstWhere(
-        (style) => style.name == uiStyleName,
-        orElse: () => AppUiStyle.legacy,
-      );
-      _terminalThemeId = prefs.getString(_terminalThemeIdKey) ?? 'default';
-      _terminalFontFamily = prefs.getString(_terminalFontFamilyKey) ?? '';
-      _serverListLayoutMode =
-          prefs.getString(_serverListLayoutModeKey) ?? 'list';
-      final storedRelayEndpoint = prefs.getString(_relayEndpointKey) ?? '';
-      final storedRelayUri = Uri.tryParse(storedRelayEndpoint);
-      _relayEndpoint =
-          storedRelayUri != null &&
-              storedRelayUri.scheme == 'https' &&
-              storedRelayUri.host.isNotEmpty &&
-              storedRelayUri.userInfo.isEmpty &&
-              storedRelayUri.query.isEmpty &&
-              storedRelayUri.fragment.isEmpty &&
-              (storedRelayUri.path.isEmpty || storedRelayUri.path == '/')
-          ? storedRelayEndpoint.replaceAll(RegExp(r'/+$'), '')
-          : '';
-      _developerMode = prefs.getBool(_developerModeKey) ?? false;
-      _developerPanelFloating =
-          prefs.getBool(_developerPanelFloatingKey) ?? false;
-      _powerGuideSeen = prefs.getBool(_powerGuideSeenKey) ?? false;
-      _powerExemptionCached = prefs.getBool(_powerExemptionExemptKey);
+      _applyLoadedCorePreferences(prefs);
       _coreLoaded = true;
     } catch (e, stackTrace) {
       AppLogService.instance.error(
@@ -343,43 +242,173 @@ class AppSettings extends ChangeNotifier {
         error: e,
         stackTrace: stackTrace,
       );
-      _language = AppLanguage.zh;
-      _themeMode = ThemeMode.light;
-      _sftpDownloadLimitBytes = defaultSftpDownloadLimitBytes;
-      _sftpTextPreviewLimitBytes = defaultSftpTextPreviewLimitBytes;
-      _sftpRichPreviewLimitBytes = defaultSftpRichPreviewLimitBytes;
-      _sftpTextEditLimitBytes = defaultSftpTextEditLimitBytes;
-      _ragEnabled = false;
-      _ragSearchMode = 'bm25';
-      _ragTopN = 3;
-      _showServerNamesInNotifications = false;
-      _mcpServerEnabled = false;
-      _mcpServerHost = McpServerSettings.defaultHost;
-      _mcpServerPort = McpServerSettings.defaultPort;
-      _mcpApprovalMode = McpApprovalMode.reviewConfiguredTools;
-      _mcpSecondaryReviewTools = Set.unmodifiable(
-        McpInvocationPolicy.defaultSecondaryReviewTools,
-      );
-      _mcpExposedTools = const {};
-      _mcpExposureToolsConfigured = false;
-      _mcpEnableSse = false;
-      _oledDark = false;
-      _colorPalette = AppColorPalette.monochrome;
-      _visualStyle = AppVisualStyle.liquidGlass;
-      _uiStyle = AppUiStyle.legacy;
-      _terminalThemeId = 'default';
-      _terminalFontFamily = '';
-      _serverListLayoutMode = 'list';
-      _relayEndpoint = '';
-      _developerMode = false;
-      _developerPanelFloating = false;
-      _powerGuideSeen = false;
-      _powerExemptionCached = null;
+      _resetCoreSettings();
       _coreLoaded = true;
     } finally {
       _coreLoadFuture = null;
       notifyListeners();
     }
+  }
+
+  void _applyLoadedCorePreferences(SharedPreferences prefs) {
+    _applyLocaleThemeAndSftpLimits(prefs);
+    _applyRagAndNotificationPreferences(prefs);
+    _applyMcpCorePreferences(prefs);
+    _applyAppearancePreferences(prefs);
+    _applyStoredRelayEndpoint(prefs);
+    _applyDeveloperAndPowerPreferences(prefs);
+  }
+
+  void _applyLocaleThemeAndSftpLimits(SharedPreferences prefs) {
+    final languageName = prefs.getString(_languageKey);
+    _language = languageName == AppLanguage.en.name
+        ? AppLanguage.en
+        : AppLanguage.zh;
+    _themeMode = _themeModeFromPrefs(prefs);
+    _sftpDownloadLimitBytes = _normalizeSftpLimit(
+      prefs.getInt(_sftpDownloadLimitBytesKey),
+      defaultSftpDownloadLimitBytes,
+    );
+    _sftpTextPreviewLimitBytes = _normalizeSftpLimit(
+      prefs.getInt(_sftpTextPreviewLimitBytesKey),
+      defaultSftpTextPreviewLimitBytes,
+    );
+    _sftpRichPreviewLimitBytes = _normalizeSftpLimit(
+      prefs.getInt(_sftpRichPreviewLimitBytesKey),
+      defaultSftpRichPreviewLimitBytes,
+    );
+    _sftpTextEditLimitBytes = _normalizeSftpLimit(
+      prefs.getInt(_sftpTextEditLimitBytesKey),
+      defaultSftpTextEditLimitBytes,
+    );
+  }
+
+  void _applyRagAndNotificationPreferences(SharedPreferences prefs) {
+    _ragEnabled = prefs.getBool(_ragEnabledKey) ?? false;
+    _ragSearchMode = prefs.getString(_ragSearchModeKey) ?? 'bm25';
+    _ragTopN = prefs.getInt(_ragTopNKey) ?? 3;
+    _showServerNamesInNotifications =
+        prefs.getBool(_showServerNamesInNotificationsKey) ?? false;
+  }
+
+  void _applyMcpCorePreferences(SharedPreferences prefs) {
+    _mcpServerEnabled = prefs.getBool(_mcpServerEnabledKey) ?? false;
+    final host = prefs.getString(_mcpServerHostKey);
+    _mcpServerHost = McpServerSettings.isAllowedHost(host ?? '')
+        ? McpServerSettings.normalizeHost(host!)
+        : McpServerSettings.defaultHost;
+    _mcpServerPort = McpServerSettings.normalizePort(
+      prefs.getInt(_mcpServerPortKey),
+    );
+    // Read legacy keys only to keep migration compatibility. Their values
+    // intentionally do not influence the new invocation policy.
+    if (prefs.containsKey(_mcpAllowWriteToolsKey) ||
+        prefs.containsKey(_mcpRequireApprovalForWriteToolsKey)) {
+      AppLogService.instance.info('Legacy MCP approval settings detected');
+    }
+    final approvalModeName = prefs.getString(_mcpApprovalModeKey);
+    _mcpApprovalMode = McpApprovalMode.values.firstWhere(
+      (mode) => mode.name == approvalModeName,
+      orElse: () => McpApprovalMode.reviewConfiguredTools,
+    );
+    final storedReviewTools = prefs.getStringList(_mcpSecondaryReviewToolsKey);
+    _mcpSecondaryReviewTools = storedReviewTools == null
+        ? Set.unmodifiable(McpInvocationPolicy.defaultSecondaryReviewTools)
+        : Set.unmodifiable(
+            storedReviewTools
+                .map((tool) => tool.trim())
+                .where((tool) => tool.isNotEmpty),
+          );
+    final storedExposedTools = prefs.getStringList(_mcpExposedToolsKey);
+    _mcpExposureToolsConfigured = storedExposedTools != null;
+    _mcpExposedTools = storedExposedTools == null
+        ? const {}
+        : Set.unmodifiable(
+            storedExposedTools
+                .map((tool) => tool.trim())
+                .where((tool) => tool.isNotEmpty),
+          );
+    _mcpEnableSse = prefs.getBool(_mcpEnableSseKey) ?? false;
+  }
+
+  void _applyAppearancePreferences(SharedPreferences prefs) {
+    _oledDark = prefs.getBool(_oledDarkKey) ?? false;
+    final colorPaletteName = prefs.getString(_colorPaletteKey);
+    _colorPalette = AppColorPalette.values.firstWhere(
+      (palette) => palette.name == colorPaletteName,
+      orElse: () => AppColorPalette.monochrome,
+    );
+    final visualStyleName = prefs.getString(_visualStyleKey);
+    _visualStyle = AppVisualStyle.values.firstWhere(
+      (style) => style.name == visualStyleName,
+      orElse: () => AppVisualStyle.liquidGlass,
+    );
+    final uiStyleName = prefs.getString(_uiStyleKey);
+    _uiStyle = AppUiStyle.values.firstWhere(
+      (style) => style.name == uiStyleName,
+      orElse: () => AppUiStyle.legacy,
+    );
+    _terminalThemeId = prefs.getString(_terminalThemeIdKey) ?? 'default';
+    _terminalFontFamily = prefs.getString(_terminalFontFamilyKey) ?? '';
+    _serverListLayoutMode = prefs.getString(_serverListLayoutModeKey) ?? 'list';
+  }
+
+  void _applyStoredRelayEndpoint(SharedPreferences prefs) {
+    final storedRelayEndpoint = prefs.getString(_relayEndpointKey) ?? '';
+    final storedRelayUri = Uri.tryParse(storedRelayEndpoint);
+    _relayEndpoint =
+        storedRelayUri != null &&
+            storedRelayUri.scheme == 'https' &&
+            storedRelayUri.host.isNotEmpty &&
+            storedRelayUri.userInfo.isEmpty &&
+            storedRelayUri.query.isEmpty &&
+            storedRelayUri.fragment.isEmpty &&
+            (storedRelayUri.path.isEmpty || storedRelayUri.path == '/')
+        ? storedRelayEndpoint.replaceAll(RegExp(r'/+$'), '')
+        : '';
+  }
+
+  void _applyDeveloperAndPowerPreferences(SharedPreferences prefs) {
+    _developerMode = prefs.getBool(_developerModeKey) ?? false;
+    _developerPanelFloating =
+        prefs.getBool(_developerPanelFloatingKey) ?? false;
+    _powerGuideSeen = prefs.getBool(_powerGuideSeenKey) ?? false;
+    _powerExemptionCached = prefs.getBool(_powerExemptionExemptKey);
+  }
+
+  void _resetCoreSettings() {
+    _language = AppLanguage.zh;
+    _themeMode = ThemeMode.light;
+    _sftpDownloadLimitBytes = defaultSftpDownloadLimitBytes;
+    _sftpTextPreviewLimitBytes = defaultSftpTextPreviewLimitBytes;
+    _sftpRichPreviewLimitBytes = defaultSftpRichPreviewLimitBytes;
+    _sftpTextEditLimitBytes = defaultSftpTextEditLimitBytes;
+    _ragEnabled = false;
+    _ragSearchMode = 'bm25';
+    _ragTopN = 3;
+    _showServerNamesInNotifications = false;
+    _mcpServerEnabled = false;
+    _mcpServerHost = McpServerSettings.defaultHost;
+    _mcpServerPort = McpServerSettings.defaultPort;
+    _mcpApprovalMode = McpApprovalMode.reviewConfiguredTools;
+    _mcpSecondaryReviewTools = Set.unmodifiable(
+      McpInvocationPolicy.defaultSecondaryReviewTools,
+    );
+    _mcpExposedTools = const {};
+    _mcpExposureToolsConfigured = false;
+    _mcpEnableSse = false;
+    _oledDark = false;
+    _colorPalette = AppColorPalette.monochrome;
+    _visualStyle = AppVisualStyle.liquidGlass;
+    _uiStyle = AppUiStyle.legacy;
+    _terminalThemeId = 'default';
+    _terminalFontFamily = '';
+    _serverListLayoutMode = 'list';
+    _relayEndpoint = '';
+    _developerMode = false;
+    _developerPanelFloating = false;
+    _powerGuideSeen = false;
+    _powerExemptionCached = null;
   }
 
   /// 按需读取或生成 MCP Token
@@ -844,54 +873,68 @@ class AppSettings extends ChangeNotifier {
 
   Future<void> setSftpDownloadLimitBytes(int bytes) {
     return _setSftpLimitBytes(
-      key: _sftpDownloadLimitBytesKey,
-      current: _sftpDownloadLimitBytes,
-      fallback: defaultSftpDownloadLimitBytes,
-      bytes: bytes,
-      apply: (value) => _sftpDownloadLimitBytes = value,
+      _SftpLimitWrite(
+        preference: const _SftpLimitPreference(
+          key: _sftpDownloadLimitBytesKey,
+          fallback: defaultSftpDownloadLimitBytes,
+        ),
+        current: _sftpDownloadLimitBytes,
+        bytes: bytes,
+        apply: (value) => _sftpDownloadLimitBytes = value,
+      ),
     );
   }
 
   Future<void> setSftpTextPreviewLimitBytes(int bytes) {
     return _setSftpLimitBytes(
-      key: _sftpTextPreviewLimitBytesKey,
-      current: _sftpTextPreviewLimitBytes,
-      fallback: defaultSftpTextPreviewLimitBytes,
-      bytes: bytes,
-      apply: (value) => _sftpTextPreviewLimitBytes = value,
+      _SftpLimitWrite(
+        preference: const _SftpLimitPreference(
+          key: _sftpTextPreviewLimitBytesKey,
+          fallback: defaultSftpTextPreviewLimitBytes,
+        ),
+        current: _sftpTextPreviewLimitBytes,
+        bytes: bytes,
+        apply: (value) => _sftpTextPreviewLimitBytes = value,
+      ),
     );
   }
 
   Future<void> setSftpRichPreviewLimitBytes(int bytes) {
     return _setSftpLimitBytes(
-      key: _sftpRichPreviewLimitBytesKey,
-      current: _sftpRichPreviewLimitBytes,
-      fallback: defaultSftpRichPreviewLimitBytes,
-      bytes: bytes,
-      apply: (value) => _sftpRichPreviewLimitBytes = value,
+      _SftpLimitWrite(
+        preference: const _SftpLimitPreference(
+          key: _sftpRichPreviewLimitBytesKey,
+          fallback: defaultSftpRichPreviewLimitBytes,
+        ),
+        current: _sftpRichPreviewLimitBytes,
+        bytes: bytes,
+        apply: (value) => _sftpRichPreviewLimitBytes = value,
+      ),
     );
   }
 
   Future<void> setSftpTextEditLimitBytes(int bytes) {
     return _setSftpLimitBytes(
-      key: _sftpTextEditLimitBytesKey,
-      current: _sftpTextEditLimitBytes,
-      fallback: defaultSftpTextEditLimitBytes,
-      bytes: bytes,
-      apply: (value) => _sftpTextEditLimitBytes = value,
+      _SftpLimitWrite(
+        preference: const _SftpLimitPreference(
+          key: _sftpTextEditLimitBytesKey,
+          fallback: defaultSftpTextEditLimitBytes,
+        ),
+        current: _sftpTextEditLimitBytes,
+        bytes: bytes,
+        apply: (value) => _sftpTextEditLimitBytes = value,
+      ),
     );
   }
 
-  Future<void> _setSftpLimitBytes({
-    required String key,
-    required int current,
-    required int fallback,
-    required int bytes,
-    required ValueChanged<int> apply,
-  }) async {
-    final normalized = _normalizeSftpLimit(bytes, fallback);
-    if (current == normalized) return;
-    apply(normalized);
+  Future<void> _setSftpLimitBytes(_SftpLimitWrite update) async {
+    final key = update.preference.key;
+    final normalized = _normalizeSftpLimit(
+      update.bytes,
+      update.preference.fallback,
+    );
+    if (update.current == normalized) return;
+    update.apply(normalized);
     notifyListeners();
 
     final prefs = await SharedPreferences.getInstance();
@@ -971,4 +1014,25 @@ class AppSettings extends ChangeNotifier {
       details: 'developerPanelFloating=$value',
     );
   }
+}
+
+final class _SftpLimitWrite {
+  const _SftpLimitWrite({
+    required this.preference,
+    required this.current,
+    required this.bytes,
+    required this.apply,
+  });
+
+  final _SftpLimitPreference preference;
+  final int current;
+  final int bytes;
+  final ValueChanged<int> apply;
+}
+
+final class _SftpLimitPreference {
+  const _SftpLimitPreference({required this.key, required this.fallback});
+
+  final String key;
+  final int fallback;
 }

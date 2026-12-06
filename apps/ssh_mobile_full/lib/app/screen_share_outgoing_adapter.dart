@@ -77,151 +77,166 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
       throw StateError('Screen sharing is unavailable for this peer.');
     }
     if (!_startsInFlight.add(peerId)) return;
-    final operationId = _newOperationId();
-    var acquired = false;
-    var superseded = false;
-    var routeActive = false;
-    RealtimeSession? session;
-    AppScreenShareSessionLease? lease;
-    var handedOff = false;
+    final attempt = _ScreenShareStartAttempt(
+      peerId: peerId,
+      operationId: _newOperationId(),
+    );
     try {
-      acquired = arbitration.acquire(
+      attempt.acquired = arbitration.acquire(
         remotePeerId: peerId,
         initiatorPeerId: runtime.lanShareSettingsAdapter.lanDeviceId,
-        operationId: operationId,
-        onReplaced: () async {
-          superseded = true;
-          if (handedOff) {
-            final replaced = sessions.current;
-            if (replaced?.arguments.operationId == operationId) {
-              await replaced!.stop();
-            }
-            if (routeActive) {
-              unawaited(navigatorKey.currentState?.maybePop());
-            }
-            return;
-          }
-          if (routeActive) {
-            unawaited(navigatorKey.currentState?.maybePop());
-          }
-          final replacedSession = session;
-          if (replacedSession != null) {
-            try {
-              await replacedSession.stop();
-            } catch (_) {}
-            try {
-              await runtime.realtimeClient.releaseSession(replacedSession);
-            } catch (_) {}
-          }
-        },
+        operationId: attempt.operationId,
+        onReplaced: () => _onScreenShareReplaced(attempt),
       );
-      if (!acquired) {
+      if (!attempt.acquired) {
         throw StateError('Another screen-share operation is already active.');
       }
       final selectedSource = await _selectSource();
       if (selectedSource == null) return;
-      if (superseded || _disposed) {
-        throw StateError('Screen-share intent was superseded.');
-      }
-      _logPreparation('connecting authenticated peer');
-
-      final coordinator = runtime.lanShareModule.coordinator;
-      final network = coordinator.nativeTransferCoordinator;
-      if (network == null) throw StateError('Network receiver is not ready.');
-      final prepared = await network.prepareRealtimeConnection(
-        peerId: peerId,
-        discovery: coordinator.viewModel?.peerStateFor(peerId)?.discovery,
-      );
-      if (prepared is SdkFailure<void>) {
-        throw StateError(prepared.error.message);
-      }
-      if (superseded || _disposed) {
-        throw StateError('Screen-share intent was superseded.');
-      }
-      _logPreparation('starting native session');
-
-      final realtimeId = _newHexIdentity();
-      session = runtime.realtimeClient.createSession(
-        realtimeId: realtimeId,
-        peerId: peerId,
-      );
-      final startResult = await session.start();
-      if (startResult is SdkFailure<void>) {
-        throw StateError(startResult.error.message);
-      }
-      if (superseded || _disposed) {
-        throw StateError('Screen-share intent was superseded.');
-      }
+      _abandonIfSuperseded(attempt);
+      await _preparePeerRealtimeLink(peerId);
+      _abandonIfSuperseded(attempt);
+      await _startRealtimeSession(attempt);
+      _abandonIfSuperseded(attempt);
       await waitForScreenShareSessionIdentity(
-        session,
+        attempt.session!,
         cancelled: _disposedSignal.future,
       );
-      if (superseded || _disposed) {
-        throw StateError('Screen-share intent was superseded.');
-      }
-      _logPreparation('opening consent route');
-      lease = AppScreenShareSessionLease(
-        client: runtime.realtimeClient,
-        session: session,
-      );
-      final arguments = AppScreenShareRouteArguments(
-        session: session,
-        sessionLease: lease,
-        localPeerId: runtime.lanShareSettingsAdapter.lanDeviceId,
-        source: selectedSource.nativeSource,
-        sourceOption: selectedSource.option,
-        codecMode: selectedSource.codecMode,
-        operationId: operationId,
-        mode: AppScreenShareRouteMode.send,
-        startOutgoing: true,
-        arbitration: arbitration,
-      );
-      final operation = sessions.open(
-        arguments,
-        runtime.realtimeMediaResources,
-      );
-      handedOff = true;
-      lease = null;
-      try {
-        routeActive = true;
-        final navigation = navigatorKey.currentState!.pushNamed(
-          AppShellRouteNames.screenShare,
-          arguments: arguments,
-        );
-        await navigation;
-      } catch (_) {
-        await operation.stop();
-        rethrow;
-      }
-      // The App session owner keeps sharing when its presentation route pops.
-      lease = null;
+      _abandonIfSuperseded(attempt);
+      await _openConsentRoute(attempt, selectedSource);
     } finally {
-      if (session != null && !handedOff && acquired) {
-        // Only failures before App-owner adoption are cleaned by the entry.
-        if (lease != null) {
+      await _releaseAbandonedStart(attempt);
+      _startsInFlight.remove(peerId);
+    }
+  }
+
+  Future<void> _onScreenShareReplaced(_ScreenShareStartAttempt attempt) async {
+    attempt.superseded = true;
+    if (attempt.handedOff) {
+      final replaced = sessions.current;
+      if (replaced?.arguments.operationId == attempt.operationId) {
+        await replaced!.stop();
+      }
+      if (attempt.routeActive) {
+        unawaited(navigatorKey.currentState?.maybePop());
+      }
+      return;
+    }
+    if (attempt.routeActive) {
+      unawaited(navigatorKey.currentState?.maybePop());
+    }
+    final replacedSession = attempt.session;
+    if (replacedSession != null) {
+      try {
+        await replacedSession.stop();
+      } catch (_) {}
+      try {
+        await runtime.realtimeClient.releaseSession(replacedSession);
+      } catch (_) {}
+    }
+  }
+
+  void _abandonIfSuperseded(_ScreenShareStartAttempt attempt) {
+    if (attempt.superseded || _disposed) {
+      throw StateError('Screen-share intent was superseded.');
+    }
+  }
+
+  Future<void> _preparePeerRealtimeLink(String peerId) async {
+    _logPreparation('connecting authenticated peer');
+    final coordinator = runtime.lanShareModule.coordinator;
+    final network = coordinator.nativeTransferCoordinator;
+    if (network == null) throw StateError('Network receiver is not ready.');
+    final prepared = await network.prepareRealtimeConnection(
+      peerId: peerId,
+      discovery: coordinator.viewModel?.peerStateFor(peerId)?.discovery,
+    );
+    if (prepared is SdkFailure<void>) {
+      throw StateError(prepared.error.message);
+    }
+  }
+
+  Future<void> _startRealtimeSession(_ScreenShareStartAttempt attempt) async {
+    _logPreparation('starting native session');
+    final realtimeId = _newHexIdentity();
+    final session = runtime.realtimeClient.createSession(
+      realtimeId: realtimeId,
+      peerId: attempt.peerId,
+    );
+    attempt.session = session;
+    final startResult = await session.start();
+    if (startResult is SdkFailure<void>) {
+      throw StateError(startResult.error.message);
+    }
+  }
+
+  Future<void> _openConsentRoute(
+    _ScreenShareStartAttempt attempt,
+    _SelectedScreenShareSource selectedSource,
+  ) async {
+    _logPreparation('opening consent route');
+    final session = attempt.session!;
+    attempt.lease = AppScreenShareSessionLease(
+      client: runtime.realtimeClient,
+      session: session,
+    );
+    final arguments = AppScreenShareRouteArguments(
+      session: session,
+      sessionLease: attempt.lease!,
+      localPeerId: runtime.lanShareSettingsAdapter.lanDeviceId,
+      source: selectedSource.nativeSource,
+      sourceOption: selectedSource.option,
+      codecMode: selectedSource.codecMode,
+      operationId: attempt.operationId,
+      mode: AppScreenShareRouteMode.send,
+      startOutgoing: true,
+      arbitration: arbitration,
+    );
+    final operation = sessions.open(arguments, runtime.realtimeMediaResources);
+    attempt.handedOff = true;
+    attempt.lease = null;
+    try {
+      attempt.routeActive = true;
+      final navigation = navigatorKey.currentState!.pushNamed(
+        AppShellRouteNames.screenShare,
+        arguments: arguments,
+      );
+      await navigation;
+    } catch (_) {
+      await operation.stop();
+      rethrow;
+    }
+    // The App session owner keeps sharing when its presentation route pops.
+    attempt.lease = null;
+  }
+
+  Future<void> _releaseAbandonedStart(_ScreenShareStartAttempt attempt) async {
+    final session = attempt.session;
+    if (session != null && !attempt.handedOff && attempt.acquired) {
+      // Only failures before App-owner adoption are cleaned by the entry.
+      final lease = attempt.lease;
+      if (lease != null) {
+        try {
+          await lease.stopAndRelease();
+        } catch (_) {}
+      } else {
+        if (session.state != RealtimeSessionState.stopped &&
+            session.state != RealtimeSessionState.failed) {
           try {
-            await lease.stopAndRelease();
-          } catch (_) {}
-        } else {
-          if (session.state != RealtimeSessionState.stopped &&
-              session.state != RealtimeSessionState.failed) {
-            try {
-              await session.stop();
-            } catch (_) {}
-          }
-          try {
-            await runtime.realtimeClient.releaseSession(session);
+            await session.stop();
           } catch (_) {}
         }
+        try {
+          await runtime.realtimeClient.releaseSession(session);
+        } catch (_) {}
       }
-      if (acquired && !handedOff) {
-        arbitration.release(
-          remotePeerId: peerId,
-          initiatorPeerId: runtime.lanShareSettingsAdapter.lanDeviceId,
-          operationId: operationId,
-        );
-      }
-      _startsInFlight.remove(peerId);
+    }
+    if (attempt.acquired && !attempt.handedOff) {
+      arbitration.release(
+        remotePeerId: attempt.peerId,
+        initiatorPeerId: runtime.lanShareSettingsAdapter.lanDeviceId,
+        operationId: attempt.operationId,
+      );
     }
   }
 
@@ -324,6 +339,19 @@ String _boundedSourceLabel(String? label, ScreenCaptureSourceKind kind) {
 int _boundedDimension(int? value) {
   if (value == null || value < 0) return 0;
   return value > 16_384 ? 16_384 : value;
+}
+
+final class _ScreenShareStartAttempt {
+  _ScreenShareStartAttempt({required this.peerId, required this.operationId});
+
+  final String peerId;
+  final String operationId;
+  bool acquired = false;
+  bool superseded = false;
+  bool routeActive = false;
+  RealtimeSession? session;
+  AppScreenShareSessionLease? lease;
+  bool handedOff = false;
 }
 
 final class _SelectedScreenShareSource {

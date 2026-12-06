@@ -106,21 +106,30 @@ class ServerToolsProvider implements AiToolProvider {
         'error': 'No metadata fields were provided to update.',
       });
     }
+    final ServerMetadataApproval approval;
+    final Map<String, dynamic> requestedChanges;
+    if (approvedUpdate is _ApprovedServerMetadataUpdate) {
+      requestedChanges = const <String, dynamic>{};
+      approval = ServerMetadataApproval(
+        approvedTarget: binding!.connectionTargets[connectionId],
+        approvedCurrent: ConnectionConfig.fromJson(
+          approvedUpdate.expected.toJson(),
+        ),
+        approvedCandidate: ConnectionConfig.fromJson(
+          approvedUpdate.candidate.toJson(),
+        ),
+      );
+    } else {
+      requestedChanges = changes;
+      approval = const ServerMetadataApproval();
+    }
     return jsonEncode(
       await serverCatalogService.updateServerMetadata(
-        connectionId: connectionId,
-        changes: approvedUpdate is _ApprovedServerMetadataUpdate
-            ? const <String, dynamic>{}
-            : changes,
-        approvedTarget: approvedUpdate is _ApprovedServerMetadataUpdate
-            ? binding!.connectionTargets[connectionId]
-            : null,
-        approvedCurrent: approvedUpdate is _ApprovedServerMetadataUpdate
-            ? ConnectionConfig.fromJson(approvedUpdate.expected.toJson())
-            : null,
-        approvedCandidate: approvedUpdate is _ApprovedServerMetadataUpdate
-            ? ConnectionConfig.fromJson(approvedUpdate.candidate.toJson())
-            : null,
+        ServerMetadataUpdateRequest(
+          connectionId: connectionId,
+          changes: requestedChanges,
+          approval: approval,
+        ),
       ),
     );
   }

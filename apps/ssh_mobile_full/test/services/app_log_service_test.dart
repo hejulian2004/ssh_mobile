@@ -88,13 +88,17 @@ void main() {
       logs.clear();
 
       logs.add(
-        'error',
-        'GET https://example.com?access_token=abc123',
-        details: 'Cookie: sid=secret-cookie',
-        stackTrace: StackTrace.fromString(
-          'Authorization: Basic dXNlcjpwYXNz\n'
-          '-----BEGIN OPENSSH PRIVATE KEY-----\nsecret\n'
-          '-----END OPENSSH PRIVATE KEY-----',
+        AppLogAddRequest(
+          content: AppLogAddContent(
+            level: 'error',
+            message: 'GET https://example.com?access_token=abc123',
+            details: 'Cookie: sid=secret-cookie',
+            stackTrace: StackTrace.fromString(
+              'Authorization: Basic dXNlcjpwYXNz\n'
+              '-----BEGIN OPENSSH PRIVATE KEY-----\nsecret\n'
+              '-----END OPENSSH PRIVATE KEY-----',
+            ),
+          ),
         ),
       );
 

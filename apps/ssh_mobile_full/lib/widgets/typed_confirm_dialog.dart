@@ -1,39 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import 'countdown_confirm_dialog.dart';
+
 class TypedConfirmDialog extends StatefulWidget {
-  final String title;
-  final String content;
+  final ConfirmDialogCopy copy;
   final String requiredText;
-  final String cancelLabel;
-  final String confirmLabel;
 
   const TypedConfirmDialog({
     super.key,
-    required this.title,
-    required this.content,
+    required this.copy,
     required this.requiredText,
-    required this.cancelLabel,
-    required this.confirmLabel,
   });
 
   static Future<bool> show(
-    BuildContext context, {
-    required String title,
-    required String content,
+    BuildContext context,
+    ConfirmDialogCopy copy, {
     required String requiredText,
-    required String cancelLabel,
-    required String confirmLabel,
   }) async {
     final result = await showDialog<bool>(
       context: context,
-      builder: (context) => TypedConfirmDialog(
-        title: title,
-        content: content,
-        requiredText: requiredText,
-        cancelLabel: cancelLabel,
-        confirmLabel: confirmLabel,
-      ),
+      builder: (context) =>
+          TypedConfirmDialog(copy: copy, requiredText: requiredText),
     );
     return result ?? false;
   }
@@ -67,24 +55,24 @@ class _TypedConfirmDialogState extends State<TypedConfirmDialog> {
   @override
   Widget build(BuildContext context) {
     return ShadDialog(
-      title: Text(widget.title),
+      title: Text(widget.copy.title),
       actions: [
         ShadButton.outline(
           onPressed: () => Navigator.pop(context, false),
-          child: Text(widget.cancelLabel),
+          child: Text(widget.copy.cancelLabel),
         ),
         ShadButton.destructive(
           onPressed: _matchesRequiredText
               ? () => Navigator.pop(context, true)
               : null,
-          child: Text(widget.confirmLabel),
+          child: Text(widget.copy.confirmLabel),
         ),
       ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(widget.content),
+          Text(widget.copy.content),
           const SizedBox(height: 12),
           ShadInput(
             controller: _controller,

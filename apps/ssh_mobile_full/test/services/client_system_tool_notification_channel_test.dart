@@ -1,4 +1,5 @@
 import 'package:app_notifications/app_notifications.dart';
+import 'package:feature_ai/feature_ai.dart' as ai;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -39,9 +40,11 @@ void main() {
 
       final service = ClientSystemToolService.instance;
       final alarm = await service.setAlarm(
-        delayMinutes: 30,
-        label: 'reminder',
-        useSystemAlarm: false,
+        const ai.ClientSystemAlarmRequest(
+          schedule: ai.ClientSystemAlarmSchedule(delayMinutes: 30),
+          label: 'reminder',
+          useSystemAlarm: false,
+        ),
       );
       addTearDown(() => service.cancelAlarm(alarm['alarmId'] as String));
 

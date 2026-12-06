@@ -45,39 +45,20 @@ final class _NetworkPeerAdapter {
     required CommunicationClass communicationClass,
   }) async {
     commands.ensureUsable();
-    if (peerId.trim().isEmpty) {
-      return _networkFailure(
-        const NetworkError(
-          code: NetworkErrorCode.invalidArgument,
-          message: 'peer_id is required',
-          operation: NetworkOperation.connect,
-        ),
-      );
-    }
-    if (projection.hasRoute(peerId)) {
-      final traceId = traceRegistry?.traceForPeer(peerId);
-      if (traceId != null) {
-        traceRegistry?.completePeer(peerId, traceId: traceId);
-      }
-      return const NetworkSuccess<void>(null);
-    }
+    if (peerId.trim().isEmpty) return _invalidPeerConnect();
+    final routed = _resultIfPeerAlreadyRouted(peerId);
+    if (routed != null) return routed;
 
-    final terminalState = Completer<PeerStateChanged>();
-    final traceId = traceRegistry?.traceForPeer(peerId);
-    var terminalObserved = false;
-    final subscription = eventHub.stream
-        .where(
-          (event) =>
-              event is PeerStateChanged &&
-              event.peerId == peerId &&
-              (event.state == PeerConnectionState.connected ||
-                  event.state == PeerConnectionState.failed ||
-                  event.state == PeerConnectionState.disconnected),
-        )
-        .cast<PeerStateChanged>()
-        .listen((event) {
-          if (!terminalState.isCompleted) terminalState.complete(event);
-        });
+    final wait = _PeerConnectWait();
+    final command = _PeerConnectCommand(
+      peerId: peerId,
+      traceId: _peerTraceId(peerId),
+      wait: wait,
+      subscription: eventHub.stream
+          .where((event) => _isTerminalPeerState(event, peerId))
+          .cast<PeerStateChanged>()
+          .listen(wait.completeIfPending),
+    );
     final result = await commands.submit(
       codec.connectPeerCommand(
         commandId: const Uuid().v4(),
@@ -89,31 +70,83 @@ final class _NetworkPeerAdapter {
       peerId: peerId,
     );
     if (result is NetworkFailure<void>) {
-      // Native may publish the terminal peer failure immediately before the
-      // command rejection. Preserve that typed authentication/route error;
-      // otherwise the command layer's generic rejection hides the reason the
-      // user needs to fix pairing.
-      PeerStateChanged? terminalEvent;
-      try {
-        terminalEvent = await terminalState.future.timeout(
-          const Duration(milliseconds: 250),
-        );
-      } on TimeoutException {
-        // No terminal peer event: retain the command-level failure below.
-      }
-      await subscription.cancel();
-      traceRegistry?.releasePeerTrace(peerId: peerId, traceId: traceId);
-      final terminalError = terminalEvent?.error;
-      if (terminalError != null) return _networkFailure(terminalError);
-      return result;
+      return _failedConnectCommand(command, result);
     }
-    PeerStateChanged? terminalEvent;
+    return _awaitPeerConnect(command);
+  }
+
+  NetworkResult<void> _invalidPeerConnect() {
+    return _networkFailure(
+      const NetworkError(
+        code: NetworkErrorCode.invalidArgument,
+        message: 'peer_id is required',
+        operation: NetworkOperation.connect,
+      ),
+    );
+  }
+
+  NetworkResult<void>? _resultIfPeerAlreadyRouted(String peerId) {
+    if (!projection.hasRoute(peerId)) return null;
+    final traceId = _peerTraceId(peerId);
+    if (traceId != null) {
+      traceRegistry?.completePeer(peerId, traceId: traceId);
+    }
+    return const NetworkSuccess<void>(null);
+  }
+
+  String? _peerTraceId(String peerId) => traceRegistry?.traceForPeer(peerId);
+
+  bool _isTerminalPeerState(NetworkEvent event, String peerId) {
+    return event is PeerStateChanged &&
+        event.peerId == peerId &&
+        (event.state == PeerConnectionState.connected ||
+            event.state == PeerConnectionState.failed ||
+            event.state == PeerConnectionState.disconnected);
+  }
+
+  Future<NetworkResult<void>> _failedConnectCommand(
+    _PeerConnectCommand command,
+    NetworkFailure<void> result,
+  ) async {
+    // Native may publish the terminal peer failure immediately before the
+    // command rejection. Preserve that typed authentication/route error;
+    // otherwise the command layer's generic rejection hides the reason the
+    // user needs to fix pairing.
+    final terminalEvent = await _peerTerminalEvent(
+      command,
+      const Duration(milliseconds: 250),
+    );
+    await command.subscription.cancel();
+    traceRegistry?.releasePeerTrace(
+      peerId: command.peerId,
+      traceId: command.traceId,
+    );
+    final terminalError = terminalEvent?.error;
+    if (terminalError != null) return _networkFailure(terminalError);
+    return result;
+  }
+
+  Future<PeerStateChanged?> _peerTerminalEvent(
+    _PeerConnectCommand command,
+    Duration timeout,
+  ) async {
     try {
-      final event = await terminalState.future.timeout(
+      return await command.wait.terminal.future.timeout(timeout);
+    } on TimeoutException {
+      // No terminal peer event: retain the command-level failure below.
+      return null;
+    }
+  }
+
+  Future<NetworkResult<void>> _awaitPeerConnect(
+    _PeerConnectCommand command,
+  ) async {
+    final wait = command.wait;
+    try {
+      final event = await wait.terminal.future.timeout(
         const Duration(seconds: 12),
       );
-      terminalEvent = event;
-      terminalObserved = true;
+      wait.remember(event);
       if (event.state == PeerConnectionState.connected) {
         return const NetworkSuccess<void>(null);
       }
@@ -123,7 +156,7 @@ final class _NetworkPeerAdapter {
               code: NetworkErrorCode.noRoute,
               message: 'peer connection failed',
               operation: NetworkOperation.connect,
-              peerId: peerId,
+              peerId: command.peerId,
             ),
       );
     } on TimeoutException {
@@ -132,21 +165,27 @@ final class _NetworkPeerAdapter {
           code: NetworkErrorCode.timeout,
           message: 'peer connection state timed out',
           operation: NetworkOperation.connect,
-          peerId: peerId,
+          peerId: command.peerId,
         ),
       );
     } finally {
-      await subscription.cancel();
-      if (traceId != null &&
-          terminalEvent?.state == PeerConnectionState.connected) {
-        // The bridge also observes this event, but it must not be the only
-        // cleanup path: tests or another consumer may use the facade without
-        // installing telemetry. The exact trace guard preserves a newer
-        // same-peer operation.
-        traceRegistry?.completePeer(peerId, traceId: traceId);
-      } else if (traceId != null && !terminalObserved) {
-        traceRegistry?.releasePeerTrace(peerId: peerId, traceId: traceId);
-      }
+      await _finishPeerConnectTrace(command);
+    }
+  }
+
+  Future<void> _finishPeerConnectTrace(_PeerConnectCommand command) async {
+    await command.subscription.cancel();
+    final traceId = command.traceId;
+    final terminalEvent = command.wait.terminalEvent;
+    if (traceId != null &&
+        terminalEvent?.state == PeerConnectionState.connected) {
+      // The bridge also observes this event, but it must not be the only
+      // cleanup path: tests or another consumer may use the facade without
+      // installing telemetry. The exact trace guard preserves a newer
+      // same-peer operation.
+      traceRegistry?.completePeer(command.peerId, traceId: traceId);
+    } else if (traceId != null && !command.wait.terminalObserved) {
+      traceRegistry?.releasePeerTrace(peerId: command.peerId, traceId: traceId);
     }
   }
 
@@ -168,4 +207,33 @@ final class _NetworkPeerAdapter {
       operation: NetworkOperation.disconnect,
     );
   }
+}
+
+final class _PeerConnectWait {
+  final Completer<PeerStateChanged> terminal = Completer<PeerStateChanged>();
+  PeerStateChanged? terminalEvent;
+  var terminalObserved = false;
+
+  void completeIfPending(PeerStateChanged event) {
+    if (!terminal.isCompleted) terminal.complete(event);
+  }
+
+  void remember(PeerStateChanged event) {
+    terminalEvent = event;
+    terminalObserved = true;
+  }
+}
+
+final class _PeerConnectCommand {
+  const _PeerConnectCommand({
+    required this.peerId,
+    required this.traceId,
+    required this.wait,
+    required this.subscription,
+  });
+
+  final String peerId;
+  final String? traceId;
+  final _PeerConnectWait wait;
+  final StreamSubscription<PeerStateChanged> subscription;
 }

@@ -46,6 +46,30 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+final class _HomeConnectionCatalog {
+  const _HomeConnectionCatalog({
+    required this.hasConnections,
+    required this.isLoading,
+  });
+
+  final bool hasConnections;
+  final bool isLoading;
+}
+
+final class _HomeFeaturePageRequest {
+  const _HomeFeaturePageRequest({
+    required this.context,
+    required this.index,
+    required this.strings,
+    required this.catalog,
+  });
+
+  final BuildContext context;
+  final int index;
+  final AppStrings strings;
+  final _HomeConnectionCatalog catalog;
+}
+
 class _HomeScreenState extends State<HomeScreen> {
   static const int _serverPage = 0;
   static const int _sftpPage = 1;
@@ -184,12 +208,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Stack(
                   children: [
                     _buildAdaptiveShell(
-                      shellContext,
-                      contentSlot,
-                      strings,
-                      useRailNavigation: useRailNavigation,
-                      isDesktopPlatform: isDesktop,
-                      compactKeyboardLayout: compactKeyboardLayout,
+                      _HomeAdaptiveShellRequest(
+                        context: shellContext,
+                        contentSlot: contentSlot,
+                        strings: strings,
+                        layout: _HomeShellLayout(
+                          useRailNavigation: useRailNavigation,
+                          isDesktopPlatform: isDesktop,
+                          compactKeyboardLayout: compactKeyboardLayout,
+                        ),
+                      ),
                     ),
                     if (isBusy)
                       ColoredBox(
@@ -262,23 +290,26 @@ class _HomeScreenState extends State<HomeScreen> {
       active: active,
       builder: (context) => _pageShell(
         _buildFeaturePage(
-          context,
-          index,
-          strings: strings,
-          hasConnections: hasConnections,
-          isLoadingConnections: isLoadingConnections,
+          _HomeFeaturePageRequest(
+            context: context,
+            index: index,
+            strings: strings,
+            catalog: _HomeConnectionCatalog(
+              hasConnections: hasConnections,
+              isLoading: isLoadingConnections,
+            ),
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildFeaturePage(
-    BuildContext context,
-    int index, {
-    required AppStrings strings,
-    required bool hasConnections,
-    required bool isLoadingConnections,
-  }) {
+  Widget _buildFeaturePage(_HomeFeaturePageRequest request) {
+    final context = request.context;
+    final index = request.index;
+    final strings = request.strings;
+    final hasConnections = request.catalog.hasConnections;
+    final isLoadingConnections = request.catalog.isLoading;
     final connectionCatalogUnavailable =
         isLoadingConnections || !hasConnections;
     if (connectionCatalogUnavailable &&

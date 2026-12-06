@@ -169,20 +169,67 @@ class TelemetryRuntime {
   final DriftTelemetryStorage storage;
 }
 
+/// Identity, enrollment, and persistence inputs for [createTelemetryRuntime].
+final class TelemetryRuntimeRequest {
+  const TelemetryRuntimeRequest({
+    required this.identity,
+    required this.enrollment,
+    this.persistence = const TelemetryRuntimePersistence(),
+  });
+
+  final TelemetryRuntimeIdentity identity;
+  final TelemetryRuntimeEnrollment enrollment;
+  final TelemetryRuntimePersistence persistence;
+}
+
+/// Device and build identity used to configure the telemetry client.
+final class TelemetryRuntimeIdentity {
+  const TelemetryRuntimeIdentity({
+    required this.deviceId,
+    required this.relayEndpoint,
+    required this.buildMetadata,
+  });
+
+  final String deviceId;
+  final String relayEndpoint;
+  final AppBuildMetadata buildMetadata;
+}
+
+/// Secure-storage enrollment inputs. Disabled telemetry does not read a secret.
+final class TelemetryRuntimeEnrollment {
+  const TelemetryRuntimeEnrollment({
+    this.secureStorage,
+    this.deviceEnrollmentProvider,
+    this.telemetryEnabled = false,
+  });
+
+  final FlutterSecureStorage? secureStorage;
+  final TelemetryDeviceEnrollmentProvider? deviceEnrollmentProvider;
+  final bool telemetryEnabled;
+}
+
+/// Optional storage and upload-policy overrides for one telemetry runtime.
+final class TelemetryRuntimePersistence {
+  const TelemetryRuntimePersistence({
+    this.storage,
+    this.initialPolicy,
+    this.disableBackgroundPolicyFetch = false,
+  });
+
+  final DriftTelemetryStorage? storage;
+  final TelemetryUploadPolicy? initialPolicy;
+  final bool disableBackgroundPolicyFetch;
+}
+
 /// 从 App Settings 的 deviceId/relayEndpoint 装配遥测客户端。
-Future<TelemetryRuntime> createTelemetryRuntime({
-  required String deviceId,
-  required String relayEndpoint,
-  required AppBuildMetadata buildMetadata,
-  FlutterSecureStorage? secureStorage,
-  TelemetryDeviceEnrollmentProvider? deviceEnrollmentProvider,
-  DriftTelemetryStorage? storage,
-  TelemetryUploadPolicy? initialPolicy,
-  bool disableBackgroundPolicyFetch = false,
-  bool telemetryEnabled = false,
-}) async {
+Future<TelemetryRuntime> createTelemetryRuntime(
+  TelemetryRuntimeRequest request,
+) async {
+  final identity = request.identity;
+  final enrollment = request.enrollment;
+  final persistence = request.persistence;
   final secure =
-      secureStorage ??
+      enrollment.secureStorage ??
       const FlutterSecureStorage(
         mOptions: MacOsOptions(usesDataProtectionKeychain: false),
       );
@@ -191,7 +238,7 @@ Future<TelemetryRuntime> createTelemetryRuntime({
   // 客户端保持关闭，不会因为空密钥而走匿名遥测路径。
   String? enrollmentSecret;
   var secureStorageReadFailed = false;
-  if (telemetryEnabled) {
+  if (enrollment.telemetryEnabled) {
     try {
       enrollmentSecret = await secure.read(key: telemetryDeviceSecretKey);
     } catch (_) {
@@ -200,27 +247,29 @@ Future<TelemetryRuntime> createTelemetryRuntime({
     }
   }
 
-  final driftStorage = storage ?? DriftTelemetryStorage();
+  final driftStorage = persistence.storage ?? DriftTelemetryStorage();
   final client = TelemetryClient(
     config: TelemetryClientConfig(
-      baseUrl: relayEndpoint,
-      deviceId: deviceId,
-      appVersion: buildMetadata.appVersion,
-      buildNumber: buildMetadata.buildNumber,
-      platform: buildMetadata.platform,
-      releaseChannel: buildMetadata.releaseChannel,
+      baseUrl: identity.relayEndpoint,
+      deviceId: identity.deviceId,
+      appVersion: identity.buildMetadata.appVersion,
+      buildNumber: identity.buildMetadata.buildNumber,
+      platform: identity.buildMetadata.platform,
+      releaseChannel: identity.buildMetadata.releaseChannel,
       deviceEnrollmentSecret: enrollmentSecret,
-      telemetryEnabled: telemetryEnabled,
+      telemetryEnabled: enrollment.telemetryEnabled,
       // A secure-storage read failure is an unavailable state, not an empty
       // credential. Never fall back to Relay enrollment/rotation because that
       // would create a new secret while the existing one is inaccessible.
       deviceEnrollmentProvider: secureStorageReadFailed
           ? null
-          : deviceEnrollmentProvider,
-      policyFetchIntervalSeconds: disableBackgroundPolicyFetch ? 0 : 3600,
+          : enrollment.deviceEnrollmentProvider,
+      policyFetchIntervalSeconds: persistence.disableBackgroundPolicyFetch
+          ? 0
+          : 3600,
     ),
     storage: driftStorage,
-    initialPolicy: initialPolicy,
+    initialPolicy: persistence.initialPolicy,
   );
   await client.ready;
 

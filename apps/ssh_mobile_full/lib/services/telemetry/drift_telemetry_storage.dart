@@ -79,6 +79,39 @@ class DriftTelemetryStorage
   /// silently turn tampered values into a different policy during restart
   /// recovery.
   TelemetryUploadPolicy? _decodePersistedPolicy(Map<String, dynamic> json) {
+    if (!_persistedPolicyShapeAccepted(json)) return null;
+    final uploadEnabled = json['uploadEnabled'] as bool;
+    final batchThreshold = json['batchSizeThreshold'] as int;
+    final interval = json['timeIntervalSeconds'] as int;
+    final maxBatch = json['maxBatchSize'] as int;
+    final maxLocal = json['clientMaxLocalRecords'] as int;
+    final typedTriggers = (json['specialTriggers'] as List<dynamic>)
+        .cast<String>();
+    final version = json['policyVersion'] as int;
+    if (!_persistedTriggersAccepted(typedTriggers) ||
+        !_persistedLimitsAccepted(
+          batchThreshold,
+          interval,
+          maxBatch,
+          maxLocal,
+        )) {
+      return null;
+    }
+    // Construct directly after validating every field so durable state is
+    // never silently clamped or rewritten by the permissive JSON parser.
+    final policy = TelemetryUploadPolicy(
+      uploadEnabled: uploadEnabled,
+      batchSizeThreshold: batchThreshold,
+      timeIntervalSeconds: interval,
+      maxBatchSize: maxBatch,
+      clientMaxLocalRecords: maxLocal,
+      specialTriggers: List<String>.unmodifiable(typedTriggers),
+      policyVersion: version,
+    );
+    return _isValidPolicy(policy) ? policy : null;
+  }
+
+  bool _persistedPolicyShapeAccepted(Map<String, dynamic> json) {
     const allowedKeys = {
       'uploadEnabled',
       'batchSizeThreshold',
@@ -95,46 +128,38 @@ class DriftTelemetryStorage
     final maxLocal = json['clientMaxLocalRecords'];
     final triggers = json['specialTriggers'];
     final version = json['policyVersion'];
-    if (json.length != allowedKeys.length ||
-        json.keys.any((key) => !allowedKeys.contains(key)) ||
-        uploadEnabled is! bool ||
-        batchThreshold is! int ||
-        interval is! int ||
-        maxBatch is! int ||
-        maxLocal is! int ||
-        triggers is! List<dynamic> ||
-        triggers.any((trigger) => trigger is! String) ||
-        version is! int ||
-        !TelemetryUploadPolicy.isValidPolicyVersion(version)) {
-      return null;
-    }
-    final typedTriggers = triggers.cast<String>();
-    if (typedTriggers.length != typedTriggers.toSet().length ||
-        !typedTriggers.every(TelemetryUploadPolicy.allowedTriggers.contains)) {
-      return null;
-    }
-    if (batchThreshold < TelemetryUploadPolicy.minBatchSizeThreshold ||
-        batchThreshold > TelemetryUploadPolicy.maxBatchSizeThreshold ||
-        interval < TelemetryUploadPolicy.minTimeIntervalSeconds ||
-        interval > TelemetryUploadPolicy.maxTimeIntervalSeconds ||
-        maxBatch < TelemetryUploadPolicy.minMaxBatchSize ||
-        maxBatch > TelemetryUploadPolicy.maxMaxBatchSize ||
-        maxLocal < TelemetryUploadPolicy.minClientMaxLocalRecords ||
-        maxLocal > TelemetryUploadPolicy.maxClientMaxLocalRecords) {
-      return null;
-    }
-    // Construct directly after validating every field so durable state is
-    // never silently clamped or rewritten by the permissive JSON parser.
-    final policy = TelemetryUploadPolicy(
-      uploadEnabled: uploadEnabled,
-      batchSizeThreshold: batchThreshold,
-      timeIntervalSeconds: interval,
-      maxBatchSize: maxBatch,
-      clientMaxLocalRecords: maxLocal,
-      specialTriggers: List<String>.unmodifiable(typedTriggers),
-      policyVersion: version,
-    );
-    return _isValidPolicy(policy) ? policy : null;
+    return json.length == allowedKeys.length &&
+        json.keys.every(allowedKeys.contains) &&
+        uploadEnabled is bool &&
+        batchThreshold is int &&
+        interval is int &&
+        maxBatch is int &&
+        maxLocal is int &&
+        triggers is List<dynamic> &&
+        triggers.every((trigger) => trigger is String) &&
+        version is int &&
+        TelemetryUploadPolicy.isValidPolicyVersion(version);
+  }
+
+  bool _persistedTriggersAccepted(List<String> triggers) {
+    return triggers.length == triggers.toSet().length &&
+        triggers.every(TelemetryUploadPolicy.allowedTriggers.contains);
+  }
+
+  bool _persistedLimitsAccepted(
+    int batchThreshold,
+    int interval,
+    int maxBatch,
+    int maxLocal,
+  ) {
+    return batchThreshold >= TelemetryUploadPolicy.minBatchSizeThreshold &&
+        batchThreshold <= TelemetryUploadPolicy.maxBatchSizeThreshold &&
+        interval >= TelemetryUploadPolicy.minTimeIntervalSeconds &&
+        interval <= TelemetryUploadPolicy.maxTimeIntervalSeconds &&
+        maxBatch >= TelemetryUploadPolicy.minMaxBatchSize &&
+        maxBatch <= TelemetryUploadPolicy.maxMaxBatchSize &&
+        maxLocal >= TelemetryUploadPolicy.minClientMaxLocalRecords &&
+        maxLocal <= TelemetryUploadPolicy.maxClientMaxLocalRecords;
   }
 
   @override

@@ -156,13 +156,9 @@ final class ServerCatalogService implements AiServerCatalogPort {
   ) => throw StateError('Server catalog capability is not available.');
 
   @override
-  Future<Map<String, dynamic>> updateServerMetadata({
-    required String connectionId,
-    required Map<String, dynamic> changes,
-    ssh_core.SshTargetBinding? approvedTarget,
-    ConnectionConfig? approvedCurrent,
-    ConnectionConfig? approvedCandidate,
-  }) async => _unsupported();
+  Future<Map<String, dynamic>> updateServerMetadata(
+    ServerMetadataUpdateRequest request,
+  ) async => _unsupported();
 
   @override
   Future<Map<String, dynamic>> deleteServer(String connectionId) async =>
@@ -246,13 +242,9 @@ final class _UnavailableClientSystemPort implements AiClientSystemPort {
       _unsupported();
 
   @override
-  Future<Map<String, dynamic>> setAlarm({
-    String? triggerAt,
-    int? delaySeconds,
-    int? delayMinutes,
-    String? label,
-    bool useSystemAlarm = true,
-  }) async => _unsupported();
+  Future<Map<String, dynamic>> setAlarm(
+    ClientSystemAlarmRequest request,
+  ) async => _unsupported();
 
   @override
   Future<Map<String, dynamic>> listAlarms() async => _unsupported();

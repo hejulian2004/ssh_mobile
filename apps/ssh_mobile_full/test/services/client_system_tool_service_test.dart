@@ -1,4 +1,5 @@
 import 'package:cross_file/cross_file.dart';
+import 'package:feature_ai/feature_ai.dart' as ai;
 import 'package:feature_sftp/feature_sftp.dart' show SftpService;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -183,9 +184,11 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
 
     final alarm = await service.setAlarm(
-      delaySeconds: 90,
-      label: '  check later  ',
-      useSystemAlarm: false,
+      const ai.ClientSystemAlarmRequest(
+        schedule: ai.ClientSystemAlarmSchedule(delaySeconds: 90),
+        label: '  check later  ',
+        useSystemAlarm: false,
+      ),
     );
     expect(alarm['alarmId'], startsWith('client_alarm_'));
     expect(alarm['label'], 'check later');
@@ -211,27 +214,43 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
 
     final clockAlarm = await service.setAlarm(
-      triggerAt: '23:59:59',
-      useSystemAlarm: false,
+      const ai.ClientSystemAlarmRequest(
+        schedule: ai.ClientSystemAlarmSchedule(triggerAt: '23:59:59'),
+        useSystemAlarm: false,
+      ),
     );
     expect(clockAlarm['fireAtLocal'], isA<String>());
     await service.cancelAlarm(clockAlarm['alarmId']! as String);
 
     final isoAlarm = await service.setAlarm(
-      triggerAt: DateTime.now()
-          .add(const Duration(minutes: 2))
-          .toIso8601String(),
-      useSystemAlarm: false,
+      ai.ClientSystemAlarmRequest(
+        schedule: ai.ClientSystemAlarmSchedule(
+          triggerAt: DateTime.now()
+              .add(const Duration(minutes: 2))
+              .toIso8601String(),
+        ),
+        useSystemAlarm: false,
+      ),
     );
     expect(isoAlarm['secondsUntilFire'], greaterThan(0));
     await service.cancelAlarm(isoAlarm['alarmId']! as String);
 
     await expectLater(
-      service.setAlarm(triggerAt: 'not-a-time', useSystemAlarm: false),
+      service.setAlarm(
+        const ai.ClientSystemAlarmRequest(
+          schedule: ai.ClientSystemAlarmSchedule(triggerAt: 'not-a-time'),
+          useSystemAlarm: false,
+        ),
+      ),
       throwsA(isA<StateError>()),
     );
     await expectLater(
-      service.setAlarm(delaySeconds: 0, useSystemAlarm: false),
+      service.setAlarm(
+        const ai.ClientSystemAlarmRequest(
+          schedule: ai.ClientSystemAlarmSchedule(delaySeconds: 0),
+          useSystemAlarm: false,
+        ),
+      ),
       throwsA(isA<StateError>()),
     );
   });
@@ -368,8 +387,10 @@ void main() {
       final settings = await service.openAppSettings();
       final permissions = await service.getPermissionStatus();
       final alarm = await service.setAlarm(
-        delaySeconds: 30,
-        label: 'android check',
+        const ai.ClientSystemAlarmRequest(
+          schedule: ai.ClientSystemAlarmSchedule(delaySeconds: 30),
+          label: 'android check',
+        ),
       );
 
       expect(network['supported'], isTrue);

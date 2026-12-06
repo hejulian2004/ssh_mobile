@@ -23,7 +23,14 @@ void main() {
       final telemetry = _Sink();
       logs.addLocalSink(local);
       logs.addSink(telemetry);
-      logs.add('debug', 'legacy operation');
+      logs.add(
+        const AppLogAddRequest(
+          content: AppLogAddContent(
+            level: 'debug',
+            message: 'legacy operation',
+          ),
+        ),
+      );
       logs.log(
         core.LogRecord(
           timestamp: DateTime.utc(2026),

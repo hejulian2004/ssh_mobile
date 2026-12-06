@@ -1,5 +1,41 @@
 part of 'app_log_service.dart';
 
+/// One legacy log write shared by [AppLogServiceDatabaseStore.add] and `_add`.
+final class AppLogAddRequest {
+  const AppLogAddRequest({
+    required this.content,
+    this.source = const AppLogAddSource(),
+    this.structuredRecord,
+  });
+
+  final AppLogAddContent content;
+  final AppLogAddSource source;
+  final app_core.LogRecord? structuredRecord;
+}
+
+/// Level, message, and optional diagnostic payload for one log write.
+final class AppLogAddContent {
+  const AppLogAddContent({
+    required this.level,
+    required this.message,
+    this.stackTrace,
+    this.details,
+  });
+
+  final String level;
+  final String message;
+  final StackTrace? stackTrace;
+  final String? details;
+}
+
+/// Source capture for one log write. Explicit location wins over capture.
+final class AppLogAddSource {
+  const AppLogAddSource({this.captureSource = true, this.sourceLocation});
+
+  final bool captureSource;
+  final String? sourceLocation;
+}
+
 /// AppLogService 的数据库和内存变更适配层。
 ///
 /// 该扩展与 AppLogService 处于同一 library，可以访问其私有状态；把
@@ -268,31 +304,16 @@ extension AppLogServiceDatabaseStore on AppLogService {
   }
 
   /// 添加日志到有界内存缓冲，并异步转发到磁盘和数据库。
-  void add(
-    String level,
-    String message, {
-    StackTrace? stackTrace,
-    String? details,
-    bool captureSource = true,
-    String? sourceLocation,
-  }) => _add(
-    level,
-    message,
-    stackTrace: stackTrace,
-    details: details,
-    captureSource: captureSource,
-    sourceLocation: sourceLocation,
-  );
+  void add(AppLogAddRequest request) => _add(request);
 
-  void _add(
-    String level,
-    String message, {
-    StackTrace? stackTrace,
-    String? details,
-    bool captureSource = true,
-    String? sourceLocation,
-    app_core.LogRecord? structuredRecord,
-  }) {
+  void _add(AppLogAddRequest request) {
+    final level = request.content.level;
+    final message = request.content.message;
+    final stackTrace = request.content.stackTrace;
+    final details = request.content.details;
+    final captureSource = request.source.captureSource;
+    final sourceLocation = request.source.sourceLocation;
+    final structuredRecord = request.structuredRecord;
     final safeMessage = _redact(message);
     final safeDetails = details == null ? null : _redact(details);
     final safeStackTrace = stackTrace == null

@@ -216,20 +216,28 @@ void main() {
       final database = TelemetryDatabase(executor: NativeDatabase.memory());
       final storage = DriftTelemetryStorage(database: database);
       final runtime = await createTelemetryRuntime(
-        deviceId: 'device-a',
-        relayEndpoint: 'https://relay.example.test',
-        buildMetadata: const AppBuildMetadata(
-          appVersion: '1.0.0',
-          buildNumber: '1',
-          platform: 'linux',
-          releaseChannel: 'test',
-          deviceModel: 'test-device',
+        TelemetryRuntimeRequest(
+          identity: const TelemetryRuntimeIdentity(
+            deviceId: 'device-a',
+            relayEndpoint: 'https://relay.example.test',
+            buildMetadata: AppBuildMetadata(
+              appVersion: '1.0.0',
+              buildNumber: '1',
+              platform: 'linux',
+              releaseChannel: 'test',
+              deviceModel: 'test-device',
+            ),
+          ),
+          enrollment: TelemetryRuntimeEnrollment(
+            secureStorage: secureStorage,
+            deviceEnrollmentProvider: provider,
+            telemetryEnabled: true,
+          ),
+          persistence: TelemetryRuntimePersistence(
+            storage: storage,
+            disableBackgroundPolicyFetch: true,
+          ),
         ),
-        secureStorage: secureStorage,
-        deviceEnrollmentProvider: provider,
-        storage: storage,
-        telemetryEnabled: true,
-        disableBackgroundPolicyFetch: true,
       );
       addTearDown(runtime.client.dispose);
 

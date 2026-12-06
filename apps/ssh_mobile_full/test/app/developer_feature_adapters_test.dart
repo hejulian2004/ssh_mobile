@@ -66,10 +66,16 @@ void main() {
       log.clear();
       for (final level in AppLogLevel.values) {
         log.add(
-          level.name,
-          'message ${level.name}',
-          captureSource: false,
-          sourceLocation: 'developer_feature_adapters_test.dart',
+          AppLogAddRequest(
+            content: AppLogAddContent(
+              level: level.name,
+              message: 'message ${level.name}',
+            ),
+            source: const AppLogAddSource(
+              captureSource: false,
+              sourceLocation: 'developer_feature_adapters_test.dart',
+            ),
+          ),
         );
       }
       addTearDown(() async {

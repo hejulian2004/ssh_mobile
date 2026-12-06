@@ -52,12 +52,18 @@ extension _AppRuntimeFactoryTelemetry on _AppRuntimeFactoryContext {
       }
     }
     final telemetryRuntime = await createTelemetryRuntime(
-      deviceId: appSettings.lanDeviceId,
-      relayEndpoint: appSettings.relayEndpoint,
-      buildMetadata: telemetryBuildMetadata,
-      deviceEnrollmentProvider: telemetryEnrollmentProvider,
-      storage: telemetryStorage,
-      telemetryEnabled: telemetryEnabled,
+      TelemetryRuntimeRequest(
+        identity: TelemetryRuntimeIdentity(
+          deviceId: appSettings.lanDeviceId,
+          relayEndpoint: appSettings.relayEndpoint,
+          buildMetadata: telemetryBuildMetadata,
+        ),
+        enrollment: TelemetryRuntimeEnrollment(
+          deviceEnrollmentProvider: telemetryEnrollmentProvider,
+          telemetryEnabled: telemetryEnabled,
+        ),
+        persistence: TelemetryRuntimePersistence(storage: telemetryStorage),
+      ),
     );
     telemetryClient = telemetryRuntime.client;
     cleanup.add(telemetryClient.dispose, priority: _CleanupPriority.module);

@@ -45,37 +45,41 @@ Future<SystemPowerConfirmationToken?> confirmSystemPowerAction(
 
   final typedConfirmed = await TypedConfirmDialog.show(
     context,
-    title: isEnglish ? 'Type confirmation text' : '输入确认文本',
-    content: isEnglish
-        ? 'Type "$requiredText" to continue.'
-        : '请输入“$requiredText”以继续。',
+    ConfirmDialogCopy(
+      title: isEnglish ? 'Type confirmation text' : '输入确认文本',
+      content: isEnglish
+          ? 'Type "$requiredText" to continue.'
+          : '请输入“$requiredText”以继续。',
+      cancelLabel: cancelLabel,
+      confirmLabel: confirmLabel,
+    ),
     requiredText: requiredText,
-    cancelLabel: cancelLabel,
-    confirmLabel: confirmLabel,
   );
   if (!typedConfirmed || !context.mounted) return null;
 
   final countdownConfirmed = await CountdownConfirmDialog.show(
     context,
-    title: switch (action) {
-      SystemPowerAction.reboot =>
-        isEnglish ? 'Final reboot confirmation' : '最终确认重启',
-      SystemPowerAction.shutdown =>
-        isEnglish ? 'Final shutdown confirmation' : '最终确认关机',
-    },
-    content: switch (action) {
-      SystemPowerAction.reboot =>
-        isEnglish
-            ? 'You can confirm the reboot after the countdown finishes.'
-            : '倒计时结束后才能确认执行重启。',
-      SystemPowerAction.shutdown =>
-        isEnglish
-            ? 'You can confirm the shutdown after the countdown finishes.'
-            : '倒计时结束后才能确认执行关机。',
-    },
+    ConfirmDialogCopy(
+      title: switch (action) {
+        SystemPowerAction.reboot =>
+          isEnglish ? 'Final reboot confirmation' : '最终确认重启',
+        SystemPowerAction.shutdown =>
+          isEnglish ? 'Final shutdown confirmation' : '最终确认关机',
+      },
+      content: switch (action) {
+        SystemPowerAction.reboot =>
+          isEnglish
+              ? 'You can confirm the reboot after the countdown finishes.'
+              : '倒计时结束后才能确认执行重启。',
+        SystemPowerAction.shutdown =>
+          isEnglish
+              ? 'You can confirm the shutdown after the countdown finishes.'
+              : '倒计时结束后才能确认执行关机。',
+      },
+      cancelLabel: cancelLabel,
+      confirmLabel: confirmLabel,
+    ),
     seconds: 10,
-    cancelLabel: cancelLabel,
-    confirmLabel: confirmLabel,
   );
 
   if (!countdownConfirmed) return null;

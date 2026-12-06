@@ -292,7 +292,17 @@ final class AppScreenShareMediaCoordinator {
         attachCompleted = true;
         ownsPreparation = false;
         _ensureCurrentOperation(epoch, operationId, realtimeId, generation);
-        _monitor(endpoint, epoch, operationId, realtimeId, generation);
+        _monitor(
+          _ScreenShareMediaMonitorRequest(
+            endpoint: endpoint,
+            epoch: epoch,
+            operation: _ScreenShareMediaOperationIdentity(
+              operationId: operationId,
+              realtimeId: realtimeId,
+              generation: generation,
+            ),
+          ),
+        );
       } catch (_) {
         await _releaseCurrentEndpoint();
         rethrow;
@@ -342,7 +352,17 @@ final class AppScreenShareMediaCoordinator {
     try {
       _remoteSurface = await mediaSession.attachRemoteVideoSurface(endpoint);
       _ensureCurrentOperation(epoch, operationId, realtimeId, generation);
-      _monitor(endpoint, epoch, operationId, realtimeId, generation);
+      _monitor(
+        _ScreenShareMediaMonitorRequest(
+          endpoint: endpoint,
+          epoch: epoch,
+          operation: _ScreenShareMediaOperationIdentity(
+            operationId: operationId,
+            realtimeId: realtimeId,
+            generation: generation,
+          ),
+        ),
+      );
     } catch (_) {
       await _releaseCurrentEndpoint();
       rethrow;
@@ -402,13 +422,12 @@ final class AppScreenShareMediaCoordinator {
     }
   }
 
-  void _monitor(
-    RealtimeMediaEndpoint endpoint,
-    int epoch,
-    String operationId,
-    String realtimeId,
-    int generation,
-  ) {
+  void _monitor(_ScreenShareMediaMonitorRequest request) {
+    final endpoint = request.endpoint;
+    final epoch = request.epoch;
+    final operationId = request.operation.operationId;
+    final realtimeId = request.operation.realtimeId;
+    final generation = request.operation.generation;
     _mediaMonitor?.dispose();
     _mediaMonitor = AppScreenShareMediaMonitor(
       logger: resources.logger,
@@ -507,4 +526,28 @@ final class AppScreenShareMediaCoordinator {
       );
     }
   }
+}
+
+final class _ScreenShareMediaOperationIdentity {
+  const _ScreenShareMediaOperationIdentity({
+    required this.operationId,
+    required this.realtimeId,
+    required this.generation,
+  });
+
+  final String operationId;
+  final String realtimeId;
+  final int generation;
+}
+
+final class _ScreenShareMediaMonitorRequest {
+  const _ScreenShareMediaMonitorRequest({
+    required this.endpoint,
+    required this.epoch,
+    required this.operation,
+  });
+
+  final RealtimeMediaEndpoint endpoint;
+  final int epoch;
+  final _ScreenShareMediaOperationIdentity operation;
 }

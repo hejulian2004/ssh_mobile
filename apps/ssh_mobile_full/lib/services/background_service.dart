@@ -434,6 +434,157 @@ BackgroundReconnectDecision decideBackgroundUnexpectedDisconnect({
 void sshBackgroundServiceEntryPoint(ServiceInstance service) =>
     _BackgroundSshRuntime(service).start();
 
+final class _BackgroundConnectionRef {
+  const _BackgroundConnectionRef({this.connectionId, this.connectionName});
+
+  final String? connectionId;
+  final String? connectionName;
+}
+
+final class _BackgroundStateEvent {
+  const _BackgroundStateEvent({
+    required this.state,
+    required this.sessionId,
+    required this.connection,
+    this.message,
+  });
+
+  final String state;
+  final String sessionId;
+  final _BackgroundConnectionRef connection;
+  final String? message;
+}
+
+final class _BackgroundCloseRequest {
+  const _BackgroundCloseRequest({
+    this.notify = true,
+    this.message,
+    this.destroyTmux = false,
+    this.cancelPending = true,
+  });
+
+  final bool notify;
+  final String? message;
+  final bool destroyTmux;
+  final bool cancelPending;
+}
+
+final class _BackgroundConnectIdentity {
+  const _BackgroundConnectIdentity({
+    required this.sessionId,
+    required this.connectionId,
+    required this.name,
+    required this.showServerName,
+  });
+
+  final String sessionId;
+  final String? connectionId;
+  final String name;
+  final bool showServerName;
+}
+
+final class _BackgroundEndpoint {
+  const _BackgroundEndpoint({
+    required this.host,
+    required this.port,
+    required this.peerId,
+  });
+
+  final String host;
+  final int port;
+  final String? peerId;
+}
+
+final class _BackgroundAuthMaterial {
+  const _BackgroundAuthMaterial({
+    required this.username,
+    required this.authMethod,
+    required this.password,
+    required this.privateKey,
+  });
+
+  final String username;
+  final String authMethod;
+  final String? password;
+  final String? privateKey;
+}
+
+final class _BackgroundHostKeyMaterial {
+  const _BackgroundHostKeyMaterial({
+    required this.fingerprint,
+    required this.algorithm,
+    required this.trustedAt,
+  });
+
+  final String? fingerprint;
+  final String? algorithm;
+  final DateTime? trustedAt;
+}
+
+final class _BackgroundTargetMaterial {
+  const _BackgroundTargetMaterial({
+    required this.endpoint,
+    required this.auth,
+    required this.hostKey,
+  });
+
+  final _BackgroundEndpoint endpoint;
+  final _BackgroundAuthMaterial auth;
+  final _BackgroundHostKeyMaterial hostKey;
+}
+
+final class _BackgroundTerminalSize {
+  const _BackgroundTerminalSize({required this.width, required this.height});
+
+  final int width;
+  final int height;
+}
+
+final class _BackgroundTmuxRequest {
+  const _BackgroundTmuxRequest({
+    required this.launchMode,
+    required this.sessionName,
+    required this.autoDeleteSeconds,
+  });
+
+  final String launchMode;
+  final String sessionName;
+  final int autoDeleteSeconds;
+}
+
+final class _BackgroundSessionMaterial {
+  const _BackgroundSessionMaterial({
+    required this.terminal,
+    required this.keepAliveSeconds,
+    required this.tmux,
+    required this.raw,
+  });
+
+  final _BackgroundTerminalSize terminal;
+  final int keepAliveSeconds;
+  final _BackgroundTmuxRequest tmux;
+  final Map<String, dynamic> raw;
+}
+
+final class _BackgroundConnectRequest {
+  const _BackgroundConnectRequest({
+    required this.identity,
+    required this.target,
+    required this.session,
+  });
+
+  final _BackgroundConnectIdentity identity;
+  final _BackgroundTargetMaterial target;
+  final _BackgroundSessionMaterial session;
+}
+
+final class _BackgroundConnectAttempt {
+  const _BackgroundConnectAttempt({required this.owner, required this.token});
+
+  final SshConnectionAttemptOwner owner;
+  final int token;
+}
+
 /// 后台 isolate 的 SSH session、事件订阅、tmux 和 keepalive 生命周期 Owner。
 ///
 /// UI isolate 的 [BackgroundServiceManager] 只负责平台前台服务和电源资源；本类
@@ -490,24 +641,20 @@ final class _BackgroundSshRuntime {
     }
   }
 
-  void emitState(
-    String state, {
-    required String sessionId,
-    String? message,
-    String? connectionId,
-    String? connectionName,
-  }) {
+  void emitState(_BackgroundStateEvent event) {
+    final connectionName = event.connection.connectionName;
+    final connectionId = event.connection.connectionId;
     emitLog(
       'service',
-      'SSH state: $state',
+      'SSH state: ${event.state}',
       details:
-          'sessionId=$sessionId connection=${connectionName ?? connectionId ?? ''}'
-          '${message == null ? '' : ' message=$message'}',
+          'sessionId=${event.sessionId} connection=${connectionName ?? connectionId ?? ''}'
+          '${event.message == null ? '' : ' message=${event.message}'}',
     );
     service.invoke('sshStateChanged', {
-      'sessionId': sessionId,
-      'state': state,
-      'message': ?message,
+      'sessionId': event.sessionId,
+      'state': event.state,
+      'message': ?event.message,
       'connectionId': ?connectionId,
       'connectionName': ?connectionName,
     });
@@ -527,22 +674,19 @@ final class _BackgroundSshRuntime {
   }
 
   Future<void> closeSsh(
-    String sessionId, {
-    bool notify = true,
-    String? message,
-    bool destroyTmux = false,
-    bool cancelPending = true,
-  }) async {
-    if (cancelPending) _connectGate.cancel(sessionId);
+    String sessionId, [
+    _BackgroundCloseRequest request = const _BackgroundCloseRequest(),
+  ]) async {
+    if (request.cancelPending) _connectGate.cancel(sessionId);
     final session = sessions.remove(sessionId);
     if (session == null) return;
     emitLog(
       'service',
       'Closing SSH session',
       details:
-          'sessionId=$sessionId notify=$notify destroyTmux=$destroyTmux mode=${session.launchMode}',
+          'sessionId=$sessionId notify=${request.notify} destroyTmux=${request.destroyTmux} mode=${session.launchMode}',
     );
-    if (destroyTmux) {
+    if (request.destroyTmux) {
       await session.killTmuxSession();
     }
     try {
@@ -554,13 +698,17 @@ final class _BackgroundSshRuntime {
         details: 'sessionId=$sessionId error=$error',
       );
     }
-    if (notify) {
+    if (request.notify) {
       emitState(
-        'disconnected',
-        sessionId: sessionId,
-        message: message ?? 'Connection closed',
-        connectionId: session.connectionId,
-        connectionName: session.connectionName,
+        _BackgroundStateEvent(
+          state: 'disconnected',
+          sessionId: sessionId,
+          message: request.message ?? 'Connection closed',
+          connection: _BackgroundConnectionRef(
+            connectionId: session.connectionId,
+            connectionName: session.connectionName,
+          ),
+        ),
       );
       setNotification(notificationSummary());
     }
@@ -576,7 +724,10 @@ final class _BackgroundSshRuntime {
       details: 'count=${ids.length} notify=$notify',
     );
     for (final sessionId in ids) {
-      await closeSsh(sessionId, notify: notify, destroyTmux: destroyTmux);
+      await closeSsh(
+        sessionId,
+        _BackgroundCloseRequest(notify: notify, destroyTmux: destroyTmux),
+      );
     }
     await Future.wait<void>(_connectOperations.toList(growable: false));
     setNotification('SSH service is running');
@@ -603,7 +754,10 @@ final class _BackgroundSshRuntime {
       );
     }
 
-    await closeSsh(runtime.sessionId, message: decision.message);
+    await closeSsh(
+      runtime.sessionId,
+      _BackgroundCloseRequest(message: decision.message),
+    );
   }
 
   String sanitizeTmuxSessionName(String name) {
@@ -672,308 +826,495 @@ final class _BackgroundSshRuntime {
 
   Future<void> connectSsh(Map<String, dynamic> data) async {
     if (_stopping) return;
+    final sessionId = _requiredSessionId(data);
+    if (sessionId == null) return;
+    final connectToken = _connectGate.begin(sessionId);
+    final owner = SshConnectionAttemptOwner();
+    final identity = _readBackgroundIdentity(data, sessionId);
+    try {
+      await _announceBackgroundConnecting(identity, data, connectToken);
+      final request = _readBackgroundConnect(identity, data);
+      final client = await _openBackgroundClient(request, owner, connectToken);
+      await _authenticateBackgroundClient(client, request, owner, connectToken);
+      final shell = await _openBackgroundShell(
+        client,
+        request,
+        owner,
+        connectToken,
+      );
+      _activateBackgroundRuntime(
+        request,
+        client,
+        shell,
+        _BackgroundConnectAttempt(owner: owner, token: connectToken),
+      );
+      _announceBackgroundConnected(request);
+    } on _SupersededSshConnection {
+      _logSupersededBackgroundConnect(identity);
+    } catch (e) {
+      await _failBackgroundConnect(identity, connectToken, e);
+    } finally {
+      await _releaseBackgroundConnectAttempt(owner, sessionId, connectToken);
+    }
+  }
+
+  String? _requiredSessionId(Map<String, dynamic> data) {
     final rawSessionId = data['sessionId'];
     if (rawSessionId is! String || rawSessionId.isEmpty) {
       emitLog('warning', 'Ignoring sshConnect without sessionId');
-      return;
+      return null;
     }
-    final sessionId = rawSessionId;
-    final connectToken = _connectGate.begin(sessionId);
-    final owner = SshConnectionAttemptOwner();
-    final connectionId = data['id'] is String ? data['id'] as String : null;
-    final name = data['name'] is String ? data['name'] as String : 'server';
-    final showServerNameInNotification =
-        data['showServerNameInNotification'] == true;
+    return rawSessionId;
+  }
 
-    try {
-      await closeSsh(sessionId, notify: false, cancelPending: false);
-      _ensureConnectCurrent(sessionId, connectToken);
-      emitState(
-        'connecting',
-        sessionId: sessionId,
-        connectionId: connectionId,
-        connectionName: name,
-      );
-      setNotification(
-        showServerNameInNotification
-            ? 'Connecting to $name...'
-            : 'Connecting...',
-      );
-      emitLog(
-        'service',
-        'Connecting SSH socket',
-        details: 'sessionId=$sessionId host=${data['host']}:${data['port']}',
-      );
+  _BackgroundConnectIdentity _readBackgroundIdentity(
+    Map<String, dynamic> data,
+    String sessionId,
+  ) {
+    return _BackgroundConnectIdentity(
+      sessionId: sessionId,
+      connectionId: data['id'] is String ? data['id'] as String : null,
+      name: data['name'] is String ? data['name'] as String : 'server',
+      showServerName: data['showServerNameInNotification'] == true,
+    );
+  }
 
-      final host = data['host'] as String;
-      final port = (data['port'] as num?)?.toInt() ?? 22;
-      final username = data['username'] as String;
-      final authMethod = data['authMethod'] as String? ?? 'password';
-      final password = data['password'] as String?;
-      final privateKey = data['privateKey'] as String?;
-      final width = (data['terminalWidth'] as num?)?.toInt() ?? 80;
-      final height = (data['terminalHeight'] as num?)?.toInt() ?? 24;
-      final keepAliveSeconds =
-          (data['keepAliveInterval'] as num?)?.toInt() ?? 3;
-      final launchMode = data['launchMode'] as String? ?? 'ssh';
-      final tmuxSessionName = sanitizeTmuxSessionName(
+  _BackgroundConnectRequest _readBackgroundConnect(
+    _BackgroundConnectIdentity identity,
+    Map<String, dynamic> data,
+  ) {
+    return _BackgroundConnectRequest(
+      identity: identity,
+      target: _readBackgroundTarget(data),
+      session: _readBackgroundSession(data, identity.name),
+    );
+  }
+
+  _BackgroundTargetMaterial _readBackgroundTarget(Map<String, dynamic> data) {
+    return _BackgroundTargetMaterial(
+      endpoint: _readBackgroundEndpoint(data),
+      auth: _readBackgroundAuth(data),
+      hostKey: _readBackgroundHostKey(data),
+    );
+  }
+
+  _BackgroundEndpoint _readBackgroundEndpoint(Map<String, dynamic> data) {
+    return _BackgroundEndpoint(
+      host: data['host'] as String,
+      port: (data['port'] as num?)?.toInt() ?? 22,
+      peerId: data['peerId'] as String?,
+    );
+  }
+
+  _BackgroundAuthMaterial _readBackgroundAuth(Map<String, dynamic> data) {
+    return _BackgroundAuthMaterial(
+      username: data['username'] as String,
+      authMethod: data['authMethod'] as String? ?? 'password',
+      password: data['password'] as String?,
+      privateKey: data['privateKey'] as String?,
+    );
+  }
+
+  _BackgroundHostKeyMaterial _readBackgroundHostKey(Map<String, dynamic> data) {
+    return _BackgroundHostKeyMaterial(
+      fingerprint: data['hostKeyFingerprint'] as String?,
+      algorithm: data['hostKeyAlgorithm'] as String?,
+      trustedAt: DateTime.tryParse(data['hostKeyTrustedAt'] as String? ?? ''),
+    );
+  }
+
+  _BackgroundSessionMaterial _readBackgroundSession(
+    Map<String, dynamic> data,
+    String name,
+  ) {
+    return _BackgroundSessionMaterial(
+      terminal: _readBackgroundTerminal(data),
+      keepAliveSeconds: (data['keepAliveInterval'] as num?)?.toInt() ?? 3,
+      tmux: _readBackgroundTmux(data, name),
+      raw: data,
+    );
+  }
+
+  _BackgroundTerminalSize _readBackgroundTerminal(Map<String, dynamic> data) {
+    return _BackgroundTerminalSize(
+      width: (data['terminalWidth'] as num?)?.toInt() ?? 80,
+      height: (data['terminalHeight'] as num?)?.toInt() ?? 24,
+    );
+  }
+
+  _BackgroundTmuxRequest _readBackgroundTmux(
+    Map<String, dynamic> data,
+    String name,
+  ) {
+    return _BackgroundTmuxRequest(
+      launchMode: data['launchMode'] as String? ?? 'ssh',
+      sessionName: sanitizeTmuxSessionName(
         data['tmuxSessionName'] as String? ?? name,
-      );
-      final tmuxAutoDeleteSeconds =
+      ),
+      autoDeleteSeconds:
           ((data['tmuxAutoDeleteSeconds'] as num?)?.toInt() ?? 600).clamp(
             30,
             86400,
-          );
-      final peerId = data['peerId'] as String?;
-      final config = ConnectionConfig(
-        id: connectionId ?? sessionId,
-        name: name,
-        host: host,
-        port: port,
-        username: username,
-        authMethod: AuthMethod.fromName(authMethod),
-        hostKeyFingerprint: data['hostKeyFingerprint'] as String?,
-        hostKeyAlgorithm: data['hostKeyAlgorithm'] as String?,
-        hostKeyTrustedAt: DateTime.tryParse(
-          data['hostKeyTrustedAt'] as String? ?? '',
-        ),
-      );
-      final credentials = SshCredentials(
-        password: password,
-        privateKey: privateKey,
-      );
-      // The background isolate does not go through
-      // SshClientFactory.connectClient when it constructs the client itself.
-      // Keep the same fail-closed credential contract before opening a socket
-      // or invoking a test seam.
-      SshClientFactory.validateAuthSecrets(
+          ),
+    );
+  }
+
+  Future<void> _announceBackgroundConnecting(
+    _BackgroundConnectIdentity identity,
+    Map<String, dynamic> data,
+    int connectToken,
+  ) async {
+    await closeSsh(
+      identity.sessionId,
+      const _BackgroundCloseRequest(notify: false, cancelPending: false),
+    );
+    _ensureConnectCurrent(identity.sessionId, connectToken);
+    _emitIdentityState('connecting', identity);
+    setNotification(
+      identity.showServerName
+          ? 'Connecting to ${identity.name}...'
+          : 'Connecting...',
+    );
+    emitLog(
+      'service',
+      'Connecting SSH socket',
+      details:
+          'sessionId=${identity.sessionId} host=${data['host']}:${data['port']}',
+    );
+  }
+
+  Future<SSHClient> _openBackgroundClient(
+    _BackgroundConnectRequest request,
+    SshConnectionAttemptOwner owner,
+    int connectToken,
+  ) async {
+    final config = _backgroundConnectionConfig(request);
+    final credentials = _backgroundCredentials(request);
+    // The background isolate does not go through
+    // SshClientFactory.connectClient when it constructs the client itself.
+    // Keep the same fail-closed credential contract before opening a socket
+    // or invoking a test seam.
+    SshClientFactory.validateAuthSecrets(
+      config: config,
+      password: credentials.password,
+      privateKey: credentials.privateKey,
+    );
+    final sessionFactory = _sessionFactory;
+    if (sessionFactory != null) {
+      return await sessionFactory(request.session.raw);
+    }
+    final endpoint = request.target.endpoint;
+    final socket = await _openBackgroundSshSocket(
+      host: endpoint.host,
+      port: endpoint.port,
+      peerId: endpoint.peerId,
+    );
+    owner.ownSocket(socket.destroy);
+    _ensureConnectCurrent(request.identity.sessionId, connectToken);
+    emitLog(
+      'service',
+      'SSH socket connected',
+      details:
+          'sessionId=${request.identity.sessionId} host=${endpoint.host}:${endpoint.port}',
+    );
+    final hostKeyPolicy = SshHostKeyPolicy();
+    final identities = await SshClientFactory.identitiesFor(
+      config,
+      credentials,
+    );
+    _ensureConnectCurrent(request.identity.sessionId, connectToken);
+    final authOptions = SshClientFactory.buildAuthOptions(
+      config: config,
+      credentials: credentials,
+      identities: identities,
+    );
+    return SSHClient(
+      socket,
+      username: request.target.auth.username,
+      onVerifyHostKey: (algorithm, fingerprint) => hostKeyPolicy.verifyHostKey(
         config: config,
-        password: credentials.password,
-        privateKey: credentials.privateKey,
-      );
-      late final SSHClient client;
-      final sessionFactory = _sessionFactory;
-      if (sessionFactory != null) {
-        client = await sessionFactory(data);
-      } else {
-        final socket = await _openBackgroundSshSocket(
-          host: host,
-          port: port,
-          peerId: peerId,
-        );
-        owner.ownSocket(socket.destroy);
-        _ensureConnectCurrent(sessionId, connectToken);
-        emitLog(
-          'service',
-          'SSH socket connected',
-          details: 'sessionId=$sessionId host=$host:$port',
-        );
+        algorithm: algorithm,
+        md5Fingerprint: fingerprint,
+      ),
+      identities: authOptions.identities,
+      onPasswordRequest: authOptions.onPasswordRequest,
+      onUserInfoRequest: authOptions.onUserInfoRequest,
+    );
+  }
 
-        final hostKeyPolicy = SshHostKeyPolicy();
+  ConnectionConfig _backgroundConnectionConfig(
+    _BackgroundConnectRequest request,
+  ) {
+    final identity = request.identity;
+    final endpoint = request.target.endpoint;
+    final auth = request.target.auth;
+    final hostKey = request.target.hostKey;
+    return ConnectionConfig(
+      id: identity.connectionId ?? identity.sessionId,
+      name: identity.name,
+      host: endpoint.host,
+      port: endpoint.port,
+      username: auth.username,
+      authMethod: AuthMethod.fromName(auth.authMethod),
+      hostKeyFingerprint: hostKey.fingerprint,
+      hostKeyAlgorithm: hostKey.algorithm,
+      hostKeyTrustedAt: hostKey.trustedAt,
+    );
+  }
 
-        final identities = await SshClientFactory.identitiesFor(
-          config,
-          credentials,
-        );
-        _ensureConnectCurrent(sessionId, connectToken);
+  SshCredentials _backgroundCredentials(_BackgroundConnectRequest request) {
+    final auth = request.target.auth;
+    return SshCredentials(password: auth.password, privateKey: auth.privateKey);
+  }
 
-        final authOptions = SshClientFactory.buildAuthOptions(
-          config: config,
-          credentials: credentials,
-          identities: identities,
-        );
+  Future<void> _authenticateBackgroundClient(
+    SSHClient client,
+    _BackgroundConnectRequest request,
+    SshConnectionAttemptOwner owner,
+    int connectToken,
+  ) async {
+    owner.ownClient(client.close);
+    await client.authenticated.timeout(const Duration(seconds: 15));
+    _ensureConnectCurrent(request.identity.sessionId, connectToken);
+    if (request.session.tmux.launchMode != 'tmux') return;
+    await ensureTmuxInstalled(client: client);
+    _ensureConnectCurrent(request.identity.sessionId, connectToken);
+    emitLog(
+      'service',
+      'tmux available',
+      details:
+          'sessionId=${request.identity.sessionId} tmux=${request.session.tmux.sessionName}',
+    );
+  }
 
-        client = SSHClient(
-          socket,
-          username: username,
-          onVerifyHostKey: (algorithm, fingerprint) =>
-              hostKeyPolicy.verifyHostKey(
-                config: config,
-                algorithm: algorithm,
-                md5Fingerprint: fingerprint,
-              ),
-          identities: authOptions.identities,
-          onPasswordRequest: authOptions.onPasswordRequest,
-          onUserInfoRequest: authOptions.onUserInfoRequest,
-        );
-      }
-      owner.ownClient(client.close);
+  Future<SSHSession> _openBackgroundShell(
+    SSHClient client,
+    _BackgroundConnectRequest request,
+    SshConnectionAttemptOwner owner,
+    int connectToken,
+  ) async {
+    final terminal = request.session.terminal;
+    final shell = await client
+        .shell(
+          pty: SSHPtyConfig(
+            width: terminal.width,
+            height: terminal.height,
+            type: 'xterm-256color',
+          ),
+        )
+        .timeout(const Duration(seconds: 15));
+    owner.ownShell(shell.close);
+    _ensureConnectCurrent(request.identity.sessionId, connectToken);
+    emitLog(
+      'service',
+      'SSH shell opened',
+      details:
+          'sessionId=${request.identity.sessionId} size=${terminal.width}x${terminal.height} mode=${request.session.tmux.launchMode}',
+    );
+    return shell;
+  }
 
-      await client.authenticated.timeout(const Duration(seconds: 15));
-      _ensureConnectCurrent(sessionId, connectToken);
+  void _activateBackgroundRuntime(
+    _BackgroundConnectRequest request,
+    SSHClient client,
+    SSHSession shell,
+    _BackgroundConnectAttempt attempt,
+  ) {
+    final identity = request.identity;
+    final tmux = request.session.tmux;
+    final runtime = _BackgroundSshSession(
+      sessionId: identity.sessionId,
+      connectionId: identity.connectionId,
+      connectionName: identity.name,
+      tmuxSessionName: _backgroundTmuxName(tmux),
+      tmuxAutoDeleteSeconds: tmux.autoDeleteSeconds,
+      launchMode: tmux.launchMode,
+      showServerNameInNotification: identity.showServerName,
+      reconnectData: sanitizeBackgroundReconnectData(request.session.raw),
+      client: client,
+      shell: shell,
+    );
+    attempt.owner.ownRuntime(runtime.close);
+    _listenBackgroundShell(runtime, shell);
+    _attachBackgroundTmux(shell, identity.sessionId, tmux);
+    _startBackgroundKeepAlive(runtime, request.session.keepAliveSeconds);
+    _ensureConnectCurrent(identity.sessionId, attempt.token);
+    sessions[identity.sessionId] = runtime;
+    attempt.owner.commit();
+  }
 
-      if (launchMode == 'tmux') {
-        await ensureTmuxInstalled(client: client);
-        _ensureConnectCurrent(sessionId, connectToken);
-        emitLog(
-          'service',
-          'tmux available',
-          details: 'sessionId=$sessionId tmux=$tmuxSessionName',
-        );
-      }
+  String? _backgroundTmuxName(_BackgroundTmuxRequest tmux) {
+    if (tmux.launchMode != 'tmux') return null;
+    return tmux.sessionName;
+  }
 
-      final shell = await client
-          .shell(
-            pty: SSHPtyConfig(
-              width: width,
-              height: height,
-              type: 'xterm-256color',
-            ),
-          )
-          .timeout(const Duration(seconds: 15));
-      owner.ownShell(shell.close);
-      _ensureConnectCurrent(sessionId, connectToken);
-      emitLog(
-        'service',
-        'SSH shell opened',
-        details: 'sessionId=$sessionId size=${width}x$height mode=$launchMode',
-      );
-
-      final runtime = _BackgroundSshSession(
-        sessionId: sessionId,
-        connectionId: connectionId,
-        connectionName: name,
-        tmuxSessionName: launchMode == 'tmux' ? tmuxSessionName : null,
-        tmuxAutoDeleteSeconds: tmuxAutoDeleteSeconds,
-        launchMode: launchMode,
-        showServerNameInNotification: showServerNameInNotification,
-        reconnectData: sanitizeBackgroundReconnectData(data),
-        client: client,
-        shell: shell,
-      );
-      owner.ownRuntime(runtime.close);
-
-      runtime.stdoutSub = shell.stdout.listen(
-        (bytes) {
-          service.invoke('sshDataReceived', {
-            'sessionId': sessionId,
-            'data': utf8.decode(bytes, allowMalformed: true),
-          });
-        },
-        onError: (Object error) {
-          emitLog(
-            'error',
-            'SSH stdout stream error',
-            details: 'sessionId=$sessionId error=$error',
-          );
-          unawaited(handleUnexpectedDisconnect(runtime, error.toString()));
-        },
-        onDone: () {
-          emitLog(
-            'service',
-            'SSH stdout stream closed',
-            details: 'sessionId=$sessionId',
-          );
-          unawaited(handleUnexpectedDisconnect(runtime, 'stdout closed'));
-        },
-      );
-
-      runtime.stderrSub = shell.stderr.listen((bytes) {
+  void _listenBackgroundShell(_BackgroundSshSession runtime, SSHSession shell) {
+    final sessionId = runtime.sessionId;
+    runtime.stdoutSub = shell.stdout.listen(
+      (bytes) {
         service.invoke('sshDataReceived', {
           'sessionId': sessionId,
           'data': utf8.decode(bytes, allowMalformed: true),
         });
-      });
-
-      if (launchMode == 'tmux') {
-        final command = buildTmuxAttachCommand(
-          tmuxSessionName,
-          tmuxAutoDeleteSeconds,
-        );
-        emitLog(
-          'service',
-          'Attaching tmux session',
-          details:
-              'sessionId=$sessionId tmux=$tmuxSessionName autoDelete=${tmuxAutoDeleteSeconds}s',
-        );
-        shell.stdin.add(utf8.encode('$command\r'));
-      }
-
-      runtime.keepAliveTimer = Timer.periodic(
-        Duration(seconds: keepAliveSeconds.clamp(3, 30)),
-        (_) async {
-          if (runtime.pingInFlight) return;
-          runtime.pingInFlight = true;
-          try {
-            await runtime.client.ping().timeout(const Duration(seconds: 10));
-            runtime.keepAliveFailures = 0;
-            service.invoke('sshKeepAlive', {
-              'sessionId': sessionId,
-              'ok': true,
-              'timestamp': DateTime.now().toIso8601String(),
-            });
-          } catch (e) {
-            emitLog(
-              'warning',
-              'SSH keep-alive failed',
-              details:
-                  'sessionId=${runtime.sessionId} failures=${runtime.keepAliveFailures + 1} error=$e',
-            );
-            service.invoke('sshKeepAlive', {
-              'sessionId': sessionId,
-              'ok': false,
-              'error': e.toString(),
-              'timestamp': DateTime.now().toIso8601String(),
-            });
-            runtime.keepAliveFailures++;
-            await handleUnexpectedDisconnect(runtime, e.toString());
-          } finally {
-            runtime.pingInFlight = false;
-          }
-        },
-      );
-
-      _ensureConnectCurrent(sessionId, connectToken);
-      sessions[sessionId] = runtime;
-      owner.commit();
-
-      emitState(
-        'connected',
-        sessionId: sessionId,
-        connectionId: connectionId,
-        connectionName: name,
-      );
-      emitOverview();
-      setNotification(notificationSummary());
-      emitLog(
-        'service',
-        'SSH session connected',
-        details: 'sessionId=$sessionId connection=$name mode=$launchMode',
-      );
-    } on _SupersededSshConnection {
-      emitLog(
-        'service',
-        'Discarding superseded SSH connection attempt',
-        details: 'sessionId=$sessionId connection=$name',
-      );
-    } catch (e) {
-      if (!_connectGate.isCurrent(sessionId, connectToken)) return;
-      await closeSsh(sessionId, notify: false, cancelPending: false);
-      emitLog(
-        'error',
-        'SSH connection failed',
-        details: 'sessionId=$sessionId connection=$name error=$e',
-      );
-      emitState(
-        'error',
-        sessionId: sessionId,
-        message: 'Connection failed: $e',
-        connectionId: connectionId,
-        connectionName: name,
-      );
-      setNotification('SSH connection failed');
-    } finally {
-      try {
-        await owner.rollback();
-      } catch (error) {
+      },
+      onError: (Object error) {
         emitLog(
           'error',
-          'Failed to release SSH connection attempt resources',
+          'SSH stdout stream error',
           details: 'sessionId=$sessionId error=$error',
         );
-      }
-      _connectGate.finish(sessionId, connectToken);
+        unawaited(handleUnexpectedDisconnect(runtime, error.toString()));
+      },
+      onDone: () {
+        emitLog(
+          'service',
+          'SSH stdout stream closed',
+          details: 'sessionId=$sessionId',
+        );
+        unawaited(handleUnexpectedDisconnect(runtime, 'stdout closed'));
+      },
+    );
+    runtime.stderrSub = shell.stderr.listen((bytes) {
+      service.invoke('sshDataReceived', {
+        'sessionId': sessionId,
+        'data': utf8.decode(bytes, allowMalformed: true),
+      });
+    });
+  }
+
+  void _attachBackgroundTmux(
+    SSHSession shell,
+    String sessionId,
+    _BackgroundTmuxRequest tmux,
+  ) {
+    if (tmux.launchMode != 'tmux') return;
+    final command = buildTmuxAttachCommand(
+      tmux.sessionName,
+      tmux.autoDeleteSeconds,
+    );
+    emitLog(
+      'service',
+      'Attaching tmux session',
+      details:
+          'sessionId=$sessionId tmux=${tmux.sessionName} autoDelete=${tmux.autoDeleteSeconds}s',
+    );
+    shell.stdin.add(utf8.encode('$command\r'));
+  }
+
+  void _startBackgroundKeepAlive(
+    _BackgroundSshSession runtime,
+    int keepAliveSeconds,
+  ) {
+    final sessionId = runtime.sessionId;
+    runtime.keepAliveTimer = Timer.periodic(
+      Duration(seconds: keepAliveSeconds.clamp(3, 30)),
+      (_) async {
+        if (runtime.pingInFlight) return;
+        runtime.pingInFlight = true;
+        try {
+          await runtime.client.ping().timeout(const Duration(seconds: 10));
+          runtime.keepAliveFailures = 0;
+          service.invoke('sshKeepAlive', {
+            'sessionId': sessionId,
+            'ok': true,
+            'timestamp': DateTime.now().toIso8601String(),
+          });
+        } catch (e) {
+          emitLog(
+            'warning',
+            'SSH keep-alive failed',
+            details:
+                'sessionId=${runtime.sessionId} failures=${runtime.keepAliveFailures + 1} error=$e',
+          );
+          service.invoke('sshKeepAlive', {
+            'sessionId': sessionId,
+            'ok': false,
+            'error': e.toString(),
+            'timestamp': DateTime.now().toIso8601String(),
+          });
+          runtime.keepAliveFailures++;
+          await handleUnexpectedDisconnect(runtime, e.toString());
+        } finally {
+          runtime.pingInFlight = false;
+        }
+      },
+    );
+  }
+
+  void _announceBackgroundConnected(_BackgroundConnectRequest request) {
+    final identity = request.identity;
+    _emitIdentityState('connected', identity);
+    emitOverview();
+    setNotification(notificationSummary());
+    emitLog(
+      'service',
+      'SSH session connected',
+      details:
+          'sessionId=${identity.sessionId} connection=${identity.name} mode=${request.session.tmux.launchMode}',
+    );
+  }
+
+  void _emitIdentityState(
+    String state,
+    _BackgroundConnectIdentity identity, {
+    String? message,
+  }) {
+    emitState(
+      _BackgroundStateEvent(
+        state: state,
+        sessionId: identity.sessionId,
+        message: message,
+        connection: _BackgroundConnectionRef(
+          connectionId: identity.connectionId,
+          connectionName: identity.name,
+        ),
+      ),
+    );
+  }
+
+  void _logSupersededBackgroundConnect(_BackgroundConnectIdentity identity) {
+    emitLog(
+      'service',
+      'Discarding superseded SSH connection attempt',
+      details: 'sessionId=${identity.sessionId} connection=${identity.name}',
+    );
+  }
+
+  Future<void> _failBackgroundConnect(
+    _BackgroundConnectIdentity identity,
+    int connectToken,
+    Object error,
+  ) async {
+    if (!_connectGate.isCurrent(identity.sessionId, connectToken)) return;
+    await closeSsh(
+      identity.sessionId,
+      const _BackgroundCloseRequest(notify: false, cancelPending: false),
+    );
+    emitLog(
+      'error',
+      'SSH connection failed',
+      details:
+          'sessionId=${identity.sessionId} connection=${identity.name} error=$error',
+    );
+    _emitIdentityState('error', identity, message: 'Connection failed: $error');
+    setNotification('SSH connection failed');
+  }
+
+  Future<void> _releaseBackgroundConnectAttempt(
+    SshConnectionAttemptOwner owner,
+    String sessionId,
+    int connectToken,
+  ) async {
+    try {
+      await owner.rollback();
+    } catch (error) {
+      emitLog(
+        'error',
+        'Failed to release SSH connection attempt resources',
+        details: 'sessionId=$sessionId error=$error',
+      );
     }
+    _connectGate.finish(sessionId, connectToken);
   }
 
   void _ensureConnectCurrent(String sessionId, int token) {
@@ -1068,7 +1409,9 @@ final class _BackgroundSshRuntime {
           'Received sshDisconnect request',
           details: 'sessionId=$sessionId',
         );
-        unawaited(closeSsh(sessionId, destroyTmux: true));
+        unawaited(
+          closeSsh(sessionId, const _BackgroundCloseRequest(destroyTmux: true)),
+        );
       }
     });
 

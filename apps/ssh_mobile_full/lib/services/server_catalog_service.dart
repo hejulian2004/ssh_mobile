@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:connection_core/connection_core.dart' as connection_core;
+import 'package:feature_ai/feature_ai.dart' as ai;
 
 import 'app_log_service.dart';
 import 'sftp_service.dart';
@@ -14,13 +15,9 @@ abstract interface class ServerCatalogAdapter {
 
   Map<String, dynamic>? getServerDetails(String connectionId);
 
-  Future<Map<String, dynamic>> updateServerMetadata({
-    required String connectionId,
-    required Map<String, dynamic> changes,
-    ConnectionTargetBinding? approvedTarget,
-    connection_core.ConnectionConfig? approvedCurrent,
-    connection_core.ConnectionConfig? approvedCandidate,
-  });
+  Future<Map<String, dynamic>> updateServerMetadata(
+    ai.ServerMetadataUpdateRequest request,
+  );
 
   Future<Map<String, dynamic>> deleteServer(String connectionId);
 
@@ -99,13 +96,17 @@ class ServerCatalogService implements ServerCatalogAdapter {
   }
 
   @override
-  Future<Map<String, dynamic>> updateServerMetadata({
-    required String connectionId,
-    required Map<String, dynamic> changes,
-    ConnectionTargetBinding? approvedTarget,
-    connection_core.ConnectionConfig? approvedCurrent,
-    connection_core.ConnectionConfig? approvedCandidate,
-  }) async {
+  Future<Map<String, dynamic>> updateServerMetadata(
+    ai.ServerMetadataUpdateRequest request,
+  ) async {
+    final connectionId = request.connectionId;
+    final changes = request.changes;
+    final approvedSource = request.approval.approvedTarget;
+    final approvedTarget = approvedSource == null
+        ? null
+        : ConnectionTargetBinding.fromConfig(approvedSource.config);
+    final approvedCurrent = request.approval.approvedCurrent;
+    final approvedCandidate = request.approval.approvedCandidate;
     final target = await RemoteTargetScope.resolveIfBound(
       connectionRepository: connectionRepository,
       credentialRepository: credentialRepository,

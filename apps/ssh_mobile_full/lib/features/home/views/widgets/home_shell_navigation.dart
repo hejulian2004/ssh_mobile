@@ -1,5 +1,50 @@
 part of '../home_screen.dart';
 
+final class _HomeShellLayout {
+  const _HomeShellLayout({
+    required this.useRailNavigation,
+    required this.isDesktopPlatform,
+    required this.compactKeyboardLayout,
+  });
+
+  final bool useRailNavigation;
+  final bool isDesktopPlatform;
+  final bool compactKeyboardLayout;
+}
+
+final class _HomeAdaptiveShellRequest {
+  const _HomeAdaptiveShellRequest({
+    required this.context,
+    required this.contentSlot,
+    required this.strings,
+    required this.layout,
+  });
+
+  final BuildContext context;
+  final Widget contentSlot;
+  final AppStrings strings;
+  final _HomeShellLayout layout;
+}
+
+final class _HomeNavGlyphs {
+  const _HomeNavGlyphs({required this.icon, required this.selected});
+
+  final Widget icon;
+  final Widget selected;
+}
+
+final class _HomeNavItem {
+  const _HomeNavItem({
+    required this.glyphs,
+    required this.label,
+    required this.index,
+  });
+
+  final _HomeNavGlyphs glyphs;
+  final String label;
+  final int index;
+}
+
 extension _HomeScreenNavigation on _HomeScreenState {
   List<String> _appleNavigationLabels(AppStrings strings) => [
     strings.servers,
@@ -9,14 +54,13 @@ extension _HomeScreenNavigation on _HomeScreenState {
     strings.lanShare,
   ];
 
-  Widget _buildAdaptiveShell(
-    BuildContext context,
-    Widget contentSlot,
-    AppStrings strings, {
-    required bool useRailNavigation,
-    required bool isDesktopPlatform,
-    required bool compactKeyboardLayout,
-  }) {
+  Widget _buildAdaptiveShell(_HomeAdaptiveShellRequest request) {
+    final context = request.context;
+    final contentSlot = request.contentSlot;
+    final strings = request.strings;
+    final useRailNavigation = request.layout.useRailNavigation;
+    final isDesktopPlatform = request.layout.isDesktopPlatform;
+    final compactKeyboardLayout = request.layout.compactKeyboardLayout;
     final colorScheme = Theme.of(context).colorScheme;
     final size = MediaQuery.sizeOf(context);
     final width = size.width;
@@ -242,26 +286,23 @@ extension _HomeScreenNavigation on _HomeScreenState {
     );
   }
 
-  Widget _buildNavItem({
-    required BuildContext context,
-    required MobileUiMetrics mobileMetrics,
-    required Widget icon,
-    required Widget selectedIcon,
-    required String label,
-    required int index,
-  }) {
-    final isSelected = _selectedIndex == index;
+  Widget _buildNavItem(
+    BuildContext context,
+    MobileUiMetrics mobileMetrics,
+    _HomeNavItem item,
+  ) {
+    final isSelected = _selectedIndex == item.index;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
     return Expanded(
       child: HomeNavigationSemantics(
-        semanticsKey: ValueKey<String>('home-nav-$index'),
-        label: label,
+        semanticsKey: ValueKey<String>('home-nav-${item.index}'),
+        label: item.label,
         selected: isSelected,
-        onTap: () => _switchNavigationPage(index),
+        onTap: () => _switchNavigationPage(item.index),
         child: TactileFeedback(
-          onTap: () => _switchNavigationPage(index),
+          onTap: () => _switchNavigationPage(item.index),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -272,11 +313,11 @@ extension _HomeScreenNavigation on _HomeScreenState {
                       : colorScheme.onSurfaceVariant,
                   size: mobileMetrics.navigationIconSize,
                 ),
-                child: isSelected ? selectedIcon : icon,
+                child: isSelected ? item.glyphs.selected : item.glyphs.icon,
               ),
               const SizedBox(height: 3),
               Text(
-                label,
+                item.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -306,44 +347,64 @@ extension _HomeScreenNavigation on _HomeScreenState {
   ) {
     return [
       _buildNavItem(
-        context: context,
-        mobileMetrics: mobileMetrics,
-        icon: const Icon(Icons.dns_outlined, size: 20),
-        selectedIcon: const Icon(Icons.dns_rounded, size: 20),
-        label: strings.servers,
-        index: _HomeScreenState._serverPage,
+        context,
+        mobileMetrics,
+        _HomeNavItem(
+          glyphs: const _HomeNavGlyphs(
+            icon: Icon(Icons.dns_outlined, size: 20),
+            selected: Icon(Icons.dns_rounded, size: 20),
+          ),
+          label: strings.servers,
+          index: _HomeScreenState._serverPage,
+        ),
       ),
       _buildNavItem(
-        context: context,
-        mobileMetrics: mobileMetrics,
-        icon: const Icon(Icons.folder_open_outlined, size: 20),
-        selectedIcon: const Icon(Icons.folder_open_rounded, size: 20),
-        label: strings.sftp,
-        index: _HomeScreenState._sftpPage,
+        context,
+        mobileMetrics,
+        _HomeNavItem(
+          glyphs: const _HomeNavGlyphs(
+            icon: Icon(Icons.folder_open_outlined, size: 20),
+            selected: Icon(Icons.folder_open_rounded, size: 20),
+          ),
+          label: strings.sftp,
+          index: _HomeScreenState._sftpPage,
+        ),
       ),
       _buildNavItem(
-        context: context,
-        mobileMetrics: mobileMetrics,
-        icon: const Icon(Icons.psychology_outlined, size: 20),
-        selectedIcon: const Icon(Icons.psychology_rounded, size: 20),
-        label: 'AI',
-        index: _HomeScreenState._aiPage,
+        context,
+        mobileMetrics,
+        _HomeNavItem(
+          glyphs: const _HomeNavGlyphs(
+            icon: Icon(Icons.psychology_outlined, size: 20),
+            selected: Icon(Icons.psychology_rounded, size: 20),
+          ),
+          label: 'AI',
+          index: _HomeScreenState._aiPage,
+        ),
       ),
       _buildNavItem(
-        context: context,
-        mobileMetrics: mobileMetrics,
-        icon: const Icon(Icons.monitor_heart_outlined, size: 20),
-        selectedIcon: const Icon(Icons.monitor_heart_rounded, size: 20),
-        label: strings.admin,
-        index: _HomeScreenState._adminPage,
+        context,
+        mobileMetrics,
+        _HomeNavItem(
+          glyphs: const _HomeNavGlyphs(
+            icon: Icon(Icons.monitor_heart_outlined, size: 20),
+            selected: Icon(Icons.monitor_heart_rounded, size: 20),
+          ),
+          label: strings.admin,
+          index: _HomeScreenState._adminPage,
+        ),
       ),
       _buildNavItem(
-        context: context,
-        mobileMetrics: mobileMetrics,
-        icon: const Icon(Icons.radar_outlined, size: 20),
-        selectedIcon: const Icon(Icons.radar_rounded, size: 20),
-        label: strings.lanShare,
-        index: _HomeScreenState._logPage,
+        context,
+        mobileMetrics,
+        _HomeNavItem(
+          glyphs: const _HomeNavGlyphs(
+            icon: Icon(Icons.radar_outlined, size: 20),
+            selected: Icon(Icons.radar_rounded, size: 20),
+          ),
+          label: strings.lanShare,
+          index: _HomeScreenState._logPage,
+        ),
       ),
     ];
   }

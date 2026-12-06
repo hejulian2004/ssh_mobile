@@ -92,10 +92,13 @@ void main() {
     final logs = AppLogService.instance;
     logs.clear();
     logs.add(
-      'info',
-      'explicit source',
-      captureSource: true,
-      sourceLocation: 'explicit.dart:9',
+      const AppLogAddRequest(
+        content: AppLogAddContent(level: 'info', message: 'explicit source'),
+        source: AppLogAddSource(
+          captureSource: true,
+          sourceLocation: 'explicit.dart:9',
+        ),
+      ),
     );
     logs.deleteEntriesById(const <int>{});
     expect(logs.entries.single.sourceLocation, 'explicit.dart:9');
