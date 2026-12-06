@@ -11,6 +11,7 @@ import 'package:ssh_mobile/services/client_system_tool_service.dart';
 import 'package:feature_ai/feature_ai.dart'
     show AiConnectionSettingsUpdate, AiLimitSettingsUpdate;
 import 'package:feature_ai/ai_chat.dart';
+import 'package:feature_ai/ai_llm.dart';
 import 'package:ssh_mobile/services/server_diagnostics_service.dart';
 import '../test_utils/test_storage_adapter.dart';
 import 'package:feature_ai/ai_agent.dart';

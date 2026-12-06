@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:feature_ai/ai_tools.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 import 'package:feature_ai/ai_chat.dart';
+import 'package:feature_ai/ai_llm.dart';
 import '../test_utils/test_storage_adapter.dart';
 import 'package:feature_ai/ai_agent.dart';
 import 'package:feature_playbook/feature_playbook.dart';
@@ -32,8 +33,7 @@ Future<ToolLoopResult> _toolLoopCalls(
   required MultiAgentClassificationCompletion classify,
   PlanExecutionSnapshot? planExecutionSnapshot,
 }) {
-  return _toolLoopCalls(
-    controller,
+  return controller.handleToolCalls(
     ToolLoopRequest(
       calls: ToolLoopCalls(
         toolCalls: toolCalls,
