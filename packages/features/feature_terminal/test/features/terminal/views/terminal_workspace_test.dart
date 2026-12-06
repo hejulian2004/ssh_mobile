@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -297,6 +298,67 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets('Windows composer keeps multiline input and recalls history', (
+      tester,
+    ) async {
+      useViewport(tester, physicalSize: const Size(1280, 800));
+      final terminal = FakeTerminalCapability(
+        sessions: [_terminalSession(SshConnectionState.connected)],
+      );
+      addTearDown(terminal.close);
+      await tester.pumpWidget(_terminalScreenHost(terminal));
+      await tester.pump();
+
+      final editor = find.byKey(const ValueKey('terminal-command-input'));
+      await tester.enterText(editor, 'echo first');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(tester.widget<TextField>(editor).controller!.text, 'echo first\n');
+      expect(terminal.sentData, isEmpty);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(terminal.sentData.join(), 'echo first\n\r');
+      expect(tester.widget<TextField>(editor).controller!.text, isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      expect(tester.widget<TextField>(editor).controller!.text, 'echo first\n');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      expect(tester.widget<TextField>(editor).controller!.text, isEmpty);
+      expect(terminal.sentData.join(), 'echo first\n\r');
+    }, variant: TargetPlatformVariant({TargetPlatform.windows}));
+
+    testWidgets('Windows composer forwards interrupt even during IME input', (
+      tester,
+    ) async {
+      useViewport(tester, physicalSize: const Size(1280, 800));
+      final terminal = FakeTerminalCapability(
+        sessions: [_terminalSession(SshConnectionState.connected)],
+      );
+      addTearDown(terminal.close);
+      await tester.pumpWidget(_terminalScreenHost(terminal));
+      await tester.pump();
+
+      final editor = find.byKey(const ValueKey('terminal-command-input'));
+      await tester.showKeyboard(editor);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'ni',
+          selection: TextSelection.collapsed(offset: 2),
+          composing: TextRange(start: 0, end: 2),
+        ),
+      );
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(terminal.sentData, isEmpty);
+      expect(tester.widget<TextField>(editor).controller!.text, 'ni');
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(terminal.sentData, ['\x03']);
+      expect(tester.widget<TextField>(editor).controller!.text, isEmpty);
+    }, variant: TargetPlatformVariant({TargetPlatform.windows}));
 
     testWidgets('TerminalScreen keeps terminal mounted while history loads', (
       tester,
