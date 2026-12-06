@@ -427,6 +427,10 @@ void main() {
       'an explicit host edit can save ${protected ? 'protected' : 'plain'} credentials',
       (tester) async {
         final repository = ConnectionRepositoryFake();
+        repository.current!
+          ..hostKeyAlgorithm = 'ssh-ed25519'
+          ..hostKeyFingerprint = 'SHA256:fixture'
+          ..hostKeyTrustedAt = DateTime.utc(2026, 10, 1);
         final verification = ConnectionVerificationFake();
         final credentials = ProtectedCredentialFake()..protected = protected;
         await _pumpEdit(
@@ -460,12 +464,41 @@ void main() {
         await tester.pumpAndSettle();
         expect(verification.calls, 1);
         expect(repository.current!.host, 'edited.example.test');
+        expect(repository.current!.hostKeyAlgorithm, isNull);
+        expect(repository.current!.hostKeyFingerprint, isNull);
+        expect(repository.current!.hostKeyTrustedAt, isNull);
         expect(credentials.protectedWrites, protected ? 1 : 0);
         expect(credentials.plainWrites, protected ? 0 : 1);
         expect(find.textContaining('Reopen the editor'), findsNothing);
       },
     );
   }
+
+  testWidgets('saving the same endpoint keeps its existing host key', (
+    tester,
+  ) async {
+    final repository = ConnectionRepositoryFake();
+    final trustedAt = DateTime.utc(2026, 10, 1);
+    repository.current!
+      ..hostKeyAlgorithm = 'ssh-ed25519'
+      ..hostKeyFingerprint = 'SHA256:fixture'
+      ..hostKeyTrustedAt = trustedAt;
+    await _pumpEdit(
+      tester,
+      ProtectedCredentialFake()..protected = false,
+      repository: repository,
+    );
+    tester
+        .widget<FilledButton>(
+          find.byKey(const ValueKey('connection-save-button')),
+        )
+        .onPressed!();
+    await tester.pumpAndSettle();
+
+    expect(repository.current!.hostKeyAlgorithm, 'ssh-ed25519');
+    expect(repository.current!.hostKeyFingerprint, 'SHA256:fixture');
+    expect(repository.current!.hostKeyTrustedAt, trustedAt);
+  });
 
   testWidgets(
     'editing decrypted fields prevents changing saved protection before save',

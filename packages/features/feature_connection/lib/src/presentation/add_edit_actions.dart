@@ -83,57 +83,25 @@ extension _AddEditActions on _AddEditScreenState {
 
     ConnectionConfig? config;
     try {
-      final effectiveLaunchMode = _serverPlatform == ServerPlatform.windows
-          ? TerminalLaunchMode.ssh
-          : _launchMode;
-      final existing = isEditing
-          ? connectionViewModel.getConnection(widget.editId!)
-          : null;
-      final host = _hostController.text.trim();
-      final port = int.parse(_portController.text.trim());
-      final keepHostKeyTrust =
-          existing != null && existing.host == host && existing.port == port;
-      config = ConnectionConfig(
-        id: isEditing ? widget.editId! : const Uuid().v4(),
-        name: _nameController.text.trim(),
-        host: host,
-        port: port,
-        username: _usernameController.text.trim(),
-        password: _passwordController.text,
-        privateKey: _privateKeyController.text,
-        authMethod: _authMethod,
-        launchMode: effectiveLaunchMode,
-        serverPlatform: _serverPlatform,
-        tmuxAutoDeleteSeconds: _tmuxAutoDeleteSecondsFromInput(),
-        keepAlive: _keepAlive,
-        hostKeyFingerprint: keepHostKeyTrust
-            ? existing.hostKeyFingerprint
-            : null,
-        hostKeyAlgorithm: keepHostKeyTrust ? existing.hostKeyAlgorithm : null,
-        hostKeyTrustedAt: keepHostKeyTrust ? existing.hostKeyTrustedAt : null,
-        jumpHost: _jumpHostController.text.isNotEmpty
-            ? _jumpHostController.text.trim()
-            : null,
-        jumpPort: _jumpPortController.text.isNotEmpty
-            ? int.tryParse(_jumpPortController.text.trim())
-            : null,
-        jumpUsername: _jumpUsernameController.text.isNotEmpty
-            ? _jumpUsernameController.text.trim()
-            : null,
-      );
+      config = _configFromForm(connectionViewModel);
 
       final success = await connectionViewModel.verifyAndSaveConnection(
-        config: config,
-        isEditing: isEditing,
-        rawPassword: _passwordController.text,
-        rawPrivateKey: _privateKeyController.text,
-        expectedCredentialRevision: _credentialEditor?.revision,
-        isCredentialAccessCurrent: () =>
-            mounted && (accessLease?.call() ?? true),
-        confirmDisconnectCallback: _confirmDisconnectActiveWindows,
-        onUnknownHostKey: uiAdapter == null
-            ? null
-            : (request) => uiAdapter.confirmHostKey(context, request),
+        ConnectionSaveRequest(
+          config: config,
+          isEditing: isEditing,
+          credentials: ConnectionSaveCredentials(
+            password: _passwordController.text,
+            privateKey: _privateKeyController.text,
+            expectedRevision: _credentialEditor?.revision,
+            isAccessCurrent: () => mounted && (accessLease?.call() ?? true),
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: _confirmDisconnectActiveWindows,
+            onUnknownHostKey: uiAdapter == null
+                ? null
+                : (request) => uiAdapter.confirmHostKey(context, request),
+          ),
+        ),
       );
 
       if (success && mounted) {
@@ -150,6 +118,41 @@ extension _AddEditActions on _AddEditScreenState {
       }
     }
   }
+
+  /// 表单生成的待验证配置只继承同一主机和端口的 Host Key。
+  ConnectionConfig _configFromForm(ConnectionViewModel viewModel) {
+    final existing = isEditing ? viewModel.getConnection(widget.editId!) : null;
+    final host = _hostController.text.trim();
+    final port = int.parse(_portController.text.trim());
+    final trustedEndpoint = existing?.host == host && existing?.port == port
+        ? existing
+        : null;
+    return ConnectionConfig(
+      id: isEditing ? widget.editId! : const Uuid().v4(),
+      name: _nameController.text.trim(),
+      host: host,
+      port: port,
+      username: _usernameController.text.trim(),
+      password: _passwordController.text,
+      privateKey: _privateKeyController.text,
+      authMethod: _authMethod,
+      launchMode: _serverPlatform == ServerPlatform.windows
+          ? TerminalLaunchMode.ssh
+          : _launchMode,
+      serverPlatform: _serverPlatform,
+      tmuxAutoDeleteSeconds: _tmuxAutoDeleteSecondsFromInput(),
+      keepAlive: _keepAlive,
+      hostKeyFingerprint: trustedEndpoint?.hostKeyFingerprint,
+      hostKeyAlgorithm: trustedEndpoint?.hostKeyAlgorithm,
+      hostKeyTrustedAt: trustedEndpoint?.hostKeyTrustedAt,
+      jumpHost: _optionalFormText(_jumpHostController.text),
+      jumpPort: int.tryParse(_jumpPortController.text.trim()),
+      jumpUsername: _optionalFormText(_jumpUsernameController.text),
+    );
+  }
+
+  String? _optionalFormText(String value) =>
+      value.isEmpty ? null : value.trim();
 
   Future<void> _showSaveError(Object error) async {
     final strings = _strings(context);

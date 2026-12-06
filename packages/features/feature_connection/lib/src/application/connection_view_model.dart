@@ -185,25 +185,8 @@ class ConnectionViewModel extends ChangeNotifier {
   }
 
   /// 验证并保存；受保护凭据只使用不含明文的回滚租约。
-  Future<bool> verifyAndSaveConnection({
-    required ConnectionConfig config,
-    required bool isEditing,
-    required String? rawPassword,
-    required String? rawPrivateKey,
-    required Future<bool> Function(int activeWindows) confirmDisconnectCallback,
-    ConnectionHostKeyConfirmation? onUnknownHostKey,
-    String? expectedCredentialRevision,
-    bool Function()? isCredentialAccessCurrent,
-  }) => _verifyAndSaveConnection(
-    config: config,
-    isEditing: isEditing,
-    rawPassword: rawPassword,
-    rawPrivateKey: rawPrivateKey,
-    confirmDisconnectCallback: confirmDisconnectCallback,
-    onUnknownHostKey: onUnknownHostKey,
-    expectedCredentialRevision: expectedCredentialRevision,
-    isCredentialAccessCurrent: isCredentialAccessCurrent,
-  );
+  Future<bool> verifyAndSaveConnection(ConnectionSaveRequest request) =>
+      _verifyAndSaveConnection(request);
 
   /// 串行化所有会改变 Connection 结构、Host Key 或凭据的 mutation。
   Future<T> _runMutationExclusive<T>(Future<T> Function() operation) {

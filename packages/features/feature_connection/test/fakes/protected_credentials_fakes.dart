@@ -245,8 +245,17 @@ final class _Snapshot implements CredentialProtectionSnapshot {
 
 final class ConnectionRuntimeFake extends Fake
     implements ConnectionRuntimePort {
+  int activeWindows = 0;
+  int disconnects = 0;
+
   @override
-  Future<int> activeWindowCount(String connectionId) async => 0;
+  Future<int> activeWindowCount(String connectionId) async => activeWindows;
+
+  @override
+  Future<void> disconnectSessionsForConnection(String connectionId) async {
+    disconnects++;
+  }
+
   @override
   Future<void> cleanupConnectionResources(String connectionId) async {}
 }
