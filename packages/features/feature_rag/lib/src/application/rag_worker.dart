@@ -174,10 +174,7 @@ List<RagChunk> _extractRagChunks(_ExtractInput input) {
   }
   final chunks = TextChunker.split(
     text: text,
-    documentId: input.documentId,
-    documentName: input.name,
-    chunkSize: 600,
-    chunkOverlap: 120,
+    source: (id: input.documentId, name: input.name),
   );
   if (chunks.isEmpty) throw StateError('文本切块失败。');
   if (chunks.length > RagService.maxChunksPerDocument) {

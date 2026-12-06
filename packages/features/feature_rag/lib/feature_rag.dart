@@ -18,7 +18,8 @@ export 'src/features/rag/views/rag_knowledge_screen.dart';
 export 'src/presentation/rag_feature_scope.dart';
 export 'src/processing/bm25_search.dart' show Bm25SearchEngine, ScoredRagChunk;
 export 'src/processing/pdf_text_extractor.dart';
-export 'src/processing/text_chunker.dart' show TextChunker;
+export 'src/processing/text_chunker.dart'
+    show RagChunkingWindow, RagChunkPage, RagChunkSource, TextChunker;
 export 'src/processing/vector_search_utils.dart';
 
 /// RAG Feature 对外公布的稳定路由名称。

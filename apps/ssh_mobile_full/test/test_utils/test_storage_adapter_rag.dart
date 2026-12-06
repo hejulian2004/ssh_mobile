@@ -57,19 +57,8 @@ final class TestRagService extends ChangeNotifier implements rag.RagCapability {
       service.deleteDocument(documentId);
 
   @override
-  Future<List<rag.RagChunk>> retrieve(
-    String query, {
-    int limit = 3,
-    Set<String>? filterDocumentIds,
-    String? searchMode,
-    String? aliyunApiKey,
-  }) => service.retrieve(
-    query,
-    limit: limit,
-    filterDocumentIds: filterDocumentIds,
-    searchMode: searchMode,
-    aliyunApiKey: aliyunApiKey,
-  );
+  Future<List<rag.RagChunk>> retrieve(rag.RagRetrievalRequest request) =>
+      service.retrieve(request);
 
   /// 等待 Module 关闭，用于 App 测试夹具的显式生命周期收尾。
   Future<void> close() => _closeFuture ??= _closeResources();

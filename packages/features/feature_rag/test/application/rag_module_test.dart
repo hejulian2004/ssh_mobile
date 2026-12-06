@@ -40,7 +40,7 @@ void main() {
 
     expect(published, isEmpty);
     expect(service.documents, isEmpty);
-    expect(await service.retrieve('synthetic'), isEmpty);
+    expect(await service.retrieve(RagRetrievalRequest('synthetic')), isEmpty);
   });
   test('module owns rag database and service lifecycle', () async {
     final cacheDirectory = await Directory.systemTemp.createTemp(
@@ -69,13 +69,17 @@ void main() {
     expect(module.state, ModuleState.active);
     expect(module.service.documents.single.id, document.id);
 
-    final results = await module.service.retrieve('kubectl get pods');
+    final results = await module.service.retrieve(
+      RagRetrievalRequest('kubectl get pods'),
+    );
     expect(results, isNotEmpty);
     expect(results.first.documentName, 'ops.txt');
 
     await module.service.init(force: true);
     expect(
-      (await module.service.retrieve('kubectl')).single.documentId,
+      (await module.service.retrieve(
+        RagRetrievalRequest('kubectl'),
+      )).single.documentId,
       document.id,
     );
 
@@ -88,7 +92,9 @@ void main() {
       throwsArgumentError,
     );
     expect(
-      (await module.service.retrieve('kubectl')).single.documentId,
+      (await module.service.retrieve(
+        RagRetrievalRequest('kubectl'),
+      )).single.documentId,
       document.id,
     );
 
@@ -99,9 +105,14 @@ void main() {
     );
     await module.service.deleteDocument(document.id);
     expect(module.service.documents.single.id, other.id);
-    expect(await module.service.retrieve('kubectl'), isEmpty);
     expect(
-      (await module.service.retrieve('backup')).single.documentId,
+      await module.service.retrieve(RagRetrievalRequest('kubectl')),
+      isEmpty,
+    );
+    expect(
+      (await module.service.retrieve(
+        RagRetrievalRequest('backup'),
+      )).single.documentId,
       other.id,
     );
 
@@ -149,18 +160,21 @@ void main() {
       apiKey: 'test-key',
       mode: RagSearchMode.vector,
     );
+    final logger = RecordingRagLogger();
     final module = RagModule(
       databaseFactory: () => RagDatabase.forTesting(NativeDatabase.memory()),
       cacheStoreFactory: () =>
           RagCacheStore(directoryFactory: () async => cacheDirectory),
-      embeddingClientFactory: ({required apiKey, logger}) => FakeRagEmbedding(),
+      embeddingClientFactory: ({required apiKey, logger}) {
+        if (apiKey == 'fixture-embedding-error') {
+          throw StateError('fixture embedding unavailable');
+        }
+        return FakeRagEmbedding();
+      },
     );
 
     await module.register(
-      ModuleContext.fromMap({
-        RagSettingsPort: settings,
-        RagLoggerPort: RecordingRagLogger(),
-      }),
+      ModuleContext.fromMap({RagSettingsPort: settings, RagLoggerPort: logger}),
     );
     await module.initialize();
     await module.activate();
@@ -176,16 +190,55 @@ void main() {
     );
 
     final vectorResults = await module.service.retrieve(
-      'nginx',
-      searchMode: 'vector',
+      RagRetrievalRequest(
+        'nginx',
+        options: RagRetrievalOptions(searchMode: 'vector'),
+      ),
     );
     expect(vectorResults.first.documentId, nginx.id);
 
     final hybridResults = await module.service.retrieve(
-      'pods',
-      searchMode: 'hybrid',
+      RagRetrievalRequest(
+        'pods',
+        options: RagRetrievalOptions(searchMode: 'hybrid'),
+      ),
     );
     expect(hybridResults.first.documentName, 'pods.txt');
+
+    final scoped = await module.service.retrieve(
+      RagRetrievalRequest(
+        'pods',
+        limit: 1,
+        documentIds: {nginx.id},
+        options: RagRetrievalOptions(searchMode: 'hybrid'),
+      ),
+    );
+    expect(scoped.single.documentId, nginx.id);
+    expect(
+      await module.service.retrieve(
+        RagRetrievalRequest('pods', documentIds: {'missing-document'}),
+      ),
+      isEmpty,
+    );
+    final fallback = await module.service.retrieve(
+      RagRetrievalRequest(
+        'pods',
+        options: RagRetrievalOptions(searchMode: 'vector', aliyunApiKey: ''),
+      ),
+    );
+    expect(fallback.first.documentName, 'pods.txt');
+
+    final afterError = await module.service.retrieve(
+      const RagRetrievalRequest(
+        'pods',
+        options: RagRetrievalOptions(
+          searchMode: 'vector',
+          aliyunApiKey: 'fixture-embedding-error',
+        ),
+      ),
+    );
+    expect(afterError.first.documentName, 'pods.txt');
+    expect(logger.messages, contains('error:RAG retrieval failed'));
 
     await module.dispose();
     settings.dispose();

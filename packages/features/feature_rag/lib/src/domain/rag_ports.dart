@@ -44,13 +44,30 @@ abstract interface class RagEmbeddingPort {
 typedef RagEmbeddingFactory =
     RagEmbeddingPort Function({required String apiKey, RagLoggerPort? logger});
 
+/// 一次检索的文本、结果上限和文档范围。空范围允许检索全部已索引文档。
+final class RagRetrievalRequest {
+  const RagRetrievalRequest(
+    this.query, {
+    this.limit = 3,
+    this.documentIds,
+    this.options = const RagRetrievalOptions(),
+  });
+
+  final String query;
+  final int limit;
+  final Set<String>? documentIds;
+  final RagRetrievalOptions options;
+}
+
+/// 为单次检索覆盖搜索模式或向量服务凭据。API Key 仅用于发起请求。
+final class RagRetrievalOptions {
+  const RagRetrievalOptions({this.searchMode, this.aliyunApiKey});
+
+  final String? searchMode;
+  final String? aliyunApiKey;
+}
+
 /// AI 使用的最小 RAG 检索 Contract。
 abstract interface class RagCapability implements Listenable {
-  Future<List<RagChunk>> retrieve(
-    String query, {
-    int limit,
-    Set<String>? filterDocumentIds,
-    String? searchMode,
-    String? aliyunApiKey,
-  });
+  Future<List<RagChunk>> retrieve(RagRetrievalRequest request);
 }

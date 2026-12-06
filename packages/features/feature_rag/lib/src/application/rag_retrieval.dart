@@ -17,83 +17,76 @@ mixin RagRetrievalMixin implements RagCapability {
   Future<T> _trackOperation<T>(Future<T> Function() action);
 
   @override
-  Future<List<RagChunk>> retrieve(
-    String query, {
-    int limit = 3,
-    Set<String>? filterDocumentIds,
-    String? searchMode,
-    String? aliyunApiKey,
-  }) => _trackOperation(() async {
-    await _initializeIfNeeded();
-    if (_documents.isEmpty || query.trim().isEmpty) return const [];
-    final effectiveLimit = limit.clamp(1, maxRetrieveLimit);
-    final sources = <RagCacheSource>[
-      for (final doc in _documents)
-        if ((filterDocumentIds == null ||
-                filterDocumentIds.isEmpty ||
-                filterDocumentIds.contains(doc.id)) &&
-            _cacheEntries.containsKey(doc.id))
-          await _cacheStore.sourceFor(_cacheEntries[doc.id]!),
-    ];
-    if (sources.isEmpty) return const [];
-    try {
-      final mode = searchMode == null
-          ? _settings.searchMode
-          : RagSearchMode.fromValue(searchMode);
-      final key = mode == RagSearchMode.bm25
-          ? ''
-          : (aliyunApiKey ?? await _settings.getAliyunApiKey() ?? '').trim();
-      if (key.isEmpty) {
-        return await _search(
-          query,
-          effectiveLimit,
-          sources,
-          RagSearchMode.bm25,
+  Future<List<RagChunk>> retrieve(RagRetrievalRequest request) =>
+      _trackOperation(() async {
+        await _initializeIfNeeded();
+        final query = request.query;
+        if (_documents.isEmpty || query.trim().isEmpty) return const [];
+        final limit = request.limit.clamp(1, maxRetrieveLimit);
+        final sources = await _sourcesFor(request.documentIds);
+        if (sources.isEmpty) return const [];
+        final fallback = (
+          query: query,
+          limit: limit,
+          sources: sources,
+          mode: RagSearchMode.bm25,
+          vector: const <double>[],
         );
-      }
-      final client = _embeddingClientFactory(apiKey: key, logger: _logger);
-      final vectors = await client.getEmbeddings([query], textType: 'query');
-      return await _search(
-        query,
-        effectiveLimit,
-        sources,
-        mode,
-        vector: vectors.isEmpty ? const [] : vectors.first,
-      );
-    } catch (error, stackTrace) {
-      _logger.error(
-        'RAG retrieval failed',
-        error: error,
-        stackTrace: stackTrace,
-        details: 'queryLength=${query.length}',
-      );
-      try {
-        return await _search(
-          query,
-          effectiveLimit,
-          sources,
-          RagSearchMode.bm25,
-        );
-      } catch (_) {
-        return const [];
-      }
-    }
-  });
+        try {
+          final searchMode = request.options.searchMode;
+          final mode = searchMode == null
+              ? _settings.searchMode
+              : RagSearchMode.fromValue(searchMode);
+          final key = mode == RagSearchMode.bm25
+              ? ''
+              : (request.options.aliyunApiKey ??
+                        await _settings.getAliyunApiKey() ??
+                        '')
+                    .trim();
+          if (key.isEmpty) return await _search(fallback);
 
-  Future<List<RagChunk>> _search(
-    String query,
-    int limit,
-    List<RagCacheSource> sources,
-    RagSearchMode mode, {
-    List<double> vector = const [],
-  }) async {
-    final result = await _worker.run<_SearchResult>(_RagTask.search, (
-      query: query,
-      limit: limit,
-      sources: sources,
-      mode: mode,
-      vector: vector,
-    ));
+          final client = _embeddingClientFactory(apiKey: key, logger: _logger);
+          final vectors = await client.getEmbeddings([
+            query,
+          ], textType: 'query');
+          return await _search((
+            query: query,
+            limit: limit,
+            sources: sources,
+            mode: mode,
+            vector: vectors.isEmpty ? const [] : vectors.first,
+          ));
+        } catch (error, stackTrace) {
+          _logger.error(
+            'RAG retrieval failed',
+            error: error,
+            stackTrace: stackTrace,
+            details: 'queryLength=${query.length}',
+          );
+          try {
+            return await _search(fallback);
+          } catch (_) {
+            return const [];
+          }
+        }
+      });
+
+  Future<List<RagCacheSource>> _sourcesFor(Set<String>? documentIds) async {
+    final sources = <RagCacheSource>[];
+    for (final doc in _documents) {
+      if (documentIds != null &&
+          documentIds.isNotEmpty &&
+          !documentIds.contains(doc.id)) {
+        continue;
+      }
+      final entry = _cacheEntries[doc.id];
+      if (entry != null) sources.add(await _cacheStore.sourceFor(entry));
+    }
+    return sources;
+  }
+
+  Future<List<RagChunk>> _search(_SearchInput input) async {
+    final result = await _worker.run<_SearchResult>(_RagTask.search, input);
     for (final id in result.readIds) {
       final entry = _cacheEntries[id];
       if (entry == null) continue;

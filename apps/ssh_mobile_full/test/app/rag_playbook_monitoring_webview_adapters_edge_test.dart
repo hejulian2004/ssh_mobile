@@ -278,17 +278,11 @@ final class _FakeRagCapability extends ChangeNotifier
   String? lastApiKey;
 
   @override
-  Future<List<rag.RagChunk>> retrieve(
-    String query, {
-    int limit = 3,
-    Set<String>? filterDocumentIds,
-    String? searchMode,
-    String? aliyunApiKey,
-  }) async {
-    lastQuery = query;
-    lastLimit = limit;
-    lastSearchMode = searchMode;
-    lastApiKey = aliyunApiKey;
+  Future<List<rag.RagChunk>> retrieve(rag.RagRetrievalRequest request) async {
+    lastQuery = request.query;
+    lastLimit = request.limit;
+    lastSearchMode = request.options.searchMode;
+    lastApiKey = request.options.aliyunApiKey;
     return const [
       rag.RagChunk(
         id: 'chunk-1',

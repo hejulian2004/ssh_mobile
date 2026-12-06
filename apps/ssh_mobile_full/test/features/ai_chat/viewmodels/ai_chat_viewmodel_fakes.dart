@@ -312,15 +312,11 @@ class _RecordingTurnRagService extends ChangeNotifier
 
   @override
   Future<List<feature_rag.RagChunk>> retrieve(
-    String query, {
-    int limit = 3,
-    Set<String>? filterDocumentIds,
-    String? searchMode,
-    String? aliyunApiKey,
-  }) async {
-    receivedSearchMode = searchMode;
-    receivedLimit = limit;
-    receivedExpectedKey = aliyunApiKey == 'rag-key-a';
+    feature_rag.RagRetrievalRequest request,
+  ) async {
+    receivedSearchMode = request.options.searchMode;
+    receivedLimit = request.limit;
+    receivedExpectedKey = request.options.aliyunApiKey == 'rag-key-a';
     return const [];
   }
 }
