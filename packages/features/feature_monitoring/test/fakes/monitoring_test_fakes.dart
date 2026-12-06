@@ -12,31 +12,19 @@ final class FakeMonitoringSshPort implements MonitoringSshPort {
   @override
   Future<ssh_core.RemoteCommandResult> runOneShotCommand({
     required String connectionId,
-    required String command,
-    required Duration timeout,
-    ssh_core.SshHostKeyConfirmation? onUnknownHostKey,
-    MonitoringRequestPriority priority = MonitoringRequestPriority.low,
+    required MonitoringSshCommand request,
   }) async {
     callCount += 1;
-    lastPriority = priority;
+    lastPriority = request.priority;
     return _windowsResult;
   }
 
   @override
   Future<ssh_core.RemoteCommandResult> runOneShotCommandForBinding({
     required ssh_core.SshTargetBinding binding,
-    required String command,
-    required Duration timeout,
-    ssh_core.SshHostKeyConfirmation? onUnknownHostKey,
-    MonitoringRequestPriority priority = MonitoringRequestPriority.low,
+    required MonitoringSshCommand request,
   }) {
-    return runOneShotCommand(
-      connectionId: binding.id,
-      command: command,
-      timeout: timeout,
-      onUnknownHostKey: onUnknownHostKey,
-      priority: priority,
-    );
+    return runOneShotCommand(connectionId: binding.id, request: request);
   }
 
   static const _windowsResult = ssh_core.RemoteCommandResult(

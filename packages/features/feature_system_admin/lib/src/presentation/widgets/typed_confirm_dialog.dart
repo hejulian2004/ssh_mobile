@@ -3,6 +3,8 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import 'confirm_dialog_copy.dart';
+
 class TypedConfirmDialog extends StatefulWidget {
   final String title;
   final String content;
@@ -20,21 +22,18 @@ class TypedConfirmDialog extends StatefulWidget {
   });
 
   static Future<bool> show(
-    BuildContext context, {
-    required String title,
-    required String content,
+    BuildContext context,
+    ConfirmDialogCopy copy, {
     required String requiredText,
-    required String cancelLabel,
-    required String confirmLabel,
   }) async {
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => TypedConfirmDialog(
-        title: title,
-        content: content,
+        title: copy.title,
+        content: copy.content,
         requiredText: requiredText,
-        cancelLabel: cancelLabel,
-        confirmLabel: confirmLabel,
+        cancelLabel: copy.cancelLabel,
+        confirmLabel: copy.confirmLabel,
       ),
     );
     return result ?? false;

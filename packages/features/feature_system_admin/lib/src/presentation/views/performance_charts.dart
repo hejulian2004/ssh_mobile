@@ -48,12 +48,13 @@ class _MetricChart extends StatelessWidget {
         final rawSamples =
             samplesByConnection[connection.id] ?? const <PerformanceSample>[];
         final cachedSeries = _MetricChartSeriesCache.getOrCreate(
-          connectionId: connection.id,
-          metricKey: metricKey,
-          visibleSamples: rawSamples,
-          valueFor: valueFor,
-          latestTextFor: latestTextFor,
-          startTime: start,
+          _ChartSeriesRequest(
+            connectionId: connection.id,
+            metricKey: metricKey,
+            visibleSamples: rawSamples,
+            startTime: start,
+          ),
+          _ChartSeriesFormat(valueFor: valueFor, latestTextFor: latestTextFor),
         );
         if (cachedSeries.spots.isEmpty) continue;
         final color = _serverColor(i);
@@ -282,17 +283,43 @@ class _CachedChartSeries {
   });
 }
 
+class _ChartSeriesRequest {
+  const _ChartSeriesRequest({
+    required this.connectionId,
+    required this.metricKey,
+    required this.visibleSamples,
+    required this.startTime,
+  });
+
+  final String connectionId;
+  final String metricKey;
+  final List<PerformanceSample> visibleSamples;
+  final DateTime startTime;
+}
+
+class _ChartSeriesFormat {
+  const _ChartSeriesFormat({
+    required this.valueFor,
+    required this.latestTextFor,
+  });
+
+  final double Function(PerformanceSample) valueFor;
+  final String Function(PerformanceSample) latestTextFor;
+}
+
 class _MetricChartSeriesCache {
   static final Map<_ChartSeriesCacheKey, _CachedChartSeries> _cache = {};
 
-  static _CachedChartSeries getOrCreate({
-    required String connectionId,
-    required String metricKey,
-    required List<PerformanceSample> visibleSamples,
-    required double Function(PerformanceSample) valueFor,
-    required String Function(PerformanceSample) latestTextFor,
-    required DateTime startTime,
-  }) {
+  static _CachedChartSeries getOrCreate(
+    _ChartSeriesRequest request,
+    _ChartSeriesFormat format,
+  ) {
+    final connectionId = request.connectionId;
+    final metricKey = request.metricKey;
+    final visibleSamples = request.visibleSamples;
+    final startTime = request.startTime;
+    final valueFor = format.valueFor;
+    final latestTextFor = format.latestTextFor;
     final key = _ChartSeriesCacheKey(
       connectionId: connectionId,
       sampleLength: visibleSamples.length,
