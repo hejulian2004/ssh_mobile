@@ -342,6 +342,16 @@ extension _SecurityPolicy on AiToolService {
       orElse: () => '',
     );
     if (launcher.isEmpty || normalized.length == launcher.length) return false;
+    final script = _powershellCommandBody(normalized, launcher);
+    if (script == null || _powershellScriptRejected(script)) return false;
+    final segments = script.split('|').map((value) => value.trim()).toList();
+    if (segments.isEmpty || segments.any((value) => value.isEmpty)) {
+      return false;
+    }
+    return _powershellPipelineAllowed(segments);
+  }
+
+  String? _powershellCommandBody(String normalized, String launcher) {
     var script = normalized.substring(launcher.length).trimLeft();
     const allowedLauncherFlags = {
       '-nologo',
@@ -357,21 +367,31 @@ extension _SecurityPolicy on AiToolService {
           option == '-enc' ||
           option == '-file' ||
           option == '-f') {
-        return false;
+        return null;
       }
       if (option == '-command' || option == '-c') {
-        if (separator < 0) return false;
+        if (separator < 0) return null;
         script = script.substring(separator).trimLeft();
         break;
       }
-      if (!allowedLauncherFlags.contains(option) || separator < 0) return false;
+      if (!allowedLauncherFlags.contains(option) || separator < 0) return null;
       script = script.substring(separator).trimLeft();
     }
     if ((script.startsWith('"') && script.endsWith('"')) ||
         (script.startsWith("'") && script.endsWith("'"))) {
       script = script.substring(1, script.length - 1).trim();
     }
-    final hasUnsafeControl = script.codeUnits.any(
+    return script;
+  }
+
+  bool _powershellScriptRejected(String script) {
+    return script.isEmpty ||
+        _powershellHasUnsafeControl(script) ||
+        _powershellHasMetacharacter(script);
+  }
+
+  bool _powershellHasUnsafeControl(String script) {
+    return script.codeUnits.any(
       (codeUnit) =>
           (codeUnit < 0x20 && codeUnit != 0x09) ||
           codeUnit == 0x7f ||
@@ -379,9 +399,10 @@ extension _SecurityPolicy on AiToolService {
           codeUnit == 0x2028 ||
           codeUnit == 0x2029,
     );
-    if (script.isEmpty ||
-        hasUnsafeControl ||
-        script.contains(';') ||
+  }
+
+  bool _powershellHasMetacharacter(String script) {
+    return script.contains(';') ||
         script.contains('&') ||
         script.contains('<') ||
         script.contains('>') ||
@@ -393,10 +414,10 @@ extension _SecurityPolicy on AiToolService {
         script.contains(')') ||
         script.contains('\n') ||
         script.contains('\r') ||
-        script.contains('||')) {
-      return false;
-    }
+        script.contains('||');
+  }
 
+  bool _powershellPipelineAllowed(List<String> segments) {
     const firstCmdlets = {
       'get-ciminstance',
       'get-computerinfo',
@@ -429,9 +450,6 @@ extension _SecurityPolicy on AiToolService {
       'select-object',
       'sort-object',
     };
-    final segments = script.split('|').map((value) => value.trim()).toList();
-    if (segments.isEmpty || segments.any((value) => value.isEmpty))
-      return false;
     for (var index = 0; index < segments.length; index++) {
       final segment = segments[index];
       final separator = segment.indexOf(RegExp(r'[ \t]'));

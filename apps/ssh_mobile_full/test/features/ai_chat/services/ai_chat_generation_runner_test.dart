@@ -265,19 +265,16 @@ void main() {
     test(
       'run keeps the supplied runtime settings and secrets paired when storage changes',
       () async {
-        final storedSettings = await storageService.loadAiConnectionSettings();
-        final suppliedSettings = storedSettings.copyWith(
+        await storageService.saveAiConnectionSettings(
           baseUrl: 'https://provider-a.example/v1',
           model: 'model-a',
-          quarkSearchEndpoint: 'https://search-a.example/v1',
-          hasApiKey: true,
-          hasQuarkApiKey: true,
-        );
-        final suppliedSnapshot = AiRuntimeConnectionSnapshot(
-          settings: suppliedSettings,
           apiKey: 'test-primary-key-a',
+          quarkSearchEndpoint: 'https://search-a.example/v1',
           quarkApiKey: 'test-quark-key-a',
         );
+        final suppliedSnapshot = await storageService
+            .loadAiRuntimeConnectionSnapshot();
+        final suppliedSettings = suppliedSnapshot.settings;
 
         await storageService.saveAiConnectionSettings(
           baseUrl: 'https://provider-b.example/v1',

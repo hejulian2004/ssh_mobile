@@ -567,51 +567,68 @@ extension LlmChatServiceStreamHandler on LlmChatService {
     final ledger = session.tools.ledger;
     final toolLedgerStart = ledger.entries.length;
     final loopResult = await session.tools.loop!.handleToolCalls(
-      toolCalls: response.toolCalls,
-      visibleToolsByName: session.tools.selection.byName,
-      planMode: session.request.exposure.planMode,
-      language: language,
-      apiKey: apiKey,
-      auditModel: session.endpoint.models.audit,
-      originalUserGoal: session.tools.selection.originalUserGoal,
-      workingMessages: output.workingMessages,
-      requestToolApproval: controls.requestToolApproval,
-      onTrace: controls.onTrace,
-      cancellationToken: cancellationToken,
-      settings: settings,
-      planExecutionSnapshot: output.planExecutionSnapshot,
-      complete: (role, roleMessages, {required thinkingSettings}) async {
-        final completion = await provider.complete(
-          LlmProviderRequest(
-            baseUrl: settings.baseUrl,
-            apiKey: apiKey,
-            model: session.endpoint.models.helper,
-            messages: roleMessages,
-            deepSeekThinkingEnabled: thinkingSettings.thinkingEnabled,
-            deepSeekReasoningEffort: settings.deepSeekReasoningEffort,
-            openAiReasoningEffort: thinkingSettings.reasoningEffort,
+      ToolLoopRequest(
+        calls: ToolLoopCalls(
+          toolCalls: response.toolCalls,
+          visibleToolsByName: session.tools.selection.byName,
+        ),
+        session: ToolLoopSession(
+          planMode: session.request.exposure.planMode,
+          language: language,
+          originalUserGoal: session.tools.selection.originalUserGoal,
+          planExecutionSnapshot: output.planExecutionSnapshot,
+        ),
+        audit: ToolLoopAudit(
+          apiKey: apiKey,
+          auditModel: session.endpoint.models.audit,
+          settings: settings,
+        ),
+        flow: ToolLoopFlow(
+          workingMessages: output.workingMessages,
+          callbacks: ToolLoopCallbacks(
+            requestToolApproval: controls.requestToolApproval,
+            onTrace: controls.onTrace,
             cancellationToken: cancellationToken,
-            timeoutSeconds: settings.timeoutSeconds,
+            reviewers: ToolLoopReviewers(
+              complete:
+                  (role, roleMessages, {required thinkingSettings}) async {
+                    final completion = await provider.complete(
+                      LlmProviderRequest(
+                        baseUrl: settings.baseUrl,
+                        apiKey: apiKey,
+                        model: session.endpoint.models.helper,
+                        messages: roleMessages,
+                        deepSeekThinkingEnabled:
+                            thinkingSettings.thinkingEnabled,
+                        deepSeekReasoningEffort:
+                            settings.deepSeekReasoningEffort,
+                        openAiReasoningEffort: thinkingSettings.reasoningEffort,
+                        cancellationToken: cancellationToken,
+                        timeoutSeconds: settings.timeoutSeconds,
+                      ),
+                    );
+                    return completion.text;
+                  },
+              classify: (classificationMessages) async {
+                final completion = await provider.complete(
+                  LlmProviderRequest(
+                    baseUrl: settings.baseUrl,
+                    apiKey: apiKey,
+                    model: session.endpoint.models.helper,
+                    messages: classificationMessages,
+                    deepSeekThinkingEnabled: false,
+                    deepSeekReasoningEffort: settings.deepSeekReasoningEffort,
+                    openAiReasoningEffort: 'low',
+                    cancellationToken: cancellationToken,
+                    timeoutSeconds: settings.timeoutSeconds,
+                  ),
+                );
+                return completion.text;
+              },
+            ),
           ),
-        );
-        return completion.text;
-      },
-      classify: (classificationMessages) async {
-        final completion = await provider.complete(
-          LlmProviderRequest(
-            baseUrl: settings.baseUrl,
-            apiKey: apiKey,
-            model: session.endpoint.models.helper,
-            messages: classificationMessages,
-            deepSeekThinkingEnabled: false,
-            deepSeekReasoningEffort: settings.deepSeekReasoningEffort,
-            openAiReasoningEffort: 'low',
-            cancellationToken: cancellationToken,
-            timeoutSeconds: settings.timeoutSeconds,
-          ),
-        );
-        return completion.text;
-      },
+        ),
+      ),
     );
     output.planExecutionSnapshot =
         loopResult.planExecutionSnapshot ?? output.planExecutionSnapshot;

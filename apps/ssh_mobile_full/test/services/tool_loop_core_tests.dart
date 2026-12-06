@@ -25,7 +25,8 @@ void _registerToolLoopCoreTests() {
     final workingMessages = <Map<String, dynamic>>[];
     final settings = await storage.loadAiConnectionSettings();
 
-    final loopResult = await controller.handleToolCalls(
+    final loopResult = await _toolLoopCalls(
+      controller,
       toolCalls: [
         StreamingToolCall(id: 'call_1', name: 'client_time', arguments: '{}'),
       ],
@@ -76,7 +77,8 @@ void _registerToolLoopCoreTests() {
     };
     final workingMessages = <Map<String, dynamic>>[];
 
-    final loopResult = await controller.handleToolCalls(
+    final loopResult = await _toolLoopCalls(
+      controller,
       toolCalls: [
         StreamingToolCall(
           id: 'call_1',
@@ -144,7 +146,8 @@ void _registerToolLoopCoreTests() {
       };
       final workingMessages = <Map<String, dynamic>>[];
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call_1',
@@ -231,7 +234,8 @@ void _registerToolLoopCoreTests() {
       final workingMessages = <Map<String, dynamic>>[];
       final settings = await storage.loadAiConnectionSettings();
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(id: 'call_4', name: 'client_time', arguments: '{}'),
         ],
@@ -287,7 +291,8 @@ void _registerToolLoopCoreTests() {
     final workingMessages = <Map<String, dynamic>>[];
     final settings = await storage.loadAiConnectionSettings();
 
-    final loopResult = await controller.handleToolCalls(
+    final loopResult = await _toolLoopCalls(
+      controller,
       toolCalls: [
         StreamingToolCall(
           id: 'call_w',
@@ -356,7 +361,8 @@ void _registerToolLoopCoreTests() {
       final workingMessages = <Map<String, dynamic>>[];
       var approvalCallbackInvoked = false;
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call_run_command_redirect',
@@ -406,7 +412,8 @@ void _registerToolLoopCoreTests() {
     final settings = await storage.loadAiConnectionSettings();
     final traces = <LlmTraceEvent>[];
 
-    final loopResult = await controller.handleToolCalls(
+    final loopResult = await _toolLoopCalls(
+      controller,
       toolCalls: [
         StreamingToolCall(
           id: 'call_appr',
@@ -489,7 +496,8 @@ void _registerToolLoopCoreTests() {
     final workingMessages = <Map<String, dynamic>>[];
     final traces = <LlmTraceEvent>[];
 
-    final loopResult = await controller.handleToolCalls(
+    final loopResult = await _toolLoopCalls(
+      controller,
       toolCalls: [
         StreamingToolCall(
           id: 'call_target_changed',
@@ -572,7 +580,8 @@ void _registerToolLoopCoreTests() {
     final settings = await storage.loadAiConnectionSettings();
 
     // Tool call: should immediately trigger safety audit because usedCalls (15) >= currentLimit (15)
-    final loopResult = await controller.handleToolCalls(
+    final loopResult = await _toolLoopCalls(
+      controller,
       toolCalls: [
         StreamingToolCall(id: 'call_b', name: 'client_time', arguments: '{}'),
       ],
@@ -664,7 +673,8 @@ void _registerToolLoopCoreTests() {
       final workingMessages = <Map<String, dynamic>>[];
       final settings = await storage.loadAiConnectionSettings();
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(id: 'call_b', name: 'client_time', arguments: '{}'),
         ],
@@ -721,7 +731,8 @@ void _registerToolLoopCoreTests() {
       final settings = await storage.loadAiConnectionSettings();
       final traces = <LlmTraceEvent>[];
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call_hid',
@@ -807,7 +818,8 @@ void _registerToolLoopCoreTests() {
       final workingMessages = <Map<String, dynamic>>[];
       final settings = await storage.loadAiConnectionSettings();
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call_no_appr',
@@ -873,12 +885,18 @@ void _registerToolLoopCoreTests() {
       );
 
       final workingMessages = <Map<String, dynamic>>[];
-      final settings = (await storage.loadAiConnectionSettings()).copyWith(
-        multiAgentEnabled: false,
-        postToolReviewEnabled: true,
+      await storage.applyAiConnectionSettings(
+        const AiConnectionSettingsUpdate(
+          limits: AiLimitSettingsUpdate(
+            multiAgentEnabled: false,
+            postToolReviewEnabled: true,
+          ),
+        ),
       );
+      final settings = await storage.loadAiConnectionSettings();
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call_no_appr',

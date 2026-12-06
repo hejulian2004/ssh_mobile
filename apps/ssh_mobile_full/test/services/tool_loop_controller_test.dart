@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:feature_ai/ai_tools.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 import 'package:ssh_mobile/services/client_system_tool_service.dart';
+import 'package:feature_ai/feature_ai.dart'
+    show AiConnectionSettingsUpdate, AiLimitSettingsUpdate;
 import 'package:feature_ai/ai_chat.dart';
 import 'package:ssh_mobile/services/server_diagnostics_service.dart';
 import '../test_utils/test_storage_adapter.dart';
@@ -22,6 +24,57 @@ part 'tool_loop_test_fakes.dart';
 late TestStorageAdapter storage;
 late AiToolService tools;
 late LlmChatService llm;
+
+Future<ToolLoopResult> _toolLoopCalls(
+  ToolLoopController controller, {
+  required List<StreamingToolCall> toolCalls,
+  required Map<String, AiTool> visibleToolsByName,
+  required bool planMode,
+  required AppLanguage language,
+  required String apiKey,
+  required String auditModel,
+  required String originalUserGoal,
+  required List<Map<String, dynamic>> workingMessages,
+  required Future<AiToolApprovalDecision> Function(
+    AiToolApprovalRequest request,
+  )?
+  requestToolApproval,
+  required void Function(LlmTraceEvent event)? onTrace,
+  required LlmCancellationToken? cancellationToken,
+  required AiConnectionSettings settings,
+  required MultiAgentCompletion complete,
+  required MultiAgentClassificationCompletion classify,
+  PlanExecutionSnapshot? planExecutionSnapshot,
+}) {
+  return controller.handleToolCalls(
+    ToolLoopRequest(
+      calls: ToolLoopCalls(
+        toolCalls: toolCalls,
+        visibleToolsByName: visibleToolsByName,
+      ),
+      session: ToolLoopSession(
+        planMode: planMode,
+        language: language,
+        originalUserGoal: originalUserGoal,
+        planExecutionSnapshot: planExecutionSnapshot,
+      ),
+      audit: ToolLoopAudit(
+        apiKey: apiKey,
+        auditModel: auditModel,
+        settings: settings,
+      ),
+      flow: ToolLoopFlow(
+        workingMessages: workingMessages,
+        callbacks: ToolLoopCallbacks(
+          requestToolApproval: requestToolApproval,
+          onTrace: onTrace,
+          cancellationToken: cancellationToken,
+          reviewers: ToolLoopReviewers(complete: complete, classify: classify),
+        ),
+      ),
+    ),
+  );
+}
 
 void main() {
   group('ToolLoopController integration tests', () {

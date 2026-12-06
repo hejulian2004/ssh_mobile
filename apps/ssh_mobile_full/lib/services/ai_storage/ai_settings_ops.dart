@@ -532,66 +532,70 @@ extension SettingsOps on AppAiStorageAdapter {
     final limits = update.limits;
     if (limits != null) await _saveAiLimitPreferences(limits);
 
-    final credentials = update.credentials;
-    final apiKey = credentials?.apiKey;
-    final selectedApiKeyId = credentials?.selectedApiKeyId;
-    final clearApiKey = credentials?.clearApiKey ?? false;
-    final quarkApiKey = credentials?.quarkApiKey;
-    final clearQuarkApiKey = credentials?.clearQuarkApiKey ?? false;
     final loggedModel = model ?? _storedModelLogFields();
     await _ensureAiApiKeyHistoryMigrated();
-    var apiKeyUpdated = false;
-    final hasReplacementApiKey = apiKey?.trim().isNotEmpty == true;
-    if (hasReplacementApiKey) {
-      final replacementApiKey = apiKey!;
-      final normalizedApiKey = _normalizeAiApiKey(apiKey);
-      if (normalizedApiKey == null) {
-        AppLogService.instance.warning(
-          'LLM settings rejected invalid API key',
-          details:
-              'hasBaseUrl=${loggedModel.baseUrl.isNotEmpty} modelConfigured=${loggedModel.model.isNotEmpty} apiKeyProvided=${replacementApiKey.isNotEmpty}',
-        );
-        throw const FormatException('Invalid API key format.');
-      }
-      final selectedId = await _upsertAiApiKeyHistoryEntry(normalizedApiKey);
-      await _setSelectedAiApiKeyId(selectedId);
-      if (_secretCacheEnabled) {
-        _secretCache[AppAiStorageAdapter._memoryAiApiKeyCacheKey] =
-            _MemorySecret(value: normalizedApiKey, loadedAt: DateTime.now());
-      }
-      apiKeyUpdated = true;
-    } else if (selectedApiKeyId?.trim().isNotEmpty == true) {
-      await _setSelectedAiApiKeyId(selectedApiKeyId!.trim());
-      _secretCache.remove(AppAiStorageAdapter._memoryAiApiKeyCacheKey);
-    } else if (clearApiKey) {
-      final currentId = await getSelectedAiApiKeyId();
-      if (currentId != null) {
-        await removeAiApiKeyHistoryEntry(currentId);
-      } else {
-        await _clearLegacyAiApiKeySecret();
-      }
-      apiKeyUpdated = true;
-    }
-
-    var quarkApiKeyUpdated = false;
-    if (quarkApiKey != null) {
-      final trimmed = quarkApiKey.trim();
-      if (trimmed.isNotEmpty) {
-        await _writeSecure(AppAiStorageAdapter._quarkApiKeySecureKey, trimmed);
-        quarkApiKeyUpdated = true;
-      } else {
-        await _deleteSecure(AppAiStorageAdapter._quarkApiKeySecureKey);
-        quarkApiKeyUpdated = true;
-      }
-    } else if (clearQuarkApiKey) {
-      await _deleteSecure(AppAiStorageAdapter._quarkApiKeySecureKey);
-      quarkApiKeyUpdated = true;
-    }
+    final apiKeyUpdated = await _applyModelCredential(update.credentials, (
+      hasBaseUrl: loggedModel.baseUrl.isNotEmpty,
+      modelConfigured: loggedModel.model.isNotEmpty,
+    ));
+    final quarkApiKeyUpdated = await _applyQuarkCredential(update.credentials);
     AppLogService.instance.info(
       'LLM settings saved',
       details:
           'hasBaseUrl=${loggedModel.baseUrl.isNotEmpty} modelConfigured=${loggedModel.model.isNotEmpty} helperModelConfigured=${loggedModel.helperModel.isNotEmpty} auditModelConfigured=${loggedModel.auditModel.isNotEmpty} quarkEndpointConfigured=${_prefs!.getString(AppAiStorageAdapter._aiQuarkSearchEndpointKey)?.trim().isNotEmpty == true} apiKeyUpdated=$apiKeyUpdated quarkApiKeyUpdated=$quarkApiKeyUpdated customPromptsUpdated=${update.prompts?.useCustomPrompts != null}',
     );
+  }
+
+  Future<bool> _applyModelCredential(
+    AiCredentialUpdate? update,
+    ({bool hasBaseUrl, bool modelConfigured}) model,
+  ) async {
+    final apiKey = update?.apiKey;
+    if (apiKey?.trim().isNotEmpty == true) {
+      final normalized = _normalizeAiApiKey(apiKey);
+      if (normalized == null) {
+        AppLogService.instance.warning(
+          'LLM settings rejected invalid API key',
+          details:
+              'hasBaseUrl=${model.hasBaseUrl} modelConfigured=${model.modelConfigured} apiKeyProvided=true',
+        );
+        throw const FormatException('Invalid API key format.');
+      }
+      final selectedId = await _upsertAiApiKeyHistoryEntry(normalized);
+      await _setSelectedAiApiKeyId(selectedId);
+      if (_secretCacheEnabled) {
+        _secretCache[AppAiStorageAdapter._memoryAiApiKeyCacheKey] =
+            _MemorySecret(value: normalized, loadedAt: DateTime.now());
+      }
+      return true;
+    }
+
+    final selectedId = update?.selectedApiKeyId?.trim();
+    if (selectedId != null && selectedId.isNotEmpty) {
+      await _setSelectedAiApiKeyId(selectedId);
+      _secretCache.remove(AppAiStorageAdapter._memoryAiApiKeyCacheKey);
+      return false;
+    }
+    if (update?.clearApiKey != true) return false;
+
+    final currentId = await getSelectedAiApiKeyId();
+    if (currentId != null) {
+      await removeAiApiKeyHistoryEntry(currentId);
+    } else {
+      await _clearLegacyAiApiKeySecret();
+    }
+    return true;
+  }
+
+  Future<bool> _applyQuarkCredential(AiCredentialUpdate? update) async {
+    final apiKey = update?.quarkApiKey?.trim();
+    if (apiKey == null && update?.clearQuarkApiKey != true) return false;
+    if (apiKey != null && apiKey.isNotEmpty) {
+      await _writeSecure(AppAiStorageAdapter._quarkApiKeySecureKey, apiKey);
+    } else {
+      await _deleteSecure(AppAiStorageAdapter._quarkApiKeySecureKey);
+    }
+    return true;
   }
 
   ({String baseUrl, String model, String helperModel, String auditModel})

@@ -16,6 +16,89 @@ class ToolLoopResult {
   });
 }
 
+/// Tool calls and the tools the model is allowed to see.
+final class ToolLoopCalls {
+  const ToolLoopCalls({
+    required this.toolCalls,
+    required this.visibleToolsByName,
+  });
+
+  final List<StreamingToolCall> toolCalls;
+  final Map<String, AiTool> visibleToolsByName;
+}
+
+/// Plan mode stays separate from the approved execution snapshot.
+final class ToolLoopSession {
+  const ToolLoopSession({
+    required this.planMode,
+    required this.language,
+    required this.originalUserGoal,
+    this.planExecutionSnapshot,
+  });
+
+  final bool planMode;
+  final AppLanguage language;
+  final String originalUserGoal;
+  final PlanExecutionSnapshot? planExecutionSnapshot;
+}
+
+/// Audit credentials stay separate from the connection settings object.
+final class ToolLoopAudit {
+  const ToolLoopAudit({
+    required this.apiKey,
+    required this.auditModel,
+    required this.settings,
+  });
+
+  final String apiKey;
+  final String auditModel;
+  final AiConnectionSettings settings;
+}
+
+final class ToolLoopReviewers {
+  const ToolLoopReviewers({required this.complete, required this.classify});
+
+  final MultiAgentCompletion complete;
+  final MultiAgentClassificationCompletion classify;
+}
+
+/// Approval, trace, and cancellation stay separate from reviewer callbacks.
+final class ToolLoopCallbacks {
+  const ToolLoopCallbacks({
+    required this.requestToolApproval,
+    required this.onTrace,
+    required this.cancellationToken,
+    required this.reviewers,
+  });
+
+  final Future<AiToolApprovalDecision> Function(AiToolApprovalRequest request)?
+  requestToolApproval;
+  final void Function(LlmTraceEvent event)? onTrace;
+  final LlmCancellationToken? cancellationToken;
+  final ToolLoopReviewers reviewers;
+}
+
+final class ToolLoopFlow {
+  const ToolLoopFlow({required this.workingMessages, required this.callbacks});
+
+  final List<Map<String, dynamic>> workingMessages;
+  final ToolLoopCallbacks callbacks;
+}
+
+final class ToolLoopRequest {
+  const ToolLoopRequest({
+    required this.calls,
+    required this.session,
+    required this.audit,
+    required this.flow,
+  });
+
+  final ToolLoopCalls calls;
+  final ToolLoopSession session;
+  final ToolLoopAudit audit;
+  final ToolLoopFlow flow;
+}
+
 class ToolLoopController {
   final LlmChatService chatService;
   final LlmToolBudgetController toolBudget;
@@ -39,26 +122,22 @@ class ToolLoopController {
     this.provider,
   });
 
-  Future<ToolLoopResult> handleToolCalls({
-    required List<StreamingToolCall> toolCalls,
-    required Map<String, AiTool> visibleToolsByName,
-    required bool planMode,
-    required AppLanguage language,
-    required String apiKey,
-    required String auditModel,
-    required String originalUserGoal,
-    required List<Map<String, dynamic>> workingMessages,
-    required Future<AiToolApprovalDecision> Function(
-      AiToolApprovalRequest request,
-    )?
-    requestToolApproval,
-    required void Function(LlmTraceEvent event)? onTrace,
-    required LlmCancellationToken? cancellationToken,
-    required AiConnectionSettings settings,
-    required MultiAgentCompletion complete,
-    required MultiAgentClassificationCompletion classify,
-    PlanExecutionSnapshot? planExecutionSnapshot,
-  }) async {
+  Future<ToolLoopResult> handleToolCalls(ToolLoopRequest request) async {
+    final toolCalls = request.calls.toolCalls;
+    final visibleToolsByName = request.calls.visibleToolsByName;
+    final planMode = request.session.planMode;
+    final language = request.session.language;
+    final originalUserGoal = request.session.originalUserGoal;
+    final planExecutionSnapshot = request.session.planExecutionSnapshot;
+    final apiKey = request.audit.apiKey;
+    final auditModel = request.audit.auditModel;
+    final settings = request.audit.settings;
+    final workingMessages = request.flow.workingMessages;
+    final requestToolApproval = request.flow.callbacks.requestToolApproval;
+    final onTrace = request.flow.callbacks.onTrace;
+    final cancellationToken = request.flow.callbacks.cancellationToken;
+    final complete = request.flow.callbacks.reviewers.complete;
+    final classify = request.flow.callbacks.reviewers.classify;
     final activeProvider =
         provider ?? LlmProviderFactory.fromSettings(settings);
     final resultRecorder = _ToolResultRecorder(
