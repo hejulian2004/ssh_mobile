@@ -231,19 +231,23 @@ extension _TerminalWindowsContent on _TerminalWindowsPageState {
               children: [
                 if (viewModel.selectionMode)
                   _headerIconButton(
-                    key: const ValueKey('terminal-windows-exit-selection'),
-                    icon: Icons.close_rounded,
-                    tooltip: strings.exitSelection,
-                    onPressed: viewModel.clearSelection,
+                    _HeaderIconRequest(
+                      key: const ValueKey('terminal-windows-exit-selection'),
+                      icon: Icons.close_rounded,
+                      tooltip: strings.exitSelection,
+                      onPressed: viewModel.clearSelection,
+                    ),
                   )
                 else if (canPop)
                   _headerIconButton(
-                    key: const ValueKey('terminal-windows-back'),
-                    icon: Icons.arrow_back_rounded,
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).backButtonTooltip,
-                    onPressed: () => Navigator.pop(context),
+                    _HeaderIconRequest(
+                      key: const ValueKey('terminal-windows-back'),
+                      icon: Icons.arrow_back_rounded,
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).backButtonTooltip,
+                      onPressed: () => Navigator.pop(context),
+                    ),
                   )
                 else
                   const AppIconBadge(
@@ -284,37 +288,46 @@ extension _TerminalWindowsContent on _TerminalWindowsPageState {
             children: viewModel.selectionMode
                 ? [
                     _headerIconButton(
-                      key: const ValueKey('terminal-windows-select-all'),
-                      icon: Icons.select_all_rounded,
-                      tooltip: strings.selectAll,
-                      onPressed: viewModel.selectAll,
+                      _HeaderIconRequest(
+                        key: const ValueKey('terminal-windows-select-all'),
+                        icon: Icons.select_all_rounded,
+                        tooltip: strings.selectAll,
+                        onPressed: viewModel.selectAll,
+                      ),
                     ),
                     const SizedBox(width: 6),
                     _headerIconButton(
-                      key: const ValueKey('terminal-windows-close-selected'),
-                      icon: Icons.delete_outline_rounded,
-                      tooltip: strings.closeSelectedWindows,
+                      _HeaderIconRequest(
+                        key: const ValueKey('terminal-windows-close-selected'),
+                        icon: Icons.delete_outline_rounded,
+                        tooltip: strings.closeSelectedWindows,
+                        onPressed: viewModel.selectedSessionIds.isEmpty
+                            ? null
+                            : () => _closeSelectedWindows(context, viewModel),
+                      ),
                       color: colorScheme.error,
-                      onPressed: viewModel.selectedSessionIds.isEmpty
-                          ? null
-                          : () => _closeSelectedWindows(context, viewModel),
                     ),
                   ]
                 : [
                     if (page.connectionId != null) ...[
                       _headerIconButton(
-                        key: const ValueKey('terminal-windows-new'),
-                        icon: Icons.add_rounded,
-                        tooltip: strings.newTerminalWindow,
-                        onPressed: () => _openNewWindow(context, strings),
+                        _HeaderIconRequest(
+                          key: const ValueKey('terminal-windows-new'),
+                          icon: Icons.add_rounded,
+                          tooltip: strings.newTerminalWindow,
+                          onPressed: () => _openNewWindow(context, strings),
+                        ),
                       ),
                       const SizedBox(width: 6),
                     ],
                     _headerIconButton(
-                      key: const ValueKey('terminal-windows-history'),
-                      icon: Icons.history_rounded,
-                      tooltip: strings.connectionHistory,
-                      onPressed: () => Navigator.pushNamed(context, '/history'),
+                      _HeaderIconRequest(
+                        key: const ValueKey('terminal-windows-history'),
+                        icon: Icons.history_rounded,
+                        tooltip: strings.connectionHistory,
+                        onPressed: () =>
+                            Navigator.pushNamed(context, '/history'),
+                      ),
                     ),
                   ],
           );
@@ -341,21 +354,15 @@ extension _TerminalWindowsContent on _TerminalWindowsPageState {
     );
   }
 
-  Widget _headerIconButton({
-    required Key key,
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback? onPressed,
-    Color? color,
-  }) {
+  Widget _headerIconButton(_HeaderIconRequest request, {Color? color}) {
     return SizedBox.square(
-      key: key,
+      key: request.key,
       dimension: 48,
       child: IconButton(
-        icon: Icon(icon),
-        tooltip: tooltip,
+        icon: Icon(request.icon),
+        tooltip: request.tooltip,
         color: color,
-        onPressed: onPressed,
+        onPressed: request.onPressed,
       ),
     );
   }
@@ -433,10 +440,12 @@ extension _TerminalWindowsContent on _TerminalWindowsPageState {
                     children: [
                       _buildLeadingIcon(
                         context,
-                        viewModel,
-                        session,
-                        selected,
-                        statusColor,
+                        _LeadingIconRequest(
+                          viewModel: viewModel,
+                          session: session,
+                          selected: selected,
+                          statusColor: statusColor,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -570,10 +579,12 @@ extension _TerminalWindowsContent on _TerminalWindowsPageState {
                     const SizedBox(height: 10),
                     _buildCleanupCommand(
                       context,
-                      viewModel,
-                      session.id,
-                      cleanupCommand,
-                      strings,
+                      _CleanupCommandRequest(
+                        viewModel: viewModel,
+                        sessionId: session.id,
+                        command: cleanupCommand,
+                        strings: strings,
+                      ),
                     ),
                   ],
                 ],
@@ -587,11 +598,12 @@ extension _TerminalWindowsContent on _TerminalWindowsPageState {
 
   Widget _buildCleanupCommand(
     BuildContext context,
-    TerminalWindowsViewModel viewModel,
-    String sessionId,
-    String command,
-    TerminalStrings strings,
+    _CleanupCommandRequest request,
   ) {
+    final viewModel = request.viewModel;
+    final sessionId = request.sessionId;
+    final command = request.command;
+    final strings = request.strings;
     final colorScheme = Theme.of(context).colorScheme;
     return Semantics(
       key: ValueKey('terminal-window-cleanup-$sessionId'),
@@ -746,13 +758,11 @@ extension _TerminalWindowsContent on _TerminalWindowsPageState {
     return '${mib.toStringAsFixed(mib < 10 ? 1 : 0)} MB';
   }
 
-  Widget _buildLeadingIcon(
-    BuildContext context,
-    TerminalWindowsViewModel viewModel,
-    TerminalWindowSnapshot session,
-    bool selected,
-    Color statusColor,
-  ) {
+  Widget _buildLeadingIcon(BuildContext context, _LeadingIconRequest request) {
+    final viewModel = request.viewModel;
+    final session = request.session;
+    final selected = request.selected;
+    final statusColor = request.statusColor;
     if (viewModel.selectionMode) {
       return Icon(
         selected ? Icons.check_circle : Icons.radio_button_unchecked,
@@ -806,4 +816,46 @@ extension _TerminalWindowsContent on _TerminalWindowsPageState {
     final message = session.errorMessage?.trim();
     return message == null || message.isEmpty ? null : message;
   }
+}
+
+final class _HeaderIconRequest {
+  const _HeaderIconRequest({
+    required this.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final Key key;
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+}
+
+final class _LeadingIconRequest {
+  const _LeadingIconRequest({
+    required this.viewModel,
+    required this.session,
+    required this.selected,
+    required this.statusColor,
+  });
+
+  final TerminalWindowsViewModel viewModel;
+  final TerminalWindowSnapshot session;
+  final bool selected;
+  final Color statusColor;
+}
+
+final class _CleanupCommandRequest {
+  const _CleanupCommandRequest({
+    required this.viewModel,
+    required this.sessionId,
+    required this.command,
+    required this.strings,
+  });
+
+  final TerminalWindowsViewModel viewModel;
+  final String sessionId;
+  final String command;
+  final TerminalStrings strings;
 }

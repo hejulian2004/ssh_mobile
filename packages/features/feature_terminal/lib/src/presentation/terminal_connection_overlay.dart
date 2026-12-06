@@ -52,192 +52,186 @@ class TerminalConnectionOverlay extends StatelessWidget {
           minimum: const EdgeInsets.all(12),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final compact = constraints.maxHeight < 390;
-              return Center(
-                child: SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 500),
-                    child: Card(
-                      key: ValueKey(
-                        'terminal-connection-card-${connectionState.name}',
-                      ),
-                      elevation: 0,
-                      color: colors.surface.withValues(alpha: 0.97),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(
-                          AppTheme.radiusLarge,
+              return _connectionCard(
+                context,
+                _ConnectionCardRequest(
+                  presentation: presentation,
+                  colors: colors,
+                  isWaiting: isWaiting,
+                  compact: constraints.maxHeight < 390,
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _connectionCard(BuildContext context, _ConnectionCardRequest request) {
+    final presentation = request.presentation;
+    final colors = request.colors;
+    final isWaiting = request.isWaiting;
+    final compact = request.compact;
+    return Center(
+      child: SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 500),
+          child: Card(
+            key: ValueKey('terminal-connection-card-${connectionState.name}'),
+            elevation: 0,
+            color: colors.surface.withValues(alpha: 0.97),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+              side: BorderSide(color: colors.outline),
+            ),
+            child: Stack(
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    compact ? 20 : 28,
+                    compact ? 20 : 28,
+                    compact ? 20 : 28,
+                    compact ? 18 : 26,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isWaiting)
+                        AppLoadingIndicator(
+                          size: compact ? 48 : 58,
+                          strokeWidth: 3,
+                          color: presentation.color,
+                          backgroundColor: presentation.color.withValues(
+                            alpha: 0.14,
+                          ),
+                        )
+                      else
+                        AppIconBadge(
+                          icon: presentation.icon,
+                          size: compact ? 52 : 64,
+                          iconSize: compact ? 26 : 31,
+                          color: presentation.color,
                         ),
-                        side: BorderSide(color: colors.outline),
+                      SizedBox(height: compact ? 14 : 20),
+                      Text(
+                        presentation.title,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                      child: Stack(
+                      const SizedBox(height: 8),
+                      Text(
+                        presentation.message,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          height: 1.45,
+                        ),
+                      ),
+                      if (_hasEndpoint) _endpointChip(context, colors),
+                      if (_hasError && !isWaiting)
+                        _errorNotice(context, colors, compact: compact),
+                      SizedBox(height: compact ? 16 : 22),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 10,
+                        runSpacing: 10,
                         children: [
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              compact ? 20 : 28,
-                              compact ? 20 : 28,
-                              compact ? 20 : 28,
-                              compact ? 18 : 26,
+                          if (!isWaiting)
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: FilledButton.icon(
+                                key: const ValueKey('terminal-reconnect'),
+                                onPressed: onReconnect,
+                                icon: const Icon(Icons.refresh_rounded),
+                                label: Text(strings.reconnect),
+                              ),
                             ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (isWaiting)
-                                  AppLoadingIndicator(
-                                    size: compact ? 48 : 58,
-                                    strokeWidth: 3,
-                                    color: presentation.color,
-                                    backgroundColor: presentation.color
-                                        .withValues(alpha: 0.14),
-                                  )
-                                else
-                                  AppIconBadge(
-                                    icon: presentation.icon,
-                                    size: compact ? 52 : 64,
-                                    iconSize: compact ? 26 : 31,
-                                    color: presentation.color,
-                                  ),
-                                SizedBox(height: compact ? 14 : 20),
-                                Text(
-                                  presentation.title,
-                                  textAlign: TextAlign.center,
-                                  style: Theme.of(context).textTheme.titleLarge
-                                      ?.copyWith(fontWeight: FontWeight.w800),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  presentation.message,
-                                  textAlign: TextAlign.center,
-                                  style: Theme.of(context).textTheme.bodyMedium
-                                      ?.copyWith(
-                                        color: colors.onSurfaceVariant,
-                                        height: 1.45,
-                                      ),
-                                ),
-                                if (endpoint != null && endpoint!.isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 12),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 7,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: colors.surfaceContainer,
-                                        borderRadius: BorderRadius.circular(
-                                          AppTheme.radiusPill,
-                                        ),
-                                        border: Border.all(
-                                          color: colors.outline,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        endpoint!,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelMedium
-                                            ?.copyWith(
-                                              color: colors.onSurfaceVariant,
-                                              fontFamily: 'monospace',
-                                              fontFamilyFallback:
-                                                  AppTheme.monospaceFallback,
-                                            ),
-                                      ),
-                                    ),
-                                  ),
-                                if (errorMessage != null &&
-                                    errorMessage!.trim().isNotEmpty &&
-                                    !isWaiting)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 12),
-                                    child: Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        color: colors.errorContainer.withValues(
-                                          alpha: 0.6,
-                                        ),
-                                        borderRadius: BorderRadius.circular(
-                                          AppTheme.radiusSmall,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        errorMessage!.trim(),
-                                        maxLines: compact ? 2 : 4,
-                                        overflow: TextOverflow.ellipsis,
-                                        textAlign: TextAlign.center,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(
-                                              color: colors.onErrorContainer,
-                                              fontFamily: 'monospace',
-                                              fontFamilyFallback:
-                                                  AppTheme.monospaceFallback,
-                                            ),
-                                      ),
-                                    ),
-                                  ),
-                                SizedBox(height: compact ? 16 : 22),
-                                Wrap(
-                                  alignment: WrapAlignment.center,
-                                  spacing: 10,
-                                  runSpacing: 10,
-                                  children: [
-                                    if (!isWaiting)
-                                      ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          minHeight: 48,
-                                        ),
-                                        child: FilledButton.icon(
-                                          key: const ValueKey(
-                                            'terminal-reconnect',
-                                          ),
-                                          onPressed: onReconnect,
-                                          icon: const Icon(
-                                            Icons.refresh_rounded,
-                                          ),
-                                          label: Text(strings.reconnect),
-                                        ),
-                                      ),
-                                    ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        minHeight: 48,
-                                      ),
-                                      child: OutlinedButton.icon(
-                                        key: const ValueKey(
-                                          'terminal-manage-windows',
-                                        ),
-                                        onPressed: onSwitchWindow,
-                                        icon: const Icon(
-                                          Icons.space_dashboard_outlined,
-                                        ),
-                                        label: Text(strings.manageWindows),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                TextButton.icon(
-                                  key: const ValueKey('terminal-close-window'),
-                                  onPressed: onCloseWindow,
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: colors.error,
-                                    minimumSize: const Size(48, 48),
-                                  ),
-                                  icon: const Icon(Icons.close_rounded),
-                                  label: Text(strings.closeWindow),
-                                ),
-                              ],
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: OutlinedButton.icon(
+                              key: const ValueKey('terminal-manage-windows'),
+                              onPressed: onSwitchWindow,
+                              icon: const Icon(Icons.space_dashboard_outlined),
+                              label: Text(strings.manageWindows),
                             ),
                           ),
                         ],
                       ),
-                    ),
+                      TextButton.icon(
+                        key: const ValueKey('terminal-close-window'),
+                        onPressed: onCloseWindow,
+                        style: TextButton.styleFrom(
+                          foregroundColor: colors.error,
+                          minimumSize: const Size(48, 48),
+                        ),
+                        icon: const Icon(Icons.close_rounded),
+                        label: Text(strings.closeWindow),
+                      ),
+                    ],
                   ),
                 ),
-              );
-            },
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  bool get _hasEndpoint => endpoint != null && endpoint!.isNotEmpty;
+
+  bool get _hasError => errorMessage != null && errorMessage!.trim().isNotEmpty;
+
+  Widget _endpointChip(BuildContext context, ColorScheme colors) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainer,
+          borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+          border: Border.all(color: colors.outline),
+        ),
+        child: Text(
+          endpoint!,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: colors.onSurfaceVariant,
+            fontFamily: 'monospace',
+            fontFamilyFallback: AppTheme.monospaceFallback,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _errorNotice(
+    BuildContext context,
+    ColorScheme colors, {
+    required bool compact,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: colors.errorContainer.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+        ),
+        child: Text(
+          errorMessage!.trim(),
+          maxLines: compact ? 2 : 4,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: colors.onErrorContainer,
+            fontFamily: 'monospace',
+            fontFamilyFallback: AppTheme.monospaceFallback,
           ),
         ),
       ),
@@ -322,6 +316,20 @@ class TerminalBufferedOutputIndicator extends StatelessWidget {
       ),
     );
   }
+}
+
+final class _ConnectionCardRequest {
+  const _ConnectionCardRequest({
+    required this.presentation,
+    required this.colors,
+    required this.isWaiting,
+    required this.compact,
+  });
+
+  final _TerminalConnectionPresentation presentation;
+  final ColorScheme colors;
+  final bool isWaiting;
+  final bool compact;
 }
 
 class _TerminalConnectionPresentation {
