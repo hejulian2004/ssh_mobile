@@ -49,6 +49,114 @@ class LanPairingSessionSecrets {
   });
 }
 
+/// 配对 transcript 中的设备身份。展示资料和静态密钥另记。
+class LanPairingClientIdentity {
+  final String senderDeviceId;
+  final String targetDeviceId;
+  final String nonce;
+  final bool isInitiator;
+
+  const LanPairingClientIdentity({
+    required this.senderDeviceId,
+    required this.targetDeviceId,
+    required this.nonce,
+    required this.isInitiator,
+  });
+}
+
+/// 配对 transcript 中的展示资料和证书指纹。
+class LanPairingClientProfile {
+  final String alias;
+  final String os;
+  final int port;
+  final String senderCertFingerprint;
+
+  const LanPairingClientProfile({
+    required this.alias,
+    required this.os,
+    required this.port,
+    required this.senderCertFingerprint,
+  });
+}
+
+/// 发起方静态公钥和入站令牌绑定。
+class LanPairingSenderKeys {
+  final Uint8List x25519PublicKey;
+  final Uint8List networkIdentityPublicKey;
+  final String inboundAccessTokenHash;
+
+  const LanPairingSenderKeys({
+    required this.x25519PublicKey,
+    required this.networkIdentityPublicKey,
+    required this.inboundAccessTokenHash,
+  });
+}
+
+/// 客户端上下文 transcript 的请求。
+class LanPairingClientContextRequest {
+  final LanPairingClientIdentity identity;
+  final LanPairingClientProfile profile;
+  final LanPairingSenderKeys senderKeys;
+
+  const LanPairingClientContextRequest({
+    required this.identity,
+    required this.profile,
+    required this.senderKeys,
+  });
+}
+
+/// SRP 会话关联数据里的握手标识。
+class LanPairingSessionHandshake {
+  final String clientContext;
+  final String handshakeId;
+  final int slot;
+  final Uint8List salt;
+
+  const LanPairingSessionHandshake({
+    required this.clientContext,
+    required this.handshakeId,
+    required this.slot,
+    required this.salt,
+  });
+}
+
+/// 客户端和服务端的 SRP 公开值。两者不可互换。
+class LanPairingSessionPublicValues {
+  final Uint8List clientPublicValue;
+  final Uint8List serverPublicValue;
+
+  const LanPairingSessionPublicValues({
+    required this.clientPublicValue,
+    required this.serverPublicValue,
+  });
+}
+
+/// 服务端证书指纹和静态公钥。
+class LanPairingServerStaticIdentity {
+  final String certificateFingerprint;
+  final Uint8List x25519PublicKey;
+  final Uint8List networkIdentityPublicKey;
+
+  const LanPairingServerStaticIdentity({
+    required this.certificateFingerprint,
+    required this.x25519PublicKey,
+    required this.networkIdentityPublicKey,
+  });
+}
+
+/// SRP 会话关联数据 transcript 的请求。
+class LanPairingSessionRequest {
+  final LanPairingSessionHandshake handshake;
+  final LanPairingSessionPublicValues publicValues;
+  final LanPairingServerStaticIdentity server;
+
+  const LanPairingSessionRequest({
+    required this.handshake,
+    required this.publicValues,
+    required this.server,
+  });
+}
+
 /// RFC 5054 SRP-6a 与 transcript 绑定的双向密钥确认。
 ///
 /// 本地固定使用 3072 位群组。每个轮换 PIN 槽位使用不同 salt 和独立 SRP 指数，
@@ -263,25 +371,16 @@ class LanPairingCrypto {
   }
 
   /// 构建规范化客户端上下文 transcript。
-  static String clientContext({
-    required String senderDeviceId,
-    required String targetDeviceId,
-    required String nonce,
-    required String alias,
-    required String os,
-    required int port,
-    required bool isInitiator,
-    required String senderCertFingerprint,
-    required Uint8List senderX25519PublicKey,
-    required Uint8List senderNetworkIdentityPublicKey,
-    required String senderInboundAccessTokenHash,
-  }) {
-    _validatePublicKey(senderX25519PublicKey, 'sender X25519 public key');
+  static String clientContext(LanPairingClientContextRequest request) {
+    final identity = request.identity;
+    final profile = request.profile;
+    final keys = request.senderKeys;
+    _validatePublicKey(keys.x25519PublicKey, 'sender X25519 public key');
     _validatePublicKey(
-      senderNetworkIdentityPublicKey,
+      keys.networkIdentityPublicKey,
       'sender network identity public key',
     );
-    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(senderInboundAccessTokenHash)) {
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(keys.inboundAccessTokenHash)) {
       throw const FormatException('Invalid sender access-token binding.');
     }
     return _canonical([
@@ -289,35 +388,28 @@ class LanPairingCrypto {
       protocolVersion,
       suite,
       'client-context',
-      senderDeviceId,
-      targetDeviceId,
-      nonce,
-      alias,
-      os,
-      port,
-      isInitiator,
-      senderCertFingerprint.toLowerCase(),
-      base64UrlEncode(senderX25519PublicKey),
-      base64UrlEncode(senderNetworkIdentityPublicKey),
-      senderInboundAccessTokenHash,
+      identity.senderDeviceId,
+      identity.targetDeviceId,
+      identity.nonce,
+      profile.alias,
+      profile.os,
+      profile.port,
+      identity.isInitiator,
+      profile.senderCertFingerprint.toLowerCase(),
+      base64UrlEncode(keys.x25519PublicKey),
+      base64UrlEncode(keys.networkIdentityPublicKey),
+      keys.inboundAccessTokenHash,
     ]);
   }
 
   /// 构建规范化 SRP 会话关联数据 transcript。
-  static String sessionAssociatedData({
-    required String clientContext,
-    required String handshakeId,
-    required int slot,
-    required Uint8List salt,
-    required Uint8List clientPublicValue,
-    required Uint8List serverPublicValue,
-    required String serverCertFingerprint,
-    required Uint8List serverX25519PublicKey,
-    required Uint8List serverNetworkIdentityPublicKey,
-  }) {
-    _validatePublicKey(serverX25519PublicKey, 'server X25519 public key');
+  static String sessionAssociatedData(LanPairingSessionRequest request) {
+    final handshake = request.handshake;
+    final publicValues = request.publicValues;
+    final server = request.server;
+    _validatePublicKey(server.x25519PublicKey, 'server X25519 public key');
     _validatePublicKey(
-      serverNetworkIdentityPublicKey,
+      server.networkIdentityPublicKey,
       'server network identity public key',
     );
     return _canonical([
@@ -325,15 +417,15 @@ class LanPairingCrypto {
       protocolVersion,
       suite,
       'session',
-      clientContext,
-      handshakeId,
-      slot,
-      base64.encode(salt),
-      base64.encode(clientPublicValue),
-      base64.encode(serverPublicValue),
-      serverCertFingerprint.toLowerCase(),
-      base64UrlEncode(serverX25519PublicKey),
-      base64UrlEncode(serverNetworkIdentityPublicKey),
+      handshake.clientContext,
+      handshake.handshakeId,
+      handshake.slot,
+      base64.encode(handshake.salt),
+      base64.encode(publicValues.clientPublicValue),
+      base64.encode(publicValues.serverPublicValue),
+      server.certificateFingerprint.toLowerCase(),
+      base64UrlEncode(server.x25519PublicKey),
+      base64UrlEncode(server.networkIdentityPublicKey),
     ]);
   }
 

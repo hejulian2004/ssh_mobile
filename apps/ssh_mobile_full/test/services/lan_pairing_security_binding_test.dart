@@ -40,35 +40,22 @@ void main() {
 
     await expectLater(
       security.savePeerTrustRecord(
-        deviceId: 'peer-device',
-        certificateFingerprint: _otherFingerprint,
-        inboundAccessToken: _inbound,
-        outboundAccessToken: _outbound,
-        x25519PublicKey: _x25519,
-        networkIdentityPublicKey: _networkIdentity,
+        _trust(certificateFingerprint: _otherFingerprint),
       ),
       throwsStateError,
     );
     await expectLater(
       security.savePeerTrustRecord(
-        deviceId: 'peer-device',
-        certificateFingerprint: _fingerprint,
-        inboundAccessToken: _inbound,
-        outboundAccessToken: _outbound,
-        x25519PublicKey: Uint8List.fromList(List<int>.filled(32, 0x33)),
-        networkIdentityPublicKey: _networkIdentity,
+        _trust(x25519PublicKey: Uint8List.fromList(List<int>.filled(32, 0x33))),
       ),
       throwsStateError,
     );
     await expectLater(
       security.savePeerTrustRecord(
-        deviceId: 'peer-device',
-        certificateFingerprint: _fingerprint,
-        inboundAccessToken: _inbound,
-        outboundAccessToken: _outbound,
-        x25519PublicKey: _x25519,
-        networkIdentityPublicKey: Uint8List.fromList(
-          List<int>.filled(32, 0x44),
+        _trust(
+          networkIdentityPublicKey: Uint8List.fromList(
+            List<int>.filled(32, 0x44),
+          ),
         ),
       ),
       throwsStateError,
@@ -92,11 +79,26 @@ final Uint8List _networkIdentity = Uint8List.fromList(
   List<int>.filled(32, 0x22),
 );
 
-Future<void> _save(LanSecurityService security) => security.savePeerTrustRecord(
-  deviceId: 'peer-device',
-  certificateFingerprint: _fingerprint,
-  inboundAccessToken: _inbound,
-  outboundAccessToken: _outbound,
-  x25519PublicKey: _x25519,
-  networkIdentityPublicKey: _networkIdentity,
-);
+Future<void> _save(LanSecurityService security) =>
+    security.savePeerTrustRecord(_trust());
+
+LanPeerTrustSaveRequest _trust({
+  String certificateFingerprint = _fingerprint,
+  Uint8List? x25519PublicKey,
+  Uint8List? networkIdentityPublicKey,
+}) {
+  return LanPeerTrustSaveRequest(
+    identity: LanPeerTrustIdentity(
+      deviceId: 'peer-device',
+      certificateFingerprint: certificateFingerprint,
+      tokens: const LanPeerTrustTokens(
+        inboundAccessToken: _inbound,
+        outboundAccessToken: _outbound,
+      ),
+      keys: LanPeerTrustKeys(
+        x25519PublicKey: x25519PublicKey ?? _x25519,
+        networkIdentityPublicKey: networkIdentityPublicKey ?? _networkIdentity,
+      ),
+    ),
+  );
+}

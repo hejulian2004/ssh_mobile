@@ -92,12 +92,20 @@ extension LanPairingCommit on LanTransferService {
         final proof = update.commitProof;
         if (proof == null) return null;
         await securityService.savePeerTrustRecord(
-          deviceId: proof.peerDeviceId,
-          certificateFingerprint: proof.certificateFingerprint,
-          inboundAccessToken: proof.inboundAccessToken,
-          outboundAccessToken: proof.outboundAccessToken,
-          x25519PublicKey: proof.x25519PublicKey,
-          networkIdentityPublicKey: proof.networkIdentityPublicKey,
+          LanPeerTrustSaveRequest(
+            identity: LanPeerTrustIdentity(
+              deviceId: proof.peerDeviceId,
+              certificateFingerprint: proof.certificateFingerprint,
+              tokens: LanPeerTrustTokens(
+                inboundAccessToken: proof.inboundAccessToken,
+                outboundAccessToken: proof.outboundAccessToken,
+              ),
+              keys: LanPeerTrustKeys(
+                x25519PublicKey: proof.x25519PublicKey,
+                networkIdentityPublicKey: proof.networkIdentityPublicKey,
+              ),
+            ),
+          ),
         );
         _emitObservedPeer(proof);
         final pairedPeer = _peerFromPairingProof(proof);

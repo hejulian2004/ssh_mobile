@@ -29,14 +29,11 @@ void main() {
 
       await expectLater(
         security.savePeerTrustRecord(
-          deviceId: 'peer-a',
-          certificateFingerprint:
-              'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210',
-          inboundAccessToken: 'inbound-token',
-          outboundAccessToken: 'outbound-token',
-          x25519PublicKey: Uint8List.fromList(List<int>.filled(32, 0x11)),
-          networkIdentityPublicKey: Uint8List.fromList(
-            List<int>.filled(32, 0x22),
+          _trust(
+            fingerprint:
+                'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210',
+            x25519: Uint8List.fromList(List<int>.filled(32, 0x11)),
+            network: Uint8List.fromList(List<int>.filled(32, 0x22)),
           ),
         ),
         throwsStateError,
@@ -62,26 +59,18 @@ void main() {
 
       await expectLater(
         security.savePeerTrustRecord(
-          deviceId: 'peer-a',
-          certificateFingerprint: _fingerprint,
-          inboundAccessToken: 'inbound-token',
-          outboundAccessToken: 'outbound-token',
-          x25519PublicKey: Uint8List.fromList(List<int>.filled(32, 0x33)),
-          networkIdentityPublicKey: Uint8List.fromList(
-            List<int>.filled(32, 0x22),
+          _trust(
+            x25519: Uint8List.fromList(List<int>.filled(32, 0x33)),
+            network: Uint8List.fromList(List<int>.filled(32, 0x22)),
           ),
         ),
         throwsStateError,
       );
       await expectLater(
         security.savePeerTrustRecord(
-          deviceId: 'peer-a',
-          certificateFingerprint: _fingerprint,
-          inboundAccessToken: 'inbound-token',
-          outboundAccessToken: 'outbound-token',
-          x25519PublicKey: Uint8List.fromList(List<int>.filled(32, 0x11)),
-          networkIdentityPublicKey: Uint8List.fromList(
-            List<int>.filled(32, 0x44),
+          _trust(
+            x25519: Uint8List.fromList(List<int>.filled(32, 0x11)),
+            network: Uint8List.fromList(List<int>.filled(32, 0x44)),
           ),
         ),
         throwsStateError,
@@ -102,11 +91,28 @@ void main() {
 const String _fingerprint =
     '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
-Future<void> _save(LanSecurityService security) => security.savePeerTrustRecord(
-  deviceId: 'peer-a',
-  certificateFingerprint: _fingerprint,
-  inboundAccessToken: 'inbound-token',
-  outboundAccessToken: 'outbound-token',
-  x25519PublicKey: Uint8List.fromList(List<int>.filled(32, 0x11)),
-  networkIdentityPublicKey: Uint8List.fromList(List<int>.filled(32, 0x22)),
-);
+Future<void> _save(LanSecurityService security) =>
+    security.savePeerTrustRecord(_trust());
+
+LanPeerTrustSaveRequest _trust({
+  String fingerprint = _fingerprint,
+  Uint8List? x25519,
+  Uint8List? network,
+}) {
+  return LanPeerTrustSaveRequest(
+    identity: LanPeerTrustIdentity(
+      deviceId: 'peer-a',
+      certificateFingerprint: fingerprint,
+      tokens: const LanPeerTrustTokens(
+        inboundAccessToken: 'inbound-token',
+        outboundAccessToken: 'outbound-token',
+      ),
+      keys: LanPeerTrustKeys(
+        x25519PublicKey:
+            x25519 ?? Uint8List.fromList(List<int>.filled(32, 0x11)),
+        networkIdentityPublicKey:
+            network ?? Uint8List.fromList(List<int>.filled(32, 0x22)),
+      ),
+    ),
+  );
+}

@@ -40,6 +40,161 @@ final class _HandshakeConfirmStarted implements Exception {
   final Object cause;
 }
 
+class _LanPairingCredentialBinding {
+  final String nonce;
+  final String handshakeId;
+  final String requestHash;
+  final Duration elapsed;
+
+  const _LanPairingCredentialBinding({
+    required this.nonce,
+    required this.handshakeId,
+    required this.requestHash,
+    required this.elapsed,
+  });
+}
+
+class _LanPairingCredentialParties {
+  final String issuerDeviceId;
+  final String recipientDeviceId;
+
+  const _LanPairingCredentialParties({
+    required this.issuerDeviceId,
+    required this.recipientDeviceId,
+  });
+}
+
+class _LanPairingCredentialExpectation {
+  final _LanPairingCredentialBinding binding;
+  final _LanPairingCredentialParties parties;
+
+  const _LanPairingCredentialExpectation({
+    required this.binding,
+    required this.parties,
+  });
+}
+
+class _LanPairingOfferLocal {
+  final List<LanPairingEphemeralKeyPair> clientKeys;
+  final String clientContext;
+
+  const _LanPairingOfferLocal({
+    required this.clientKeys,
+    required this.clientContext,
+  });
+}
+
+class _LanPairingOfferServer {
+  final String certificateFingerprint;
+  final Uint8List x25519PublicKey;
+  final Uint8List networkIdentityPublicKey;
+
+  const _LanPairingOfferServer({
+    required this.certificateFingerprint,
+    required this.x25519PublicKey,
+    required this.networkIdentityPublicKey,
+  });
+}
+
+class _LanPairingOfferContext {
+  final _LanPairingOfferLocal local;
+  final _LanPairingOfferServer server;
+
+  const _LanPairingOfferContext({required this.local, required this.server});
+}
+
+class _PairingChallengeRequest {
+  final LanDiscoveredPeer device;
+  final int epoch;
+  final String nonce;
+  final String clientContext;
+
+  const _PairingChallengeRequest({
+    required this.device,
+    required this.epoch,
+    required this.nonce,
+    required this.clientContext,
+  });
+}
+
+class _PairingChallengeMaterial {
+  final Uri url;
+  final String localAlias;
+  final bool isInitiator;
+  final List<LanPairingEphemeralKeyPair> clientKeys;
+
+  const _PairingChallengeMaterial({
+    required this.url,
+    required this.localAlias,
+    required this.isInitiator,
+    required this.clientKeys,
+  });
+}
+
+class _PairingLocalIdentity {
+  final String fingerprint;
+  final Uint8List x25519PublicKey;
+  final Uint8List networkIdentityPublicKey;
+  final String inboundAccessToken;
+
+  const _PairingLocalIdentity({
+    required this.fingerprint,
+    required this.x25519PublicKey,
+    required this.networkIdentityPublicKey,
+    required this.inboundAccessToken,
+  });
+}
+
+class _PairingChallengeWire {
+  final Object? serverFingerprint;
+  final Object? encodedServerX25519Key;
+  final Object? encodedServerNetworkIdentityKey;
+  final Object? validForMs;
+
+  const _PairingChallengeWire({
+    required this.serverFingerprint,
+    required this.encodedServerX25519Key,
+    required this.encodedServerNetworkIdentityKey,
+    required this.validForMs,
+  });
+}
+
+class _PairingChallengeResult {
+  final _AcceptedPairingOffer? offer;
+  final NetworkResult<LanPairingHandshakeProgress>? stopped;
+  final Stopwatch stopwatch;
+
+  const _PairingChallengeResult({
+    this.offer,
+    this.stopped,
+    required this.stopwatch,
+  });
+}
+
+void _rejectInvalidPairingChallenge(
+  _PairingChallengeWire wire,
+  Object? offers,
+  int elapsedMilliseconds,
+) {
+  final serverFingerprint = wire.serverFingerprint;
+  final encodedServerX25519Key = wire.encodedServerX25519Key;
+  final encodedServerNetworkIdentityKey = wire.encodedServerNetworkIdentityKey;
+  final validForMs = wire.validForMs;
+  if (serverFingerprint is! String ||
+      !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(serverFingerprint) ||
+      encodedServerX25519Key is! String ||
+      encodedServerNetworkIdentityKey is! String ||
+      validForMs is! int ||
+      validForMs <= 0 ||
+      validForMs > LanPairingCrypto.credentialTtlMillis ||
+      elapsedMilliseconds > validForMs ||
+      offers is! List<dynamic> ||
+      offers.isEmpty ||
+      offers.length > LanPairingCrypto.maxServerOffers) {
+    throw const FormatException('Invalid LAN pairing challenge');
+  }
+}
+
 bool _constantTimeBytesEqual(List<int> left, List<int> right) {
   if (left.length != right.length) return false;
   var difference = 0;
@@ -52,14 +207,17 @@ bool _constantTimeBytesEqual(List<int> left, List<int> right) {
 extension LanPairingOfferValidation on LanTransferService {
   /// 校验配对凭据的会话、设备、请求摘要和有效期绑定。
   _ValidatedPairingCredential _validatePairingCredential(
-    Map<String, dynamic> credential, {
-    required String expectedNonce,
-    required String expectedHandshakeId,
-    required String expectedRequestHash,
-    required String expectedIssuerDeviceId,
-    required String expectedRecipientDeviceId,
-    required Duration elapsed,
-  }) {
+    Map<String, dynamic> credential,
+    _LanPairingCredentialExpectation expectation,
+  ) {
+    final binding = expectation.binding;
+    final parties = expectation.parties;
+    final expectedNonce = binding.nonce;
+    final expectedHandshakeId = binding.handshakeId;
+    final expectedRequestHash = binding.requestHash;
+    final expectedIssuerDeviceId = parties.issuerDeviceId;
+    final expectedRecipientDeviceId = parties.recipientDeviceId;
+    final elapsed = binding.elapsed;
     final protocolVersion = credential['protocolVersion'];
     final accessToken = credential['accessToken'];
     final fingerprint = credential['certFingerprint'];
@@ -113,43 +271,18 @@ extension LanPairingOfferValidation on LanTransferService {
     );
   }
 
-  /// 为定向协议测试校验配对凭据绑定。
-  @visibleForTesting
-  bool isPairingCredentialBindingValidForTesting(
-    Map<String, dynamic> credential, {
-    required String expectedNonce,
-    required String expectedHandshakeId,
-    required String expectedRequestHash,
-    required String expectedIssuerDeviceId,
-    required String expectedRecipientDeviceId,
-    Duration elapsed = Duration.zero,
-  }) {
-    try {
-      _validatePairingCredential(
-        credential,
-        expectedNonce: expectedNonce,
-        expectedHandshakeId: expectedHandshakeId,
-        expectedRequestHash: expectedRequestHash,
-        expectedIssuerDeviceId: expectedIssuerDeviceId,
-        expectedRecipientDeviceId: expectedRecipientDeviceId,
-        elapsed: elapsed,
-      );
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
   /// 完成本地校验后接受远端配对邀请。
   /// 尝试解密并验证一个服务端配对 offer。
   Future<_AcceptedPairingOffer?> _acceptPairingOffer(
-    Map<String, dynamic> offer, {
-    required List<LanPairingEphemeralKeyPair> clientKeys,
-    required String clientContext,
-    required String serverFingerprint,
-    required Uint8List serverX25519PublicKey,
-    required Uint8List serverNetworkIdentityPublicKey,
-  }) async {
+    Map<String, dynamic> offer,
+    _LanPairingOfferContext context,
+  ) async {
+    final clientKeys = context.local.clientKeys;
+    final clientContext = context.local.clientContext;
+    final serverFingerprint = context.server.certificateFingerprint;
+    final serverX25519PublicKey = context.server.x25519PublicKey;
+    final serverNetworkIdentityPublicKey =
+        context.server.networkIdentityPublicKey;
     final handshakeId = offer['handshakeId'];
     final slot = offer['slot'];
     final saltB64 = offer['salt'];
@@ -182,15 +315,23 @@ extension LanPairingOfferValidation on LanTransferService {
         return null;
       }
       final associatedData = LanPairingCrypto.sessionAssociatedData(
-        clientContext: clientContext,
-        handshakeId: handshakeId,
-        slot: slot,
-        salt: salt,
-        clientPublicValue: keys.publicValue,
-        serverPublicValue: serverPublicValue,
-        serverCertFingerprint: serverFingerprint,
-        serverX25519PublicKey: serverX25519PublicKey,
-        serverNetworkIdentityPublicKey: serverNetworkIdentityPublicKey,
+        LanPairingSessionRequest(
+          handshake: LanPairingSessionHandshake(
+            clientContext: clientContext,
+            handshakeId: handshakeId,
+            slot: slot,
+            salt: salt,
+          ),
+          publicValues: LanPairingSessionPublicValues(
+            clientPublicValue: keys.publicValue,
+            serverPublicValue: serverPublicValue,
+          ),
+          server: LanPairingServerStaticIdentity(
+            certificateFingerprint: serverFingerprint,
+            x25519PublicKey: serverX25519PublicKey,
+            networkIdentityPublicKey: serverNetworkIdentityPublicKey,
+          ),
+        ),
       );
       final sessionSecrets = LanPairingCrypto.deriveSessionSecrets(
         localKeyPair: keys,

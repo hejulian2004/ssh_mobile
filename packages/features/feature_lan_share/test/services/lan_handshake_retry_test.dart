@@ -105,19 +105,27 @@ Map<String, Object?> _challenge(Map<String, dynamic> begin) {
   final serverX25519 = Uint8List.fromList(List<int>.filled(32, 3));
   final serverNetworkIdentity = Uint8List.fromList(List<int>.filled(32, 4));
   final clientContext = LanPairingCrypto.clientContext(
-    senderDeviceId: begin['deviceId'] as String,
-    targetDeviceId: begin['targetDeviceId'] as String,
-    nonce: begin['nonce'] as String,
-    alias: begin['alias'] as String,
-    os: begin['os'] as String,
-    port: (begin['port'] as num).toInt(),
-    isInitiator: begin['isInitiator'] == true,
-    senderCertFingerprint: begin['certFingerprint'] as String,
-    senderX25519PublicKey: _decodeKey(begin['x25519PubKey'] as String),
-    senderNetworkIdentityPublicKey: _decodeKey(
-      begin['networkIdentityPubKey'] as String,
+    LanPairingClientContextRequest(
+      identity: LanPairingClientIdentity(
+        senderDeviceId: begin['deviceId'] as String,
+        targetDeviceId: begin['targetDeviceId'] as String,
+        nonce: begin['nonce'] as String,
+        isInitiator: begin['isInitiator'] == true,
+      ),
+      profile: LanPairingClientProfile(
+        alias: begin['alias'] as String,
+        os: begin['os'] as String,
+        port: (begin['port'] as num).toInt(),
+        senderCertFingerprint: begin['certFingerprint'] as String,
+      ),
+      senderKeys: LanPairingSenderKeys(
+        x25519PublicKey: _decodeKey(begin['x25519PubKey'] as String),
+        networkIdentityPublicKey: _decodeKey(
+          begin['networkIdentityPubKey'] as String,
+        ),
+        inboundAccessTokenHash: begin['inboundAccessTokenHash'] as String,
+      ),
     ),
-    senderInboundAccessTokenHash: begin['inboundAccessTokenHash'] as String,
   );
   final clientPublicValue = base64.decode(
     (begin['clientPublicValues'] as List<dynamic>).first as String,
@@ -130,15 +138,23 @@ Map<String, Object?> _challenge(Map<String, dynamic> begin) {
   );
   const handshakeId = 'handshake-confirm-once';
   final associatedData = LanPairingCrypto.sessionAssociatedData(
-    clientContext: clientContext,
-    handshakeId: handshakeId,
-    slot: 0,
-    salt: serverKeys.salt,
-    clientPublicValue: Uint8List.fromList(clientPublicValue),
-    serverPublicValue: serverKeys.publicValue,
-    serverCertFingerprint: fingerprint,
-    serverX25519PublicKey: serverX25519,
-    serverNetworkIdentityPublicKey: serverNetworkIdentity,
+    LanPairingSessionRequest(
+      handshake: LanPairingSessionHandshake(
+        clientContext: clientContext,
+        handshakeId: handshakeId,
+        slot: 0,
+        salt: serverKeys.salt,
+      ),
+      publicValues: LanPairingSessionPublicValues(
+        clientPublicValue: Uint8List.fromList(clientPublicValue),
+        serverPublicValue: serverKeys.publicValue,
+      ),
+      server: LanPairingServerStaticIdentity(
+        certificateFingerprint: fingerprint,
+        x25519PublicKey: serverX25519,
+        networkIdentityPublicKey: serverNetworkIdentity,
+      ),
+    ),
   );
   final secrets = LanPairingCrypto.deriveSessionSecrets(
     localKeyPair: serverKeys,
