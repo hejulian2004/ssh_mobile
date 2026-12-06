@@ -29,6 +29,60 @@ class ChatTurnCompletion {
   });
 }
 
+final class ChatTurnIdentity {
+  const ChatTurnIdentity({
+    required this.chat,
+    required this.text,
+    required this.createdAt,
+    required this.language,
+  });
+
+  final AiChatRecord chat;
+  final String text;
+  final DateTime createdAt;
+  final AppLanguage language;
+}
+
+final class ChatTurnScope {
+  const ChatTurnScope({
+    required this.attachments,
+    this.selectedConnectionIds = const {},
+    this.connectionTargets = const {},
+    this.approvedPlanRef,
+  });
+
+  final List<AiChatAttachment> attachments;
+  final Set<String> selectedConnectionIds;
+  final Map<String, ConnectionTargetBinding> connectionTargets;
+  final AiApprovedPlanRef? approvedPlanRef;
+}
+
+final class ChatTurnRetrieval {
+  const ChatTurnRetrieval({
+    this.ragEnabled = false,
+    this.ragSearchMode = 'bm25',
+    this.ragLimit = 3,
+    this.ragAliyunApiKey = '',
+  });
+
+  final bool ragEnabled;
+  final String ragSearchMode;
+  final int ragLimit;
+  final String ragAliyunApiKey;
+}
+
+final class ChatTurnRequest {
+  const ChatTurnRequest({
+    required this.identity,
+    required this.scope,
+    this.retrieval = const ChatTurnRetrieval(),
+  });
+
+  final ChatTurnIdentity identity;
+  final ChatTurnScope scope;
+  final ChatTurnRetrieval retrieval;
+}
+
 class ChatOrchestrator {
   final AiStoragePort storageService;
   final ChatContextAssembler contextAssembler;
@@ -40,27 +94,32 @@ class ChatOrchestrator {
     required this.memoryRetriever,
   });
 
-  Future<ChatTurnPreparation> prepareTurn({
-    required AiChatRecord chat,
-    required String text,
-    required DateTime createdAt,
-    required AppLanguage language,
-    required List<AiChatAttachment> attachments,
-    Set<String> selectedConnectionIds = const {},
-    Map<String, ConnectionTargetBinding> connectionTargets = const {},
-    AiApprovedPlanRef? approvedPlanRef,
-    bool ragEnabled = false,
-    String ragSearchMode = 'bm25',
-    int ragLimit = 3,
-    String ragAliyunApiKey = '',
-  }) async {
+  Future<ChatTurnPreparation> prepareTurn(ChatTurnRequest request) async {
+    final chat = request.identity.chat;
+    final text = request.identity.text;
+    final createdAt = request.identity.createdAt;
+    final language = request.identity.language;
+    final attachments = request.scope.attachments;
+    final selectedConnectionIds = request.scope.selectedConnectionIds;
+    final connectionTargets = request.scope.connectionTargets;
+    final approvedPlanRef = request.scope.approvedPlanRef;
+    final ragEnabled = request.retrieval.ragEnabled;
+    final ragSearchMode = request.retrieval.ragSearchMode;
+    final ragLimit = request.retrieval.ragLimit;
+    final ragAliyunApiKey = request.retrieval.ragAliyunApiKey;
     final memory = await memoryRetriever.retrieve(
-      query: text,
-      selectedConnectionIds: selectedConnectionIds,
-      ragEnabled: ragEnabled,
-      ragSearchMode: ragSearchMode,
-      ragLimit: ragLimit,
-      ragAliyunApiKey: ragAliyunApiKey,
+      OperationalMemoryRetrievalRequest(
+        query: OperationalMemoryQuery(
+          query: text,
+          selectedConnectionIds: selectedConnectionIds,
+        ),
+        rag: OperationalMemoryRagQuery(
+          enabled: ragEnabled,
+          limit: ragLimit,
+          searchMode: ragSearchMode,
+          aliyunApiKey: ragAliyunApiKey,
+        ),
+      ),
     );
     final approvedPlanMessage = approvedPlanRef == null
         ? null
@@ -68,13 +127,19 @@ class ChatOrchestrator {
             chat.copyWith(approvedPlan: approvedPlanRef),
           );
     final userContextText = await contextAssembler.buildUserContext(
-      userText: text,
-      language: language,
-      selectedConnectionIds: selectedConnectionIds,
-      connectionTargets: connectionTargets,
-      ragChunks: memory.ragChunks,
-      memoryHits: memory.hits,
-      approvedPlanMessage: approvedPlanMessage,
+      ChatUserContextRequest(
+        userText: text,
+        language: language,
+        targets: ChatUserContextTargets(
+          selectedConnectionIds: selectedConnectionIds,
+          connectionTargets: connectionTargets,
+        ),
+        evidence: ChatUserContextEvidence(
+          ragChunks: memory.ragChunks,
+          memoryHits: memory.hits,
+          approvedPlanMessage: approvedPlanMessage,
+        ),
+      ),
     );
 
     final traces = <AiMessageTrace>[];

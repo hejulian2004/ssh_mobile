@@ -33,43 +33,9 @@ part 'llm_chat/plan_output_validator.dart';
 abstract interface class LlmClientAdapter {
   Future<List<String>> fetchModels({required String baseUrl, String? apiKey});
 
-  Future<String> send({
-    required List<Map<String, dynamic>> messages,
-    String? modelOverride,
-    Future<AiToolApprovalDecision> Function(AiToolApprovalRequest request)?
-    requestToolApproval,
-    void Function(LlmRunStats stats)? onStats,
-    void Function(LlmTraceEvent event)? onTrace,
-    LlmCancellationToken? cancellationToken,
-    String? runId,
-    String userRequest = '',
-    Set<String> selectedConnectionIds = const {},
-    bool hasWebViewSession = false,
-    bool hasApprovedPlan = false,
-    List<String> memorySources = const [],
-    bool planMode = false,
-    AiChatMessageRecord? approvedPlanMessage,
-  });
+  Future<String> send(LlmChatTurnRequest request);
 
-  Stream<String> stream({
-    required List<Map<String, dynamic>> messages,
-    String? modelOverride,
-    Future<AiToolApprovalDecision> Function(AiToolApprovalRequest request)?
-    requestToolApproval,
-    void Function(LlmRunStats stats)? onStats,
-    void Function(LlmTraceEvent event)? onTrace,
-    LlmCancellationToken? cancellationToken,
-    String? runId,
-    Set<String>? allowedTools,
-    String userRequest = '',
-    Set<String> selectedConnectionIds = const {},
-    bool hasWebViewSession = false,
-    bool hasApprovedPlan = false,
-    List<String> memorySources = const [],
-    bool forceContextCompression = false,
-    bool planMode = false,
-    AiChatMessageRecord? approvedPlanMessage,
-  });
+  Stream<String> stream(LlmChatStreamRequest request);
 }
 
 /// OpenAI 兼容 LLM 流式对话服务。
@@ -136,47 +102,20 @@ class LlmChatService implements LlmClientAdapter {
 
   @visibleForTesting
   List<AiTool> filterVisibleTools(
-    Iterable<AiTool> tools, {
-    Set<String>? allowedTools,
-    String userRequest = '',
-    Set<String> selectedConnectionIds = const {},
-    bool hasWebViewSession = false,
-    bool hasApprovedPlan = false,
-    bool planMode = false,
-  }) {
-    return toolExposureRouter
-        .selectTools(
-          tools,
-          context: ToolExposureContext(
-            userRequest: userRequest,
-            planMode: planMode,
-            hasWebViewSession: hasWebViewSession,
-            hasApprovedPlan: hasApprovedPlan,
-            selectedConnectionIds: selectedConnectionIds,
-            allowedTools: allowedTools,
-          ),
-        )
-        .tools;
+    Iterable<AiTool> tools,
+    ToolExposureContext exposure,
+  ) {
+    return toolExposureRouter.selectTools(tools, context: exposure).tools;
   }
 
   @visibleForTesting
-  Future<List<Map<String, dynamic>>> visibleToolDefinitions({
-    Set<String>? allowedTools,
-    String userRequest = '',
-    Set<String> selectedConnectionIds = const {},
-    bool hasWebViewSession = false,
-    bool hasApprovedPlan = false,
-    bool planMode = false,
-  }) async {
+  Future<List<Map<String, dynamic>>> visibleToolDefinitions(
+    ToolExposureContext exposure,
+  ) async {
     final tools = await toolService.tools();
     return filterVisibleTools(
       tools,
-      allowedTools: allowedTools,
-      userRequest: userRequest,
-      selectedConnectionIds: selectedConnectionIds,
-      hasWebViewSession: hasWebViewSession,
-      hasApprovedPlan: hasApprovedPlan,
-      planMode: planMode,
+      exposure,
     ).map((tool) => tool.definition).toList(growable: false);
   }
 
@@ -361,46 +300,13 @@ class LlmChatService implements LlmClientAdapter {
   }
 
   @override
-  Future<String> send({
-    required List<Map<String, dynamic>> messages,
-    String? modelOverride,
-    Future<AiToolApprovalDecision> Function(AiToolApprovalRequest request)?
-    requestToolApproval,
-    void Function(LlmRunStats stats)? onStats,
-    void Function(LlmTraceEvent event)? onTrace,
-    LlmCancellationToken? cancellationToken,
-    String? runId,
-    String userRequest = '',
-    Set<String> selectedConnectionIds = const {},
-    bool hasWebViewSession = false,
-    bool hasApprovedPlan = false,
-    List<String> memorySources = const [],
-    bool planMode = false,
-    AiChatMessageRecord? approvedPlanMessage,
-  }) async {
+  Future<String> send(LlmChatTurnRequest request) async {
     final buffer = StringBuffer();
     await for (final chunk in _streamImpl(
-      messages,
-      ToolExposureContext(
-        userRequest: userRequest,
-        planMode: planMode,
-        hasWebViewSession: hasWebViewSession,
-        hasApprovedPlan: hasApprovedPlan,
-        selectedConnectionIds: selectedConnectionIds,
-      ),
-      (
-        modelOverride: modelOverride,
-        forceContextCompression: false,
-        memorySources: memorySources,
-        approvedPlanMessage: approvedPlanMessage,
-        runId: runId,
-      ),
-      (
-        requestToolApproval: requestToolApproval,
-        onStats: onStats,
-        onTrace: onTrace,
-        cancellationToken: cancellationToken,
-      ),
+      request.prompt.messages,
+      _exposureForTurn(request),
+      _turnOptionsFor(request),
+      _controlsFor(request),
     )) {
       buffer.write(chunk);
     }
@@ -408,48 +314,52 @@ class LlmChatService implements LlmClientAdapter {
   }
 
   @override
-  Stream<String> stream({
-    required List<Map<String, dynamic>> messages,
-    String? modelOverride,
-    Future<AiToolApprovalDecision> Function(AiToolApprovalRequest request)?
-    requestToolApproval,
-    void Function(LlmRunStats stats)? onStats,
-    void Function(LlmTraceEvent event)? onTrace,
-    LlmCancellationToken? cancellationToken,
-    String? runId,
-    Set<String>? allowedTools,
-    String userRequest = '',
-    Set<String> selectedConnectionIds = const {},
-    bool hasWebViewSession = false,
-    bool hasApprovedPlan = false,
-    List<String> memorySources = const [],
-    bool forceContextCompression = false,
-    bool planMode = false,
-    AiChatMessageRecord? approvedPlanMessage,
-  }) {
+  Stream<String> stream(LlmChatStreamRequest request) {
+    final turn = request.turn;
     return _streamImpl(
-      messages,
-      ToolExposureContext(
-        userRequest: userRequest,
-        planMode: planMode,
-        hasWebViewSession: hasWebViewSession,
-        hasApprovedPlan: hasApprovedPlan,
-        selectedConnectionIds: selectedConnectionIds,
-        allowedTools: allowedTools,
+      turn.prompt.messages,
+      _exposureForTurn(turn, allowedTools: request.controls.allowedTools),
+      _turnOptionsFor(
+        turn,
+        forceContextCompression: request.controls.forceContextCompression,
       ),
-      (
-        modelOverride: modelOverride,
-        forceContextCompression: forceContextCompression,
-        memorySources: memorySources,
-        approvedPlanMessage: approvedPlanMessage,
-        runId: runId,
-      ),
-      (
-        requestToolApproval: requestToolApproval,
-        onStats: onStats,
-        onTrace: onTrace,
-        cancellationToken: cancellationToken,
-      ),
+      _controlsFor(turn),
+    );
+  }
+
+  ToolExposureContext _exposureForTurn(
+    LlmChatTurnRequest request, {
+    Set<String>? allowedTools,
+  }) {
+    return ToolExposureContext(
+      userRequest: request.scope.userRequest,
+      planMode: request.session.planMode,
+      hasWebViewSession: request.session.hasWebViewSession,
+      hasApprovedPlan: request.session.hasApprovedPlan,
+      selectedConnectionIds: request.scope.selectedConnectionIds,
+      allowedTools: allowedTools,
+    );
+  }
+
+  _LlmTurnOptions _turnOptionsFor(
+    LlmChatTurnRequest request, {
+    bool forceContextCompression = false,
+  }) {
+    return (
+      modelOverride: request.prompt.modelOverride,
+      forceContextCompression: forceContextCompression,
+      memorySources: request.scope.memorySources,
+      approvedPlanMessage: request.session.approvedPlanMessage,
+      runId: request.scope.runId,
+    );
+  }
+
+  _LlmStreamControls _controlsFor(LlmChatTurnRequest request) {
+    return (
+      requestToolApproval: request.callbacks.requestToolApproval,
+      onStats: request.callbacks.onStats,
+      onTrace: request.callbacks.onTrace,
+      cancellationToken: request.callbacks.cancellationToken,
     );
   }
 

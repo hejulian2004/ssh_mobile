@@ -51,27 +51,14 @@ class FakeLlmChatService implements LlmChatService {
   }
 
   @override
-  Stream<String> stream({
-    required List<Map<String, dynamic>> messages,
-    String? modelOverride,
-    Future<AiToolApprovalDecision> Function(AiToolApprovalRequest request)?
-    requestToolApproval,
-    void Function(LlmRunStats stats)? onStats,
-    void Function(LlmTraceEvent event)? onTrace,
-    LlmCancellationToken? cancellationToken,
-    String? runId,
-    Set<String>? allowedTools,
-    String userRequest = '',
-    Set<String> selectedConnectionIds = const {},
-    bool hasWebViewSession = false,
-    bool hasApprovedPlan = false,
-    List<String> memorySources = const [],
-    bool forceContextCompression = false,
-    bool planMode = false,
-    AiChatMessageRecord? approvedPlanMessage,
-  }) {
-    receivedRunId = runId;
-    receivedForceContextCompression = forceContextCompression;
+  Stream<String> stream(LlmChatStreamRequest request) {
+    final callbacks = request.turn.callbacks;
+    final onStats = callbacks.onStats;
+    final onTrace = callbacks.onTrace;
+    final requestToolApproval = callbacks.requestToolApproval;
+    final cancellationToken = callbacks.cancellationToken;
+    receivedRunId = request.turn.scope.runId;
+    receivedForceContextCompression = request.controls.forceContextCompression;
     // 触发 stats 回调
     if (onStats != null) {
       onStats(
@@ -138,6 +125,50 @@ class FakeAiChatRuntimeFactory extends LegacyAiChatRuntimeFactory {
   }
 }
 
+AiChatGenerationRequest _generationRequest({
+  required String userRequest,
+  required void Function(String chunk) onTextChunk,
+  required void Function(LlmTraceEvent event) onTrace,
+  required Future<AiToolApprovalDecision> Function(AiToolApprovalRequest)
+  requestToolApproval,
+  String model = 'gpt-4o',
+  bool forceContextCompression = false,
+  LlmCancellationToken? cancellationToken,
+  AiRuntimeConnectionSnapshot? runtimeConnectionSnapshot,
+}) {
+  return AiChatGenerationRequest(
+    identity: AiChatGenerationIdentity(
+      chatId: 'test_chat',
+      initialChat: AiChatRecord(
+        id: 'test_chat',
+        title: 'Title',
+        messages: const [],
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+        model: model,
+      ),
+      model: model,
+      userRequest: userRequest,
+    ),
+    scope: AiChatGenerationScope(
+      memorySources: const [],
+      allowedTools: null,
+      forceContextCompression: forceContextCompression,
+      selectedConnectionIds: const {},
+    ),
+    transport: AiChatGenerationTransport(
+      requestMessagesJson: const [],
+      runtimeConnectionSnapshot: runtimeConnectionSnapshot,
+    ),
+    delivery: AiChatGenerationDelivery(
+      cancellationToken: cancellationToken ?? LlmCancellationToken(),
+      onTextChunk: onTextChunk,
+      onTrace: onTrace,
+      requestToolApproval: requestToolApproval,
+    ),
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -202,29 +233,15 @@ void main() {
       final receivedApprovals = <AiToolApprovalRequest>[];
 
       final result = await runner.run(
-        chatId: 'test_chat',
-        initialChat: AiChatRecord(
-          id: 'test_chat',
-          title: 'Title',
-          messages: const [],
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-          model: 'gpt-4o',
+        _generationRequest(
+          userRequest: 'hello',
+          onTextChunk: (chunk) => receivedChunks.add(chunk),
+          onTrace: (event) => receivedTraces.add(event),
+          requestToolApproval: (req) async {
+            receivedApprovals.add(req);
+            return const AiToolApprovalDecision.approved();
+          },
         ),
-        model: 'gpt-4o',
-        userRequest: 'hello',
-        memorySources: const [],
-        allowedTools: null,
-        forceContextCompression: false,
-        cancellationToken: LlmCancellationToken(),
-        selectedConnectionIds: const {},
-        requestMessagesJson: const [],
-        onTextChunk: (chunk) => receivedChunks.add(chunk),
-        onTrace: (event) => receivedTraces.add(event),
-        requestToolApproval: (req) async {
-          receivedApprovals.add(req);
-          return const AiToolApprovalDecision.approved();
-        },
       );
 
       expect(result, isA<AiChatRunSuccess>());
@@ -294,28 +311,15 @@ void main() {
 
         final result = await AiChatGenerationRunner(runtimeFactory: factory)
             .run(
-              chatId: 'test_chat',
-              initialChat: AiChatRecord(
-                id: 'test_chat',
-                title: 'Title',
-                messages: const [],
-                createdAt: DateTime.now(),
-                updatedAt: DateTime.now(),
+              _generationRequest(
                 model: suppliedSettings.model,
+                userRequest: 'hello',
+                onTextChunk: (_) {},
+                onTrace: (_) {},
+                requestToolApproval: (_) async =>
+                    const AiToolApprovalDecision.approved(),
+                runtimeConnectionSnapshot: suppliedSnapshot,
               ),
-              model: suppliedSettings.model,
-              userRequest: 'hello',
-              memorySources: const [],
-              allowedTools: null,
-              forceContextCompression: false,
-              cancellationToken: LlmCancellationToken(),
-              selectedConnectionIds: const {},
-              requestMessagesJson: const [],
-              onTextChunk: (_) {},
-              onTrace: (_) {},
-              requestToolApproval: (_) async =>
-                  const AiToolApprovalDecision.approved(),
-              runtimeConnectionSnapshot: suppliedSnapshot,
             );
 
         expect(result, isA<AiChatRunSuccess>());
@@ -398,27 +402,14 @@ void main() {
 
       final runner = AiChatGenerationRunner(runtimeFactory: factory);
       final result = await runner.run(
-        chatId: 'test_chat',
-        initialChat: AiChatRecord(
-          id: 'test_chat',
-          title: 'Title',
-          messages: const [],
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-          model: 'gpt-4o',
+        _generationRequest(
+          userRequest: 'diagnose',
+          forceContextCompression: true,
+          onTextChunk: (_) {},
+          onTrace: (_) {},
+          requestToolApproval: (req) async =>
+              const AiToolApprovalDecision.rejected(abort: true),
         ),
-        model: 'gpt-4o',
-        userRequest: 'diagnose',
-        memorySources: const [],
-        allowedTools: null,
-        forceContextCompression: true,
-        cancellationToken: LlmCancellationToken(),
-        selectedConnectionIds: const {},
-        requestMessagesJson: const [],
-        onTextChunk: (_) {},
-        onTrace: (_) {},
-        requestToolApproval: (req) async =>
-            const AiToolApprovalDecision.rejected(abort: true),
       );
 
       expect(result, isA<AiChatRunSuccess>());
@@ -485,27 +476,14 @@ void main() {
       });
 
       final result = await runner.run(
-        chatId: 'test_chat',
-        initialChat: AiChatRecord(
-          id: 'test_chat',
-          title: 'Title',
-          messages: const [],
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-          model: 'gpt-4o',
+        _generationRequest(
+          userRequest: 'hello',
+          cancellationToken: cancellationToken,
+          onTextChunk: (chunk) {},
+          onTrace: (event) {},
+          requestToolApproval: (req) async =>
+              const AiToolApprovalDecision.approved(),
         ),
-        model: 'gpt-4o',
-        userRequest: 'hello',
-        memorySources: const [],
-        allowedTools: null,
-        forceContextCompression: false,
-        cancellationToken: cancellationToken,
-        selectedConnectionIds: const {},
-        requestMessagesJson: const [],
-        onTextChunk: (chunk) {},
-        onTrace: (event) {},
-        requestToolApproval: (req) async =>
-            const AiToolApprovalDecision.approved(),
       );
 
       expect(result, isA<AiChatRunCancelled>());
@@ -539,27 +517,14 @@ void main() {
       final cancellationToken = LlmCancellationToken()..cancel();
 
       final result = await AiChatGenerationRunner(runtimeFactory: factory).run(
-        chatId: 'test_chat',
-        initialChat: AiChatRecord(
-          id: 'test_chat',
-          title: 'Title',
-          messages: const [],
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-          model: 'gpt-4o',
+        _generationRequest(
+          userRequest: 'hello',
+          cancellationToken: cancellationToken,
+          onTextChunk: (_) {},
+          onTrace: (_) {},
+          requestToolApproval: (_) async =>
+              const AiToolApprovalDecision.approved(),
         ),
-        model: 'gpt-4o',
-        userRequest: 'hello',
-        memorySources: const [],
-        allowedTools: null,
-        forceContextCompression: false,
-        cancellationToken: cancellationToken,
-        selectedConnectionIds: const {},
-        requestMessagesJson: const [],
-        onTextChunk: (_) {},
-        onTrace: (_) {},
-        requestToolApproval: (_) async =>
-            const AiToolApprovalDecision.approved(),
       );
 
       expect(result, isA<AiChatRunCancelled>());
@@ -586,27 +551,13 @@ void main() {
       final runner = AiChatGenerationRunner(runtimeFactory: factory);
 
       final result = await runner.run(
-        chatId: 'test_chat',
-        initialChat: AiChatRecord(
-          id: 'test_chat',
-          title: 'Title',
-          messages: const [],
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-          model: 'gpt-4o',
+        _generationRequest(
+          userRequest: 'hello',
+          onTextChunk: (chunk) {},
+          onTrace: (event) {},
+          requestToolApproval: (req) async =>
+              const AiToolApprovalDecision.approved(),
         ),
-        model: 'gpt-4o',
-        userRequest: 'hello',
-        memorySources: const [],
-        allowedTools: null,
-        forceContextCompression: false,
-        cancellationToken: LlmCancellationToken(),
-        selectedConnectionIds: const {},
-        requestMessagesJson: const [],
-        onTextChunk: (chunk) {},
-        onTrace: (event) {},
-        requestToolApproval: (req) async =>
-            const AiToolApprovalDecision.approved(),
       );
 
       expect(result, isA<AiChatRunFailed>());

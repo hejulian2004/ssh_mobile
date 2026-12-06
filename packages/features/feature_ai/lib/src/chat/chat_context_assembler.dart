@@ -3,20 +3,83 @@ import 'package:feature_ai/src/domain/ai_compat.dart';
 import 'operational_memory_retriever.dart';
 import 'package:feature_ai/src/chat/text_chunker.dart';
 
+final class ChatUserContextTargets {
+  const ChatUserContextTargets({
+    this.selectedConnectionIds = const {},
+    this.connectionTargets = const {},
+  });
+
+  final Set<String> selectedConnectionIds;
+  final Map<String, ConnectionTargetBinding> connectionTargets;
+}
+
+final class ChatUserContextEvidence {
+  const ChatUserContextEvidence({
+    this.ragChunks = const [],
+    this.memoryHits = const [],
+    this.approvedPlanMessage,
+  });
+
+  final List<RagChunk> ragChunks;
+  final List<OperationalMemoryHit> memoryHits;
+  final AiChatMessageRecord? approvedPlanMessage;
+}
+
+final class ChatUserContextRequest {
+  const ChatUserContextRequest({
+    required this.userText,
+    required this.language,
+    this.targets = const ChatUserContextTargets(),
+    this.evidence = const ChatUserContextEvidence(),
+  });
+
+  final String userText;
+  final AppLanguage language;
+  final ChatUserContextTargets targets;
+  final ChatUserContextEvidence evidence;
+}
+
+final class ChatUserContextSupplements {
+  const ChatUserContextSupplements({
+    this.serverInfos = const [],
+    this.ragChunks = const [],
+    this.memoryHits = const [],
+    this.approvedPlanMessage,
+  });
+
+  final List<String> serverInfos;
+  final List<RagChunk> ragChunks;
+  final List<OperationalMemoryHit> memoryHits;
+  final AiChatMessageRecord? approvedPlanMessage;
+}
+
+final class ChatUserContextTextRequest {
+  const ChatUserContextTextRequest({
+    required this.userText,
+    required this.isEnglish,
+    this.language,
+    this.supplements = const ChatUserContextSupplements(),
+  });
+
+  final String userText;
+  final bool isEnglish;
+  final AppLanguage? language;
+  final ChatUserContextSupplements supplements;
+}
+
 class ChatContextAssembler {
   final AiStoragePort storageService;
 
   const ChatContextAssembler({required this.storageService});
 
-  Future<String?> buildUserContext({
-    required String userText,
-    required AppLanguage language,
-    Set<String> selectedConnectionIds = const {},
-    Map<String, ConnectionTargetBinding> connectionTargets = const {},
-    List<RagChunk> ragChunks = const [],
-    List<OperationalMemoryHit> memoryHits = const [],
-    AiChatMessageRecord? approvedPlanMessage,
-  }) async {
+  Future<String?> buildUserContext(ChatUserContextRequest request) async {
+    final userText = request.userText;
+    final language = request.language;
+    final selectedConnectionIds = request.targets.selectedConnectionIds;
+    final connectionTargets = request.targets.connectionTargets;
+    final ragChunks = request.evidence.ragChunks;
+    final memoryHits = request.evidence.memoryHits;
+    final approvedPlanMessage = request.evidence.approvedPlanMessage;
     final serverInfos = <String>[];
     if (connectionTargets.isNotEmpty || selectedConnectionIds.isNotEmpty) {
       final frozenTargets = connectionTargets.values;
@@ -38,28 +101,31 @@ class ChatContextAssembler {
       }
     }
     return buildUserContextText(
-      userText: userText,
-      isEnglish: language == AppLanguage.en,
-      language: language,
-      serverInfos: serverInfos,
-      ragChunks: ragChunks,
-      memoryHits: memoryHits,
-      approvedPlanMessage: approvedPlanMessage,
+      ChatUserContextTextRequest(
+        userText: userText,
+        isEnglish: language == AppLanguage.en,
+        language: language,
+        supplements: ChatUserContextSupplements(
+          serverInfos: serverInfos,
+          ragChunks: ragChunks,
+          memoryHits: memoryHits,
+          approvedPlanMessage: approvedPlanMessage,
+        ),
+      ),
     );
   }
 
   /// Canonical user-turn representation shared by live and compatibility
   /// callers. Retrieved RAG and memory content is always visibly delimited as
   /// untrusted data before it reaches the provider request.
-  static String buildUserContextText({
-    required String userText,
-    required bool isEnglish,
-    AppLanguage? language,
-    List<String> serverInfos = const [],
-    List<RagChunk> ragChunks = const [],
-    List<OperationalMemoryHit> memoryHits = const [],
-    AiChatMessageRecord? approvedPlanMessage,
-  }) {
+  static String buildUserContextText(ChatUserContextTextRequest request) {
+    final userText = request.userText;
+    final isEnglish = request.isEnglish;
+    final language = request.language;
+    final serverInfos = request.supplements.serverInfos;
+    final ragChunks = request.supplements.ragChunks;
+    final memoryHits = request.supplements.memoryHits;
+    final approvedPlanMessage = request.supplements.approvedPlanMessage;
     final lines = <String>[];
     if (serverInfos.isNotEmpty) {
       lines.add('Target servers:\n${serverInfos.join('\n')}');

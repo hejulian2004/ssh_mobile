@@ -168,18 +168,26 @@ extension AiChatMessageActions on AiChatViewModel {
       final orchestrator = _runtimeFactory.createOrchestrator();
 
       final preparedTurn = await orchestrator.prepareTurn(
-        chat: chat,
-        text: targetText,
-        createdAt: now,
-        language: turnInput.language,
-        attachments: attachments,
-        selectedConnectionIds: turnInput.selectedConnectionIds,
-        connectionTargets: turnInput.connectionTargets,
-        approvedPlanRef: approvedPlanRef,
-        ragEnabled: turnInput.ragEnabled,
-        ragSearchMode: turnInput.ragSearchMode,
-        ragLimit: turnInput.ragTopN,
-        ragAliyunApiKey: runtimeConnection.aliyunApiKey,
+        ChatTurnRequest(
+          identity: ChatTurnIdentity(
+            chat: chat,
+            text: targetText,
+            createdAt: now,
+            language: turnInput.language,
+          ),
+          scope: ChatTurnScope(
+            attachments: attachments,
+            selectedConnectionIds: turnInput.selectedConnectionIds,
+            connectionTargets: turnInput.connectionTargets,
+            approvedPlanRef: approvedPlanRef,
+          ),
+          retrieval: ChatTurnRetrieval(
+            ragEnabled: turnInput.ragEnabled,
+            ragSearchMode: turnInput.ragSearchMode,
+            ragLimit: turnInput.ragTopN,
+            ragAliyunApiKey: runtimeConnection.aliyunApiKey,
+          ),
+        ),
       );
       if (_sendPreparationCancelled || !_sendPreparationInFlight) {
         _releaseSendPreparation();
@@ -516,17 +524,25 @@ extension AiChatMessageActions on AiChatViewModel {
       final preparedTurn = await _runtimeFactory
           .createOrchestrator()
           .prepareTurn(
-            chat: activeChat,
-            text: trimmedEditedText,
-            createdAt: now,
-            language: turnInputSnapshot.language,
-            attachments: currentTarget.attachments,
-            selectedConnectionIds: turnInputSnapshot.selectedConnectionIds,
-            connectionTargets: turnInputSnapshot.connectionTargets,
-            ragEnabled: turnInputSnapshot.ragEnabled,
-            ragSearchMode: turnInputSnapshot.ragSearchMode,
-            ragLimit: turnInputSnapshot.ragTopN,
-            ragAliyunApiKey: runtimeConnection.aliyunApiKey,
+            ChatTurnRequest(
+              identity: ChatTurnIdentity(
+                chat: activeChat,
+                text: trimmedEditedText,
+                createdAt: now,
+                language: turnInputSnapshot.language,
+              ),
+              scope: ChatTurnScope(
+                attachments: currentTarget.attachments,
+                selectedConnectionIds: turnInputSnapshot.selectedConnectionIds,
+                connectionTargets: turnInputSnapshot.connectionTargets,
+              ),
+              retrieval: ChatTurnRetrieval(
+                ragEnabled: turnInputSnapshot.ragEnabled,
+                ragSearchMode: turnInputSnapshot.ragSearchMode,
+                ragLimit: turnInputSnapshot.ragTopN,
+                ragAliyunApiKey: runtimeConnection.aliyunApiKey,
+              ),
+            ),
           );
       memorySources = preparedTurn.memorySources;
       ragHits = preparedTurn.ragHits;

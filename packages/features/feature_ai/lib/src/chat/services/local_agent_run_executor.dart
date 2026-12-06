@@ -69,42 +69,52 @@ final class LocalAgentRunExecutor implements AgentRunExecutor {
           request.selectedConnectionIds,
         );
         final result = await _runner.run(
-          chatId: request.chatId,
-          initialChat: initialChat,
-          model: request.model,
-          userRequest: request.userRequest,
-          memorySources: request.memorySources,
-          allowedTools: request.allowedTools,
-          forceContextCompression: request.forceContextCompression,
-          cancellationToken: control.cancellationToken,
-          selectedConnectionIds: request.selectedConnectionIds,
-          connectionTargets: connectionTargets,
-          language: request.language,
-          requestMessagesJson: request.messagesJson,
-          runtimeConnectionSnapshot: _runtimeConnectionSnapshot,
-          onTextChunk: (chunk) {
-            emit(
-              AgentTextChunkEvent(
-                runId: request.runId,
-                seq: nextSeq(),
-                timestamp: DateTime.now().toUtc(),
-                chunk: chunk,
-              ),
-            );
-          },
-          onTrace: (trace) {
-            emit(
-              AgentTraceRunEvent(
-                runId: request.runId,
-                seq: nextSeq(),
-                timestamp: DateTime.now().toUtc(),
-                kind: trace.kind,
-                title: trace.title,
-                content: trace.content,
-              ),
-            );
-          },
-          requestToolApproval: _requestToolApproval,
+          AiChatGenerationRequest(
+            identity: AiChatGenerationIdentity(
+              chatId: request.chatId,
+              initialChat: initialChat,
+              model: request.model,
+              userRequest: request.userRequest,
+            ),
+            scope: AiChatGenerationScope(
+              memorySources: request.memorySources,
+              allowedTools: request.allowedTools,
+              forceContextCompression: request.forceContextCompression,
+              selectedConnectionIds: request.selectedConnectionIds,
+            ),
+            transport: AiChatGenerationTransport(
+              requestMessagesJson: request.messagesJson,
+              connectionTargets: connectionTargets,
+              language: request.language,
+              runtimeConnectionSnapshot: _runtimeConnectionSnapshot,
+            ),
+            delivery: AiChatGenerationDelivery(
+              cancellationToken: control.cancellationToken,
+              onTextChunk: (chunk) {
+                emit(
+                  AgentTextChunkEvent(
+                    runId: request.runId,
+                    seq: nextSeq(),
+                    timestamp: DateTime.now().toUtc(),
+                    chunk: chunk,
+                  ),
+                );
+              },
+              onTrace: (trace) {
+                emit(
+                  AgentTraceRunEvent(
+                    runId: request.runId,
+                    seq: nextSeq(),
+                    timestamp: DateTime.now().toUtc(),
+                    kind: trace.kind,
+                    title: trace.title,
+                    content: trace.content,
+                  ),
+                );
+              },
+              requestToolApproval: _requestToolApproval,
+            ),
+          ),
         );
 
         switch (result) {

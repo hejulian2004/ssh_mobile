@@ -16,6 +16,234 @@ typedef _LlmStreamControls = ({
   LlmCancellationToken? cancellationToken,
 });
 
+/// Messages and the optional model override for one provider call.
+final class LlmChatPrompt {
+  const LlmChatPrompt({required this.messages, this.modelOverride});
+
+  final List<Map<String, dynamic>> messages;
+  final String? modelOverride;
+}
+
+/// Approval, stats, trace, and cancellation stay separate callbacks.
+final class LlmChatCallbacks {
+  const LlmChatCallbacks({
+    this.requestToolApproval,
+    this.onStats,
+    this.onTrace,
+    this.cancellationToken,
+  });
+
+  final Future<AiToolApprovalDecision> Function(AiToolApprovalRequest request)?
+  requestToolApproval;
+  final void Function(LlmRunStats stats)? onStats;
+  final void Function(LlmTraceEvent event)? onTrace;
+  final LlmCancellationToken? cancellationToken;
+}
+
+/// Run identity and the user-selected scope. Connection ids stay separate
+/// from memory source labels.
+final class LlmChatRunScope {
+  const LlmChatRunScope({
+    this.runId,
+    this.userRequest = '',
+    this.selectedConnectionIds = const {},
+    this.memorySources = const [],
+  });
+
+  final String? runId;
+  final String userRequest;
+  final Set<String> selectedConnectionIds;
+  final List<String> memorySources;
+}
+
+/// Session flags that affect exposure. The approved plan message stays a
+/// distinct value from the boolean flag.
+final class LlmChatSessionFlags {
+  const LlmChatSessionFlags({
+    this.hasWebViewSession = false,
+    this.hasApprovedPlan = false,
+    this.planMode = false,
+    this.approvedPlanMessage,
+  });
+
+  final bool hasWebViewSession;
+  final bool hasApprovedPlan;
+  final bool planMode;
+  final AiChatMessageRecord? approvedPlanMessage;
+}
+
+/// Shared send/stream turn. Stream-only controls are not part of this object.
+final class LlmChatTurnRequest {
+  const LlmChatTurnRequest({
+    required this.prompt,
+    this.callbacks = const LlmChatCallbacks(),
+    this.scope = const LlmChatRunScope(),
+    this.session = const LlmChatSessionFlags(),
+  });
+
+  final LlmChatPrompt prompt;
+  final LlmChatCallbacks callbacks;
+  final LlmChatRunScope scope;
+  final LlmChatSessionFlags session;
+}
+
+/// Controls that exist only on [LlmClientAdapter.stream].
+final class LlmChatStreamControls {
+  const LlmChatStreamControls({
+    this.allowedTools,
+    this.forceContextCompression = false,
+  });
+
+  final Set<String>? allowedTools;
+  final bool forceContextCompression;
+}
+
+final class LlmChatStreamRequest {
+  const LlmChatStreamRequest({
+    required this.turn,
+    this.controls = const LlmChatStreamControls(),
+  });
+
+  final LlmChatTurnRequest turn;
+  final LlmChatStreamControls controls;
+}
+
+final class _LlmProviderEndpoint {
+  const _LlmProviderEndpoint({
+    required this.baseUrl,
+    required this.apiKey,
+    required this.model,
+  });
+
+  final String baseUrl;
+  final String apiKey;
+  final String model;
+}
+
+final class _LlmReasoningControls {
+  const _LlmReasoningControls({
+    required this.deepSeekThinkingEnabled,
+    required this.deepSeekReasoningEffort,
+    required this.openAiReasoningEffort,
+  });
+
+  final bool deepSeekThinkingEnabled;
+  final String deepSeekReasoningEffort;
+  final String openAiReasoningEffort;
+}
+
+final class _LlmCompressionLimit {
+  const _LlmCompressionLimit({
+    required this.contextWindowTokens,
+    this.cancellationToken,
+  });
+
+  final int contextWindowTokens;
+  final LlmCancellationToken? cancellationToken;
+}
+
+final class _LlmCompressionRequest {
+  const _LlmCompressionRequest({
+    required this.endpoint,
+    required this.messages,
+    required this.reasoning,
+    required this.limit,
+  });
+
+  final _LlmProviderEndpoint endpoint;
+  final List<Map<String, dynamic>> messages;
+  final _LlmReasoningControls reasoning;
+  final _LlmCompressionLimit limit;
+}
+
+final class _LlmSafetyAuditSubject {
+  const _LlmSafetyAuditSubject({
+    required this.originalUserGoal,
+    required this.workingMessages,
+    this.cancellationToken,
+  });
+
+  final String originalUserGoal;
+  final List<Map<String, dynamic>> workingMessages;
+  final LlmCancellationToken? cancellationToken;
+}
+
+final class _LlmToolUsageSnapshot {
+  const _LlmToolUsageSnapshot({
+    required this.toolLedger,
+    required this.toolBudget,
+  });
+
+  final List<LlmToolLedgerEntry> toolLedger;
+  final LlmToolBudgetController toolBudget;
+}
+
+final class _LlmSafetyAuditRequest {
+  const _LlmSafetyAuditRequest({
+    required this.endpoint,
+    required this.reasoning,
+    required this.subject,
+    required this.usage,
+  });
+
+  final _LlmProviderEndpoint endpoint;
+  final _LlmReasoningControls reasoning;
+  final _LlmSafetyAuditSubject subject;
+  final _LlmToolUsageSnapshot usage;
+}
+
+final class _PlanRepairProvider {
+  const _PlanRepairProvider({
+    required this.settings,
+    required this.apiKey,
+    required this.model,
+  });
+
+  final AiConnectionSettings settings;
+  final String apiKey;
+  final String model;
+}
+
+final class _PlanRepairObserver {
+  const _PlanRepairObserver({
+    required this.workingMessages,
+    required this.cancellationToken,
+    required this.onTrace,
+    required this.chatId,
+  });
+
+  final List<Map<String, dynamic>> workingMessages;
+  final LlmCancellationToken? cancellationToken;
+  final void Function(LlmTraceEvent event)? onTrace;
+  final String? chatId;
+}
+
+final class _PlanRepairRequest {
+  const _PlanRepairRequest({
+    required this.initialText,
+    required this.language,
+    required this.provider,
+    required this.observer,
+  });
+
+  final String initialText;
+  final AppLanguage language;
+  final _PlanRepairProvider provider;
+  final _PlanRepairObserver observer;
+}
+
+final class _PlanRepairStreamRequest {
+  const _PlanRepairStreamRequest({
+    required this.provider,
+    required this.workingMessages,
+    required this.cancellationToken,
+  });
+
+  final _PlanRepairProvider provider;
+  final List<Map<String, dynamic>> workingMessages;
+  final LlmCancellationToken? cancellationToken;
+}
+
 class _StreamChatResult {
   final String reasoningContent;
   final List<StreamingToolCall> toolCalls;

@@ -1,19 +1,20 @@
 part of '../llm_chat_service.dart';
 
 extension LlmChatServiceSafetyAuditor on LlmChatService {
-  Future<LlmToolSafetyAuditResult> _runToolSafetyAudit({
-    required String baseUrl,
-    required String apiKey,
-    required String model,
-    required bool deepSeekThinkingEnabled,
-    required String deepSeekReasoningEffort,
-    required String openAiReasoningEffort,
-    required String originalUserGoal,
-    required List<Map<String, dynamic>> workingMessages,
-    required List<LlmToolLedgerEntry> toolLedger,
-    required LlmToolBudgetController toolBudget,
-    LlmCancellationToken? cancellationToken,
-  }) async {
+  Future<LlmToolSafetyAuditResult> _runToolSafetyAudit(
+    _LlmSafetyAuditRequest request,
+  ) async {
+    final baseUrl = request.endpoint.baseUrl;
+    final apiKey = request.endpoint.apiKey;
+    final model = request.endpoint.model;
+    final deepSeekThinkingEnabled = request.reasoning.deepSeekThinkingEnabled;
+    final deepSeekReasoningEffort = request.reasoning.deepSeekReasoningEffort;
+    final openAiReasoningEffort = request.reasoning.openAiReasoningEffort;
+    final originalUserGoal = request.subject.originalUserGoal;
+    final workingMessages = request.subject.workingMessages;
+    final cancellationToken = request.subject.cancellationToken;
+    final toolLedger = request.usage.toolLedger;
+    final toolBudget = request.usage.toolBudget;
     final signals = LlmToolUsageSignals.fromLedger(toolLedger);
     final recentLedger = toolLedger.length <= 12
         ? toolLedger

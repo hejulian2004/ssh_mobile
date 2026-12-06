@@ -36,8 +36,9 @@ class PlanOutputValidator {
       );
     }
 
-    final reg = RegExp(r'```playbook\s*([\s\S]*?)\s*```');
-    final matches = reg.allMatches(assistantText);
+    final matches = RegExp(
+      r'```playbook\s*([\s\S]*?)\s*```',
+    ).allMatches(assistantText);
     if (matches.isEmpty) {
       return const PlanOutputValidationResult(
         status: PlanOutputValidationStatus.missingStructuredPlan,
@@ -45,108 +46,107 @@ class PlanOutputValidator {
         reason: 'Missing structured plan block (```playbook ... ```)',
       );
     }
+    return _firstPlaybookResult(matches);
+  }
 
+  static PlanOutputValidationResult _firstPlaybookResult(
+    Iterable<RegExpMatch> matches,
+  ) {
     PlanOutputValidationResult? firstErrorResult;
-
     for (final match in matches) {
-      final rawJson = match.group(1);
-      if (rawJson == null || rawJson.trim().isEmpty) {
-        firstErrorResult ??= const PlanOutputValidationResult(
-          status: PlanOutputValidationStatus.invalidJson,
-          isValid: false,
-          reason: 'Empty playbook block content',
-        );
-        continue;
-      }
-
-      Map<String, dynamic> decoded;
-      try {
-        final parsed = jsonDecode(rawJson);
-        if (parsed is! Map<String, dynamic>) {
-          firstErrorResult ??= const PlanOutputValidationResult(
-            status: PlanOutputValidationStatus.invalidJson,
-            isValid: false,
-            reason: 'Playbook JSON must be a map structure',
-          );
-          continue;
-        }
-        decoded = parsed;
-      } catch (e) {
-        firstErrorResult ??= PlanOutputValidationResult(
-          status: PlanOutputValidationStatus.invalidJson,
-          isValid: false,
-          reason: 'Invalid JSON format in playbook block: $e',
-        );
-        continue;
-      }
-
-      if (!decoded.containsKey('steps')) {
-        firstErrorResult ??= const PlanOutputValidationResult(
-          status: PlanOutputValidationStatus.missingSteps,
-          isValid: false,
-          reason: 'Playbook is missing the required "steps" field',
-        );
-        continue;
-      }
-
-      final steps = decoded['steps'];
-      if (steps is! List) {
-        firstErrorResult ??= const PlanOutputValidationResult(
-          status: PlanOutputValidationStatus.missingSteps,
-          isValid: false,
-          reason: 'The "steps" field in playbook JSON must be a list',
-        );
-        continue;
-      }
-
-      if (steps.isEmpty) {
-        firstErrorResult ??= const PlanOutputValidationResult(
-          status: PlanOutputValidationStatus.emptySteps,
-          isValid: false,
-          reason: 'The "steps" list in playbook JSON cannot be empty',
-        );
-        continue;
-      }
-
-      var stepsValid = true;
-      for (var idx = 0; idx < steps.length; idx++) {
-        final step = steps[idx];
-        if (step is! Map) {
-          firstErrorResult ??= PlanOutputValidationResult(
-            status: PlanOutputValidationStatus.missingStepName,
-            isValid: false,
-            reason: 'Step at index $idx is not a valid JSON object/map',
-          );
-          stepsValid = false;
-          break;
-        }
-        final name = step['name'];
-        if (name == null || name.toString().trim().isEmpty) {
-          firstErrorResult ??= PlanOutputValidationResult(
-            status: PlanOutputValidationStatus.missingStepName,
-            isValid: false,
-            reason: 'Step at index $idx is missing a non-empty "name" field',
-          );
-          stepsValid = false;
-          break;
-        }
-      }
-
-      if (stepsValid) {
-        return PlanOutputValidationResult(
-          status: PlanOutputValidationStatus.validPlaybook,
-          isValid: true,
-          playbookJson: decoded,
-        );
-      }
+      final result = _validatePlaybookBlock(match.group(1));
+      if (result.isValid) return result;
+      firstErrorResult ??= result;
     }
-
     return firstErrorResult ??
         const PlanOutputValidationResult(
           status: PlanOutputValidationStatus.missingStructuredPlan,
           isValid: false,
           reason: 'No valid playbook block found',
         );
+  }
+
+  static PlanOutputValidationResult _validatePlaybookBlock(String? rawJson) {
+    final decoded = _decodePlaybookObject(rawJson);
+    if (decoded is PlanOutputValidationResult) return decoded;
+    final map = decoded as Map<String, dynamic>;
+    if (!map.containsKey('steps')) {
+      return const PlanOutputValidationResult(
+        status: PlanOutputValidationStatus.missingSteps,
+        isValid: false,
+        reason: 'Playbook is missing the required "steps" field',
+      );
+    }
+    final steps = map['steps'];
+    if (steps is! List) {
+      return const PlanOutputValidationResult(
+        status: PlanOutputValidationStatus.missingSteps,
+        isValid: false,
+        reason: 'The "steps" field in playbook JSON must be a list',
+      );
+    }
+    if (steps.isEmpty) {
+      return const PlanOutputValidationResult(
+        status: PlanOutputValidationStatus.emptySteps,
+        isValid: false,
+        reason: 'The "steps" list in playbook JSON cannot be empty',
+      );
+    }
+    return _firstStepError(steps) ??
+        PlanOutputValidationResult(
+          status: PlanOutputValidationStatus.validPlaybook,
+          isValid: true,
+          playbookJson: map,
+        );
+  }
+
+  static Object _decodePlaybookObject(String? rawJson) {
+    if (rawJson == null || rawJson.trim().isEmpty) {
+      return const PlanOutputValidationResult(
+        status: PlanOutputValidationStatus.invalidJson,
+        isValid: false,
+        reason: 'Empty playbook block content',
+      );
+    }
+    try {
+      final parsed = jsonDecode(rawJson);
+      if (parsed is! Map<String, dynamic>) {
+        return const PlanOutputValidationResult(
+          status: PlanOutputValidationStatus.invalidJson,
+          isValid: false,
+          reason: 'Playbook JSON must be a map structure',
+        );
+      }
+      return parsed;
+    } catch (e) {
+      return PlanOutputValidationResult(
+        status: PlanOutputValidationStatus.invalidJson,
+        isValid: false,
+        reason: 'Invalid JSON format in playbook block: $e',
+      );
+    }
+  }
+
+  static PlanOutputValidationResult? _firstStepError(List<dynamic> steps) {
+    for (var idx = 0; idx < steps.length; idx++) {
+      final step = steps[idx];
+      if (step is! Map) {
+        return PlanOutputValidationResult(
+          status: PlanOutputValidationStatus.missingStepName,
+          isValid: false,
+          reason: 'Step at index $idx is not a valid JSON object/map',
+        );
+      }
+      final name = step['name'];
+      if (name == null || name.toString().trim().isEmpty) {
+        return PlanOutputValidationResult(
+          status: PlanOutputValidationStatus.missingStepName,
+          isValid: false,
+          reason: 'Step at index $idx is missing a non-empty "name" field',
+        );
+      }
+    }
+    return null;
   }
 }
 

@@ -73,51 +73,61 @@ extension AiChatGenerationActions on AiChatViewModel {
       var lastStreamUiUpdate = DateTime.fromMillisecondsSinceEpoch(0);
 
       final runResult = await runner.run(
-        chatId: chatId,
-        initialChat: initialChat,
-        model: model,
-        userRequest: userRequest,
-        memorySources: memorySources,
-        allowedTools: allowedTools,
-        forceContextCompression: forceContextCompression,
-        cancellationToken: cancellationToken,
-        selectedConnectionIds: selectedConnectionIds,
-        connectionTargets: connectionTargets,
-        language: language,
-        runtimeConnectionSnapshot: runtimeConnection,
-        requestMessagesJson: _messagesForRequest(
-          requestMessages,
-          placeholder: assistantMessage,
-        ),
-        onTextChunk: (chunk) {
-          answer.write(chunk);
-          _updateStreamingAssistantStatus(
-            translator.translateStatus(AgentStatusString.responding),
-          );
+        AiChatGenerationRequest(
+          identity: AiChatGenerationIdentity(
+            chatId: chatId,
+            initialChat: initialChat,
+            model: model,
+            userRequest: userRequest,
+          ),
+          scope: AiChatGenerationScope(
+            memorySources: memorySources,
+            allowedTools: allowedTools,
+            forceContextCompression: forceContextCompression,
+            selectedConnectionIds: selectedConnectionIds,
+          ),
+          transport: AiChatGenerationTransport(
+            requestMessagesJson: _messagesForRequest(
+              requestMessages,
+              placeholder: assistantMessage,
+            ),
+            connectionTargets: connectionTargets,
+            language: language,
+            runtimeConnectionSnapshot: runtimeConnection,
+          ),
+          delivery: AiChatGenerationDelivery(
+            cancellationToken: cancellationToken,
+            onTextChunk: (chunk) {
+              answer.write(chunk);
+              _updateStreamingAssistantStatus(
+                translator.translateStatus(AgentStatusString.responding),
+              );
 
-          final now = DateTime.now();
-          if (now.difference(lastStreamUiUpdate) >=
-              const Duration(milliseconds: 120)) {
-            lastStreamUiUpdate = now;
-            _updateStreamingAssistant(answer.toString());
-            _triggerScroll();
-          }
-        },
-        onTrace: (event) {
-          _updateStreamingAssistantStatus(translator.translateTrace(event));
-          _appendTraceToAssistant(
-            chatId: chatId,
-            assistantCreatedAt: assistantMessage.createdAt,
-            event: event,
-          );
-        },
-        requestToolApproval: (request) {
-          return _requestToolApproval(
-            chatId: chatId,
-            request: request,
-            translator: translator,
-          );
-        },
+              final now = DateTime.now();
+              if (now.difference(lastStreamUiUpdate) >=
+                  const Duration(milliseconds: 120)) {
+                lastStreamUiUpdate = now;
+                _updateStreamingAssistant(answer.toString());
+                _triggerScroll();
+              }
+            },
+            onTrace: (event) {
+              _updateStreamingAssistantStatus(translator.translateTrace(event));
+              _appendTraceToAssistant(
+                chatId: chatId,
+                assistantCreatedAt: assistantMessage.createdAt,
+                event: event,
+              );
+            },
+            requestToolApproval: (request) {
+              return _requestToolApproval(
+                chatId: chatId,
+                request: request,
+                translator: translator,
+              );
+            },
+          ),
+        ),
       );
       if (_generationCannotPublish(chatId)) return;
 

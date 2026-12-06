@@ -316,10 +316,16 @@ Verification: check port 80.
 
           final chunks = <String>[];
           await for (final chunk in llm.stream(
-            messages: const [
-              {'role': 'user', 'content': 'Pls plan restart'},
-            ],
-            planMode: true,
+            LlmChatStreamRequest(
+              turn: LlmChatTurnRequest(
+                prompt: LlmChatPrompt(
+                  messages: const [
+                    {'role': 'user', 'content': 'Pls plan restart'},
+                  ],
+                ),
+                session: const LlmChatSessionFlags(planMode: true),
+              ),
+            ),
           )) {
             chunks.add(chunk);
           }
@@ -392,10 +398,16 @@ Proposal:
 
           final chunks = <String>[];
           await for (final chunk in llm.stream(
-            messages: const [
-              {'role': 'user', 'content': 'Pls plan restart'},
-            ],
-            planMode: true,
+            LlmChatStreamRequest(
+              turn: LlmChatTurnRequest(
+                prompt: LlmChatPrompt(
+                  messages: const [
+                    {'role': 'user', 'content': 'Pls plan restart'},
+                  ],
+                ),
+                session: const LlmChatSessionFlags(planMode: true),
+              ),
+            ),
           )) {
             chunks.add(chunk);
           }
@@ -450,10 +462,16 @@ Proposal:
 
           final chunks = <String>[];
           await for (final chunk in llm.stream(
-            messages: const [
-              {'role': 'user', 'content': 'Pls plan restart'},
-            ],
-            planMode: true,
+            LlmChatStreamRequest(
+              turn: LlmChatTurnRequest(
+                prompt: LlmChatPrompt(
+                  messages: const [
+                    {'role': 'user', 'content': 'Pls plan restart'},
+                  ],
+                ),
+                session: const LlmChatSessionFlags(planMode: true),
+              ),
+            ),
           )) {
             chunks.add(chunk);
           }
@@ -482,10 +500,15 @@ Proposal:
 
           final chunks = <String>[];
           await for (final chunk in llm.stream(
-            messages: const [
-              {'role': 'user', 'content': 'Hi'},
-            ],
-            planMode: false,
+            const LlmChatStreamRequest(
+              turn: LlmChatTurnRequest(
+                prompt: LlmChatPrompt(
+                  messages: [
+                    {'role': 'user', 'content': 'Hi'},
+                  ],
+                ),
+              ),
+            ),
           )) {
             chunks.add(chunk);
           }
@@ -529,10 +552,16 @@ Proposal:
 
           final chunks = <String>[];
           await for (final chunk in llm.stream(
-            messages: const [
-              {'role': 'user', 'content': 'Pls plan restart'},
-            ],
-            planMode: true,
+            LlmChatStreamRequest(
+              turn: LlmChatTurnRequest(
+                prompt: LlmChatPrompt(
+                  messages: const [
+                    {'role': 'user', 'content': 'Pls plan restart'},
+                  ],
+                ),
+                session: const LlmChatSessionFlags(planMode: true),
+              ),
+            ),
           )) {
             chunks.add(chunk);
           }
@@ -590,10 +619,16 @@ Proposal:
 
           final chunks = <String>[];
           await for (final chunk in llm.stream(
-            messages: const [
-              {'role': 'user', 'content': 'Pls plan restart'},
-            ],
-            planMode: true,
+            LlmChatStreamRequest(
+              turn: LlmChatTurnRequest(
+                prompt: LlmChatPrompt(
+                  messages: const [
+                    {'role': 'user', 'content': 'Pls plan restart'},
+                  ],
+                ),
+                session: const LlmChatSessionFlags(planMode: true),
+              ),
+            ),
           )) {
             chunks.add(chunk);
           }

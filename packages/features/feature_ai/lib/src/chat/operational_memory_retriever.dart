@@ -33,6 +33,42 @@ class OperationalMemoryBundle {
   }.toList(growable: false);
 }
 
+final class OperationalMemoryQuery {
+  const OperationalMemoryQuery({
+    required this.query,
+    this.selectedConnectionIds = const {},
+    this.hitLimit = 4,
+  });
+
+  final String query;
+  final Set<String> selectedConnectionIds;
+  final int hitLimit;
+}
+
+final class OperationalMemoryRagQuery {
+  const OperationalMemoryRagQuery({
+    this.enabled = false,
+    this.limit = 3,
+    this.searchMode = 'bm25',
+    this.aliyunApiKey = '',
+  });
+
+  final bool enabled;
+  final int limit;
+  final String searchMode;
+  final String aliyunApiKey;
+}
+
+final class OperationalMemoryRetrievalRequest {
+  const OperationalMemoryRetrievalRequest({
+    required this.query,
+    this.rag = const OperationalMemoryRagQuery(),
+  });
+
+  final OperationalMemoryQuery query;
+  final OperationalMemoryRagQuery rag;
+}
+
 class OperationalMemoryRetriever {
   final AiStoragePort storageService;
   final RagCapability? ragService;
@@ -44,15 +80,16 @@ class OperationalMemoryRetriever {
     SkillIndexService? skillIndexService,
   }) : skillIndexService = skillIndexService ?? SkillIndexService();
 
-  Future<OperationalMemoryBundle> retrieve({
-    required String query,
-    Set<String> selectedConnectionIds = const {},
-    bool ragEnabled = false,
-    int ragLimit = 3,
-    String ragSearchMode = 'bm25',
-    String ragAliyunApiKey = '',
-    int hitLimit = 4,
-  }) async {
+  Future<OperationalMemoryBundle> retrieve(
+    OperationalMemoryRetrievalRequest request,
+  ) async {
+    final query = request.query.query;
+    final selectedConnectionIds = request.query.selectedConnectionIds;
+    final hitLimit = request.query.hitLimit;
+    final ragEnabled = request.rag.enabled;
+    final ragLimit = request.rag.limit;
+    final ragSearchMode = request.rag.searchMode;
+    final ragAliyunApiKey = request.rag.aliyunApiKey;
     final trimmedQuery = query.trim();
     if (trimmedQuery.isEmpty) {
       return const OperationalMemoryBundle();

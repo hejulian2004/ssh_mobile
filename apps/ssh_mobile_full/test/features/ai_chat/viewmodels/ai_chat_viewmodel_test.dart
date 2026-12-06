@@ -18,7 +18,6 @@ import 'package:ssh_mobile/app/sftp_backend_adapters.dart';
 import 'package:ssh_mobile/services/ssh_service.dart';
 import '../../../test_utils/test_storage_adapter.dart';
 import 'package:feature_ai/ai_tools.dart';
-import 'package:feature_ai/ai_llm.dart';
 import '../../../test_utils/wait_until.dart';
 
 part 'ai_chat_viewmodel_core_tests.dart';

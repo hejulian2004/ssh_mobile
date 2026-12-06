@@ -31,25 +31,7 @@ class FailureLlmChatService extends LlmChatService {
     : super(toolService: const _FakeAiToolExecutor());
 
   @override
-  Stream<String> stream({
-    required List<Map<String, dynamic>> messages,
-    String? modelOverride,
-    Future<AiToolApprovalDecision> Function(AiToolApprovalRequest request)?
-    requestToolApproval,
-    void Function(LlmRunStats stats)? onStats,
-    void Function(LlmTraceEvent event)? onTrace,
-    LlmCancellationToken? cancellationToken,
-    String? runId,
-    Set<String>? allowedTools,
-    String userRequest = '',
-    Set<String> selectedConnectionIds = const {},
-    bool hasWebViewSession = false,
-    bool hasApprovedPlan = false,
-    List<String> memorySources = const [],
-    bool forceContextCompression = false,
-    bool planMode = false,
-    AiChatMessageRecord? approvedPlanMessage,
-  }) {
+  Stream<String> stream(LlmChatStreamRequest request) {
     throw StateError('Chat service failure');
   }
 }
@@ -67,25 +49,12 @@ class FakeSuccessLlmChatService extends LlmChatService {
   }) : super(toolService: const _FakeAiToolExecutor());
 
   @override
-  Stream<String> stream({
-    required List<Map<String, dynamic>> messages,
-    String? modelOverride,
-    Future<AiToolApprovalDecision> Function(AiToolApprovalRequest request)?
-    requestToolApproval,
-    void Function(LlmRunStats stats)? onStats,
-    void Function(LlmTraceEvent event)? onTrace,
-    LlmCancellationToken? cancellationToken,
-    String? runId,
-    Set<String>? allowedTools,
-    String userRequest = '',
-    Set<String> selectedConnectionIds = const {},
-    bool hasWebViewSession = false,
-    bool hasApprovedPlan = false,
-    List<String> memorySources = const [],
-    bool forceContextCompression = false,
-    bool planMode = false,
-    AiChatMessageRecord? approvedPlanMessage,
-  }) async* {
+  Stream<String> stream(LlmChatStreamRequest request) async* {
+    final messages = request.turn.prompt.messages;
+    final selectedConnectionIds = request.turn.scope.selectedConnectionIds;
+    final allowedTools = request.controls.allowedTools;
+    final onTrace = request.turn.callbacks.onTrace;
+    final onStats = request.turn.callbacks.onStats;
     onMessages?.call(messages);
     onStreamStarted?.call(
       Set<String>.from(selectedConnectionIds),
@@ -128,25 +97,8 @@ class CancellationGatedLlmChatService extends LlmChatService {
   final Completer<void> started;
 
   @override
-  Stream<String> stream({
-    required List<Map<String, dynamic>> messages,
-    String? modelOverride,
-    Future<AiToolApprovalDecision> Function(AiToolApprovalRequest request)?
-    requestToolApproval,
-    void Function(LlmRunStats stats)? onStats,
-    void Function(LlmTraceEvent event)? onTrace,
-    LlmCancellationToken? cancellationToken,
-    String? runId,
-    Set<String>? allowedTools,
-    String userRequest = '',
-    Set<String> selectedConnectionIds = const {},
-    bool hasWebViewSession = false,
-    bool hasApprovedPlan = false,
-    List<String> memorySources = const [],
-    bool forceContextCompression = false,
-    bool planMode = false,
-    AiChatMessageRecord? approvedPlanMessage,
-  }) async* {
+  Stream<String> stream(LlmChatStreamRequest request) async* {
+    final cancellationToken = request.turn.callbacks.cancellationToken;
     final cancelled = Completer<void>();
     cancellationToken?.onCancel(() {
       if (!cancelled.isCompleted) cancelled.complete();

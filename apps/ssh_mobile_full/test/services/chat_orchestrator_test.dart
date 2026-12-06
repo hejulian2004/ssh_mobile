@@ -200,11 +200,15 @@ void main() {
 
       // 1. 发起匹配启用 Skill reference 的查询
       final prepMatched = await orchestrator.prepareTurn(
-        chat: chat,
-        text: 'prune cleanup',
-        createdAt: now,
-        language: AppLanguage.en,
-        attachments: const [],
+        ChatTurnRequest(
+          identity: ChatTurnIdentity(
+            chat: chat,
+            text: 'prune cleanup',
+            createdAt: now,
+            language: AppLanguage.en,
+          ),
+          scope: const ChatTurnScope(attachments: []),
+        ),
       );
 
       expect(prepMatched.userMessage.contextText, isNotNull);
@@ -250,11 +254,15 @@ void main() {
 
       // 2. 发起匹配已禁用 Skill 的查询
       final prepDisabled = await orchestrator.prepareTurn(
-        chat: chat,
-        text: 'restart nginx services',
-        createdAt: now,
-        language: AppLanguage.en,
-        attachments: const [],
+        ChatTurnRequest(
+          identity: ChatTurnIdentity(
+            chat: chat,
+            text: 'restart nginx services',
+            createdAt: now,
+            language: AppLanguage.en,
+          ),
+          scope: const ChatTurnScope(attachments: []),
+        ),
       );
 
       // 禁用的 Skill 应该完全不参与召回

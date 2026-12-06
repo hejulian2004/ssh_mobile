@@ -213,10 +213,18 @@ void main() {
         await expectLater(
           () => llm
               .stream(
-                messages: messages,
-                cancellationToken: token,
-                forceContextCompression: true,
-                onTrace: traces.add,
+                LlmChatStreamRequest(
+                  turn: LlmChatTurnRequest(
+                    prompt: LlmChatPrompt(messages: messages),
+                    callbacks: LlmChatCallbacks(
+                      cancellationToken: token,
+                      onTrace: traces.add,
+                    ),
+                  ),
+                  controls: const LlmChatStreamControls(
+                    forceContextCompression: true,
+                  ),
+                ),
               )
               .toList(),
           throwsA(isA<LlmCancelledException>()),
@@ -249,18 +257,26 @@ void main() {
         ];
         await HttpOverrides.runWithHttpOverrides(() async {
           await for (final delta in llm.stream(
-            messages: const [
-              {'role': 'user', 'content': 'hello'},
-            ],
-            allowedTools: const {},
-            onTrace: (trace) {
-              traces.add(trace);
-              events.add(trace.kind);
-            },
-            onStats: (value) {
-              stats.add(value);
-              events.add('stats');
-            },
+            LlmChatStreamRequest(
+              turn: LlmChatTurnRequest(
+                prompt: const LlmChatPrompt(
+                  messages: [
+                    {'role': 'user', 'content': 'hello'},
+                  ],
+                ),
+                callbacks: LlmChatCallbacks(
+                  onTrace: (trace) {
+                    traces.add(trace);
+                    events.add(trace.kind);
+                  },
+                  onStats: (value) {
+                    stats.add(value);
+                    events.add('stats');
+                  },
+                ),
+              ),
+              controls: const LlmChatStreamControls(allowedTools: {}),
+            ),
           )) {
             events.add('delta:$delta');
           }
@@ -298,12 +314,20 @@ void main() {
             await expectLater(
               llm
                   .stream(
-                    messages: const [
-                      {'role': 'user', 'content': 'hello'},
-                    ],
-                    allowedTools: const {},
-                    onTrace: traces.add,
-                    onStats: stats.add,
+                    LlmChatStreamRequest(
+                      turn: LlmChatTurnRequest(
+                        prompt: const LlmChatPrompt(
+                          messages: [
+                            {'role': 'user', 'content': 'hello'},
+                          ],
+                        ),
+                        callbacks: LlmChatCallbacks(
+                          onTrace: traces.add,
+                          onStats: stats.add,
+                        ),
+                      ),
+                      controls: const LlmChatStreamControls(allowedTools: {}),
+                    ),
                   )
                   .toList(),
               throwsA(
@@ -626,7 +650,10 @@ void main() {
         );
 
         final names = llm
-            .filterVisibleTools(await executor.tools(), planMode: true)
+            .filterVisibleTools(
+              await executor.tools(),
+              const ToolExposureContext(userRequest: '', planMode: true),
+            )
             .map((tool) => tool.name)
             .toList();
 

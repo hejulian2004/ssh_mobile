@@ -1,7 +1,6 @@
 import 'package:ai_agent_core/ai_agent_core.dart';
 import 'package:feature_ai/ai_chat.dart';
 import 'package:feature_ai/ai_tools.dart';
-import 'package:feature_ai/src/domain/ai_compat.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _StubRunner implements AiChatGenerationRunner {
@@ -15,30 +14,11 @@ class _StubRunner implements AiChatGenerationRunner {
   _StubRunner(this._handler);
 
   @override
-  Future<AiChatRunResult> run({
-    required String chatId,
-    required AiChatRecord initialChat,
-    required String model,
-    required String userRequest,
-    required List<String> memorySources,
-    required Set<String>? allowedTools,
-    required bool forceContextCompression,
-    required LlmCancellationToken cancellationToken,
-    required Set<String> selectedConnectionIds,
-    Map<String, ConnectionTargetBinding> connectionTargets =
-        const <String, ConnectionTargetBinding>{},
-    AppLanguage language = AppLanguage.zh,
-    required List<Map<String, dynamic>> requestMessagesJson,
-    required void Function(String chunk) onTextChunk,
-    required void Function(LlmTraceEvent event) onTrace,
-    required Future<AiToolApprovalDecision> Function(AiToolApprovalRequest)
-    requestToolApproval,
-    AiRuntimeConnectionSnapshot? runtimeConnectionSnapshot,
-  }) {
+  Future<AiChatRunResult> run(AiChatGenerationRequest request) {
     return _handler(
-      onTextChunk: onTextChunk,
-      onTrace: onTrace,
-      cancellationToken: cancellationToken,
+      onTextChunk: request.delivery.onTextChunk,
+      onTrace: request.delivery.onTrace,
+      cancellationToken: request.delivery.cancellationToken,
     );
   }
 }

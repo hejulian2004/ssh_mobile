@@ -125,17 +125,15 @@ extension LlmChatServicePlanValidation on LlmChatService {
     }
   }
 
-  Future<_PlanValidationOutcome> _validateAndRepairPlanOutput({
-    required String initialText,
-    required AppLanguage language,
-    required AiConnectionSettings settings,
-    required String apiKey,
-    required String model,
-    required List<Map<String, dynamic>> workingMessages,
-    required LlmCancellationToken? cancellationToken,
-    required void Function(LlmTraceEvent event)? onTrace,
-    required String? chatId,
-  }) async {
+  Future<_PlanValidationOutcome> _validateAndRepairPlanOutput(
+    _PlanRepairRequest request,
+  ) async {
+    final initialText = request.initialText;
+    final language = request.language;
+    final workingMessages = request.observer.workingMessages;
+    final cancellationToken = request.observer.cancellationToken;
+    final onTrace = request.observer.onTrace;
+    final chatId = request.observer.chatId;
     final hasSteps = await _hasPersistedTodoSteps(chatId);
     var validation = PlanOutputValidator.validate(
       assistantText: initialText,
@@ -187,11 +185,11 @@ extension LlmChatServicePlanValidation on LlmChatService {
     final repairBuffer = StringBuffer();
     try {
       await for (final chunk in _streamRepairCompletion(
-        settings: settings,
-        apiKey: apiKey,
-        model: model,
-        workingMessages: repairMessages,
-        cancellationToken: cancellationToken,
+        _PlanRepairStreamRequest(
+          provider: request.provider,
+          workingMessages: repairMessages,
+          cancellationToken: cancellationToken,
+        ),
       )) {
         repairBuffer.write(chunk);
       }
@@ -252,13 +250,14 @@ extension LlmChatServicePlanValidation on LlmChatService {
     }
   }
 
-  Stream<String> _streamRepairCompletion({
-    required AiConnectionSettings settings,
-    required String apiKey,
-    required String model,
-    required List<Map<String, dynamic>> workingMessages,
-    required LlmCancellationToken? cancellationToken,
-  }) async* {
+  Stream<String> _streamRepairCompletion(
+    _PlanRepairStreamRequest request,
+  ) async* {
+    final settings = request.provider.settings;
+    final apiKey = request.provider.apiKey;
+    final model = request.provider.model;
+    final workingMessages = request.workingMessages;
+    final cancellationToken = request.cancellationToken;
     final chunkController = StreamController<String>();
     final provider = LlmProviderFactory.fromSettings(settings);
     Future<void> pumpStream() async {

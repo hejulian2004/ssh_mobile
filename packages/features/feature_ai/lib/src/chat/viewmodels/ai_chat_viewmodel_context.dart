@@ -34,12 +34,16 @@ extension AiChatContextActions on AiChatViewModel {
       }
     }
     return _contextBuilder.buildUserContextText(
-      text: text,
-      language: _appSettings.language,
-      isEnglish: _appSettings.isEnglish,
-      selectedConnections: selected,
-      ragChunks: ragChunks,
-      approvedPlanMessage: approvedPlanMessage,
+      AiChatUserContextRequest(
+        text: text,
+        language: _appSettings.language,
+        isEnglish: _appSettings.isEnglish,
+        evidence: AiChatUserContextEvidence(
+          selectedConnections: selected,
+          ragChunks: ragChunks,
+          approvedPlanMessage: approvedPlanMessage,
+        ),
+      ),
     );
   }
 

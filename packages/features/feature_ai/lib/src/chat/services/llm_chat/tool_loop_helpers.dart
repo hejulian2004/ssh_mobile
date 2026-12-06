@@ -324,17 +324,27 @@ final class _ToolBudgetAuditCoordinator {
         }),
       );
       final audit = await chatService._runToolSafetyAudit(
-        baseUrl: settings.baseUrl,
-        apiKey: apiKey,
-        model: auditModel,
-        deepSeekThinkingEnabled: settings.deepSeekThinkingEnabled,
-        deepSeekReasoningEffort: settings.deepSeekReasoningEffort,
-        openAiReasoningEffort: settings.openAiReasoningEffort,
-        originalUserGoal: originalUserGoal,
-        workingMessages: workingMessages,
-        toolLedger: toolLedger,
-        toolBudget: toolBudget,
-        cancellationToken: cancellationToken,
+        _LlmSafetyAuditRequest(
+          endpoint: _LlmProviderEndpoint(
+            baseUrl: settings.baseUrl,
+            apiKey: apiKey,
+            model: auditModel,
+          ),
+          reasoning: _LlmReasoningControls(
+            deepSeekThinkingEnabled: settings.deepSeekThinkingEnabled,
+            deepSeekReasoningEffort: settings.deepSeekReasoningEffort,
+            openAiReasoningEffort: settings.openAiReasoningEffort,
+          ),
+          subject: _LlmSafetyAuditSubject(
+            originalUserGoal: originalUserGoal,
+            workingMessages: workingMessages,
+            cancellationToken: cancellationToken,
+          ),
+          usage: _LlmToolUsageSnapshot(
+            toolLedger: toolLedger,
+            toolBudget: toolBudget,
+          ),
+        ),
       );
       cancellationToken?.throwIfCancelled();
       if (!audit.shouldContinue) {

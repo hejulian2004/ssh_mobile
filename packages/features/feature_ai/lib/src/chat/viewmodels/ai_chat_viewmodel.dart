@@ -15,6 +15,7 @@ import 'package:feature_ai/src/agent/agent_model_profile.dart';
 import 'package:feature_ai/src/domain/ai_compat.dart';
 import 'package:feature_ai/src/chat/views/widgets/ai_strings.dart';
 import '../services/ai_chat_runtime_factory.dart';
+import '../chat_orchestrator.dart';
 import '../services/ai_chat_context_builder.dart';
 import '../services/ai_chat_message_mapper.dart';
 import '../services/plan_command_parser.dart';

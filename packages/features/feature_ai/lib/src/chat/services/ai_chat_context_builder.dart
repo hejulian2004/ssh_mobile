@@ -20,6 +20,32 @@ class AiChatSelectedConnectionContext {
   });
 }
 
+final class AiChatUserContextEvidence {
+  const AiChatUserContextEvidence({
+    this.selectedConnections = const [],
+    this.ragChunks = const [],
+    this.approvedPlanMessage,
+  });
+
+  final List<AiChatSelectedConnectionContext> selectedConnections;
+  final List<RagChunk> ragChunks;
+  final AiChatMessageRecord? approvedPlanMessage;
+}
+
+final class AiChatUserContextRequest {
+  const AiChatUserContextRequest({
+    required this.text,
+    required this.language,
+    required this.isEnglish,
+    this.evidence = const AiChatUserContextEvidence(),
+  });
+
+  final String text;
+  final AppLanguage language;
+  final bool isEnglish;
+  final AiChatUserContextEvidence evidence;
+}
+
 class AiChatContextBuilder {
   const AiChatContextBuilder();
 
@@ -33,14 +59,13 @@ class AiChatContextBuilder {
     language: language,
   );
 
-  String buildUserContextText({
-    required String text,
-    required AppLanguage language,
-    required bool isEnglish,
-    required List<AiChatSelectedConnectionContext> selectedConnections,
-    List<RagChunk> ragChunks = const [],
-    AiChatMessageRecord? approvedPlanMessage,
-  }) {
+  String buildUserContextText(AiChatUserContextRequest request) {
+    final text = request.text;
+    final language = request.language;
+    final isEnglish = request.isEnglish;
+    final selectedConnections = request.evidence.selectedConnections;
+    final ragChunks = request.evidence.ragChunks;
+    final approvedPlanMessage = request.evidence.approvedPlanMessage;
     final serverInfos = selectedConnections
         .map(
           (connection) =>
@@ -48,12 +73,16 @@ class AiChatContextBuilder {
         )
         .toList(growable: false);
     return ChatContextAssembler.buildUserContextText(
-      userText: text,
-      isEnglish: isEnglish,
-      language: language,
-      serverInfos: serverInfos,
-      ragChunks: ragChunks,
-      approvedPlanMessage: approvedPlanMessage,
+      ChatUserContextTextRequest(
+        userText: text,
+        isEnglish: isEnglish,
+        language: language,
+        supplements: ChatUserContextSupplements(
+          serverInfos: serverInfos,
+          ragChunks: ragChunks,
+          approvedPlanMessage: approvedPlanMessage,
+        ),
+      ),
     );
   }
 
