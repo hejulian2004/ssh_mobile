@@ -60,19 +60,26 @@ void main() {
       );
 
       await recorder.record(
-        modelProfile: modelProfile,
-        model: 'gpt-4o',
-        startedAt: startedAt,
+        AiChatRunMetricsContext(
+          modelProfile: modelProfile,
+          model: 'gpt-4o',
+          startedAt: startedAt,
+          ragHits: 3,
+        ),
+        const AiChatRunSuccess(
+          runId: '  fixture-run-1  ',
+          answer: '',
+          runStats: stats,
+          finalOutcome: 'success',
+        ),
         finishedAt: finishedAt,
-        ragHits: 3,
-        success: true,
-        runStats: stats,
       );
 
       final metricsList = await storageService.loadAgentRunMetrics();
       expect(metricsList, hasLength(1));
 
       final metric = metricsList.first;
+      expect(metric.id, 'fixture-run-1');
       expect(metric.model, 'gpt-4o');
       // helperModel 与 mainModel 不同，保留 'gpt-4o-mini'
       expect(metric.helperModel, 'gpt-4o-mini');
@@ -105,25 +112,34 @@ void main() {
         final finishedAt = startedAt.add(const Duration(seconds: 1));
 
         await recorder.record(
-          modelProfile: modelProfile,
-          model: 'gpt-4o',
-          startedAt: startedAt,
+          AiChatRunMetricsContext(
+            modelProfile: modelProfile,
+            model: 'gpt-4o',
+            startedAt: startedAt,
+            ragHits: 0,
+          ),
+          const AiChatRunCancelled(
+            runId: '   ',
+            partialAnswer: '',
+            finalOutcome: 'cancelled',
+          ),
           finishedAt: finishedAt,
-          ragHits: 0,
-          success: false,
-          runStats: null,
         );
 
         final metricsList = await storageService.loadAgentRunMetrics();
         expect(metricsList, hasLength(1));
 
         final metric = metricsList.first;
+        expect(metric.id, 'run-${startedAt.microsecondsSinceEpoch}');
         expect(metric.model, 'gpt-4o');
         expect(metric.helperModel, ''); // 相同则为空串
         expect(metric.auditModel, '');
         expect(metric.promptTokens, 0);
         expect(metric.completionTokens, 0);
         expect(metric.success, isFalse);
+        expect(metric.totalTokens, 0);
+        expect(metric.selectedToolSet, isEmpty);
+        expect(metric.memorySources, isEmpty);
         expect(metric.elapsedMs, 1000); // 降级差值判定
       },
     );

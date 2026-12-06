@@ -60,6 +60,12 @@ extension AiChatGenerationActions on AiChatViewModel {
       );
 
       final translator = AiChatStatusTranslator(language);
+      final metricsContext = AiChatRunMetricsContext(
+        modelProfile: modelProfile,
+        model: model,
+        startedAt: assistantMessage.createdAt,
+        ragHits: ragHits,
+      );
       final metricsRecorder = AiChatRunMetricsRecorder(_storageService);
       final runner = AiChatGenerationRunner(runtimeFactory: _runtimeFactory);
       final answer = StringBuffer();
@@ -202,14 +208,9 @@ extension AiChatGenerationActions on AiChatViewModel {
         }
 
         await metricsRecorder.record(
-          modelProfile: modelProfile,
-          model: model,
-          startedAt: assistantMessage.createdAt,
+          metricsContext,
+          runResult,
           finishedAt: DateTime.now(),
-          runStats: runResult.runStats,
-          ragHits: ragHits,
-          success: runResult.succeeded,
-          runId: runResult.runId,
         );
       } else if (runResult is AiChatRunCancelled) {
         AppLogService.instance.info(
@@ -271,13 +272,9 @@ extension AiChatGenerationActions on AiChatViewModel {
         }
 
         await metricsRecorder.record(
-          modelProfile: modelProfile,
-          model: model,
-          startedAt: assistantMessage.createdAt,
+          metricsContext,
+          runResult,
           finishedAt: DateTime.now(),
-          ragHits: ragHits,
-          success: false,
-          runId: runResult.runId,
         );
       } else if (runResult is AiChatRunFailed) {
         final currentChat = await _reconciledChatForRun(
@@ -355,13 +352,9 @@ extension AiChatGenerationActions on AiChatViewModel {
         }
 
         await metricsRecorder.record(
-          modelProfile: modelProfile,
-          model: model,
-          startedAt: assistantMessage.createdAt,
+          metricsContext,
+          runResult,
           finishedAt: DateTime.now(),
-          ragHits: ragHits,
-          success: false,
-          runId: runResult.runId,
         );
       }
     } catch (e, stackTrace) {
