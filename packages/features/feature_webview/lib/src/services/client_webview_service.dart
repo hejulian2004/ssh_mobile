@@ -144,162 +144,223 @@ final class ClientWebViewService extends ChangeNotifier
     int maxResults = 5,
     String? engine,
   }) async {
-    final trimmedQuery = query.trim();
-    final effectiveMaxResults = maxResults.clamp(1, 10).toInt();
-    if (trimmedQuery.isEmpty) {
-      return ClientWebViewSearchResult(
-        chatId: chatId,
-        supported: _supportsWebView,
-        query: trimmedQuery,
-        results: const [],
-        engine: engine ?? 'baidu',
-        error: 'Search query is empty.',
-      );
-    }
-
+    final attempt = _WebSearchAttempt(
+      chatId: chatId,
+      query: query.trim(),
+      engine: engine,
+      maxResults: maxResults.clamp(1, 10).toInt(),
+    );
+    if (attempt.query.isEmpty) return _emptySearchResult(attempt);
     final session = sessionFor(chatId);
-    final controller = session.controller;
-    if (!session.supported || controller == null) {
-      return ClientWebViewSearchResult(
-        chatId: chatId,
-        supported: false,
-        query: trimmedQuery,
-        results: const [],
-        engine: engine ?? 'baidu',
-        error:
-            'Client WebView search is only available on supported mobile targets.',
-      );
+    if (!session.supported || session.controller == null) {
+      return _unsupportedSearchResult(attempt);
     }
-
-    final uri = _searchUri(trimmedQuery, engine: engine);
-    final token = _beginAiBrowsing(session, 'Searching "$trimmedQuery"');
+    final token = _beginAiBrowsing(session, 'Searching "${attempt.query}"');
     try {
-      final loaded = await _loadUriThroughProxy(session, uri);
-      if (!loaded) {
-        return ClientWebViewSearchResult(
-          chatId: chatId,
-          supported: true,
-          query: trimmedQuery,
-          searchUrl: session.url,
-          results: const [],
-          engine: engine ?? 'baidu',
-          error: session.lastError ?? 'Secure WebView request was blocked.',
-        );
-      }
-      if (!_isAiBrowsingCurrent(session, token)) {
-        return _interruptedSearchResult(session, trimmedQuery, engine: engine);
-      }
-      await _waitForPageReady(session, aiBrowsingToken: token);
-      if (!_isCurrentSession(session)) {
-        return ClientWebViewSearchResult(
-          chatId: chatId,
-          supported: true,
-          query: trimmedQuery,
-          results: const [],
-          engine: engine ?? 'baidu',
-          error: 'WebView session was closed before search finished.',
-        );
-      }
-      if (!_isAiBrowsingCurrent(session, token)) {
-        return _interruptedSearchResult(session, trimmedQuery, engine: engine);
-      }
-
-      final payload = await _waitForSearchResults(
-        session,
-        aiBrowsingToken: token,
-        desiredResults: effectiveMaxResults,
-      );
-      if (!_isCurrentSession(session)) {
-        return ClientWebViewSearchResult(
-          chatId: chatId,
-          supported: true,
-          query: trimmedQuery,
-          results: const [],
-          engine: engine ?? 'baidu',
-          error: 'WebView session was closed before search results were read.',
-        );
-      }
-      if (!_isAiBrowsingCurrent(session, token)) {
-        return _interruptedSearchResult(session, trimmedQuery, engine: engine);
-      }
-      final title = (payload['title'] as String?)?.trim();
-      final url = (payload['url'] as String?)?.trim();
-      final payloadUri = url == null ? null : Uri.tryParse(url);
-      final safePayloadUrl =
-          payloadUri != null &&
-          ClientWebViewSecurityPolicy.blockedUriReason(payloadUri) == null;
-      final rawResults = payload['results'];
-      final results = <ClientWebViewSearchItem>[];
-      if (rawResults is List) {
-        for (final item in rawResults) {
-          if (item is! Map) continue;
-          final result = ClientWebViewSearchItem.fromJson(item);
-          if (result.title.isEmpty || result.url.isEmpty) continue;
-          final resultUri = Uri.tryParse(result.url);
-          if (resultUri == null ||
-              ClientWebViewSecurityPolicy.blockedUriReason(resultUri) != null) {
-            continue;
-          }
-          results.add(result);
-          if (results.length >= effectiveMaxResults) break;
-        }
-      }
-      final capturedAt = DateTime.now();
-      session
-        .._title = title?.isNotEmpty == true ? title : session.title
-        .._url = safePayloadUrl ? url : session.url
-        .._isLoading = false
-        .._progress = 100
-        .._lastError = null
-        .._updatedAt = capturedAt;
-      notifyListeners();
-      return ClientWebViewSearchResult(
-        chatId: chatId,
-        supported: true,
-        query: trimmedQuery,
-        searchUrl: session.url,
-        results: results,
-        capturedAt: capturedAt,
-        engine: engine ?? 'baidu',
-        error: results.isEmpty
-            ? 'No readable search results were found on the loaded page.'
-            : null,
-      );
+      return await _finishSearch(session, attempt, token);
     } catch (e, stackTrace) {
-      if (!_isCurrentSession(session)) {
-        return ClientWebViewSearchResult(
-          chatId: chatId,
-          supported: true,
-          query: trimmedQuery,
-          results: const [],
-          engine: engine ?? 'baidu',
-          error: 'WebView session was closed before search finished.',
-        );
-      }
-      _logError(
-        'Client WebView search failed',
-        error: e,
-        stackTrace: stackTrace,
-        details: 'chatId=${session.chatId} query=$trimmedQuery',
-      );
-      session
-        .._isLoading = false
-        .._lastError = e.toString()
-        .._updatedAt = DateTime.now();
-      notifyListeners();
-      return ClientWebViewSearchResult(
-        chatId: chatId,
-        supported: true,
-        query: trimmedQuery,
-        searchUrl: session.url,
-        title: session.title,
-        results: const [],
-        engine: engine ?? 'baidu',
-        error: e.toString(),
-      );
+      return _searchFailed(session, attempt, e, stackTrace);
     } finally {
       _endAiBrowsing(session, token);
     }
+  }
+
+  ClientWebViewSearchResult _emptySearchResult(_WebSearchAttempt attempt) {
+    return ClientWebViewSearchResult(
+      chatId: attempt.chatId,
+      supported: _supportsWebView,
+      query: attempt.query,
+      results: const [],
+      engine: attempt.engine ?? 'baidu',
+      error: 'Search query is empty.',
+    );
+  }
+
+  ClientWebViewSearchResult _unsupportedSearchResult(
+    _WebSearchAttempt attempt,
+  ) {
+    return ClientWebViewSearchResult(
+      chatId: attempt.chatId,
+      supported: false,
+      query: attempt.query,
+      results: const [],
+      engine: attempt.engine ?? 'baidu',
+      error:
+          'Client WebView search is only available on supported mobile targets.',
+    );
+  }
+
+  Future<ClientWebViewSearchResult> _finishSearch(
+    ClientWebViewSession session,
+    _WebSearchAttempt attempt,
+    String token,
+  ) async {
+    final uri = _searchUri(attempt.query, engine: attempt.engine);
+    final loaded = await _loadUriThroughProxy(session, uri);
+    if (!loaded) return _blockedSearchResult(session, attempt);
+    if (!_isAiBrowsingCurrent(session, token)) {
+      return _interruptedSearchResult(
+        session,
+        attempt.query,
+        engine: attempt.engine,
+      );
+    }
+    await _waitForPageReady(session, aiBrowsingToken: token);
+    if (!_isCurrentSession(session)) {
+      return _closedSearchResult(
+        attempt,
+        'WebView session was closed before search finished.',
+      );
+    }
+    if (!_isAiBrowsingCurrent(session, token)) {
+      return _interruptedSearchResult(
+        session,
+        attempt.query,
+        engine: attempt.engine,
+      );
+    }
+    final payload = await _waitForSearchResults(
+      session,
+      aiBrowsingToken: token,
+      desiredResults: attempt.maxResults,
+    );
+    if (!_isCurrentSession(session)) {
+      return _closedSearchResult(
+        attempt,
+        'WebView session was closed before search results were read.',
+      );
+    }
+    if (!_isAiBrowsingCurrent(session, token)) {
+      return _interruptedSearchResult(
+        session,
+        attempt.query,
+        engine: attempt.engine,
+      );
+    }
+    return _publishSearch(session, attempt, payload);
+  }
+
+  ClientWebViewSearchResult _blockedSearchResult(
+    ClientWebViewSession session,
+    _WebSearchAttempt attempt,
+  ) {
+    return ClientWebViewSearchResult(
+      chatId: attempt.chatId,
+      supported: true,
+      query: attempt.query,
+      searchUrl: session.url,
+      results: const [],
+      engine: attempt.engine ?? 'baidu',
+      error: session.lastError ?? 'Secure WebView request was blocked.',
+    );
+  }
+
+  ClientWebViewSearchResult _closedSearchResult(
+    _WebSearchAttempt attempt,
+    String error,
+  ) {
+    return ClientWebViewSearchResult(
+      chatId: attempt.chatId,
+      supported: true,
+      query: attempt.query,
+      results: const [],
+      engine: attempt.engine ?? 'baidu',
+      error: error,
+    );
+  }
+
+  ClientWebViewSearchResult _publishSearch(
+    ClientWebViewSession session,
+    _WebSearchAttempt attempt,
+    Map<String, dynamic> payload,
+  ) {
+    final title = (payload['title'] as String?)?.trim();
+    final url = (payload['url'] as String?)?.trim();
+    final payloadUri = url == null ? null : Uri.tryParse(url);
+    final safePayloadUrl =
+        payloadUri != null &&
+        ClientWebViewSecurityPolicy.blockedUriReason(payloadUri) == null;
+    final results = _acceptedSearchItems(
+      payload['results'],
+      attempt.maxResults,
+    );
+    final capturedAt = DateTime.now();
+    session
+      .._title = title?.isNotEmpty == true ? title : session.title
+      .._url = safePayloadUrl ? url : session.url
+      .._isLoading = false
+      .._progress = 100
+      .._lastError = null
+      .._updatedAt = capturedAt;
+    notifyListeners();
+    return ClientWebViewSearchResult(
+      chatId: attempt.chatId,
+      supported: true,
+      query: attempt.query,
+      searchUrl: session.url,
+      results: results,
+      capturedAt: capturedAt,
+      engine: attempt.engine ?? 'baidu',
+      error: results.isEmpty
+          ? 'No readable search results were found on the loaded page.'
+          : null,
+    );
+  }
+
+  List<ClientWebViewSearchItem> _acceptedSearchItems(
+    Object? rawResults,
+    int maxResults,
+  ) {
+    final results = <ClientWebViewSearchItem>[];
+    if (rawResults is! List) return results;
+    for (final item in rawResults) {
+      if (item is! Map) continue;
+      final result = ClientWebViewSearchItem.fromJson(item);
+      if (result.title.isEmpty || result.url.isEmpty) continue;
+      final resultUri = Uri.tryParse(result.url);
+      if (resultUri == null ||
+          ClientWebViewSecurityPolicy.blockedUriReason(resultUri) != null) {
+        continue;
+      }
+      results.add(result);
+      if (results.length >= maxResults) break;
+    }
+    return results;
+  }
+
+  ClientWebViewSearchResult _searchFailed(
+    ClientWebViewSession session,
+    _WebSearchAttempt attempt,
+    Object error,
+    StackTrace stackTrace,
+  ) {
+    if (!_isCurrentSession(session)) {
+      return _closedSearchResult(
+        attempt,
+        'WebView session was closed before search finished.',
+      );
+    }
+    _logError(
+      'Client WebView search failed',
+      error: error,
+      stackTrace: stackTrace,
+      details: 'chatId=${session.chatId} query=${attempt.query}',
+    );
+    session
+      .._isLoading = false
+      .._lastError = error.toString()
+      .._updatedAt = DateTime.now();
+    notifyListeners();
+    return ClientWebViewSearchResult(
+      chatId: attempt.chatId,
+      supported: true,
+      query: attempt.query,
+      searchUrl: session.url,
+      title: session.title,
+      results: const [],
+      engine: attempt.engine ?? 'baidu',
+      error: error.toString(),
+    );
   }
 
   @override
@@ -651,6 +712,181 @@ final class ClientWebViewService extends ChangeNotifier
     return session;
   }
 
+  ClientWebViewSnapshot? _unavailablePageSnapshot(_PageTextRead read) {
+    final session = read.session;
+    if (session.supported && session.controller != null) return null;
+    return ClientWebViewSnapshot(
+      chatId: session.chatId,
+      supported: false,
+      hasPage: false,
+      url: session.url,
+      title: session.title,
+      text: '',
+      textLength: 0,
+      maxChars: read.maxChars,
+      truncated: false,
+      error: 'Client WebView is only available on supported mobile targets.',
+    );
+  }
+
+  ClientWebViewSnapshot? _blockedPageSnapshot(_PageTextRead read) {
+    final session = read.session;
+    final currentUri = session.url == null ? null : Uri.tryParse(session.url!);
+    final blockedReason = currentUri == null
+        ? null
+        : ClientWebViewSecurityPolicy.blockedUriReason(currentUri);
+    if (blockedReason == null) return null;
+    session
+      .._lastError = blockedReason
+      .._updatedAt = DateTime.now();
+    if (read.notify) _notifyIfCurrent(session);
+    return ClientWebViewSnapshot(
+      chatId: session.chatId,
+      supported: true,
+      hasPage: session.url != null,
+      url: session.url,
+      title: session.title,
+      text: '',
+      textLength: 0,
+      maxChars: read.maxChars,
+      truncated: false,
+      blocked: true,
+      error: blockedReason,
+    );
+  }
+
+  Future<ClientWebViewSnapshot> _readPageText(_PageTextRead read) async {
+    final session = read.session;
+    final controller = session.controller!;
+    final raw = await controller.runJavaScriptReturningResult(
+      clientWebViewPageTextScript,
+    );
+    if (!_isCurrentSession(session)) {
+      return _closedSnapshot(session, read.maxChars);
+    }
+    final payload = _decodeJavaScriptPayload(raw);
+    final title = (payload['title'] as String?)?.trim();
+    final url = (payload['url'] as String?)?.trim();
+    final payloadUri = url == null ? null : Uri.tryParse(url);
+    final safePayloadUrl =
+        payloadUri != null &&
+        ClientWebViewSecurityPolicy.blockedUriReason(payloadUri) == null;
+    final sensitiveFormDetected = payload['sensitiveFormDetected'] == true;
+    if (sensitiveFormDetected) {
+      return _sensitivePageSnapshot(read, title, url, safePayloadUrl);
+    }
+    final text = payload['text'] as String? ?? '';
+    final truncatedText = _truncate(text, read.maxChars);
+    final now = DateTime.now();
+    session
+      .._title = title?.isNotEmpty == true ? title : session.title
+      .._url = safePayloadUrl ? url : session.url
+      .._lastText = truncatedText.value
+      .._lastTextLength = text.length
+      .._lastTextTruncated = truncatedText.truncated
+      .._lastTextCapturedAt = now
+      .._lastError = null
+      .._updatedAt = now;
+    if (read.notify) _notifyIfCurrent(session);
+    return ClientWebViewSnapshot(
+      chatId: session.chatId,
+      supported: true,
+      hasPage: true,
+      url: session.url,
+      title: session.title,
+      text: truncatedText.value,
+      textLength: text.length,
+      maxChars: read.maxChars,
+      truncated: truncatedText.truncated,
+      capturedAt: now,
+    );
+  }
+
+  ClientWebViewSnapshot _sensitivePageSnapshot(
+    _PageTextRead read,
+    String? title,
+    String? url,
+    bool safePayloadUrl,
+  ) {
+    final session = read.session;
+    final now = DateTime.now();
+    session
+      .._title = title?.isNotEmpty == true ? title : session.title
+      .._url = safePayloadUrl ? url : session.url
+      .._lastText = ''
+      .._lastTextLength = 0
+      .._lastTextTruncated = false
+      .._lastTextCapturedAt = now
+      .._lastError = 'Sensitive form detected on the current page.'
+      .._updatedAt = now;
+    if (read.notify) _notifyIfCurrent(session);
+    return ClientWebViewSnapshot(
+      chatId: session.chatId,
+      supported: true,
+      hasPage: true,
+      url: session.url,
+      title: session.title,
+      text: '',
+      textLength: 0,
+      maxChars: read.maxChars,
+      truncated: false,
+      blocked: true,
+      sensitiveFormDetected: true,
+      capturedAt: now,
+      error:
+          'Sensitive form detected. AI page-text reading is blocked for this page.',
+    );
+  }
+
+  ClientWebViewSnapshot _failedPageText(
+    _PageTextRead read,
+    Object error,
+    StackTrace stackTrace,
+  ) {
+    final session = read.session;
+    if (!_isCurrentSession(session)) {
+      return _closedSnapshot(session, read.maxChars);
+    }
+    _logError(
+      'Client WebView text read failed',
+      error: error,
+      stackTrace: stackTrace,
+      details: 'chatId=${session.chatId} url=${session.url ?? ''}',
+    );
+    final cachedText = session.lastText;
+    if (read.preferCachedOnFailure && cachedText.isNotEmpty) {
+      return ClientWebViewSnapshot(
+        chatId: session.chatId,
+        supported: true,
+        hasPage: true,
+        url: session.url,
+        title: session.title,
+        text: cachedText,
+        textLength: session.lastTextLength,
+        maxChars: read.maxChars,
+        truncated: session.lastTextTruncated,
+        capturedAt: session.lastTextCapturedAt,
+        error: 'Live WebView read failed, returned last captured text.',
+      );
+    }
+    session
+      .._lastError = error.toString()
+      .._updatedAt = DateTime.now();
+    if (read.notify) _notifyIfCurrent(session);
+    return ClientWebViewSnapshot(
+      chatId: session.chatId,
+      supported: true,
+      hasPage: session.url != null,
+      url: session.url,
+      title: session.title,
+      text: '',
+      textLength: 0,
+      maxChars: read.maxChars,
+      truncated: false,
+      error: error.toString(),
+    );
+  }
+
   /// 统一将服务错误写入 App Scope 日志，避免依赖具体日志实现。
   void _logError(
     String message, {
@@ -669,4 +905,32 @@ final class ClientWebViewService extends ChangeNotifier
       ),
     );
   }
+}
+
+final class _WebSearchAttempt {
+  const _WebSearchAttempt({
+    required this.chatId,
+    required this.query,
+    required this.engine,
+    required this.maxResults,
+  });
+
+  final String chatId;
+  final String query;
+  final String? engine;
+  final int maxResults;
+}
+
+final class _PageTextRead {
+  const _PageTextRead({
+    required this.session,
+    required this.maxChars,
+    required this.notify,
+    required this.preferCachedOnFailure,
+  });
+
+  final ClientWebViewSession session;
+  final int maxChars;
+  final bool notify;
+  final bool preferCachedOnFailure;
 }

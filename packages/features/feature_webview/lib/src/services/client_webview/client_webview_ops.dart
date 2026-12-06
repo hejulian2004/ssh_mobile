@@ -104,157 +104,20 @@ extension ClientWebViewServiceOps on ClientWebViewService {
     required bool notify,
     required bool preferCachedOnFailure,
   }) async {
-    final effectiveMaxChars = maxChars.clamp(1000, 100000).toInt();
-    final controller = session.controller;
-    if (!session.supported || controller == null) {
-      return ClientWebViewSnapshot(
-        chatId: session.chatId,
-        supported: false,
-        hasPage: false,
-        url: session.url,
-        title: session.title,
-        text: '',
-        textLength: 0,
-        maxChars: effectiveMaxChars,
-        truncated: false,
-        error: 'Client WebView is only available on supported mobile targets.',
-      );
-    }
-    final currentUri = session.url == null ? null : Uri.tryParse(session.url!);
-    final blockedReason = currentUri == null
-        ? null
-        : ClientWebViewSecurityPolicy.blockedUriReason(currentUri);
-    if (blockedReason != null) {
-      session
-        .._lastError = blockedReason
-        .._updatedAt = DateTime.now();
-      if (notify) _notifyIfCurrent(session);
-      return ClientWebViewSnapshot(
-        chatId: session.chatId,
-        supported: true,
-        hasPage: session.url != null,
-        url: session.url,
-        title: session.title,
-        text: '',
-        textLength: 0,
-        maxChars: effectiveMaxChars,
-        truncated: false,
-        blocked: true,
-        error: blockedReason,
-      );
-    }
-
+    final read = _PageTextRead(
+      session: session,
+      maxChars: maxChars.clamp(1000, 100000).toInt(),
+      notify: notify,
+      preferCachedOnFailure: preferCachedOnFailure,
+    );
+    final unavailable = _unavailablePageSnapshot(read);
+    if (unavailable != null) return unavailable;
+    final blocked = _blockedPageSnapshot(read);
+    if (blocked != null) return blocked;
     try {
-      final raw = await controller.runJavaScriptReturningResult(
-        clientWebViewPageTextScript,
-      );
-      if (!_isCurrentSession(session)) {
-        return _closedSnapshot(session, effectiveMaxChars);
-      }
-      final payload = _decodeJavaScriptPayload(raw);
-      final title = (payload['title'] as String?)?.trim();
-      final url = (payload['url'] as String?)?.trim();
-      final payloadUri = url == null ? null : Uri.tryParse(url);
-      final safePayloadUrl =
-          payloadUri != null &&
-          ClientWebViewSecurityPolicy.blockedUriReason(payloadUri) == null;
-      final sensitiveFormDetected = payload['sensitiveFormDetected'] == true;
-      if (sensitiveFormDetected) {
-        final now = DateTime.now();
-        session
-          .._title = title?.isNotEmpty == true ? title : session.title
-          .._url = safePayloadUrl ? url : session.url
-          .._lastText = ''
-          .._lastTextLength = 0
-          .._lastTextTruncated = false
-          .._lastTextCapturedAt = now
-          .._lastError = 'Sensitive form detected on the current page.'
-          .._updatedAt = now;
-        if (notify) _notifyIfCurrent(session);
-        return ClientWebViewSnapshot(
-          chatId: session.chatId,
-          supported: true,
-          hasPage: true,
-          url: session.url,
-          title: session.title,
-          text: '',
-          textLength: 0,
-          maxChars: effectiveMaxChars,
-          truncated: false,
-          blocked: true,
-          sensitiveFormDetected: true,
-          capturedAt: now,
-          error:
-              'Sensitive form detected. AI page-text reading is blocked for this page.',
-        );
-      }
-      final text = payload['text'] as String? ?? '';
-      final truncatedText = _truncate(text, effectiveMaxChars);
-      final now = DateTime.now();
-      session
-        .._title = title?.isNotEmpty == true ? title : session.title
-        .._url = safePayloadUrl ? url : session.url
-        .._lastText = truncatedText.value
-        .._lastTextLength = text.length
-        .._lastTextTruncated = truncatedText.truncated
-        .._lastTextCapturedAt = now
-        .._lastError = null
-        .._updatedAt = now;
-      if (notify) _notifyIfCurrent(session);
-      return ClientWebViewSnapshot(
-        chatId: session.chatId,
-        supported: true,
-        hasPage: true,
-        url: session.url,
-        title: session.title,
-        text: truncatedText.value,
-        textLength: text.length,
-        maxChars: effectiveMaxChars,
-        truncated: truncatedText.truncated,
-        capturedAt: now,
-      );
+      return await _readPageText(read);
     } catch (e, stackTrace) {
-      if (!_isCurrentSession(session)) {
-        return _closedSnapshot(session, effectiveMaxChars);
-      }
-      _logError(
-        'Client WebView text read failed',
-        error: e,
-        stackTrace: stackTrace,
-        details: 'chatId=${session.chatId} url=${session.url ?? ''}',
-      );
-      final cachedText = session.lastText;
-      if (preferCachedOnFailure && cachedText.isNotEmpty) {
-        return ClientWebViewSnapshot(
-          chatId: session.chatId,
-          supported: true,
-          hasPage: true,
-          url: session.url,
-          title: session.title,
-          text: cachedText,
-          textLength: session.lastTextLength,
-          maxChars: effectiveMaxChars,
-          truncated: session.lastTextTruncated,
-          capturedAt: session.lastTextCapturedAt,
-          error: 'Live WebView read failed, returned last captured text.',
-        );
-      }
-      session
-        .._lastError = e.toString()
-        .._updatedAt = DateTime.now();
-      if (notify) _notifyIfCurrent(session);
-      return ClientWebViewSnapshot(
-        chatId: session.chatId,
-        supported: true,
-        hasPage: session.url != null,
-        url: session.url,
-        title: session.title,
-        text: '',
-        textLength: 0,
-        maxChars: effectiveMaxChars,
-        truncated: false,
-        error: e.toString(),
-      );
+      return _failedPageText(read, e, stackTrace);
     }
   }
 
