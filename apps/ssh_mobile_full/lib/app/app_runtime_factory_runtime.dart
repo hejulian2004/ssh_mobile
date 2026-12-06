@@ -67,8 +67,8 @@ extension _AppRuntimeFactoryRuntime on _AppRuntimeFactoryContext {
       telemetryLogSink: telemetryLogSink,
       telemetryTraceRegistry: traceRegistry,
       awaitPendingInitialization: pendingInitialization.wait,
-      lifecycleObserver: lifecycleObserver,
-      disposeLogger: disposeLogger,
+      lifecycleObserver: lifecycle.observer,
+      disposeLogger: lifecycle.disposeLogger,
     );
   }
 }

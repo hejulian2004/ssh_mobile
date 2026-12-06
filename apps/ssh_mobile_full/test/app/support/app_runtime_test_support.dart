@@ -307,26 +307,36 @@ Future<RuntimeHarness> newRuntimeHarness({
   // 数据库的所有权在这次工厂调用处移交；即便工厂回滚，也由工厂的清理链释放。
   harness.databaseHandedToRuntime = true;
   harness.createFuture = AppRuntimeFactory.create(
-    connectionDatabase: connectionDatabase,
-    connectionRepository: connectionRepository,
-    credentialRepository: SecureCredentialRepository(),
-    hostKeyRepository: hostKeyRepository,
-    networkRuntime: networkRuntime,
-    lanShareDatabaseFactory:
-        lanShareDatabaseFactory ??
-        () => feature_lan_share.LanShareDatabase.forTesting(memoryDb()),
-    aiDatabaseFactory: () => feature_ai.AiDatabase.forTesting(memoryDb()),
-    lanShareReceiverEnabled: false,
-    startPendingInitialization: startPendingInitialization,
-    playbookDatabaseFactory: () =>
-        feature_playbook.PlaybookDatabase.forTesting(memoryDb()),
-    ragDatabaseFactory: () => feature_rag.RagDatabase.forTesting(memoryDb()),
-    ragCacheStoreFactory: () => feature_rag.RagCacheStore(
-      directoryFactory: () async => ragCacheDirectory,
+    connections: (
+      database: connectionDatabase,
+      repository: connectionRepository,
+      credentials: SecureCredentialRepository(),
+      hostKeys: hostKeyRepository,
     ),
-    mcpDatabaseFactory: () => feature_mcp.McpDatabase.forTesting(memoryDb()),
-    disposeLogger: disposeLogger,
-    lifecycleObserver: lifecycleObserver,
+    network: (
+      runtime: networkRuntime,
+      identity: null,
+      lanShareReceiverEnabled: false,
+    ),
+    storage: (
+      lanShareDatabase:
+          lanShareDatabaseFactory ??
+          () => feature_lan_share.LanShareDatabase.forTesting(memoryDb()),
+      aiDatabase: () => feature_ai.AiDatabase.forTesting(memoryDb()),
+      playbookDatabase: () =>
+          feature_playbook.PlaybookDatabase.forTesting(memoryDb()),
+      ragDatabase: () => feature_rag.RagDatabase.forTesting(memoryDb()),
+      ragCacheStore: () => feature_rag.RagCacheStore(
+        directoryFactory: () async => ragCacheDirectory,
+      ),
+      mcpDatabase: () => feature_mcp.McpDatabase.forTesting(memoryDb()),
+    ),
+    lifecycle: (
+      logger: null,
+      disposeLogger: disposeLogger,
+      startPendingInitialization: startPendingInitialization,
+      observer: lifecycleObserver,
+    ),
   );
   return harness;
 }

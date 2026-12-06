@@ -59,7 +59,7 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
       priority: _CleanupPriority.adapter,
     );
     playbookModule = feature_playbook.PlaybookModule(
-      databaseFactory: playbookDatabaseFactory,
+      databaseFactory: storage.playbookDatabase,
     );
     cleanup.add(playbookModule.dispose, priority: _CleanupPriority.module);
     await playbookModule.register(
@@ -74,7 +74,7 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
       }),
     );
 
-    aiModule = feature_ai.AiModule(databaseFactory: aiDatabaseFactory);
+    aiModule = feature_ai.AiModule(databaseFactory: storage.aiDatabase);
     cleanup.add(aiModule.dispose, priority: _CleanupPriority.module);
     aiStorageAdapter = AppAiStorageAdapter(
       connectionRepository: runtimeConnectionRepository,
@@ -99,8 +99,8 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
     ragSettingsAdapter = AppRagSettingsAdapter(appSettings, aiStorageAdapter);
     cleanup.add(ragSettingsAdapter.dispose, priority: _CleanupPriority.adapter);
     ragModule = feature_rag.RagModule(
-      databaseFactory: ragDatabaseFactory,
-      cacheStoreFactory: ragCacheStoreFactory,
+      databaseFactory: storage.ragDatabase,
+      cacheStoreFactory: storage.ragCacheStore,
     );
     cleanup.add(ragModule.dispose, priority: _CleanupPriority.module);
     await ragModule.register(
@@ -135,7 +135,7 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
 
     mcpSettingsAdapter = AppMcpSettingsAdapter(appSettings);
     cleanup.add(mcpSettingsAdapter.dispose, priority: _CleanupPriority.adapter);
-    mcpModule = feature_mcp.McpModule(databaseFactory: mcpDatabaseFactory);
+    mcpModule = feature_mcp.McpModule(databaseFactory: storage.mcpDatabase);
     cleanup.add(mcpModule.dispose, priority: _CleanupPriority.module);
     await mcpModule.register(
       ModuleContext.fromMap({

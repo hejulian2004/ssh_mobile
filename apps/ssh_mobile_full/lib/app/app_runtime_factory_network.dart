@@ -28,8 +28,8 @@ extension _AppRuntimeFactoryNetwork on _AppRuntimeFactoryContext {
       priority: _CleanupPriority.adapter,
     );
     lanShareModule = feature_lan_share.LanShareModule(
-      receiverEnabled: lanShareReceiverEnabled,
-      databaseFactory: lanShareDatabaseFactory,
+      receiverEnabled: network.lanShareReceiverEnabled,
+      databaseFactory: storage.lanShareDatabase,
     );
     cleanup.add(lanShareModule.dispose, priority: _CleanupPriority.module);
     await lanShareModule.register(
