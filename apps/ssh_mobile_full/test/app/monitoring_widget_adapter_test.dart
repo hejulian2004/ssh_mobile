@@ -124,6 +124,30 @@ void main() {
     },
   );
 
+  test('keeps the newest current sample through failure and stop', () async {
+    await create();
+    monitor.start(now);
+    clock = now.add(const Duration(seconds: 8));
+    monitor.sample(clock);
+    monitor.sample(now.add(const Duration(seconds: 2)));
+    monitor.sample(now.subtract(const Duration(seconds: 1)));
+    await adapter!.flush();
+    expect(platform.latest.status, MonitoringWidgetStatus.active);
+    expect(platform.latest.sampledAt, clock);
+
+    monitor.errors['server-a'] = 'fixture failure';
+    monitor.changed();
+    await adapter!.flush();
+    expect(platform.latest.status, MonitoringWidgetStatus.failed);
+    expect(platform.latest.sampledAt, clock);
+
+    monitor.stop();
+    await adapter!.flush();
+    expect(platform.latest.status, MonitoringWidgetStatus.stopped);
+    expect(platform.latest.sampledAt, clock);
+    expect(platform.latest.cpuPercent, 42);
+  });
+
   test(
     'in-flight write is followed by stop, never by a queued old sample',
     () async {
