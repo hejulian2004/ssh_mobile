@@ -560,6 +560,11 @@ void _registerToolLoopCoreTests() {
       budget.recordAcceptedToolCall();
     }
 
+    // The next audit requires explicit human approval.
+    for (var i = 0; i < 3; i++) {
+      budget.recordAuditTriggered();
+    }
+
     final cache = <String, CachedToolResult>{};
     final ledger = <LlmToolLedgerEntry>[];
     final mockCoordinator = MockMultiAgentCoordinator();
@@ -576,6 +581,7 @@ void _registerToolLoopCoreTests() {
       toolLedger: ledger,
     );
 
+    var approvalRequests = 0;
     final workingMessages = <Map<String, dynamic>>[];
     final settings = await storage.loadAiConnectionSettings();
 
@@ -601,9 +607,11 @@ void _registerToolLoopCoreTests() {
       auditModel: 'audit-model',
       originalUserGoal: 'Goal',
       workingMessages: workingMessages,
-      requestToolApproval: (req) async => const AiToolApprovalDecision.rejected(
-        abort: false,
-      ), // User rejects safety audit extension
+      requestToolApproval: (request) async {
+        approvalRequests++;
+        expect(request.approvalType, 'budget_audit');
+        return const AiToolApprovalDecision.rejected(abort: false);
+      },
       onTrace: null,
       cancellationToken: null,
       settings: settings,
@@ -633,6 +641,7 @@ void _registerToolLoopCoreTests() {
       ),
     );
 
+    expect(approvalRequests, 1);
     expect(loopResult.finalOutcome, AgentFinalOutcome.budgetAuditRejected);
     expect(mockCoordinator.lastTrigger, MultiAgentTrigger.postBudgetAudit);
     expect(
@@ -654,6 +663,11 @@ void _registerToolLoopCoreTests() {
         budget.recordAcceptedToolCall();
       }
 
+      // The next audit requires explicit human approval.
+      for (var i = 0; i < 3; i++) {
+        budget.recordAuditTriggered();
+      }
+
       final cache = <String, CachedToolResult>{};
       final ledger = <LlmToolLedgerEntry>[];
       final mockCoordinator = MockMultiAgentCoordinator();
@@ -670,6 +684,7 @@ void _registerToolLoopCoreTests() {
         toolLedger: ledger,
       );
 
+      var approvalRequests = 0;
       final workingMessages = <Map<String, dynamic>>[];
       final settings = await storage.loadAiConnectionSettings();
 
@@ -694,8 +709,11 @@ void _registerToolLoopCoreTests() {
         auditModel: 'audit-model',
         originalUserGoal: 'Goal',
         workingMessages: workingMessages,
-        requestToolApproval: (req) async =>
-            const AiToolApprovalDecision.rejected(abort: false),
+        requestToolApproval: (request) async {
+          approvalRequests++;
+          expect(request.approvalType, 'budget_audit');
+          return const AiToolApprovalDecision.rejected(abort: false);
+        },
         onTrace: null,
         cancellationToken: null,
         settings: settings,
@@ -705,6 +723,7 @@ void _registerToolLoopCoreTests() {
         planExecutionSnapshot: null,
       );
 
+      expect(approvalRequests, 1);
       expect(loopResult.finalOutcome, AgentFinalOutcome.budgetAuditRejected);
       expect(mockCoordinator.lastTrigger, MultiAgentTrigger.postBudgetAudit);
       expect(
