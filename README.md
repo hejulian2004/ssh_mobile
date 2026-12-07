@@ -1,4 +1,4 @@
-> Last updated: 2026-12-04
+> Last updated: 2026-12-07
 
 <p align="center">
   <img src="apps/ssh_mobile_full/assets/app_icon_1024.png" alt="SSH Mobile icon" width="112" />
@@ -338,8 +338,9 @@ flutter analyze --no-fatal-infos
 flutter test
 ```
 
-For ordinary changes, run the affected owner's focused checks. Run aggregate
-local CI only when explicitly requested, from the repository root:
+For ordinary changes, run the affected owner's focused checks. When to run
+aggregate local CI is defined by `.agents/skills/ssh-mobile-ci/SKILL.md`.
+From the repository root:
 
 ```bash
 bash scripts/bash/ci/full_test.sh --no-bootstrap

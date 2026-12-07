@@ -1,4 +1,4 @@
-> 最新更新时间：2026-12-04
+> 最新更新时间：2026-12-07
 
 <p align="center">
   <img src="apps/ssh_mobile_full/assets/app_icon_1024.png" alt="SSH Mobile 图标" width="112" />
@@ -306,7 +306,8 @@ flutter analyze --no-fatal-infos
 flutter test
 ```
 
-常规修改按受影响 Owner 运行定向检查。仅在明确要求运行本地聚合 CI 时，从仓库根目录执行：
+常规修改按受影响 Owner 运行定向检查。何时运行本地聚合 CI 以
+`.agents/skills/ssh-mobile-ci/SKILL.md` 为准。从仓库根目录执行：
 
 ```bash
 bash scripts/bash/ci/full_test.sh --no-bootstrap

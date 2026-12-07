@@ -1,4 +1,4 @@
-> Last updated: 2026-10-23
+> Last updated: 2026-12-07
 
 # Repository scripts
 
@@ -30,9 +30,8 @@ runner, App, and workspace/service helper modules. Each helper stays below the
 cohesive; mechanically numbered chunks (`part_01`, `file_01`) and gratuitous
 over-splitting are prohibited. The helpers preserve the same job names,
 arguments, timeout behavior, cleanup, and exit statuses across hosts. The
-GitHub Actions workflow is the authoritative full gate. Ordinary changes use
-focused owner checks; run `bash scripts/bash/ci/full_test.sh` (or its native
-PowerShell counterpart) only when aggregate local CI is explicitly requested.
+When to run `bash scripts/bash/ci/full_test.sh` or its native PowerShell
+counterpart is defined by `.agents/skills/ssh-mobile-ci/SKILL.md`.
 
 The hosted Android build reuses Cargo libraries/dependencies through a dedicated
 build-only release cache, separate from host test artifacts. Cargo validates

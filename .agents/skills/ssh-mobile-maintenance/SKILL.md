@@ -3,7 +3,7 @@ name: ssh-mobile-maintenance
 description: Maintain and debug SSH Mobile (Flutter/Dart, Rust SDK, Relay/Admin, React, tests, docs, and Agent guidance).
 ---
 
-> Last updated: 2026-10-23
+> Last updated: 2026-12-07
 
 # SSH Mobile Maintenance
 
@@ -91,30 +91,7 @@ PowerShell scripts behaviorally aligned and use the actual host toolchain.
 
 ## PR/CI handoff
 
-When the user asks to create, update, submit, or publish a PR:
-
-1. Inspect the full worktree; run `git diff --check`, required formatting, and
-   focused owner checks requested or needed for a safe handoff.
-2. Run aggregate local CI only when the user explicitly mentions/requests it:
-   `scripts/bash/ci/full_test.sh` on Linux/WSL or
-   `scripts/powershell/ci/full_test.ps1` in native PowerShell 7. A GAP, timeout,
-   failure, omission, or unrun check is never PASS.
-3. After minimum preflight, the requested branch may be committed, pushed, and
-   opened (prefer draft) so GitHub Actions runs its independent parallel jobs.
-4. Immediately after every PR push/open, bind a background watcher to the exact
-   commit/run (for example, `gh run watch <run-id> --exit-status > <temp-log>
-   2>&1 &`; discover a not-yet-created run with `gh run list --commit <sha>`).
-   Keep its PID/log temporary and never commit them.
-5. If the watcher reports failure, read only the failed jobs with `gh run view
-   <run-id> --log-failed`, diagnose the first actionable cause, apply the
-   smallest in-scope fix, run permitted focused/static checks, commit/push, and
-   restart the watcher for the new SHA. Repeat until required checks pass or a
-   concrete blocker needs user input; do not hide, skip, or weaken a failure.
-6. Never auto-approve or merge. The user alone decides whether merging is
-   allowed; report the final watcher state and any blocker.
-
-The initial PR write starts remote validation; it is not merge approval. After
-source/test/dependency/structure/CI-scope changes, rerun only checks the user
-requests and update the handoff. Report outcome first, then files, commands,
-gaps, and residual risk. Commit only when requested/approved; stage explicit
-paths and never include unrelated work, secrets, caches, or temporary output.
+Open-PR local CI and the GitHub Actions watcher live only in the
+[CI skill](../ssh-mobile-ci/SKILL.md). Do not copy that sequence into this
+skill. Commit only when the user or that handoff requires it. Stage explicit
+paths and leave unrelated work uncommitted.

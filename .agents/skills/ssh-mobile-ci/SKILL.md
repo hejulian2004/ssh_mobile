@@ -1,9 +1,9 @@
 ---
 name: ssh-mobile-ci
-description: Pre-push CI checklist, architecture/format/coverage gates, and GitHub Actions PR watcher troubleshooting workflow for SSH Mobile (ci-skill).
+description: SSH Mobile CI and PR gate. When the user says 发起 PR or asks to open a PR, run local aggregate CI in the background and open the PR only after it passes, then watch GitHub Actions. Also use for CI traps, format gates, and PR watcher failures.
 ---
 
-> Last updated: 2026-12-03
+> Last updated: 2026-12-07
 
 # SSH Mobile CI & PR Gatekeeper
 
@@ -14,12 +14,10 @@ Actions PR watcher loop.
 
 ## 1. Local CI vs. GitHub Actions policy
 
-- **Do NOT run aggregate local CI by default** (`scripts/bash/ci/full_test.sh`
-  or `scripts/powershell/ci/full_test.ps1`); run it only when the user
-  explicitly requests local CI.
-- For normal changes and PR handoffs, run focused owner checks (format, static
-  analysis, unit tests, architecture checks) and let GitHub Actions parallel
-  jobs serve as the full CI baseline.
+- A routine edit does not run aggregate local CI. Use the focused owner checks
+  for the files being changed.
+- Opening a PR (发起 PR) follows section 3 of this skill. This skill is the
+  only copy of that sequence.
 - Keep paired Bash (`scripts/bash/**`) and PowerShell (`scripts/powershell/**`)
   scripts aligned in parameters, env, steps, timeouts, cleanup, and exit codes.
 - Never cross-call Windows/WSL toolchains or share caches/build outputs across
@@ -73,36 +71,53 @@ Actions PR watcher loop.
 - Check Go package coverage explicitly with `go test ./internal/<pkg>/... -cover`.
 - Never weaken, skip, or mute a failing assertion to turn CI green.
 
-## 3. PR push & background watcher loop
+## 3. Open a PR
 
-1. **Inspect & stage explicitly**: run `git status --short` and `git diff --check`.
-   Stage exact paths only—never include unrelated worktree changes, temporary
-   coverage files (`*.cov`), local build outputs, or secrets.
-2. **Push & open Draft PR**:
+When the user says 发起 PR or asks to open a PR:
+
+1. Inspect `git status --short` and `git diff --check`. Run the owning format
+   gate and the focused checks for the files in the PR. Commit those files
+   with the commit skill before CI starts. Stage explicit paths. Do not include
+   unrelated work, coverage files, local build output, or secrets.
+2. From the repository root, start aggregate local CI in the background and
+   record the process id. Linux/WSL runs `bash scripts/bash/ci/full_test.sh`.
+   Native Windows runs `scripts/powershell/ci/full_test.ps1` in PowerShell 7.
+   A repeat run may pass `--no-bootstrap` or `-NoBootstrap`. Write the log
+   outside the repository and do not commit it. Do not push, and do not run
+   `gh pr create`, while that process is running.
+3. Push and open the draft only after the process exits 0 and the log shows no
+   GAP, timeout, failure, skip, or omitted job. A running process is not a
+   pass. On failure, fix the first actionable cause, commit that fix, and
+   start the same local CI again in the background. Open the PR only after a
+   later run passes.
+
    ```text
    git push -u origin <branch>
    gh pr create --draft --base main --head <branch> --title "..." --body-file <tmp>
    ```
-3. **Bind a background watcher to the exact commit SHA immediately**:
+
+4. **Bind a background watcher to the exact commit SHA immediately**:
    ```text
    gh run list --commit <sha> --json databaseId,workflowName,status,conclusion,url
    gh run watch <run-id> --exit-status
    ```
    - If `gh run watch` exits due to a transient network/TLS timeout, restart it
      for the same `<run-id>`.
-4. **Fast failure diagnosis while a run is still in progress**:
+5. **Fast failure diagnosis while a run is still in progress**:
    - `gh run view <run-id> --log-failed` waits until the entire workflow finishes.
    - To inspect an already-failed job immediately without waiting, fetch its
      `databaseId` via `gh run view <run-id> --json jobs` and read its log with:
      ```text
      gh api --allow-escape-sequences repos/<owner>/<repo>/actions/jobs/<job-id>/logs
      ```
-5. **Auto-fix loop**:
+6. **Auto-fix loop** after the PR is open:
    - Diagnose the first actionable root cause, apply the smallest in-scope fix,
      re-run the relevant focused check locally, commit, push, cancel the old
      watcher, and bind a fresh watcher to the new SHA.
    - Repeat until all required jobs pass or a concrete blocker requires user
      input. A timeout, gap, or skipped job is never PASS.
-6. **Approval & merge boundary**:
+   - Updating an already-open PR does not start aggregate local CI again unless
+     the user asks for local CI or to open a new PR.
+7. **Approval & merge boundary**:
    - **Never** approve or merge a PR automatically; only the user decides when
-     to merge.
+     to merge. Report the local CI result before the watcher result.
