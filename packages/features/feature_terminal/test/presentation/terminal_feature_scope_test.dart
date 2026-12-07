@@ -13,6 +13,8 @@ void main() {
   ) async {
     final settings = FakeTerminalSettings();
     final shortcuts = FakeTerminalShortcuts();
+    addTearDown(settings.dispose);
+    addTearDown(shortcuts.dispose);
     final capability = FakeTerminalCapability();
     final manager = FakeSshSessionManager(capability);
     final logger = FakeTerminalLogger();

@@ -24,20 +24,23 @@ class TactileFeedback extends StatefulWidget {
 class _TactileFeedbackState extends State<TactileFeedback>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
+  late CurvedAnimation _scaleCurve;
   late Animation<double> _scaleAnimation;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(vsync: this, duration: widget.duration);
+    _scaleCurve = CurvedAnimation(parent: _controller, curve: Curves.easeInOut);
     _scaleAnimation = Tween<double>(
       begin: 1.0,
       end: widget.scaleDownTo,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+    ).animate(_scaleCurve);
   }
 
   @override
   void dispose() {
+    _scaleCurve.dispose();
     _controller.dispose();
     super.dispose();
   }

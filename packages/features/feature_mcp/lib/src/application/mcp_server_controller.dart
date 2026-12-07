@@ -111,6 +111,7 @@ class McpServerController extends ChangeNotifier {
   DateTime? _startedAt;
   bool _disposed = false;
   bool _notifierDisposed = false;
+  bool _approvalQueueDisposed = false;
   Future<void> _lifecycleTail = Future<void>.value();
   Future<void>? _closeFuture;
   int _lifecycleGeneration = 0;
@@ -519,6 +520,7 @@ class McpServerController extends ChangeNotifier {
     _lifecycleGeneration += 1;
     settings.removeListener(_handleSettingsChanged);
     approvalQueue.rejectAll();
+    _disposeApprovalQueue();
     final future = _serializeLifecycle(_closeResources);
     _closeFuture = future;
     return future;
@@ -533,7 +535,7 @@ class McpServerController extends ChangeNotifier {
     _status = McpServerRunStatus.stopped;
     _lastError = null;
     if (server != null) await _closeSupersededServer(server);
-    approvalQueue.dispose();
+    _disposeApprovalQueue();
   }
 
   Future<McpSelfTestResult> runSelfTest() async {
@@ -566,6 +568,12 @@ class McpServerController extends ChangeNotifier {
     if (!_disposed) {
       notifyListeners();
     }
+  }
+
+  void _disposeApprovalQueue() {
+    if (_approvalQueueDisposed) return;
+    _approvalQueueDisposed = true;
+    approvalQueue.dispose();
   }
 
   @override

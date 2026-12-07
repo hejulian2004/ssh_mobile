@@ -222,11 +222,10 @@ class _LanPairingNavigationHostState extends State<LanPairingNavigationHost> {
           ),
         )
         .whenComplete(() {
+          if (!identical(_routeRequest, routeRequest)) return;
+          _routeRequest = null;
           routeRequest.dispose();
           if (!mounted) return;
-          if (identical(_routeRequest, routeRequest)) {
-            _routeRequest = null;
-          }
           _routeOpen = false;
           final nextRequest = _requests.completeActive();
           if (nextRequest != null) _scheduleOpenActivePairing();
@@ -236,6 +235,9 @@ class _LanPairingNavigationHostState extends State<LanPairingNavigationHost> {
   @override
   void dispose() {
     _subscription?.cancel();
+    final routeRequest = _routeRequest;
+    _routeRequest = null;
+    routeRequest?.dispose();
     super.dispose();
   }
 

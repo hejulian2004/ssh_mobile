@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../test/support/widget_leak_tracking.dart';
+
 typedef _DlopenNative =
     Pointer<Void> Function(Pointer<Uint8> filename, Int32 flags);
 typedef _DlopenDart =
@@ -52,6 +54,8 @@ class _ToleranceGoldenComparator extends LocalFileComparator {
 }
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
+  enableWidgetLeakTrackingWithUpstreamExceptions();
+
   if (goldenFileComparator is LocalFileComparator) {
     final orig = goldenFileComparator as LocalFileComparator;
     goldenFileComparator = _ToleranceGoldenComparator(

@@ -414,10 +414,14 @@ void main() {
 }
 
 Widget _terminalScreenHost(FakeTerminalCapability terminal) {
+  final settings = FakeTerminalSettings(language: 'en');
+  final shortcuts = FakeTerminalShortcuts();
+  addTearDown(settings.dispose);
+  addTearDown(shortcuts.dispose);
   return TerminalFeatureScope(
     sshSessionManager: FakeSshSessionManager(terminal),
-    settings: FakeTerminalSettings(language: 'en'),
-    shortcuts: FakeTerminalShortcuts(),
+    settings: settings,
+    shortcuts: shortcuts,
     connections: _TerminalConnections(),
     logger: FakeTerminalLogger(),
     historyRepository: _TerminalHistoryRepository(),

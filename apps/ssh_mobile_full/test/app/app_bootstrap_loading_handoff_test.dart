@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ssh_mobile/app/app_bootstrap.dart';
 import 'package:ssh_mobile/app/app_runtime.dart';
 
+import '../../../../test/support/await_widget_shutdown.dart';
 import 'support/app_runtime_test_support.dart';
 
 class _LoadingTestBinding extends AutomatedTestWidgetsFlutterBinding {
@@ -25,11 +26,12 @@ void main() {
     final powerReady = Completer<bool>();
     final runtimeReady = Completer<AppRuntime>();
     RuntimeHarness? harness;
+    AppRuntime? runtime;
     var powerQueries = 0;
     const powerChannel = MethodChannel('ssh_mobile/power');
+    mockRuntimeConnectivityEvents(tester);
     try {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      late AppRuntime runtime;
       await tester.runAsync(() async {
         harness = await newRuntimeHarness(disposeLogger: false);
         runtime = await harness!.createFuture;
@@ -57,7 +59,7 @@ void main() {
       final loadingAnimation = tester.element(
         find.byType(CircularProgressIndicator),
       );
-      runtimeReady.complete(runtime);
+      runtimeReady.complete(runtime!);
       for (var i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 1));
       }
@@ -81,8 +83,12 @@ void main() {
       );
       expect(find.byKey(const ValueKey('power-guide-title')), findsOneWidget);
     } finally {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       if (!powerReady.isCompleted) powerReady.complete(false);
       await tester.pumpWidget(const SizedBox.shrink());
+      if (runtime case final ownedRuntime?) {
+        await awaitWidgetShutdown(tester, ownedRuntime.dispose());
+      }
       await tester.runAsync(() async => harness?.close());
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         powerChannel,

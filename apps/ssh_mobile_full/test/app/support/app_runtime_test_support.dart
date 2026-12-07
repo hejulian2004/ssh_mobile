@@ -341,6 +341,16 @@ Future<RuntimeHarness> newRuntimeHarness({
   return harness;
 }
 
+/// Handles the platform event stream while startup and shutdown subscribe.
+void mockRuntimeConnectivityEvents(WidgetTester tester) {
+  const channel = MethodChannel(
+    'dev.fluttercommunity.plus/connectivity_status',
+  );
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(channel, (_) async => null);
+  addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+}
+
 /// 从 lifecycleObserver 事件中解析回滚优先级序列。
 List<int> rollbackPriorities(List<String> events) {
   const prefix = 'rollback.priority-';

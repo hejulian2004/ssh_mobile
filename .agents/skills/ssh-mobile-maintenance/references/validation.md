@@ -37,6 +37,14 @@ Observable behavior follows the test-first procedure in
 [Maintenance Workflow](workflow.md). Documentation-only workflow changes use
 documentation checks, not fabricated Red/Green evidence.
 
+Packages that contain `testWidgets` enable not-disposed leak tracking in
+`test/flutter_test_config.dart` through `leak_tracker_flutter_testing`.
+`flutter test` fails when an instrumented object is created and left undisposed.
+Widget tests await async owner shutdown before the test binding stops pumping.
+The shared widget leak test helper matches known third-party leaks by allocation
+frame and type. The experimental not-GCed check stays off. Packages without
+`testWidgets` do not add a Flutter test config for leak tracking.
+
 ## Repository CI and PR handoff
 
 Host aggregate CI scripts, run from the repository root. When to run them is

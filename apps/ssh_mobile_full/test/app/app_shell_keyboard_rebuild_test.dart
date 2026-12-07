@@ -17,6 +17,7 @@ import 'package:ssh_mobile/app/screen_share_background_host.dart';
 import 'package:ssh_mobile/app/screen_share_incoming_request_host.dart';
 import 'package:ssh_mobile/app/ssh_mobile_app.dart';
 
+import '../../../../test/support/await_widget_shutdown.dart';
 import 'support/app_runtime_test_support.dart';
 
 void main() {
@@ -43,6 +44,7 @@ void main() {
   testWidgets(
     'keyboard inset frames do not rebuild the global app-root hosts',
     (tester) async {
+      final previousPlatform = debugDefaultTargetPlatformOverride;
       try {
         await tester.pumpWidget(SshMobileApp(runtime: runtime));
         await tester.pump();
@@ -119,10 +121,12 @@ void main() {
         // 与 app_ui_style_theme_test.dart 的收尾纪律一致。
         await tester.pump(const Duration(seconds: 2));
         await tester.pump(const Duration(seconds: 2));
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump(const Duration(milliseconds: 400));
+        await awaitWidgetShutdown(tester, runtime.dispose());
         expect(runtime.isDisposed, isTrue);
       } finally {
+        debugDefaultTargetPlatformOverride = previousPlatform;
         // AppLogService 的 debugPrint 桥不会被 disposeLogger: false 恢复；
         // 按绑定要求还原 widget 测试默认的同步骤打印回调。
         debugPrint = debugPrintSynchronously;

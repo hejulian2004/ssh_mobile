@@ -18,6 +18,7 @@ void main() {
     required FakeLanShareSettings settings,
     required LanShareLoggerPort logger,
   }) {
+    addTearDown(settings.dispose);
     return MultiProvider(
       providers: [
         ListenableProvider<LanShareSettingsPort>.value(value: settings),

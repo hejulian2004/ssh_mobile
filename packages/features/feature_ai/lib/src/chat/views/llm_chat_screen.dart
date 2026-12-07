@@ -338,6 +338,7 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
   late final FocusNode _inputFocusNode;
   final ScrollController _scrollController = ScrollController();
   late final AnimationController _historySlideController;
+  CurvedAnimation? _historySlideCurve;
   Animation<double>? _historySlideAnimation;
   double _historyAnimationTarget = 0;
   final ValueNotifier<double> _historyPanelProgress = ValueNotifier(0);
@@ -418,6 +419,7 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
   void dispose() {
     _scrollSubscription?.cancel();
     _observedViewModel?.removeListener(_onChatViewModelChanged);
+    _historySlideCurve?.dispose();
     _historySlideController.dispose();
     _historyPanelProgress.dispose();
     _isUserAtBottom.dispose();
@@ -941,17 +943,17 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
   void _animateHistoryPanel(double target) {
     final safeTarget = target.clamp(0.0, 1.0);
     _historyAnimationTarget = safeTarget;
-    _historySlideAnimation =
-        Tween<double>(
-          begin: _historyPanelProgress.value.clamp(0.0, 1.0),
-          end: safeTarget,
-        ).animate(
-          CurvedAnimation(
-            parent: _historySlideController,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          ),
-        );
+    _historySlideCurve?.dispose();
+    final curve = CurvedAnimation(
+      parent: _historySlideController,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    _historySlideCurve = curve;
+    _historySlideAnimation = Tween<double>(
+      begin: _historyPanelProgress.value.clamp(0.0, 1.0),
+      end: safeTarget,
+    ).animate(curve);
     _historySlideController.forward(from: 0);
   }
 

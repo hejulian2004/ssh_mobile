@@ -9,6 +9,7 @@ import 'package:ssh_mobile/app/app_bootstrap.dart';
 import 'package:ssh_mobile/app/app_runtime.dart';
 import 'package:ssh_mobile/utils/startup_instrumentation.dart';
 
+import '../../../../test/support/await_widget_shutdown.dart';
 import 'support/app_runtime_test_support.dart';
 
 class _TimingTestBinding extends AutomatedTestWidgetsFlutterBinding {
@@ -28,13 +29,14 @@ void main() {
     final powerReady = Completer<bool>();
     final runtimeReady = Completer<AppRuntime>();
     RuntimeHarness? harness;
+    AppRuntime? runtime;
     const powerChannel = MethodChannel('ssh_mobile/power');
+    mockRuntimeConnectivityEvents(tester);
     const timingPrefix = 'startup_timings ';
     final printedTimings = <String>[];
     try {
       probe.reset();
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      late AppRuntime runtime;
       await tester.runAsync(() async {
         harness = await newRuntimeHarness(disposeLogger: false);
         runtime = await harness!.createFuture;
@@ -63,7 +65,7 @@ void main() {
       );
       await tester.pumpWidget(shell!);
       await tester.pump();
-      runtimeReady.complete(runtime);
+      runtimeReady.complete(runtime!);
       for (var i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 1));
       }
@@ -94,8 +96,12 @@ void main() {
       expect(reported['runtime_ready'], isNotNull);
       expect(reported['home_ready'], isNotNull);
     } finally {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       if (!powerReady.isCompleted) powerReady.complete(false);
       await tester.pumpWidget(const SizedBox.shrink());
+      if (runtime case final ownedRuntime?) {
+        await awaitWidgetShutdown(tester, ownedRuntime.dispose());
+      }
       await tester.runAsync(() async => harness?.close());
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         powerChannel,

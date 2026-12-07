@@ -43,6 +43,7 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  leak_tracker_flutter_testing: 3.0.10
   # 测试里的假 PlatformFile 需要实现 PlatformFile.xFile（XFile 来自 cross_file）。
   cross_file: ^0.3.5
   build_runner: ^2.15.1

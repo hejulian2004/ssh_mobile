@@ -344,6 +344,8 @@ final class _SftpScreenFixture {
 
   Future<void> dispose() async {
     viewModel.dispose();
+    settings.dispose();
+    catalog.dispose();
     await module.dispose();
   }
 }

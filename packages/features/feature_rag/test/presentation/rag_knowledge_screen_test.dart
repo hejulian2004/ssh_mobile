@@ -66,6 +66,11 @@ void main() {
       ragService: service,
       settings: settings,
     );
+    addTearDown(() {
+      viewModel.dispose();
+      service.dispose();
+      settings.dispose();
+    });
 
     await tester.pumpWidget(
       MultiProvider(
@@ -105,6 +110,11 @@ void main() {
         ragService: service,
         settings: settings,
       );
+      addTearDown(() {
+        viewModel.dispose();
+        service.dispose();
+        settings.dispose();
+      });
 
       await tester.pumpWidget(
         MultiProvider(
@@ -140,6 +150,11 @@ void main() {
         ragService: service,
         settings: settings,
       );
+      addTearDown(() {
+        viewModel.dispose();
+        service.dispose();
+        settings.dispose();
+      });
 
       await tester.pumpWidget(
         MultiProvider(
@@ -186,6 +201,11 @@ void main() {
         ragService: service,
         settings: settings,
       );
+      addTearDown(() {
+        viewModel.dispose();
+        service.dispose();
+        settings.dispose();
+      });
 
       await tester.pumpWidget(
         MultiProvider(
@@ -231,6 +251,11 @@ void main() {
         ragService: service,
         settings: settings,
       );
+      addTearDown(() {
+        viewModel.dispose();
+        service.dispose();
+        settings.dispose();
+      });
 
       await tester.pumpWidget(
         MultiProvider(

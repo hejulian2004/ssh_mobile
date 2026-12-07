@@ -26,9 +26,8 @@ import 'test_storage_adapter.dart';
 final Expando<ai.AiStoragePort> _storageAdapters = Expando<ai.AiStoragePort>(
   'aiStoragePort',
 );
-final Expando<ai.AiSettingsPort> _settingsAdapters = Expando<ai.AiSettingsPort>(
-  'aiSettingsPort',
-);
+final Map<AppSettings, ai.AiSettingsPort> _settingsAdapters =
+    <AppSettings, ai.AiSettingsPort>{};
 final Expando<ai.AiSshPort> _sshAdapters = Expando<ai.AiSshPort>('aiSshPort');
 final Expando<ai.AiSftpPort> _sftpAdapters = Expando<ai.AiSftpPort>(
   'aiSftpPort',
@@ -46,7 +45,17 @@ ai.AiStoragePort aiStoragePort(TestStorageAdapter service) {
 }
 
 ai.AiSettingsPort aiSettingsPort(AppSettings settings) {
-  return _settingsAdapters[settings] ??= AppAiSettingsAdapter(settings);
+  final existing = _settingsAdapters[settings];
+  if (existing != null) return existing;
+  final adapter = AppAiSettingsAdapter(settings);
+  _settingsAdapters[settings] = adapter;
+  addTearDown(() {
+    if (identical(_settingsAdapters[settings], adapter)) {
+      _settingsAdapters.remove(settings);
+    }
+    adapter.dispose();
+  });
+  return adapter;
 }
 
 ai.AiSshPort aiSshPort(SshService service) {
