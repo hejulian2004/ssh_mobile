@@ -14,41 +14,20 @@ description: Inspect, stage, and commit repository changes safely. Before commit
 2. Preserve unrelated user work. Stage explicit paths only; do not use
    `git add .` or `git add -A` in a dirty tree. If unrelated changes are already
    staged, do not unstage or commit them without explicit direction.
-3. Run the owning format gate on the changed files before staging. The exact
-   per-language command lives in the maintenance Skill's validation reference
-   (`.agents/skills/ssh-mobile-maintenance/references/validation.md`). CI
+3. Run the owning format gate on the changed files before staging. The command
+   and pass signal are in [Static checks](references/static-checks.md). CI
    enforces formatting, so never commit unformatted code.
-4. Clear static findings on the files being committed before staging. Run Dart
-   commands from the owning package directory. A repo-root `dart analyze`
-   scans the wrong tree.
-   - Analyzer: use the package command from validation.md (`dart analyze` or
-     `flutter analyze`). The touched package must report no issues. Infos
-     count. Do not commit a package that still reports diagnostics.
+4. Clear static findings on the files being committed before staging. Run only
+   the checks in [Static checks](references/static-checks.md) that cover those
+   files. Do not run the full local CI suite unless the user asks.
+   - Analyzer: use the owning-package command in that reference. The touched
+     package must report no issues. Do not commit a package that still reports
+     diagnostics.
    - Complexity applies to every production symbol this change adds or edits.
      Equal to the limit is allowed. Over the limit is not: cyclomatic
      complexity 20, nesting 5, parameters 4. Constructors count, including
-     when the tool leaves the parameter count empty.
-   - Measure from `third_party/xterm/example`, where `dart_code_metrics` is
-     resolved. Do not pass the word `analyze`. Directory arguments are
-     repo-root-relative. Compare the numbers. A reported level of `none` is
-     not a pass. The tool exiting 0 is not a pass. Exclude generated and test
-     files. Set source-lines, lines-of-code, Halstead volume, and method-count
-     limits high enough that they are not this gate.
-
-     ```bash
-     cd third_party/xterm/example
-     dart run dart_code_metrics:metrics --disable-sunset-warning \
-       --reporter=console --json-path=<temp-json> \
-       --root-folder=<repo> \
-       --cyclomatic-complexity=20 --maximum-nesting-level=5 \
-       --number-of-parameters=4 \
-       --source-lines-of-code=100000 --lines-of-code=100000 \
-       --halstead-volume=10000000 --number-of-methods=100000 \
-       --no-fatal-warnings \
-       --exclude="{/**.g.dart,/**.freezed.dart,**/test/**}" \
-       <repo-root-relative lib dirs>
-     ```
-
+     when the tool leaves the parameter count empty. Measure with the metrics
+     command in that reference, and use its pass rule.
    - Fix the over-threshold symbol before staging. Turn a long argument list
      into a request object, and keep every new constructor at or under 4
      fields. Do not merge fields that mean different things. Lower complexity
@@ -63,7 +42,7 @@ description: Inspect, stage, and commit repository changes safely. Before commit
    - Re-run the analyzer and the metric check. An edited file must not gain a
      new over-threshold symbol. Leave a pre-existing over-threshold symbol
      that this change does not edit, unless the user asked to clear it.
-   - Non-Dart files use the owning language gate in validation.md and must be
+   - Non-Dart files use the matching section in that reference and must be
      clean for the files being committed.
 5. Run `git diff --check` before staging and `git diff --cached --check`
    afterward.
