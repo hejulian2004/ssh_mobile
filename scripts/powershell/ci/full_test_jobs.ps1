@@ -84,9 +84,9 @@ function JobLanNetworkV2{
   $webShareWorkerDirectory=Join-Path $root 'packages\features\feature_lan_share'
   if(-not(Test-Path (Join-Path $webShareWorkerDirectory $webShareTlsWorker))){$missing+="packages/features/feature_lan_share/$webShareTlsWorker"}
   if($missing.Count){$missing|ForEach-Object{Write-Error "MISSING LAN V2 acceptance test: $_"};throw 'LAN V2 acceptance manifest is incomplete.'}
-  Cmd flutter (@('test','--no-pub','--no-test-assets')+$featureTests) $featureDirectory
+  Cmd flutter (@('test','--no-pub')+$featureTests) $featureDirectory
   Cmd flutter (@('test','--no-pub','--no-test-assets')+$sdkTests) $sdkDirectory
-  Cmd flutter (@('test','--no-pub','--no-test-assets')+$appTests) $appDirectory
+  Cmd flutter (@('test','--no-pub')+$appTests) $appDirectory
   # Keep the real TLS listener in an ordinary Dart VM process. The boundary
   # suite above uses in-memory requests; this worker owns bindSecure and has no
   # retry/skip path that could hide a native bind stall in flutter_tester.
@@ -190,9 +190,9 @@ function JobFeatures([int]$Shard){
   Initialize-ShardFlutterBuild "ci-ws-features-$Shard"
   $scopes=FeaturesShardScopes $Shard
   Melos 'dart format --output=none --set-exit-if-changed lib test' $scopes;Melos 'flutter analyze --no-fatal-infos --no-pub' $scopes
-  $ordinaryScopes=@($scopes|Where-Object{$_-ne'feature_mcp'});Melos "flutter test --no-pub --no-test-assets --concurrency $MelosTestConcurrency" $ordinaryScopes
+  $ordinaryScopes=@($scopes|Where-Object{$_-ne'feature_mcp'});Melos "flutter test --no-pub --concurrency $MelosTestConcurrency" $ordinaryScopes
   if($Shard-eq1){
     $mcp=Join-Path $root 'packages\features\feature_mcp';$tests=@(Get-ChildItem (Join-Path $mcp 'test') -Recurse -Filter '*_test.dart'|ForEach-Object{[IO.Path]::GetRelativePath($mcp,$_.FullName).Replace('\','/')}|Where-Object{$WithFeatureLoopback-or$_-ne'test/services/mcp/mcp_http_server_native_test.dart'}|Sort-Object)
-    if($tests.Count){Invoke-CommandWithTimeout flutter (@('test','--no-pub','--no-test-assets','--concurrency',"$MelosTestConcurrency")+$tests) $WorkspaceTestTimeout $mcp}
+    if($tests.Count){Invoke-CommandWithTimeout flutter (@('test','--no-pub','--concurrency',"$MelosTestConcurrency")+$tests) $WorkspaceTestTimeout $mcp}
   }
 }

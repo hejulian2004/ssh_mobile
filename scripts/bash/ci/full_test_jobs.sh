@@ -234,7 +234,7 @@ melos_feature_tests() {
   fi
   local command="test_files=\$(find test -type f -name '*_test.dart'${exclusions} -print | sort);"
   command+=" timeout --signal=TERM --kill-after=20s $WORKSPACE_TEST_TIMEOUT"
-  command+=" flutter test --no-pub --no-test-assets --concurrency $MELOS_TEST_CONCURRENCY \$test_files"
+  command+=" flutter test --no-pub --concurrency $MELOS_TEST_CONCURRENCY \$test_files"
   dart run melos exec --concurrency "$MELOS_CONCURRENCY" --fail-fast "$@" -- "$command"
 }
 
@@ -378,11 +378,11 @@ job_lan_network_v2() {
   fi
 
   step 'Test LAN Share V2 trust/registry/pairing/route ownership' \
-    run_in packages/features/feature_lan_share flutter test --no-pub --no-test-assets "${feature_tests[@]}"
+    run_in packages/features/feature_lan_share flutter test --no-pub "${feature_tests[@]}"
   step 'Test Network SDK V2 explicit peer lifecycle' \
     run_in packages/infrastructure/network_sdk flutter test --no-pub --no-test-assets "${sdk_tests[@]}"
   step 'Test Full App Network V2 adapter' \
-    run_in apps/ssh_mobile_full flutter test --no-pub --no-test-assets "${app_tests[@]}"
+    run_in apps/ssh_mobile_full flutter test --no-pub "${app_tests[@]}"
   # Keep the real TLS listener in an ordinary Dart VM process. The boundary
   # suite above uses in-memory requests; this worker owns bindSecure and has no
   # retry/skip path that could hide a native bind stall in flutter_tester.
