@@ -256,7 +256,6 @@ class AnthropicMessagesProvider implements LlmProviderAdapter {
 
   // NOTE: This returns an OpenAI-style canonical message v1 Map.
   // It will be converted to Anthropic tool_use blocks in _convertOpenAiMessagesToAnthropic.
-  // TODO: Introduce LlmCanonicalMessage to fully replace OpenAI-style Maps internally.
   @override
   Map<String, dynamic> buildAssistantToolCallMessage({
     required String? text,
@@ -281,7 +280,6 @@ class AnthropicMessagesProvider implements LlmProviderAdapter {
 
   // NOTE: This returns an OpenAI-style canonical message v1 Map.
   // It will be converted to Anthropic tool_result blocks in _convertOpenAiMessagesToAnthropic.
-  // TODO: Introduce LlmCanonicalMessage to fully replace OpenAI-style Maps internally.
   @override
   Map<String, dynamic> buildToolResultMessage({
     required LlmProviderToolCall call,

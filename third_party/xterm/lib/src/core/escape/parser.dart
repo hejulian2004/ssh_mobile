@@ -105,10 +105,10 @@ class EscapeParser {
     // '#'.charCode: _unsupportedHandler,
     '('.charCode: _escHandleDesignateCharset0, //  SCS - G0
     ')'.charCode: _escHandleDesignateCharset1, //  SCS - G1
-    // '*'.charCode: _voidHandler(1), // TODO: G2 (vt220)
-    // '+'.charCode: _voidHandler(1), // TODO: G3 (vt220)
-    '>'.charCode: _escHandleResetAppKeypadMode, // TODO: Normal Keypad
-    '='.charCode: _escHandleSetAppKeypadMode, // TODO: Application Keypad
+    // '*'.charCode: _voidHandler(1), // G2 charset (vt220) is not designated.
+    // '+'.charCode: _voidHandler(1), // G3 charset (vt220) is not designated.
+    '>'.charCode: _escHandleResetAppKeypadMode, // DECKPNM, numeric keypad
+    '='.charCode: _escHandleSetAppKeypadMode, // DECKPAM, application keypad
   });
 
   /// `ESC 7` Save Cursor (DECSC)
@@ -173,17 +173,17 @@ class EscapeParser {
     return true;
   }
 
-  /// `ESC >` Reset Application Keypad Mode (DECKPNM)
+  /// `ESC =` Set Application Keypad Mode (DECKPAM)
   ///
-  /// https://terminalguide.namepad.de/seq/a_esc_x3c_greater_than/
+  /// https://terminalguide.namepad.de/seq/a_esc_x3d_equals/
   bool _escHandleSetAppKeypadMode() {
     handler.setAppKeypadMode(true);
     return true;
   }
 
-  /// `ESC =` Set Application Keypad Mode (DECKPAM)
+  /// `ESC >` Reset Application Keypad Mode (DECKPNM)
   ///
-  /// https://terminalguide.namepad.de/seq/a_esc_x3d_equals/
+  /// https://terminalguide.namepad.de/seq/a_esc_x3c_greater_than/
   bool _escHandleResetAppKeypadMode() {
     handler.setAppKeypadMode(false);
     return true;

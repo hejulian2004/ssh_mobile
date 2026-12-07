@@ -87,7 +87,7 @@ class Keytab {
         continue;
       }
 
-      // TODO: support VT52
+      // Non-ANSI VT52 records are not mapped.
       if (record.ansi == false) {
         continue;
       }

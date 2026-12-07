@@ -18,7 +18,7 @@ class LlmProviderFactory {
       case LlmApiFormat.openAiResponses:
         return const OpenAiResponsesProvider();
       case LlmApiFormat.geminiNative:
-        // TODO: Replace this fallback when Gemini Native provider is implemented.
+        // Native Gemini transport is not implemented; use the OpenAI chat provider.
         return const OpenAiChatProvider();
     }
   }

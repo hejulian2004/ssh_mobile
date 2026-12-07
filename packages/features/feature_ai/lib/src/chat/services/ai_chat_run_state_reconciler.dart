@@ -2,7 +2,7 @@ import 'package:feature_ai/src/domain/ai_compat.dart';
 
 /// Reconciles state persisted by client tools with the in-memory streaming UI.
 ///
-/// Client task tools write TODO progress directly to storage while generation
+/// Client task tools write todoSteps directly to storage while generation
 /// traces and response text are accumulated in memory. The persisted task and
 /// plan fields therefore win, while the in-memory message payload keeps the
 /// latest streaming content.
@@ -41,7 +41,7 @@ class AiChatRunStateReconciler {
 
   String _messageKey(AiChatMessageRecord message) {
     // Drift 以毫秒精度保存消息时间；匹配前统一精度，避免流式期间由工具
-    // 写入的 TODO 状态在 Repository 重新加载同一条消息时丢失。
+    // 写入的 todoSteps 在 Repository 重新加载同一条消息时丢失。
     return '${message.role}:${message.createdAt.millisecondsSinceEpoch}';
   }
 }
