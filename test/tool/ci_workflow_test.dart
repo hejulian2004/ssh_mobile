@@ -20,7 +20,8 @@ void main() {
     '${root.path}/native/network_core/rust-toolchain.toml',
   ).readAsStringSync();
 
-  _expect(loadYaml(workflow) is YamlMap, 'Flutter workflow 必须是合法 YAML');
+  final workflowYaml = loadYaml(workflow);
+  _expect(workflowYaml is YamlMap, 'Flutter workflow 必须是合法 YAML');
   _expect(loadYaml(onlineWorkflow) is YamlMap, 'Online workflow 必须是合法 YAML');
 
   _testChangeScopePolicy(workflow);
@@ -46,10 +47,17 @@ void main() {
     _expect(workflow.contains(marker), 'CI 缺少必要入口：$marker');
   }
 
-  _expect(workflow.contains('pull_request:'), 'CI 必须在发起或更新 PR 时触发');
+  final triggers = (workflowYaml as YamlMap)['on'] as YamlMap;
+  final pullRequest = triggers['pull_request'] as YamlMap;
   _expect(
-    !workflow.contains("      - '**'"),
-    'CI 不应在平时开发分支推送时触发，仅保留 main push 与 pull_request',
+    (pullRequest['branches'] as YamlList).contains('main'),
+    'CI 必须在发起或更新指向 main 的 PR 时触发',
+  );
+  _expect(!triggers.containsKey('push'), '合并 PR 后的 push 不应重复触发 CI');
+  _expect(
+    triggers.containsKey('schedule') &&
+        triggers.containsKey('workflow_dispatch'),
+    'CI 必须保留定时和手动触发入口',
   );
   _expect(
     !workflow.contains('package-quality:'),
@@ -393,13 +401,11 @@ void _testChangeScopePolicy(String workflow) {
     'change_scope 必须读取 GitHub event name',
   );
   _expect(
-    workflow.contains('EVENT_BEFORE_SHA: \${{ github.event.before }}'),
-    'change_scope 必须使用 push event.before 作为比较基线',
-  );
-  _expect(
-    workflow.contains('if [[ "\$EVENT_NAME" == "push" ]]') &&
-        workflow.contains('base_sha="\$EVENT_BEFORE_SHA"'),
-    'change_scope 必须在 push 事件选择 event.before',
+    workflow.contains(
+          'EVENT_BASE_SHA: \${{ github.event.pull_request.base.sha }}',
+        ) &&
+        workflow.contains('base_sha="\$EVENT_BASE_SHA"'),
+    'change_scope 必须使用 PR 的 base SHA 作为比较基线',
   );
   _expect(
     workflow.contains('git rev-parse "\$CURRENT_SHA^"'),
@@ -408,41 +414,21 @@ void _testChangeScopePolicy(String workflow) {
 
   // Exercise the event policy itself, rather than only checking YAML tokens.
   _expect(
-    _comparisonBaseForScope(
-          eventName: 'push',
-          eventBefore: 'previous-push',
-          pullRequestBase: 'pull-request-base',
-        ) ==
-        'previous-push',
-    'push scope must use event.before',
-  );
-  _expect(
-    _comparisonBaseForScope(
-          eventName: 'pull_request',
-          eventBefore: 'previous-push',
-          pullRequestBase: 'pull-request-base',
-        ) ==
+    _comparisonBaseForScope(pullRequestBase: 'pull-request-base') ==
         'pull-request-base',
     'pull request scope must use the PR base',
   );
   _expect(
     _comparisonBaseForScope(
-          eventName: 'push',
-          eventBefore: '0000000000000000000000000000000000000000',
-          pullRequestBase: 'pull-request-base',
+          pullRequestBase: '0000000000000000000000000000000000000000',
           headParent: 'head-parent',
         ) ==
         'head-parent',
-    'zero push base must fall back to HEAD^',
+    'zero base must fall back to HEAD^',
   );
   _expect(
-    _comparisonBaseForScope(
-          eventName: 'push',
-          eventBefore: '0000000000000000000000000000000000000000',
-          pullRequestBase: '',
-        ) ==
-        null,
-    'root push without a parent must use the root diff',
+    _comparisonBaseForScope(pullRequestBase: '') == null,
+    'root commit without a base must use the root diff',
   );
 }
 
@@ -462,14 +448,12 @@ void _testActionsArePinned(String workflow, {required String workflowName}) {
 }
 
 String? _comparisonBaseForScope({
-  required String eventName,
-  required String eventBefore,
   required String pullRequestBase,
   String? headParent,
 }) {
-  final candidate = eventName == 'push' ? eventBefore : pullRequestBase;
-  if (candidate.isNotEmpty && !RegExp(r'^0+$').hasMatch(candidate)) {
-    return candidate;
+  if (pullRequestBase.isNotEmpty &&
+      !RegExp(r'^0+$').hasMatch(pullRequestBase)) {
+    return pullRequestBase;
   }
   return headParent;
 }

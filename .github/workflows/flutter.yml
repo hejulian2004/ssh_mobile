@@ -1,11 +1,7 @@
 name: Flutter
 
 on:
-  # 仅在合并到 main 时触发 push 校验，平时开发分支推送不触发 CI；
-  # 发起/更新指向 main 的 PR 时由 pull_request 触发，避免同一提交重复跑两遍。
-  push:
-    branches:
-      - main
+  # 在指向 main 的 PR 上完成合并前校验，合并后的推送不再触发校验。
   pull_request:
     branches:
       - main
@@ -35,8 +31,7 @@ env:
   RUST_TOOLCHAIN: '1.97.1'
 
 concurrency:
-  # 按事件分组：每日全量兜底不会 cancel 开发者 push 的验证 run，push 也不会
-  # cancel 正在跑的每日全量 run（否则兜底本身可能被静默取消 = 少跑）。
+  # 按事件分组，避免 PR 或手动运行取消每日全量校验。
   group: flutter-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
@@ -64,7 +59,6 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          EVENT_BEFORE_SHA: ${{ github.event.before }}
           CURRENT_SHA: ${{ github.sha }}
           GITHUB_REF: ${{ github.ref }}
           FORCE_FULL: ${{ inputs.force_full }}
@@ -73,11 +67,7 @@ jobs:
           # 门禁原则：只能"因为不确定而多跑"，绝不能"因为判错而少跑"。
           # 基线取不到、变更列表为空、schedule 兜底、force_full 输入、以及任何
           # pattern/grep 异常，一律强制全量，并在 summary 里标出强制原因。
-          if [[ "$EVENT_NAME" == "push" ]]; then
-            base_sha="$EVENT_BEFORE_SHA"
-          else
-            base_sha="$EVENT_BASE_SHA"
-          fi
+          base_sha="$EVENT_BASE_SHA"
           if [[ "$base_sha" =~ ^0+$ ]]; then
             base_sha=""
           fi
@@ -87,7 +77,7 @@ jobs:
           full_run=false
           full_reason=''
           if [[ -z "$base_sha" ]] || ! git cat-file -e "$base_sha^{commit}" 2>/dev/null; then
-            # 比较基线不可解析（force push、浅克隆、首提交）：无法判定范围 → 全量。
+            # 比较基线不可解析时无法判定范围，强制全量校验。
             changed_files="$(git diff-tree --root --no-commit-id --name-only -r "$CURRENT_SHA")"
             full_run=true
             full_reason="比较基线不可解析（base_sha=${base_sha:-<empty>}）"
