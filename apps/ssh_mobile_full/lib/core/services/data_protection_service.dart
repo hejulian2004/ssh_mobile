@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../services/app_log_service.dart';
+import 'android_binary_cipher.dart';
 
 /// AES-256-GCM 加密/解密层，用于保护持久化到 SharedPreferences 的敏感数据。
 ///
@@ -238,9 +239,7 @@ class DataProtectionService {
   }
 }
 
-const _androidBinaryCipher = MethodChannel('ssh_mobile/binary_data_cipher');
-const _androidCipherMaxBytes = 32 * 1024 * 1024;
-const _gcmTagBytes = 16;
+const _androidBinaryCipher = AndroidBinaryCipher();
 
 Future<Uint8List> _encryptBinary(
   ({TransferableTypedData bytes, SecretKey key, RootIsolateToken? androidToken})
@@ -248,34 +247,12 @@ Future<Uint8List> _encryptBinary(
 ) async {
   final bytes = request.bytes.materialize().asUint8List();
   final token = request.androidToken;
-  if (token != null && bytes.length <= _androidCipherMaxBytes) {
+  SecretBox? box;
+  if (token != null && bytes.length <= AndroidBinaryCipher.maxBytes) {
     BackgroundIsolateBinaryMessenger.ensureInitialized(token);
-    try {
-      final sealed = await _androidBinaryCipher
-          .invokeMapMethod<String, Uint8List>('seal', {
-            'key': _asBytes(await request.key.extractBytes()),
-            'bytes': bytes,
-          });
-      final combined = sealed?['combined'];
-      final nonce = sealed?['nonce'];
-      if (combined == null ||
-          combined.length != bytes.length + _gcmTagBytes ||
-          nonce == null ||
-          nonce.length != 12) {
-        throw StateError('Invalid binary cipher result.');
-      }
-      return _encodeBinaryEnvelope(
-        SecretBox(
-          Uint8List.sublistView(combined, 0, bytes.length),
-          nonce: nonce,
-          mac: Mac(Uint8List.sublistView(combined, bytes.length)),
-        ),
-      );
-    } on MissingPluginException {
-      // Some engines do not register the App's Android accelerator.
-    }
+    box = await _androidBinaryCipher.seal(bytes, request.key);
   }
-  final box = await AesGcm.with256bits().encrypt(bytes, secretKey: request.key);
+  box ??= await AesGcm.with256bits().encrypt(bytes, secretKey: request.key);
   return _encodeBinaryEnvelope(box);
 }
 
@@ -285,25 +262,12 @@ Future<Uint8List> _decryptBinary(
   final box = request.box;
   final token = request.androidToken;
   if (token != null &&
-      box.cipherText.length <= _androidCipherMaxBytes &&
-      box.nonce.length == 12 &&
-      box.mac.bytes.length == _gcmTagBytes) {
+      box.cipherText.length <= AndroidBinaryCipher.maxBytes &&
+      box.nonce.length == AndroidBinaryCipher.nonceBytes &&
+      box.mac.bytes.length == AndroidBinaryCipher.tagBytes) {
     BackgroundIsolateBinaryMessenger.ensureInitialized(token);
-    try {
-      final plaintext = await _androidBinaryCipher
-          .invokeMethod<Uint8List>('open', {
-            'key': _asBytes(await request.key.extractBytes()),
-            'nonce': _asBytes(box.nonce),
-            'bytes': _asBytes(box.cipherText),
-            'tag': _asBytes(box.mac.bytes),
-          });
-      if (plaintext == null || plaintext.length != box.cipherText.length) {
-        throw StateError('Invalid binary cipher result.');
-      }
-      return plaintext;
-    } on MissingPluginException {
-      // Some engines do not register the App's Android accelerator.
-    }
+    final plaintext = await _androidBinaryCipher.open(box, request.key);
+    if (plaintext != null) return plaintext;
   }
   return _asBytes(
     await AesGcm.with256bits().decrypt(box, secretKey: request.key),

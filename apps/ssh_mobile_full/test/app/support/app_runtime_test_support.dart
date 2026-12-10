@@ -90,6 +90,7 @@ final class FakeCommandGateway implements NetworkCommandGateway {
   final StreamController<Uint8List> _events =
       StreamController<Uint8List>.broadcast();
   final List<Uint8List> commands = <Uint8List>[];
+  TransportOperationStatus sendStatus = TransportOperationStatus.success;
   final NetworkProtocolV2Codec _codec = const NetworkProtocolV2Codec();
 
   /// Test-only command gate. Returning false keeps the command pending until
@@ -102,6 +103,7 @@ final class FakeCommandGateway implements NetworkCommandGateway {
   @override
   TransportOperationStatus sendCommand(Uint8List command) {
     commands.add(command);
+    if (sendStatus != TransportOperationStatus.success) return sendStatus;
     final commandId = _codec.commandId(command);
     scheduleMicrotask(() async {
       final complete = await commandCompletion?.call(commandId) ?? true;
@@ -174,6 +176,9 @@ List<int> _varint(int value) {
 /// ConnectionRepository 替身：initialize 永久挂起，用于证明构造失败回滚
 /// 不会被一个永远不完成的启动任务阻塞。
 final class HangingConnectionRepository implements ConnectionRepository {
+  HangingConnectionRepository({this.initializationError});
+
+  final Object? initializationError;
   int initializeCalls = 0;
 
   @override
@@ -182,6 +187,8 @@ final class HangingConnectionRepository implements ConnectionRepository {
   @override
   Future<void> initialize() {
     initializeCalls++;
+    final error = initializationError;
+    if (error != null) return Future<void>.error(error);
     return Completer<void>().future;
   }
 
@@ -268,6 +275,7 @@ Future<RuntimeHarness> newRuntimeHarness({
   String? relayCredential,
   String relayDeviceId = 'runtime-test-device',
   bool disposeLogger = true,
+  bool usePlatformCredentials = false,
   bool startPendingInitialization = true,
   void Function(String event)? lifecycleObserver,
 }) async {
@@ -310,7 +318,7 @@ Future<RuntimeHarness> newRuntimeHarness({
     connections: (
       database: connectionDatabase,
       repository: connectionRepository,
-      credentials: SecureCredentialRepository(),
+      credentials: usePlatformCredentials ? null : SecureCredentialRepository(),
       hostKeys: hostKeyRepository,
     ),
     network: (

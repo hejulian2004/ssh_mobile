@@ -122,6 +122,39 @@ void main() {
     );
   });
 
+  test('legacy plaintext respects explicit byte limits', () async {
+    final storage = _MemorySecureStorage();
+    final service = DataProtectionService.forTesting(secureStorage: storage);
+    final input = Uint8List.fromList([1, 2, 3]);
+    await expectLater(
+      service.decryptBytes(input, maxPlaintextBytes: -1),
+      throwsArgumentError,
+    );
+    await expectLater(
+      service.decryptBytes(input, maxPlaintextBytes: 2),
+      throwsFormatException,
+    );
+    expect(
+      await service.decryptBytes(input, maxPlaintextBytes: 3),
+      same(input),
+    );
+    expect(storage.readCalls, 0);
+  });
+
+  test('a cold reader opens a large envelope with the persisted key', () async {
+    final storage = _MemorySecureStorage();
+    final writer = DataProtectionService.forTesting(secureStorage: storage);
+    final reader = DataProtectionService.forTesting(secureStorage: storage);
+    final input = Uint8List.fromList(List<int>.filled(262144, 41));
+    final encrypted = await writer.encryptBytes(input);
+    final plaintext = await reader.decryptBytes(
+      encrypted,
+      maxPlaintextBytes: input.length,
+    );
+    expect(plaintext, orderedEquals(input));
+    expect(storage.readCalls, 2);
+  });
+
   test('binary cache still writes the legacy ASCII JSON envelope', () async {
     final service = DataProtectionService.instance;
     final input = Uint8List.fromList([0, 1, 128, 255]);

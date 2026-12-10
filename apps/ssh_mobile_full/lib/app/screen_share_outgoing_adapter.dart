@@ -11,15 +11,26 @@ import 'package:realtime_media/realtime_media.dart';
 
 import 'app_runtime.dart';
 import 'navigation/app_route_contributions.dart';
+import 'realtime_media_feature_adapters.dart';
 import 'screen_share_peer_arbitration.dart';
 import 'screen_share_route_scope.dart';
 import 'screen_share_session_lease.dart';
 import 'screen_share_codec_mode_picker.dart';
 
+/// App Shell inputs for coordinating an outgoing LAN screen share.
+typedef AppScreenShareEntryDependencies = ({
+  String Function() localPeerId,
+  ({bool trusted, bool online}) Function(String peerId) peerState,
+  Future<SdkResult<void>>? Function(String peerId) preparePeer,
+  RealtimeClient client,
+  AppRealtimeMediaResources resources,
+  AppLogger logger,
+});
+
 /// App-owned peer action that turns the LAN secondary action into a route.
 final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
-  ScreenShareEntryCoordinator({
-    required this.runtime,
+  ScreenShareEntryCoordinator.withDependencies({
+    required this._dependencies,
     required this.navigatorKey,
     AppScreenSharePeerArbitrationRegistry? arbitration,
     AppScreenShareSessions? sessions,
@@ -28,7 +39,39 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
        sessions = sessions ?? AppScreenShareSessions(),
        arbitration = arbitration ?? AppScreenSharePeerArbitrationRegistry();
 
-  final AppRuntime runtime;
+  factory ScreenShareEntryCoordinator({
+    required AppRuntime runtime,
+    required GlobalKey<NavigatorState> navigatorKey,
+    AppScreenSharePeerArbitrationRegistry? arbitration,
+    AppScreenShareSessions? sessions,
+  }) {
+    final coordinator = runtime.lanShareModule.coordinator;
+    return ScreenShareEntryCoordinator.withDependencies(
+      navigatorKey: navigatorKey,
+      arbitration: arbitration,
+      sessions: sessions,
+      dependencies: (
+        localPeerId: () => runtime.lanShareSettingsAdapter.lanDeviceId,
+        peerState: (peerId) {
+          final state = coordinator.viewModel?.peerStateFor(peerId);
+          return (
+            trusted: state?.isTrusted == true,
+            online: state?.isOnline == true,
+          );
+        },
+        preparePeer: (peerId) =>
+            coordinator.nativeTransferCoordinator?.prepareRealtimeConnection(
+              peerId: peerId,
+              discovery: coordinator.viewModel?.peerStateFor(peerId)?.discovery,
+            ),
+        client: runtime.realtimeClient,
+        resources: runtime.realtimeMediaResources,
+        logger: runtime.logger,
+      ),
+    );
+  }
+
+  final AppScreenShareEntryDependencies _dependencies;
   final GlobalKey<NavigatorState> navigatorKey;
   final AppScreenSharePeerArbitrationRegistry arbitration;
   final bool _ownsArbitration;
@@ -49,26 +92,21 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
   bool canShareWith(String peerId) {
     if (_disposed ||
         !_platformSupported ||
-        peerId == runtime.lanShareSettingsAdapter.lanDeviceId) {
+        peerId == _dependencies.localPeerId()) {
       return false;
     }
-    final state = runtime.lanShareModule.coordinator.viewModel?.peerStateFor(
-      peerId,
-    );
-    return state?.isTrusted == true && state?.isOnline == true;
+    final state = _dependencies.peerState(peerId);
+    return state.trusted && state.online;
   }
 
   @override
   bool canReceiveScreenShareFrom(String peerId) {
     if (_disposed ||
         !_platformSupported ||
-        peerId == runtime.lanShareSettingsAdapter.lanDeviceId) {
+        peerId == _dependencies.localPeerId()) {
       return false;
     }
-    return runtime.lanShareModule.coordinator.viewModel
-            ?.peerStateFor(peerId)
-            ?.isTrusted ==
-        true;
+    return _dependencies.peerState(peerId).trusted;
   }
 
   @override
@@ -84,7 +122,7 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
     try {
       attempt.acquired = arbitration.acquire(
         remotePeerId: peerId,
-        initiatorPeerId: runtime.lanShareSettingsAdapter.lanDeviceId,
+        initiatorPeerId: _dependencies.localPeerId(),
         operationId: attempt.operationId,
         onReplaced: () => _onScreenShareReplaced(attempt),
       );
@@ -131,7 +169,7 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
         await replacedSession.stop();
       } catch (_) {}
       try {
-        await runtime.realtimeClient.releaseSession(replacedSession);
+        await _dependencies.client.releaseSession(replacedSession);
       } catch (_) {}
     }
   }
@@ -144,13 +182,9 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
 
   Future<void> _preparePeerRealtimeLink(String peerId) async {
     _logPreparation('connecting authenticated peer');
-    final coordinator = runtime.lanShareModule.coordinator;
-    final network = coordinator.nativeTransferCoordinator;
-    if (network == null) throw StateError('Network receiver is not ready.');
-    final prepared = await network.prepareRealtimeConnection(
-      peerId: peerId,
-      discovery: coordinator.viewModel?.peerStateFor(peerId)?.discovery,
-    );
+    final preparation = _dependencies.preparePeer(peerId);
+    if (preparation == null) throw StateError('Network receiver is not ready.');
+    final prepared = await preparation;
     if (prepared is SdkFailure<void>) {
       throw StateError(prepared.error.message);
     }
@@ -159,7 +193,7 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
   Future<void> _startRealtimeSession(_ScreenShareStartAttempt attempt) async {
     _logPreparation('starting native session');
     final realtimeId = _newHexIdentity();
-    final session = runtime.realtimeClient.createSession(
+    final session = _dependencies.client.createSession(
       realtimeId: realtimeId,
       peerId: attempt.peerId,
     );
@@ -177,13 +211,13 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
     _logPreparation('opening consent route');
     final session = attempt.session!;
     attempt.lease = AppScreenShareSessionLease(
-      client: runtime.realtimeClient,
+      client: _dependencies.client,
       session: session,
     );
     final arguments = AppScreenShareRouteArguments(
       session: session,
       sessionLease: attempt.lease!,
-      localPeerId: runtime.lanShareSettingsAdapter.lanDeviceId,
+      localPeerId: _dependencies.localPeerId(),
       source: selectedSource.nativeSource,
       sourceOption: selectedSource.option,
       codecMode: selectedSource.codecMode,
@@ -192,7 +226,7 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
       startOutgoing: true,
       arbitration: arbitration,
     );
-    final operation = sessions.open(arguments, runtime.realtimeMediaResources);
+    final operation = sessions.open(arguments, _dependencies.resources);
     attempt.handedOff = true;
     attempt.lease = null;
     try {
@@ -227,14 +261,14 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
           } catch (_) {}
         }
         try {
-          await runtime.realtimeClient.releaseSession(session);
+          await _dependencies.client.releaseSession(session);
         } catch (_) {}
       }
     }
     if (attempt.acquired && !attempt.handedOff) {
       arbitration.release(
         remotePeerId: attempt.peerId,
-        initiatorPeerId: runtime.lanShareSettingsAdapter.lanDeviceId,
+        initiatorPeerId: _dependencies.localPeerId(),
         operationId: attempt.operationId,
       );
     }
@@ -244,7 +278,7 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
     final context = navigatorKey.currentState?.context;
     if (context == null) throw StateError('Navigator is not ready.');
     final capabilities = appScreenSharePlatformCapabilitiesFor(
-      runtime.realtimeMediaResources.backend,
+      _dependencies.resources.backend,
     );
     final sources = await capabilities.listCaptureSources();
     if (sources.isEmpty) throw StateError('No screen source is available.');
@@ -302,7 +336,7 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
     if (_ownsArbitration) arbitration.dispose();
   }
 
-  void _logPreparation(String phase) => runtime.logger.log(
+  void _logPreparation(String phase) => _dependencies.logger.log(
     LogRecord(
       timestamp: DateTime.now(),
       level: LogLevel.info,
