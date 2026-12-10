@@ -88,9 +88,11 @@ extension _SftpServiceDocuments on SftpService {
       spill = await SftpDocumentTransfer.copySource(
         source: source,
         directory: _spillDirectory(),
-        maxBytes: limit,
-        isCancelled: () => _documentCancelled || _disposed,
-        onProgress: _documentProgress,
+        limits: SftpDocumentCopyLimits(
+          maxBytes: limit,
+          isCancelled: () => _documentCancelled || _disposed,
+          onProgress: _documentProgress,
+        ),
       );
       if (_documentCancelled || _disposed) {
         throw const SftpTransferCancelledException();

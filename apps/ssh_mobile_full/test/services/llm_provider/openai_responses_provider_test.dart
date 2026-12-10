@@ -257,10 +257,80 @@ void main() {
       },
     );
 
+    test('completion preserves text order across mixed output items', () async {
+      final payload = jsonEncode({
+        'output': [
+          null,
+          {'type': 'reasoning'},
+          {
+            'type': 'message',
+            'content': [
+              null,
+              {'type': 'text', 'text': 'first '},
+              {'type': 'image'},
+            ],
+          },
+          {'type': 'function_call', 'id': 'second', 'name': 'fixture_tool'},
+          {'type': 'message'},
+          {
+            'type': 'message',
+            'content': [
+              {'type': 'text'},
+              {'type': 'text', 'text': 'last'},
+            ],
+          },
+        ],
+        'usage': 'unavailable',
+      });
+      final result = await HttpOverrides.runWithHttpOverrides(
+        () => provider.complete(
+          const LlmProviderRequest(
+            baseUrl: 'https://fixture.example.test/v1',
+            apiKey: 'fixture-key',
+            model: 'fixture-model',
+            messages: [],
+          ),
+        ),
+        MockHttpOverrides((_) => [utf8.encode(payload)]),
+      );
+      expect(result.text, 'first last');
+      expect(result.toolCalls.single.id, 'second');
+      expect(result.toolCalls.single.argumentsJson, isEmpty);
+      expect(result.usage, isNull);
+    });
+
+    test('completion still rejects an empty output list', () async {
+      await HttpOverrides.runWithHttpOverrides(() async {
+        await expectLater(
+          provider.complete(
+            const LlmProviderRequest(
+              baseUrl: 'https://fixture.example.test/v1',
+              apiKey: 'fixture-key',
+              model: 'fixture-model',
+              messages: [],
+            ),
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              'No output in response.',
+            ),
+          ),
+        );
+      }, MockHttpOverrides((_) => [utf8.encode('{"output":[]}')]));
+    });
+
     test(
       'streamChat streams events and parses output_text.delta and function_call deltas',
       () async {
         final events = [
+          'event: response.created\n',
+          'data: {invalid json}\n\n',
+          'data: []\n\n',
+          '  data: {"type":"response.output_text.delta","delta":"not an SSE data line"}\n\n',
+          'data: {"type":"response.output_item.added","item":{"id":"unnamed","type":"function_call","name":" "}}\n\n',
+          'data: {"type":"response.function_call_arguments.delta","item_id":"missing","delta":"ignored"}\n\n',
           'data: ${jsonEncode({'type': 'response.created'})}\n\n',
           'data: ${jsonEncode({
             'type': 'response.output_item.added',
@@ -277,6 +347,7 @@ void main() {
             },
           })}\n\n',
           'data: [DONE]\n\n',
+          'data: {"type":"response.output_text.delta","delta":"ignored after done"}\n\n',
         ];
 
         final responseBytes = events.map((e) => utf8.encode(e)).toList();

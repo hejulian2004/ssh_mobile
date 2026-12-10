@@ -48,11 +48,13 @@ extension LanTransferPeerClient on LanTransferService {
           final json = await readBoundedJsonResponse(response);
           if (response.statusCode != HttpStatus.ok) {
             throw lanHttpException(
-              statusCode: response.statusCode,
-              body: json,
+              response: LanHttpErrorResponse(
+                statusCode: response.statusCode,
+                body: json,
+                peerId: targetDevice.deviceId,
+                fallbackMessage: 'LAN announcement was rejected.',
+              ),
               operation: NetworkOperation.sendAnnouncement,
-              peerId: targetDevice.deviceId,
-              fallbackMessage: 'LAN announcement was rejected.',
             );
           }
           final remoteDeviceId = json['deviceId'];
@@ -92,20 +94,11 @@ extension LanTransferPeerClient on LanTransferService {
     required String sessionId,
     required DateTime expiresAt,
   }) async {
-    NetworkFailure<LanPairingEndpoint> failure(NetworkErrorCode code) =>
-        NetworkFailure(
-          NetworkError(
-            code: code,
-            message: code == NetworkErrorCode.cancelled
-                ? 'LAN pairing invitation cancelled.'
-                : 'A pairing invitation is already connecting.',
-            operation: NetworkOperation.sendPairingInvite,
-            peerId: targetDevice.deviceId,
-          ),
-        );
-    if (_closing || _closed) return failure(NetworkErrorCode.cancelled);
+    if (_closing || _closed) {
+      return _pairingInviteFailure(targetDevice, NetworkErrorCode.cancelled);
+    }
     if (_pairingInviteAttempts.containsKey(targetDevice.deviceId)) {
-      return failure(NetworkErrorCode.invalidState);
+      return _pairingInviteFailure(targetDevice, NetworkErrorCode.invalidState);
     }
     final attempt = _PairingInviteAttempt();
     _pairingInviteAttempts[targetDevice.deviceId] = attempt;
@@ -116,8 +109,8 @@ extension LanTransferPeerClient on LanTransferService {
         allowUntrusted: true,
       );
       attempt.client = client;
-      if (attempt.cancelled || _closing || _closed) {
-        return failure(NetworkErrorCode.cancelled);
+      if (_pairingInviteInactive(attempt)) {
+        return _pairingInviteFailure(targetDevice, NetworkErrorCode.cancelled);
       }
       final validForMs = expiresAt
           .difference(DateTime.now())
@@ -142,27 +135,21 @@ extension LanTransferPeerClient on LanTransferService {
         const Duration(seconds: 4),
       );
       final json = await readBoundedJsonResponse(response);
-      if (attempt.cancelled || _closing || _closed) {
-        return failure(NetworkErrorCode.cancelled);
+      if (_pairingInviteInactive(attempt)) {
+        return _pairingInviteFailure(targetDevice, NetworkErrorCode.cancelled);
       }
       if (response.statusCode != HttpStatus.ok) {
         throw lanHttpException(
-          statusCode: response.statusCode,
-          body: json,
+          response: LanHttpErrorResponse(
+            statusCode: response.statusCode,
+            body: json,
+            peerId: targetDevice.deviceId,
+            fallbackMessage: 'LAN pairing invitation was rejected.',
+          ),
           operation: NetworkOperation.sendPairingInvite,
-          peerId: targetDevice.deviceId,
-          fallbackMessage: 'LAN pairing invitation was rejected.',
         );
       }
-      final remoteDeviceId = json['deviceId'];
-      final remotePort = json['port'];
-      if (remoteDeviceId is! String ||
-          remoteDeviceId.isEmpty ||
-          remotePort is! num ||
-          remotePort < 1 ||
-          remotePort > 65535) {
-        throw const FormatException('Invalid LAN pairing endpoint response.');
-      }
+      final remoteDeviceId = _requirePairingEndpointDeviceId(json);
       return NetworkSuccess(
         LanPairingEndpoint(
           remoteDeviceId: remoteDeviceId,
@@ -170,8 +157,8 @@ extension LanTransferPeerClient on LanTransferService {
         ),
       );
     } catch (e) {
-      if (attempt.cancelled || _closing || _closed) {
-        return failure(NetworkErrorCode.cancelled);
+      if (_pairingInviteInactive(attempt)) {
+        return _pairingInviteFailure(targetDevice, NetworkErrorCode.cancelled);
       }
       return NetworkFailure(
         lanNetworkError(
@@ -187,5 +174,35 @@ extension LanTransferPeerClient on LanTransferService {
       }
       attempt.done.complete();
     }
+  }
+
+  NetworkFailure<LanPairingEndpoint> _pairingInviteFailure(
+    LanDiscoveredPeer targetDevice,
+    NetworkErrorCode code,
+  ) => NetworkFailure(
+    NetworkError(
+      code: code,
+      message: code == NetworkErrorCode.cancelled
+          ? 'LAN pairing invitation cancelled.'
+          : 'A pairing invitation is already connecting.',
+      operation: NetworkOperation.sendPairingInvite,
+      peerId: targetDevice.deviceId,
+    ),
+  );
+
+  bool _pairingInviteInactive(_PairingInviteAttempt attempt) =>
+      attempt.cancelled || _closing || _closed;
+
+  String _requirePairingEndpointDeviceId(Map<String, dynamic> json) {
+    final remoteDeviceId = json['deviceId'];
+    final remotePort = json['port'];
+    if (remoteDeviceId is! String ||
+        remoteDeviceId.isEmpty ||
+        remotePort is! num ||
+        remotePort < 1 ||
+        remotePort > 65535) {
+      throw const FormatException('Invalid LAN pairing endpoint response.');
+    }
+    return remoteDeviceId;
   }
 }

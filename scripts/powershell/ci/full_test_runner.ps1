@@ -11,6 +11,7 @@ function StartJob([string]$Name){
   $processInfo=[Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path);$processInfo.UseShellExecute=$false
   foreach($argument in @('-NoProfile','-File',$FullTestScriptPath,'-InternalJob',$Name,'-RunId',$RunId,'-LogDir',$LogDir,'-Jobs',"$Jobs",'-FlutterConcurrency',"$FlutterConcurrency",'-MelosConcurrency',"$MelosConcurrency",'-MelosTestConcurrency',"$MelosTestConcurrency",'-AppTimeout',$AppTimeout,'-AppShards',"$AppShards",'-WorkspaceTestTimeout',$WorkspaceTestTimeout,'-TempRoot',$temp)){$processInfo.ArgumentList.Add($argument)}
   if($coverage){$processInfo.ArgumentList.Add('-WithCoverage')}else{$processInfo.ArgumentList.Add('-NoCoverage')};if($WithFeatureLoopback){$processInfo.ArgumentList.Add('-WithFeatureLoopback')};if($NoDocker){$processInfo.ArgumentList.Add('-NoDocker')}
+  if ($PlatformOnly) { $processInfo.ArgumentList.Add('-PlatformOnly') }
   $processInfo.RedirectStandardOutput=$true;$processInfo.RedirectStandardError=$true;$process=[Diagnostics.Process]::new();$process.StartInfo=$processInfo;$process.Start()|Out-Null;$selected.Add($Name);Write-Host "[RUN ] $Name"
   @{Name=$Name;Process=$process;Started=Get-Date;Out=$process.StandardOutput.ReadToEndAsync();Err=$process.StandardError.ReadToEndAsync()}
 }
@@ -19,6 +20,7 @@ function Batch([string[]]$Names,[int]$Limit=$Jobs){$queue=[Collections.Generic.Q
 
 function Invoke-FullTest {
   Write-Host "SSH Mobile native Windows CI`nroot: $root`nlogs: $LogDir"
+  if ($PlatformOnly) { Write-Host 'Scope: Windows desktop build' }
   if(-not$NoBootstrap){Batch @('bootstrap') 1}
   Batch @('front-quality','admin-api-contract','telemetry-contract','native-network-quality','lan-network-v2-targeted','relay-quality','protocol-v2-contract','architecture-check','app-static-quality')
   if($WithClientBackendSmoke){Batch @('client-backend-smoke') 1}
@@ -32,7 +34,9 @@ function Invoke-FullTest {
   Batch @('workspace-core-quality-shard-0','workspace-core-quality-shard-1') $workspaceLimit
   Batch @('workspace-features-quality-shard-0','workspace-features-quality-shard-1','workspace-features-quality-shard-2','workspace-features-quality-shard-3') $workspaceLimit
   $appJobs=@(0..($AppShards-1)|ForEach-Object{"app-unit-shard-$_"});Batch $appJobs $(if($parallelShards){$Jobs}else{1})
-  Batch @('android-build') 1;Batch @('windows-build') 1;Batch @('terminal-smoke-build') 1
+  Batch @('android-build') 1
+  Batch @('windows-build') 1
+  if ('terminal-smoke-build' -in $requested) { Batch @('terminal-smoke-build') 1 }
   if(Wanted 'app-coverage'){
     if(-not$coverage){if($Only){RecordSkip 'app-coverage' 'Flutter coverage was not enabled for this explicit app-coverage selection. Use scripts/powershell/coverage/client_coverage.ps1 or -WithCoverage.'}else{Write-Host '[SKIP] app-coverage (daily gate; run scripts/powershell/coverage/client_coverage.ps1 for the periodic client review)'}}
     elseif(@($appJobs|Where-Object{if($results.ContainsKey($_)){$results[$_]-ne0}else{$true}}).Count-eq0){Batch @('app-coverage') 1}

@@ -22,6 +22,11 @@ class HistoryPanel extends StatefulWidget {
   final VoidCallback onNewChat;
   final ValueChanged<String> onSelectChat;
   final Future<void> Function(AiChatRecord chat) onDeleteChat;
+  final Future<Set<String>> Function(
+    String query, {
+    required bool Function() isCurrent,
+  })
+  search;
 
   const HistoryPanel({
     super.key,
@@ -34,6 +39,7 @@ class HistoryPanel extends StatefulWidget {
     required this.onNewChat,
     required this.onSelectChat,
     required this.onDeleteChat,
+    required this.search,
   });
 
   @override
@@ -43,9 +49,14 @@ class HistoryPanel extends StatefulWidget {
 class _HistoryPanelState extends State<HistoryPanel> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  Set<String> _matchedIds = const {};
+  Timer? _searchDebounce;
+  bool _searching = false;
+  int _searchGeneration = 0;
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -53,17 +64,42 @@ class _HistoryPanelState extends State<HistoryPanel> {
   List<AiChatRecord> get _filteredChats {
     if (_searchQuery.isEmpty) return widget.chats;
     final query = _searchQuery.toLowerCase();
-    return widget.chats.where((chat) {
-      if (chat.title.toLowerCase().contains(query)) {
-        return true;
+    return widget.chats
+        .where(
+          (chat) =>
+              _matchedIds.contains(chat.id) ||
+              chat.title.toLowerCase().contains(query),
+        )
+        .toList();
+  }
+
+  void _changeSearch(String value) {
+    _searchDebounce?.cancel();
+    final generation = ++_searchGeneration;
+    setState(() {
+      _searchQuery = value;
+      _matchedIds = const {};
+      _searching = value.isNotEmpty;
+    });
+    if (value.isEmpty) return;
+    _searchDebounce = Timer(const Duration(milliseconds: 180), () async {
+      bool isCurrent() => mounted && generation == _searchGeneration;
+      Set<String> matches = const {};
+      try {
+        matches = await widget.search(value, isCurrent: isCurrent);
+      } catch (error, stackTrace) {
+        AppLogService.instance.error(
+          'Failed to search AI chat history',
+          error: error,
+          stackTrace: stackTrace,
+        );
       }
-      return chat.messages.any((message) {
-        final text = message.text.toLowerCase();
-        if (text.contains(query)) return true;
-        final contextText = message.contextText;
-        return contextText != null && contextText.toLowerCase().contains(query);
+      if (!isCurrent()) return;
+      setState(() {
+        _matchedIds = matches;
+        _searching = false;
       });
-    }).toList();
+    });
   }
 
   @override
@@ -102,7 +138,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: TextField(
             controller: _searchController,
-            onChanged: (value) => setState(() => _searchQuery = value),
+            onChanged: _changeSearch,
             decoration: InputDecoration(
               hintText: widget.strings.language == AppLanguage.en
                   ? 'Search history'
@@ -113,7 +149,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
                       icon: const Icon(Icons.clear_rounded, size: 18),
                       onPressed: () {
                         _searchController.clear();
-                        setState(() => _searchQuery = '');
+                        _changeSearch('');
                       },
                     )
                   : null,
@@ -129,7 +165,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
           ),
         ),
         Expanded(
-          child: widget.loading
+          child: widget.loading || _searching
               ? AppSkeletonizer(
                   enabled: true,
                   semanticsLabel: widget.strings.loading,

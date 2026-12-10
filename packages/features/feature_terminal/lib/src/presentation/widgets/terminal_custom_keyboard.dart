@@ -6,6 +6,34 @@ import 'package:xterm/xterm.dart';
 import '../../domain/terminal_keyboard_models.dart';
 import '../../domain/terminal_strings.dart';
 
+final class _LayerButtonRequest {
+  const _LayerButtonRequest({
+    required this.height,
+    required this.layer,
+    required this.label,
+    required this.icon,
+  });
+
+  final double height;
+  final TerminalKeyboardLayer layer;
+  final String label;
+  final IconData icon;
+}
+
+final class _ModifierButtonRequest {
+  const _ModifierButtonRequest({
+    required this.label,
+    required this.state,
+    required this.onPressed,
+    required this.key,
+  });
+
+  final String label;
+  final TerminalModifierState state;
+  final VoidCallback onPressed;
+  final Key key;
+}
+
 class TerminalCustomKeyboard extends StatefulWidget {
   const TerminalCustomKeyboard({
     super.key,
@@ -181,34 +209,42 @@ class _TerminalCustomKeyboardState extends State<TerminalCustomKeyboard> {
           children: [
             _layerButton(
               context,
-              height,
-              TerminalKeyboardLayer.letters,
-              widget.strings.keyboardLetters,
-              Icons.keyboard_rounded,
+              _LayerButtonRequest(
+                height: height,
+                layer: TerminalKeyboardLayer.letters,
+                label: widget.strings.keyboardLetters,
+                icon: Icons.keyboard_rounded,
+              ),
             ),
             const SizedBox(width: 4),
             _layerButton(
               context,
-              height,
-              TerminalKeyboardLayer.symbols,
-              widget.strings.shellSymbols,
-              Icons.code_rounded,
+              _LayerButtonRequest(
+                height: height,
+                layer: TerminalKeyboardLayer.symbols,
+                label: widget.strings.shellSymbols,
+                icon: Icons.code_rounded,
+              ),
             ),
             const SizedBox(width: 4),
             _layerButton(
               context,
-              height,
-              TerminalKeyboardLayer.navigation,
-              widget.strings.keyboardNavigation,
-              Icons.navigation_rounded,
+              _LayerButtonRequest(
+                height: height,
+                layer: TerminalKeyboardLayer.navigation,
+                label: widget.strings.keyboardNavigation,
+                icon: Icons.navigation_rounded,
+              ),
             ),
             const SizedBox(width: 4),
             _layerButton(
               context,
-              height,
-              TerminalKeyboardLayer.function,
-              widget.strings.functionKeys,
-              Icons.functions_rounded,
+              _LayerButtonRequest(
+                height: height,
+                layer: TerminalKeyboardLayer.function,
+                label: widget.strings.functionKeys,
+                icon: Icons.functions_rounded,
+              ),
             ),
           ],
         );
@@ -216,13 +252,11 @@ class _TerminalCustomKeyboardState extends State<TerminalCustomKeyboard> {
     );
   }
 
-  Widget _layerButton(
-    BuildContext context,
-    double height,
-    TerminalKeyboardLayer layer,
-    String label,
-    IconData icon,
-  ) {
+  Widget _layerButton(BuildContext context, _LayerButtonRequest request) {
+    final height = request.height;
+    final layer = request.layer;
+    final label = request.label;
+    final icon = request.icon;
     final colors = Theme.of(context).colorScheme;
     final selected = _layer == layer;
     // 新界面体系：键帽不描边，选中与否由底色明度读出（primaryContainer 对比容器底）。
@@ -405,33 +439,42 @@ class _TerminalCustomKeyboardState extends State<TerminalCustomKeyboard> {
             Expanded(
               flex: 16,
               child: _modifierButton(
-                'Shift',
-                _shift,
-                () => setState(() => _shift = _nextModifierState(_shift)),
+                _ModifierButtonRequest(
+                  label: 'Shift',
+                  state: _shift,
+                  onPressed: () =>
+                      setState(() => _shift = _nextModifierState(_shift)),
+                  key: const ValueKey('terminal-custom-key-shift'),
+                ),
                 height: height,
-                key: const ValueKey('terminal-custom-key-shift'),
               ),
             ),
             SizedBox(width: spacing),
             Expanded(
               flex: 12,
               child: _modifierButton(
-                'Ctrl',
-                _ctrl,
-                () => setState(() => _ctrl = _nextModifierState(_ctrl)),
+                _ModifierButtonRequest(
+                  label: 'Ctrl',
+                  state: _ctrl,
+                  onPressed: () =>
+                      setState(() => _ctrl = _nextModifierState(_ctrl)),
+                  key: const ValueKey('terminal-custom-key-ctrl'),
+                ),
                 height: height,
-                key: const ValueKey('terminal-custom-key-ctrl'),
               ),
             ),
             SizedBox(width: spacing),
             Expanded(
               flex: 12,
               child: _modifierButton(
-                'Alt',
-                _alt,
-                () => setState(() => _alt = _nextModifierState(_alt)),
+                _ModifierButtonRequest(
+                  label: 'Alt',
+                  state: _alt,
+                  onPressed: () =>
+                      setState(() => _alt = _nextModifierState(_alt)),
+                  key: const ValueKey('terminal-custom-key-alt'),
+                ),
                 height: height,
-                key: const ValueKey('terminal-custom-key-alt'),
               ),
             ),
             SizedBox(width: spacing),
@@ -490,12 +533,13 @@ class _TerminalCustomKeyboardState extends State<TerminalCustomKeyboard> {
   }
 
   Widget _modifierButton(
-    String label,
-    TerminalModifierState state,
-    VoidCallback onPressed, {
+    _ModifierButtonRequest request, {
     required double height,
-    required Key key,
   }) {
+    final label = request.label;
+    final state = request.state;
+    final onPressed = request.onPressed;
+    final key = request.key;
     final active = state != TerminalModifierState.off;
     final suffix = switch (state) {
       TerminalModifierState.off => '',

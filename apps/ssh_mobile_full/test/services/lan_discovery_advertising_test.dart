@@ -120,10 +120,12 @@ void main() {
 
   test('UDP PING separates HTTPS and native transfer ports', () {
     final payload = LanDiscoveryService.createUdpPingPayload(
-      deviceId: 'local-device',
-      alias: 'Desktop',
-      os: 'windows',
-      port: 62001,
+      const LanDiscoveryIdentity(
+        deviceId: 'local-device',
+        alias: 'Desktop',
+        os: 'windows',
+        port: 62001,
+      ),
       nativePort: 62002,
     );
 

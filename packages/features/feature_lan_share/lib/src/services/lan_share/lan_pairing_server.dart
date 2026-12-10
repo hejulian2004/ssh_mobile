@@ -103,51 +103,24 @@ extension _LanPairingServerOperations on LanTransferService {
     final isInitiator = json['isInitiator'] is bool
         ? json['isInitiator'] as bool
         : true;
-    if (encodedClientPublicValues is! List<dynamic> ||
-        encodedClientPublicValues.length != LanPairingCrypto.maxServerOffers) {
-      throw const LanHttpException(
-        HttpStatus.badRequest,
-        'Invalid LAN pairing public key.',
-      );
-    }
-    final clientPublicValues = <Uint8List>[];
-    try {
-      for (final encoded in encodedClientPublicValues) {
-        if (encoded is! String || encoded.length > 1024) {
-          throw const FormatException();
-        }
-        final value = base64.decode(encoded);
-        if (value.length != LanPairingCrypto.publicValueBytes ||
-            !LanPairingCrypto.isValidPublicValueForTesting(value)) {
-          throw const FormatException();
-        }
-        clientPublicValues.add(value);
-      }
-    } catch (_) {
-      throw const LanHttpException(
-        HttpStatus.badRequest,
-        'Invalid LAN pairing public key.',
-      );
-    }
-    if (senderDeviceId.isEmpty ||
-        senderDeviceId == currentDeviceId ||
-        senderDeviceId.length > 128 ||
-        targetDeviceId != currentDeviceId ||
-        alias.isEmpty ||
-        alias.length > 128 ||
-        os.isEmpty ||
-        os.length > 64 ||
-        port < 1 ||
-        port > 65535 ||
-        nonce.length < 16 ||
-        nonce.length > 128 ||
-        !RegExp(r'^[0-9a-f]{64}$').hasMatch(senderFingerprint) ||
-        !RegExp(r'^[0-9a-f]{64}$').hasMatch(senderInboundAccessTokenHash)) {
-      throw const LanHttpException(
-        HttpStatus.badRequest,
-        'Invalid LAN pairing request.',
-      );
-    }
+    final clientPublicValues = _decodePairingClientPublicValues(
+      encodedClientPublicValues,
+    );
+    _rejectMalformedPairingBegin(
+      _LanPairingBeginParties(
+        senderDeviceId: senderDeviceId,
+        targetDeviceId: targetDeviceId,
+        nonce: nonce,
+        port: port,
+      ),
+      _LanPairingBeginProfile(
+        alias: alias,
+        os: os,
+        senderFingerprint: senderFingerprint,
+        senderInboundAccessTokenHash: senderInboundAccessTokenHash,
+      ),
+      currentDeviceId,
+    );
 
     late final Uint8List senderX25519PublicKey;
     late final Uint8List senderNetworkIdentityPublicKey;
@@ -213,17 +186,25 @@ extension _LanPairingServerOperations on LanTransferService {
       providedServerNetworkIdentityPublicKey,
     );
     final clientContext = LanPairingCrypto.clientContext(
-      senderDeviceId: senderDeviceId,
-      targetDeviceId: targetDeviceId,
-      nonce: nonce,
-      alias: alias,
-      os: os,
-      port: port,
-      isInitiator: isInitiator,
-      senderCertFingerprint: senderFingerprint,
-      senderX25519PublicKey: senderX25519PublicKey,
-      senderNetworkIdentityPublicKey: senderNetworkIdentityPublicKey,
-      senderInboundAccessTokenHash: senderInboundAccessTokenHash,
+      LanPairingClientContextRequest(
+        identity: LanPairingClientIdentity(
+          senderDeviceId: senderDeviceId,
+          targetDeviceId: targetDeviceId,
+          nonce: nonce,
+          isInitiator: isInitiator,
+        ),
+        profile: LanPairingClientProfile(
+          alias: alias,
+          os: os,
+          port: port,
+          senderCertFingerprint: senderFingerprint,
+        ),
+        senderKeys: LanPairingSenderKeys(
+          x25519PublicKey: senderX25519PublicKey,
+          networkIdentityPublicKey: senderNetworkIdentityPublicKey,
+          inboundAccessTokenHash: senderInboundAccessTokenHash,
+        ),
+      ),
     );
     final offers = <Map<String, dynamic>>[];
     final offeredPins = pins.take(LanPairingCrypto.maxServerOffers).toList();
@@ -239,15 +220,23 @@ extension _LanPairingServerOperations on LanTransferService {
         );
         final handshakeId = LanPairingCrypto.randomToken(byteLength: 18);
         final associatedData = LanPairingCrypto.sessionAssociatedData(
-          clientContext: clientContext,
-          handshakeId: handshakeId,
-          slot: slot,
-          salt: serverKeys.salt,
-          clientPublicValue: clientPublicValue,
-          serverPublicValue: serverKeys.publicValue,
-          serverCertFingerprint: serverFingerprint,
-          serverX25519PublicKey: serverX25519PublicKey,
-          serverNetworkIdentityPublicKey: serverNetworkIdentityPublicKey,
+          LanPairingSessionRequest(
+            handshake: LanPairingSessionHandshake(
+              clientContext: clientContext,
+              handshakeId: handshakeId,
+              slot: slot,
+              salt: serverKeys.salt,
+            ),
+            publicValues: LanPairingSessionPublicValues(
+              clientPublicValue: clientPublicValue,
+              serverPublicValue: serverKeys.publicValue,
+            ),
+            server: LanPairingServerStaticIdentity(
+              certificateFingerprint: serverFingerprint,
+              x25519PublicKey: serverX25519PublicKey,
+              networkIdentityPublicKey: serverNetworkIdentityPublicKey,
+            ),
+          ),
         );
         final sessionSecrets = LanPairingCrypto.deriveSessionSecrets(
           localKeyPair: serverKeys,
@@ -345,5 +334,97 @@ extension _LanPairingServerOperations on LanTransferService {
   /// 从内存中移除过期配对挑战。
   void _prunePendingPairingHandshakes() {
     _pendingPairingHandshakes.removeWhere((_, pending) => pending.isExpired);
+  }
+}
+
+class _LanPairingBeginParties {
+  final String senderDeviceId;
+  final String targetDeviceId;
+  final String nonce;
+  final int port;
+
+  const _LanPairingBeginParties({
+    required this.senderDeviceId,
+    required this.targetDeviceId,
+    required this.nonce,
+    required this.port,
+  });
+}
+
+class _LanPairingBeginProfile {
+  final String alias;
+  final String os;
+  final String senderFingerprint;
+  final String senderInboundAccessTokenHash;
+
+  const _LanPairingBeginProfile({
+    required this.alias,
+    required this.os,
+    required this.senderFingerprint,
+    required this.senderInboundAccessTokenHash,
+  });
+}
+
+List<Uint8List> _decodePairingClientPublicValues(Object? encodedValues) {
+  if (encodedValues is! List<dynamic> ||
+      encodedValues.length != LanPairingCrypto.maxServerOffers) {
+    throw const LanHttpException(
+      HttpStatus.badRequest,
+      'Invalid LAN pairing public key.',
+    );
+  }
+  final clientPublicValues = <Uint8List>[];
+  try {
+    for (final encoded in encodedValues) {
+      if (encoded is! String || encoded.length > 1024) {
+        throw const FormatException();
+      }
+      final value = base64.decode(encoded);
+      if (value.length != LanPairingCrypto.publicValueBytes ||
+          !LanPairingCrypto.isValidPublicValueForTesting(value)) {
+        throw const FormatException();
+      }
+      clientPublicValues.add(value);
+    }
+  } catch (_) {
+    throw const LanHttpException(
+      HttpStatus.badRequest,
+      'Invalid LAN pairing public key.',
+    );
+  }
+  return clientPublicValues;
+}
+
+void _rejectMalformedPairingBegin(
+  _LanPairingBeginParties parties,
+  _LanPairingBeginProfile profile,
+  String currentDeviceId,
+) {
+  final senderDeviceId = parties.senderDeviceId;
+  final targetDeviceId = parties.targetDeviceId;
+  final nonce = parties.nonce;
+  final port = parties.port;
+  final alias = profile.alias;
+  final os = profile.os;
+  final senderFingerprint = profile.senderFingerprint;
+  final senderInboundAccessTokenHash = profile.senderInboundAccessTokenHash;
+  if (senderDeviceId.isEmpty ||
+      senderDeviceId == currentDeviceId ||
+      senderDeviceId.length > 128 ||
+      targetDeviceId != currentDeviceId ||
+      alias.isEmpty ||
+      alias.length > 128 ||
+      os.isEmpty ||
+      os.length > 64 ||
+      port < 1 ||
+      port > 65535 ||
+      nonce.length < 16 ||
+      nonce.length > 128 ||
+      !RegExp(r'^[0-9a-f]{64}$').hasMatch(senderFingerprint) ||
+      !RegExp(r'^[0-9a-f]{64}$').hasMatch(senderInboundAccessTokenHash)) {
+    throw const LanHttpException(
+      HttpStatus.badRequest,
+      'Invalid LAN pairing request.',
+    );
   }
 }

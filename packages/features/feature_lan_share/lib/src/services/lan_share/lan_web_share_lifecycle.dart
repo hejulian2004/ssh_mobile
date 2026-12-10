@@ -140,11 +140,13 @@ extension LanWebShareLifecycleOperations on LanDiscoveryService {
 
     try {
       final url = await _LanWebShareServerOperations(this)._startWebShareServer(
-        port: port,
         hostIp: candidate.address,
-        securityService: securityService,
-        storageService: storageService,
-        transferService: transferService,
+        port: port,
+        services: _LanWebShareServices(
+          securityService: securityService,
+          storageService: storageService,
+          transferService: transferService,
+        ),
       );
       if (_closing || _closed) {
         await _LanWebShareServerOperations(this)._stopWebShareServer();

@@ -1,4 +1,4 @@
-最新更新时间：2026-10-22
+最新更新时间：2026-12-06
 
 # feature_monitoring
 
@@ -9,6 +9,7 @@
 
 - `lib/src/domain`：监控模型、解析器和 App/SSH Port；
 - `lib/src/application`：监控服务、Module、ViewModel 和工具适配器；
+- 只读 SSH 命令通过 `MonitoringSshCommand` 进入 Port。命令、超时、未知主机密钥回调和低优先级放在该对象中；连接 ID 与审批时的目标快照仍是方法上的独立参数。非 low 优先级由 App 适配器拒绝。
 - `MonitoringService` 只编排选择、Timer、低优先级 SSH probe 和平台路由；内部
   `MonitoringSampleStore` 独占有界历史/派生健康视图，
   `MonitoringAlertEvaluator` 独占阈值、五分钟去重和告警上限；

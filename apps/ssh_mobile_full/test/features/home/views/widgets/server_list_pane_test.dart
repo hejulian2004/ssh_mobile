@@ -324,6 +324,7 @@ void main() {
         logger: AppLogService.instance,
       ),
     );
+    addTearDown(loadingVm.dispose);
     unawaited(loadingVm.fetchConnections());
 
     await tester.pumpWidget(

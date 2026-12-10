@@ -26,26 +26,14 @@ void main() {
 
     await expectLater(
       security.savePeerTrustRecord(
-        deviceId: 'peer-a',
-        certificateFingerprint: _fingerprint,
-        inboundAccessToken: 'inbound-token',
-        outboundAccessToken: 'outbound-token',
-        x25519PublicKey: _key(0x11),
-        networkIdentityPublicKey: Uint8List(31),
+        _trust(networkIdentityPublicKey: Uint8List(31)),
       ),
       throwsFormatException,
     );
     expect(await store.read('peer-a'), isNull);
 
     final firstChange = store.changes.first;
-    await security.savePeerTrustRecord(
-      deviceId: 'peer-a',
-      certificateFingerprint: _fingerprint,
-      inboundAccessToken: 'inbound-token',
-      outboundAccessToken: 'outbound-token',
-      x25519PublicKey: _key(0x11),
-      networkIdentityPublicKey: _key(0x22),
-    );
+    await security.savePeerTrustRecord(_trust());
 
     final records = await firstChange;
     expect(records, hasLength(1));
@@ -78,6 +66,23 @@ void main() {
 
     expect(request.response.statusCode, HttpStatus.notFound);
   });
+}
+
+LanPeerTrustSaveRequest _trust({Uint8List? networkIdentityPublicKey}) {
+  return LanPeerTrustSaveRequest(
+    identity: LanPeerTrustIdentity(
+      deviceId: 'peer-a',
+      certificateFingerprint: _fingerprint,
+      tokens: const LanPeerTrustTokens(
+        inboundAccessToken: 'inbound-token',
+        outboundAccessToken: 'outbound-token',
+      ),
+      keys: LanPeerTrustKeys(
+        x25519PublicKey: _key(0x11),
+        networkIdentityPublicKey: networkIdentityPublicKey ?? _key(0x22),
+      ),
+    ),
+  );
 }
 
 const String _fingerprint =

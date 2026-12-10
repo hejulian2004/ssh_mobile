@@ -1,6 +1,167 @@
 part of '../llm_chat_service.dart';
 
 extension LlmChatServiceUtils on LlmChatService {
+  LlmTraceEvent _toolExposureTrace(
+    ToolExposureSelection selection,
+    ToolExposureContext context,
+  ) {
+    final hiddenTools = selection.decisions.where(
+      (decision) => !decision.selected,
+    );
+    var hiddenCount = 0;
+    final hiddenReasons = <String, int>{};
+    for (final tool in hiddenTools) {
+      hiddenCount++;
+      for (final reason in tool.blockedBy) {
+        hiddenReasons[reason] = (hiddenReasons[reason] ?? 0) + 1;
+      }
+    }
+    return LlmTraceEvent(
+      kind: 'tool_exposure',
+      title: 'Tool exposure selection',
+      content: _prettyJson({
+        'requestedCapabilities': selection.requestedCapabilities
+            .map((item) => item.name)
+            .toList(),
+        'selectedTools': selection.tools.map((tool) => tool.name).toList(),
+        'hiddenToolsCount': hiddenCount,
+        'topHiddenReasons': hiddenReasons,
+        'planMode': context.planMode,
+        'hasApprovedPlan': context.hasApprovedPlan,
+        'hasWebViewSession': context.hasWebViewSession,
+        'selectedConnectionIdsCount': context.selectedConnectionIds.length,
+      }),
+    );
+  }
+
+  Future<MultiAgentRunResult?> _coordinateInitialAgents(
+    LlmProviderAdapter provider,
+    List<Map<String, dynamic>> messages,
+    ({AiConnectionSettings settings, String apiKey, String helperModel})
+    request,
+    ({bool planMode, LlmCancellationToken? cancellationToken}) controls,
+  ) {
+    final (:settings, :apiKey, :helperModel) = request;
+    final (:planMode, :cancellationToken) = controls;
+
+    Future<String> complete(
+      List<Map<String, dynamic>> roleMessages, {
+      required bool thinkingEnabled,
+      required String reasoningEffort,
+    }) async {
+      final response = await provider.complete(
+        LlmProviderRequest(
+          baseUrl: settings.baseUrl,
+          apiKey: apiKey,
+          model: helperModel,
+          messages: roleMessages,
+          deepSeekThinkingEnabled: thinkingEnabled,
+          deepSeekReasoningEffort: settings.deepSeekReasoningEffort,
+          openAiReasoningEffort: reasoningEffort,
+          cancellationToken: cancellationToken,
+          timeoutSeconds: settings.timeoutSeconds,
+        ),
+      );
+      return response.text;
+    }
+
+    return multiAgentCoordinator.run(
+      MultiAgentRunRequest(
+        messages: messages,
+        policy: MultiAgentRunPolicy(
+          enabled: settings.multiAgentEnabled || planMode,
+          maxAgents: planMode ? 5 : settings.multiAgentMaxAgents,
+          planMode: planMode,
+        ),
+        callbacks: MultiAgentRunCallbacks(
+          classify: (classificationMessages) => complete(
+            classificationMessages,
+            thinkingEnabled: false,
+            reasoningEffort: 'low',
+          ),
+          complete: (role, roleMessages, {required thinkingSettings}) =>
+              complete(
+                roleMessages,
+                thinkingEnabled: thinkingSettings.thinkingEnabled,
+                reasoningEffort: thinkingSettings.reasoningEffort,
+              ),
+        ),
+        context: MultiAgentRunContext(
+          checkCancelled: cancellationToken?.throwIfCancelled,
+          language: language,
+          prompts: (
+            planner: plannerPrompt,
+            operator: operatorPrompt,
+            explore: explorePrompt,
+            reviewer: reviewerPrompt,
+            summarizer: summarizerPrompt,
+            coordinator: coordinatorPrompt,
+          ),
+        ),
+      ),
+    );
+  }
+
+  LlmRunStats _modelRoundStats(
+    ({String answer, List<Map<String, dynamic>> messages, LlmTokenUsage? usage})
+    result,
+    ({
+      DateTime startedAt,
+      int initialTokens,
+      int windowTokens,
+      bool compressed,
+      List<String> selectedTools,
+      List<String> memorySources,
+    })
+    context,
+    ({
+      ToolLoopController loop,
+      LlmToolBudgetController budget,
+      int toolCalls,
+      int helpers,
+    })
+    tools,
+    AgentLoopGuard guard,
+  ) {
+    final elapsedMs = DateTime.now()
+        .difference(context.startedAt)
+        .inMilliseconds;
+    final usage = result.usage;
+    final promptTokens =
+        usage?.promptTokens ??
+        LlmChatService.estimateMessagesTokens(result.messages);
+    final completionTokens =
+        usage?.completionTokens ??
+        LlmChatService.estimateTextTokens(result.answer);
+    return LlmRunStats(
+      promptTokens: promptTokens,
+      completionTokens: completionTokens,
+      totalTokens: usage?.totalTokens ?? promptTokens + completionTokens,
+      elapsedMs: elapsedMs,
+      usageFromProvider: usage != null,
+      promptCacheHitTokens: usage?.promptCacheHitTokens,
+      promptCacheMissTokens: usage?.promptCacheMissTokens,
+      reasoningTokens: usage?.reasoningTokens,
+      contextTokensBeforeCompression: context.initialTokens,
+      contextWindowTokens: context.windowTokens,
+      compressed: context.compressed,
+      toolCalls: tools.toolCalls,
+      cacheHits: tools.loop.cacheHitCount,
+      dedupBlockedCalls: tools.loop.dedupBlockedCount,
+      helperFanout: tools.helpers,
+      auditEscalationLevel: tools.budget.auditCount,
+      selectedToolSet: context.selectedTools,
+      memorySources: context.memorySources,
+      approvalCount: tools.loop.approvalCount,
+      approvedCount: tools.loop.approvedCount,
+      agentLoopMode: guard.mode,
+      modelRoundsUsed: guard.modelRoundsUsed,
+      modelRoundLimit: guard.modelRoundLimit,
+      loopExtensionCount: guard.loopExtensionCount,
+      loopStopReason: guard.loopStopReason,
+    );
+  }
+
   Map<String, dynamic> _decodeArguments(Object? value) {
     if (value is Map<String, dynamic>) return value;
     if (value is String && value.trim().isNotEmpty) {
@@ -251,5 +412,61 @@ extension LlmChatServiceUtils on LlmChatService {
     final b = ledger[ledger.length - 2].signature;
     final c = ledger[ledger.length - 1].signature;
     return a == c && a != b && nextSignature == b;
+  }
+}
+
+/// Bridges one provider request's text callback to the async chat stream.
+final class _LlmModelRound {
+  _LlmModelRound(this._cancellationToken);
+
+  final LlmCancellationToken? _cancellationToken;
+  final _text = StringBuffer();
+  final _chunks = StreamController<String>();
+  _StreamChatResult? _response;
+  Object? _error;
+  StackTrace? _stackTrace;
+
+  String get content => _text.toString();
+  Stream<String> get chunks => _chunks.stream;
+
+  void addText(String chunk) {
+    _cancellationToken?.throwIfCancelled();
+    _text.write(chunk);
+    _chunks.add(chunk);
+  }
+
+  Future<void> pump(
+    LlmProviderAdapter provider,
+    LlmProviderRequest request,
+  ) async {
+    try {
+      final result = await provider.streamChat(request);
+      _response = _StreamChatResult(
+        reasoningContent: result.reasoningContent ?? '',
+        toolCalls: result.toolCalls
+            .map(
+              (call) => StreamingToolCall(
+                id: call.id,
+                name: call.name,
+                arguments: call.argumentsJson,
+              ),
+            )
+            .toList(),
+        usage: result.usage,
+      );
+    } catch (error, stackTrace) {
+      _error = error;
+      _stackTrace = stackTrace;
+    } finally {
+      await _chunks.close();
+    }
+  }
+
+  _StreamChatResult finish() {
+    final error = _error;
+    if (error != null) Error.throwWithStackTrace(error, _stackTrace!);
+    _cancellationToken?.throwIfCancelled();
+    return _response ??
+        (throw StateError('LLM stream ended without a response.'));
   }
 }

@@ -5,26 +5,9 @@ class MockMultiAgentCoordinator implements MultiAgentCoordinatorAdapter {
   String? lastPostToolContext;
 
   @override
-  Future<MultiAgentRunResult?> run({
-    required List<Map<String, dynamic>> messages,
-    required bool enabled,
-    required int maxAgents,
-    required MultiAgentCompletion complete,
-    required MultiAgentClassificationCompletion classify,
-    void Function()? checkCancelled,
-    AppLanguage language = AppLanguage.zh,
-    String? plannerPrompt,
-    String? operatorPrompt,
-    String? explorePrompt,
-    String? reviewerPrompt,
-    String? summarizerPrompt,
-    String? coordinatorPrompt,
-    bool planMode = false,
-    MultiAgentTrigger trigger = MultiAgentTrigger.preflight,
-    String? postToolContext,
-  }) async {
-    lastTrigger = trigger;
-    lastPostToolContext = postToolContext;
+  Future<MultiAgentRunResult?> run(MultiAgentRunRequest request) async {
+    lastTrigger = request.policy.trigger;
+    lastPostToolContext = request.context.postToolContext;
     return const MultiAgentRunResult(
       memoryContent: 'mock memory',
       traceContent: 'mock trace',

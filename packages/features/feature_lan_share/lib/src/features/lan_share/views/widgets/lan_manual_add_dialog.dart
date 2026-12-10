@@ -2,6 +2,30 @@
 
 import 'package:flutter/material.dart';
 
+/// 手动添加对话框的说明文案。
+final class LanManualAddCopy {
+  const LanManualAddCopy({
+    required this.title,
+    required this.description,
+    required this.hint,
+  });
+
+  final String title;
+  final String description;
+  final String hint;
+}
+
+/// 手动添加对话框的操作按钮文案。
+final class LanManualAddActions {
+  const LanManualAddActions({
+    required this.cancelLabel,
+    required this.confirmLabel,
+  });
+
+  final String cancelLabel;
+  final String confirmLabel;
+}
+
 /// 手动输入设备 IP、端口或快传网页链接的对话框。
 ///
 /// 拥有自己的 [TextEditingController] 生命周期，避免在对话框退出动画期间
@@ -25,20 +49,17 @@ class LanManualAddDialog extends StatefulWidget {
   /// 便捷展示手动添加设备对话框并返回用户输入的地址。
   static Future<String?> show(
     BuildContext context, {
-    required String title,
-    required String description,
-    required String hint,
-    required String cancelLabel,
-    required String confirmLabel,
+    required LanManualAddCopy copy,
+    required LanManualAddActions actions,
   }) {
     return showDialog<String>(
       context: context,
       builder: (_) => LanManualAddDialog(
-        title: title,
-        description: description,
-        hint: hint,
-        cancelLabel: cancelLabel,
-        confirmLabel: confirmLabel,
+        title: copy.title,
+        description: copy.description,
+        hint: copy.hint,
+        cancelLabel: actions.cancelLabel,
+        confirmLabel: actions.confirmLabel,
       ),
     );
   }

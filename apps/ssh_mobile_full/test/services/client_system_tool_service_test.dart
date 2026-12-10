@@ -1,4 +1,5 @@
 import 'package:cross_file/cross_file.dart';
+import 'package:feature_ai/feature_ai.dart' as ai;
 import 'package:feature_sftp/feature_sftp.dart' show SftpService;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:ssh_mobile/services/app_log_service.dart';
 import 'package:ssh_mobile/services/client_system_tool_service.dart';
+
+void _setChannelHandler(
+  MethodChannel channel,
+  Future<Object?>? Function(MethodCall call)? handler,
+) {
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(channel, handler);
+}
 
 /// 文件选择上限与实现同源（`SftpService.maxUploadBytes`），测试不另造数字。
 const int _pickedFileLimitBytes = SftpService.maxUploadBytes;
@@ -183,9 +192,11 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
 
     final alarm = await service.setAlarm(
-      delaySeconds: 90,
-      label: '  check later  ',
-      useSystemAlarm: false,
+      const ai.ClientSystemAlarmRequest(
+        schedule: ai.ClientSystemAlarmSchedule(delaySeconds: 90),
+        label: '  check later  ',
+        useSystemAlarm: false,
+      ),
     );
     expect(alarm['alarmId'], startsWith('client_alarm_'));
     expect(alarm['label'], 'check later');
@@ -211,27 +222,43 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
 
     final clockAlarm = await service.setAlarm(
-      triggerAt: '23:59:59',
-      useSystemAlarm: false,
+      const ai.ClientSystemAlarmRequest(
+        schedule: ai.ClientSystemAlarmSchedule(triggerAt: '23:59:59'),
+        useSystemAlarm: false,
+      ),
     );
     expect(clockAlarm['fireAtLocal'], isA<String>());
     await service.cancelAlarm(clockAlarm['alarmId']! as String);
 
     final isoAlarm = await service.setAlarm(
-      triggerAt: DateTime.now()
-          .add(const Duration(minutes: 2))
-          .toIso8601String(),
-      useSystemAlarm: false,
+      ai.ClientSystemAlarmRequest(
+        schedule: ai.ClientSystemAlarmSchedule(
+          triggerAt: DateTime.now()
+              .add(const Duration(minutes: 2))
+              .toIso8601String(),
+        ),
+        useSystemAlarm: false,
+      ),
     );
     expect(isoAlarm['secondsUntilFire'], greaterThan(0));
     await service.cancelAlarm(isoAlarm['alarmId']! as String);
 
     await expectLater(
-      service.setAlarm(triggerAt: 'not-a-time', useSystemAlarm: false),
+      service.setAlarm(
+        const ai.ClientSystemAlarmRequest(
+          schedule: ai.ClientSystemAlarmSchedule(triggerAt: 'not-a-time'),
+          useSystemAlarm: false,
+        ),
+      ),
       throwsA(isA<StateError>()),
     );
     await expectLater(
-      service.setAlarm(delaySeconds: 0, useSystemAlarm: false),
+      service.setAlarm(
+        const ai.ClientSystemAlarmRequest(
+          schedule: ai.ClientSystemAlarmSchedule(delaySeconds: 0),
+          useSystemAlarm: false,
+        ),
+      ),
       throwsA(isA<StateError>()),
     );
   });
@@ -323,13 +350,13 @@ void main() {
         'dexterous.com/flutter/local_notifications',
       );
       addTearDown(() {
-        systemChannel.setMockMethodCallHandler(null);
-        permissionChannel.setMockMethodCallHandler(null);
-        powerChannel.setMockMethodCallHandler(null);
-        notificationsChannel.setMockMethodCallHandler(null);
+        _setChannelHandler(systemChannel, null);
+        _setChannelHandler(permissionChannel, null);
+        _setChannelHandler(powerChannel, null);
+        _setChannelHandler(notificationsChannel, null);
       });
 
-      systemChannel.setMockMethodCallHandler((call) async {
+      _setChannelHandler(systemChannel, (call) async {
         switch (call.method) {
           case 'getNetworkInfo':
             return <String, dynamic>{'type': 'wifi', 'connected': true};
@@ -343,7 +370,7 @@ void main() {
             return null;
         }
       });
-      permissionChannel.setMockMethodCallHandler((call) async {
+      _setChannelHandler(permissionChannel, (call) async {
         switch (call.method) {
           case 'checkPermissionStatus':
             return 1;
@@ -353,11 +380,11 @@ void main() {
             return null;
         }
       });
-      powerChannel.setMockMethodCallHandler((call) async {
+      _setChannelHandler(powerChannel, (call) async {
         if (call.method == 'isIgnoringBatteryOptimizations') return true;
         return null;
       });
-      notificationsChannel.setMockMethodCallHandler((call) async {
+      _setChannelHandler(notificationsChannel, (call) async {
         if (call.method == 'initialize') return true;
         return null;
       });
@@ -368,8 +395,10 @@ void main() {
       final settings = await service.openAppSettings();
       final permissions = await service.getPermissionStatus();
       final alarm = await service.setAlarm(
-        delaySeconds: 30,
-        label: 'android check',
+        const ai.ClientSystemAlarmRequest(
+          schedule: ai.ClientSystemAlarmSchedule(delaySeconds: 30),
+          label: 'android check',
+        ),
       );
 
       expect(network['supported'], isTrue);
@@ -391,18 +420,18 @@ void main() {
     );
     final powerChannel = const MethodChannel('ssh_mobile/power');
     addTearDown(() {
-      systemChannel.setMockMethodCallHandler(null);
-      permissionChannel.setMockMethodCallHandler(null);
-      powerChannel.setMockMethodCallHandler(null);
+      _setChannelHandler(systemChannel, null);
+      _setChannelHandler(permissionChannel, null);
+      _setChannelHandler(powerChannel, null);
     });
 
-    systemChannel.setMockMethodCallHandler((call) async {
+    _setChannelHandler(systemChannel, (call) async {
       throw PlatformException(code: 'unavailable', message: call.method);
     });
-    permissionChannel.setMockMethodCallHandler((call) async {
+    _setChannelHandler(permissionChannel, (call) async {
       throw PlatformException(code: 'denied', message: call.method);
     });
-    powerChannel.setMockMethodCallHandler((call) async {
+    _setChannelHandler(powerChannel, (call) async {
       throw PlatformException(code: 'denied', message: call.method);
     });
 

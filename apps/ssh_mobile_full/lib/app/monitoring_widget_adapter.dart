@@ -190,27 +190,8 @@ final class MonitoringWidgetAdapter {
         _requested = false;
         final revision = _catalogRevision;
         final now = _now();
-        final snapshots = <MonitoringWidgetSnapshotV1>[];
         final run = _monitoring.startedAt;
-        for (final server in _servers.values) {
-          final snapshot = _snapshot(server, now);
-          final prior = _sent[server.connectionId];
-          final stateChanged =
-              prior == null ||
-              prior.status != snapshot.status ||
-              _sentRuns[server.connectionId] != run ||
-              prior.displayName != snapshot.displayName ||
-              prior.effectiveIntervalMs != snapshot.effectiveIntervalMs;
-          final sampleChanged = prior?.sampledAt != snapshot.sampledAt;
-          final elapsed = now.difference(
-            _sentAt[server.connectionId] ??
-                DateTime.fromMillisecondsSinceEpoch(0),
-          );
-          if (stateChanged ||
-              (sampleChanged && elapsed >= const Duration(seconds: 15))) {
-            snapshots.add(snapshot);
-          }
-        }
+        final snapshots = _snapshotsToPublish(now, run);
         if (snapshots.isEmpty && !_catalogDirty && !_reset) continue;
         final reset = _reset;
         await _platform.synchronize(
@@ -222,23 +203,53 @@ final class MonitoringWidgetAdapter {
           reset: reset,
         );
         if (_disposed) return;
-        if (revision == _catalogRevision) {
-          _catalogDirty = false;
-          _reset = false;
-        }
+        // A concurrent deletion/config change cannot reinsert its cache.
+        if (revision != _catalogRevision) continue;
+        _catalogDirty = false;
+        _reset = false;
         for (final snapshot in snapshots) {
-          // A concurrent deletion/config change cannot reinsert its cache.
-          if (revision == _catalogRevision) {
-            _sent[snapshot.connectionId] = snapshot;
-            _sentAt[snapshot.connectionId] = now;
-            _sentRuns[snapshot.connectionId] = run;
-          }
+          _sent[snapshot.connectionId] = snapshot;
+          _sentAt[snapshot.connectionId] = now;
+          _sentRuns[snapshot.connectionId] = run;
         }
       }
     } catch (_) {
       _requested = false;
       _onError?.call();
     }
+  }
+
+  List<MonitoringWidgetSnapshotV1> _snapshotsToPublish(
+    DateTime now,
+    DateTime? run,
+  ) {
+    final snapshots = <MonitoringWidgetSnapshotV1>[];
+    for (final server in _servers.values) {
+      final snapshot = _snapshot(server, now);
+      if (_shouldPublish(snapshot, now, run)) snapshots.add(snapshot);
+    }
+    return snapshots;
+  }
+
+  bool _shouldPublish(
+    MonitoringWidgetSnapshotV1 snapshot,
+    DateTime now,
+    DateTime? run,
+  ) {
+    final id = snapshot.connectionId;
+    final prior = _sent[id];
+    if (prior == null ||
+        prior.status != snapshot.status ||
+        _sentRuns[id] != run ||
+        prior.displayName != snapshot.displayName ||
+        prior.effectiveIntervalMs != snapshot.effectiveIntervalMs) {
+      return true;
+    }
+    final elapsed = now.difference(
+      _sentAt[id] ?? DateTime.fromMillisecondsSinceEpoch(0),
+    );
+    return prior.sampledAt != snapshot.sampledAt &&
+        elapsed >= const Duration(seconds: 15);
   }
 
   MonitoringWidgetSnapshotV1 _snapshot(
@@ -250,48 +261,88 @@ final class MonitoringWidgetAdapter {
     final blocked =
         _blockedRuns.containsKey(id) &&
         (_blockedRuns[id] == startedAt || startedAt == null);
-    final running =
-        _monitoring.isRunning &&
-        startedAt != null &&
-        _monitoring.monitoringConnectionIds.contains(id) &&
-        !blocked;
-    PerformanceSample? sample;
-    if (running) {
-      _ran.add(id);
-      for (final candidate in _monitoring.samplesFor(id)) {
-        if (candidate.connectionId == id &&
-            !candidate.time.isBefore(startedAt) &&
-            (sample == null || candidate.time.isAfter(sample.time))) {
-          sample = candidate;
-        }
-      }
+    if (blocked) {
+      return _retainedSnapshot(server, now, MonitoringWidgetStatus.notStarted);
     }
-    final status = blocked
-        ? MonitoringWidgetStatus.notStarted
-        : running
-        ? _monitoring.errorsByConnection.containsKey(id)
-              ? MonitoringWidgetStatus.failed
-              : sample == null
-              ? MonitoringWidgetStatus.waiting
-              : MonitoringWidgetStatus.active
-        : _ran.contains(id)
-        ? MonitoringWidgetStatus.stopped
-        : MonitoringWidgetStatus.notStarted;
-    final previous = running || blocked ? null : _sent[id];
+    if (_monitoring.isRunning &&
+        startedAt != null &&
+        _monitoring.monitoringConnectionIds.contains(id)) {
+      return _runningSnapshot(server, now, startedAt);
+    }
+    return _stoppedSnapshot(server, now);
+  }
+
+  MonitoringWidgetSnapshotV1 _runningSnapshot(
+    MonitoringWidgetServer server,
+    DateTime now,
+    DateTime startedAt,
+  ) {
+    final id = server.connectionId;
+    final sample = _latestRunSample(id, startedAt);
+    final status = _monitoring.errorsByConnection.containsKey(id)
+        ? MonitoringWidgetStatus.failed
+        : sample == null
+        ? MonitoringWidgetStatus.waiting
+        : MonitoringWidgetStatus.active;
     return MonitoringWidgetSnapshotV1(
       connectionId: id,
       displayName: server.displayName,
-      sampledAt: sample?.time ?? previous?.sampledAt,
-      cpuPercent: sample?.cpuPercent ?? previous?.cpuPercent,
-      memoryPercent: sample?.memoryPercent ?? previous?.memoryPercent,
-      networkBytesPerSecond:
-          sample?.networkBytesPerSecond ?? previous?.networkBytesPerSecond,
-      diskBytesPerSecond:
-          sample?.diskBytesPerSecond ?? previous?.diskBytesPerSecond,
+      sampledAt: sample?.time,
+      cpuPercent: sample?.cpuPercent,
+      memoryPercent: sample?.memoryPercent,
+      networkBytesPerSecond: sample?.networkBytesPerSecond,
+      diskBytesPerSecond: sample?.diskBytesPerSecond,
       effectiveIntervalMs: _monitoring.effectiveInterval.inMilliseconds,
       status: status,
       now: now,
     );
+  }
+
+  MonitoringWidgetSnapshotV1 _stoppedSnapshot(
+    MonitoringWidgetServer server,
+    DateTime now,
+  ) {
+    final id = server.connectionId;
+    return _retainedSnapshot(
+      server,
+      now,
+      _ran.contains(id)
+          ? MonitoringWidgetStatus.stopped
+          : MonitoringWidgetStatus.notStarted,
+      _sent[id],
+    );
+  }
+
+  MonitoringWidgetSnapshotV1 _retainedSnapshot(
+    MonitoringWidgetServer server,
+    DateTime now,
+    MonitoringWidgetStatus status, [
+    MonitoringWidgetSnapshotV1? previous,
+  ]) => MonitoringWidgetSnapshotV1(
+    connectionId: server.connectionId,
+    displayName: server.displayName,
+    sampledAt: previous?.sampledAt,
+    cpuPercent: previous?.cpuPercent,
+    memoryPercent: previous?.memoryPercent,
+    networkBytesPerSecond: previous?.networkBytesPerSecond,
+    diskBytesPerSecond: previous?.diskBytesPerSecond,
+    effectiveIntervalMs: _monitoring.effectiveInterval.inMilliseconds,
+    status: status,
+    now: now,
+  );
+
+  PerformanceSample? _latestRunSample(String id, DateTime startedAt) {
+    _ran.add(id);
+    PerformanceSample? latest;
+    for (final candidate in _monitoring.samplesFor(id)) {
+      if (candidate.connectionId != id || candidate.time.isBefore(startedAt)) {
+        continue;
+      }
+      if (latest == null || candidate.time.isAfter(latest.time)) {
+        latest = candidate;
+      }
+    }
+    return latest;
   }
 
   Future<void> dispose() => _disposal ??= _dispose();
@@ -307,25 +358,9 @@ final class MonitoringWidgetAdapter {
     final session = _session;
     if (session == null) return;
     try {
-      final snapshots = _servers.values
-          .map((server) {
-            final previous = _sent[server.connectionId];
-            return MonitoringWidgetSnapshotV1(
-              connectionId: server.connectionId,
-              displayName: server.displayName,
-              sampledAt: previous?.sampledAt,
-              cpuPercent: previous?.cpuPercent,
-              memoryPercent: previous?.memoryPercent,
-              networkBytesPerSecond: previous?.networkBytesPerSecond,
-              diskBytesPerSecond: previous?.diskBytesPerSecond,
-              effectiveIntervalMs: _monitoring.effectiveInterval.inMilliseconds,
-              status: _ran.contains(server.connectionId)
-                  ? MonitoringWidgetStatus.stopped
-                  : MonitoringWidgetStatus.notStarted,
-              now: _now(),
-            );
-          })
-          .toList(growable: false);
+      final snapshots = [
+        for (final server in _servers.values) _stoppedSnapshot(server, _now()),
+      ];
       await _platform.synchronize(
         session: session,
         sequence: ++_sequence,

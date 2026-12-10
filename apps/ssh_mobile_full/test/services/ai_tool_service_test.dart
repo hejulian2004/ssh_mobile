@@ -19,7 +19,6 @@ import 'package:ssh_mobile/services/app_log_service.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 import 'package:ssh_mobile/services/client_system_tool_service.dart';
 import 'package:feature_webview/feature_webview.dart';
-import 'package:ssh_mobile/services/connection_target_binding.dart';
 import 'package:ssh_mobile/services/server_catalog_service.dart';
 import 'package:ssh_mobile/app/sftp_backend_adapters.dart';
 import 'package:ssh_mobile/services/server_diagnostics_service.dart';

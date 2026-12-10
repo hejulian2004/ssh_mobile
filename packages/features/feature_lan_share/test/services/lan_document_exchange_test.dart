@@ -31,12 +31,13 @@ void main() {
     int maxBytes = 100,
     Future<NetworkResult<TransferSession>> Function(String)? submit,
   }) => exchange.sendFromDocument(
-    source: source,
-    maxBytes: maxBytes,
-    peerId: 'peer-a',
-    isCancelled: () => cancelled,
-    sendRegularFile:
-        submit ??
+    LanDocumentSendRequest(
+      source: source,
+      maxBytes: maxBytes,
+      peerId: 'peer-a',
+      isCancelled: () => cancelled,
+    ),
+    submit ??
         (path) async => NetworkSuccess(
           TransferSession(
             transferId: 'transfer-1',

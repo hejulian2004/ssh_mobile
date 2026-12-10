@@ -342,21 +342,31 @@ Future<String> _appUpdateOperationalSettings(
   );
   final toolCallBudget = service._optionalInt(arguments, 'toolCallBudget');
 
-  await provider.storageService.saveAiConnectionSettingsLegacy(
-    baseUrl: current.baseUrl,
-    model: current.model,
-    contextWindowTokens: current.contextWindowTokens,
-    timeoutSeconds: aiRequestTimeoutSeconds ?? current.timeoutSeconds,
-    deepSeekThinkingEnabled: current.deepSeekThinkingEnabled,
-    deepSeekReasoningEffort: current.deepSeekReasoningEffort,
-    openAiReasoningEffort: current.openAiReasoningEffort,
-    webSearchEnabled: webSearchEnabled ?? current.webSearchEnabled,
-    webSearchMaxResults: webSearchMaxResults ?? current.webSearchMaxResults,
-    multiAgentEnabled: multiAgentEnabled ?? current.multiAgentEnabled,
-    multiAgentMaxAgents: multiAgentMaxAgents ?? current.multiAgentMaxAgents,
-    postToolReviewEnabled:
-        postToolReviewEnabled ?? current.postToolReviewEnabled,
-    toolCallBudget: toolCallBudget ?? current.toolCallBudget,
+  await provider.storageService.applyAiConnectionSettings(
+    AiConnectionSettingsUpdate(
+      model: AiModelSettingsUpdate(
+        baseUrl: current.baseUrl,
+        model: current.model,
+        helperModel: current.helperModel,
+        auditModel: current.auditModel,
+        contextWindowTokens: current.contextWindowTokens,
+        timeoutSeconds: aiRequestTimeoutSeconds ?? current.timeoutSeconds,
+        deepSeekThinkingEnabled: current.deepSeekThinkingEnabled,
+        deepSeekReasoningEffort: current.deepSeekReasoningEffort,
+        openAiReasoningEffort: current.openAiReasoningEffort,
+      ),
+      search: AiSearchSettingsUpdate(
+        webSearchEnabled: webSearchEnabled ?? current.webSearchEnabled,
+        webSearchMaxResults: webSearchMaxResults ?? current.webSearchMaxResults,
+      ),
+      limits: AiLimitSettingsUpdate(
+        multiAgentEnabled: multiAgentEnabled ?? current.multiAgentEnabled,
+        multiAgentMaxAgents: multiAgentMaxAgents ?? current.multiAgentMaxAgents,
+        postToolReviewEnabled:
+            postToolReviewEnabled ?? current.postToolReviewEnabled,
+        toolCallBudget: toolCallBudget ?? current.toolCallBudget,
+      ),
+    ),
   );
 
   return await _appGetOperationalSettings(provider, service, arguments);

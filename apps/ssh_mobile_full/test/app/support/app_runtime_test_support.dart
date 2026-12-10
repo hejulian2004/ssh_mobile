@@ -90,6 +90,7 @@ final class FakeCommandGateway implements NetworkCommandGateway {
   final StreamController<Uint8List> _events =
       StreamController<Uint8List>.broadcast();
   final List<Uint8List> commands = <Uint8List>[];
+  TransportOperationStatus sendStatus = TransportOperationStatus.success;
   final NetworkProtocolV2Codec _codec = const NetworkProtocolV2Codec();
 
   /// Test-only command gate. Returning false keeps the command pending until
@@ -102,6 +103,7 @@ final class FakeCommandGateway implements NetworkCommandGateway {
   @override
   TransportOperationStatus sendCommand(Uint8List command) {
     commands.add(command);
+    if (sendStatus != TransportOperationStatus.success) return sendStatus;
     final commandId = _codec.commandId(command);
     scheduleMicrotask(() async {
       final complete = await commandCompletion?.call(commandId) ?? true;
@@ -174,6 +176,9 @@ List<int> _varint(int value) {
 /// ConnectionRepository 替身：initialize 永久挂起，用于证明构造失败回滚
 /// 不会被一个永远不完成的启动任务阻塞。
 final class HangingConnectionRepository implements ConnectionRepository {
+  HangingConnectionRepository({this.initializationError});
+
+  final Object? initializationError;
   int initializeCalls = 0;
 
   @override
@@ -182,6 +187,8 @@ final class HangingConnectionRepository implements ConnectionRepository {
   @override
   Future<void> initialize() {
     initializeCalls++;
+    final error = initializationError;
+    if (error != null) return Future<void>.error(error);
     return Completer<void>().future;
   }
 
@@ -228,14 +235,23 @@ final class RuntimeHarness {
   final Directory ragCacheDirectory;
   late final Future<AppRuntime> createFuture;
 
+  /// 数据库是否已交给 [AppRuntime]。交出之后，销毁归 Runtime 的清理链所有，
+  /// harness 不再从 `tearDown` 里 await 它——见 [close]。
+  bool databaseHandedToRuntime = false;
+
   Future<void> close() async {
-    // ConnectionDatabase.dispose 幂等，重复调用安全；内存测试库若已被
-    // SshMobileApp.dispose() 在 FakeAsync 区域内启动异步关闭，bounded wait
-    // 可避免 tearDown 在根 Zone 无限等待。
-    await connectionDatabase.dispose().timeout(
-      const Duration(seconds: 5),
-      onTimeout: () {},
-    );
+    // 数据库所有权：harness 只在「还没把它交给 AppRuntime」的路径上释放它
+    // （工厂回滚/构造前失败）。一旦交给 Runtime，销毁归 Runtime 清理链所有，
+    // 借用者不得释放所有者的数据库。
+    //
+    // 这里绝不能再 await 已交出数据库的 dispose：整壳用例第一次触碰 drift 是在
+    // widget 测试的假时钟区内，该调用的回复只会被投递回那个区；用例结束、区停止
+    // 驱动后，队列头永久卡住，之后任何 Zone 发起的调用（select 1 也一样）都排在
+    // 它后面。本地与 CI 因此表现为 harness.close() 挂满 flutter_test 的 10 分钟
+    // 默认超时、job 日志只剩沉默。内存测试库随测试进程回收。
+    if (!databaseHandedToRuntime) {
+      await connectionDatabase.dispose();
+    }
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_pathProviderChannel, null);
     try {
@@ -259,6 +275,7 @@ Future<RuntimeHarness> newRuntimeHarness({
   String? relayCredential,
   String relayDeviceId = 'runtime-test-device',
   bool disposeLogger = true,
+  bool usePlatformCredentials = false,
   bool startPendingInitialization = true,
   void Function(String event)? lifecycleObserver,
 }) async {
@@ -295,29 +312,51 @@ Future<RuntimeHarness> newRuntimeHarness({
         (_) async => ragCacheDirectory.path,
       );
   final harness = RuntimeHarness._(connectionDatabase, ragCacheDirectory);
+  // 数据库的所有权在这次工厂调用处移交；即便工厂回滚，也由工厂的清理链释放。
+  harness.databaseHandedToRuntime = true;
   harness.createFuture = AppRuntimeFactory.create(
-    connectionDatabase: connectionDatabase,
-    connectionRepository: connectionRepository,
-    credentialRepository: SecureCredentialRepository(),
-    hostKeyRepository: hostKeyRepository,
-    networkRuntime: networkRuntime,
-    lanShareDatabaseFactory:
-        lanShareDatabaseFactory ??
-        () => feature_lan_share.LanShareDatabase.forTesting(memoryDb()),
-    aiDatabaseFactory: () => feature_ai.AiDatabase.forTesting(memoryDb()),
-    lanShareReceiverEnabled: false,
-    startPendingInitialization: startPendingInitialization,
-    playbookDatabaseFactory: () =>
-        feature_playbook.PlaybookDatabase.forTesting(memoryDb()),
-    ragDatabaseFactory: () => feature_rag.RagDatabase.forTesting(memoryDb()),
-    ragCacheStoreFactory: () => feature_rag.RagCacheStore(
-      directoryFactory: () async => ragCacheDirectory,
+    connections: (
+      database: connectionDatabase,
+      repository: connectionRepository,
+      credentials: usePlatformCredentials ? null : SecureCredentialRepository(),
+      hostKeys: hostKeyRepository,
     ),
-    mcpDatabaseFactory: () => feature_mcp.McpDatabase.forTesting(memoryDb()),
-    disposeLogger: disposeLogger,
-    lifecycleObserver: lifecycleObserver,
+    network: (
+      runtime: networkRuntime,
+      identity: null,
+      lanShareReceiverEnabled: false,
+    ),
+    storage: (
+      lanShareDatabase:
+          lanShareDatabaseFactory ??
+          () => feature_lan_share.LanShareDatabase.forTesting(memoryDb()),
+      aiDatabase: () => feature_ai.AiDatabase.forTesting(memoryDb()),
+      playbookDatabase: () =>
+          feature_playbook.PlaybookDatabase.forTesting(memoryDb()),
+      ragDatabase: () => feature_rag.RagDatabase.forTesting(memoryDb()),
+      ragCacheStore: () => feature_rag.RagCacheStore(
+        directoryFactory: () async => ragCacheDirectory,
+      ),
+      mcpDatabase: () => feature_mcp.McpDatabase.forTesting(memoryDb()),
+    ),
+    lifecycle: (
+      logger: null,
+      disposeLogger: disposeLogger,
+      startPendingInitialization: startPendingInitialization,
+      observer: lifecycleObserver,
+    ),
   );
   return harness;
+}
+
+/// Handles the platform event stream while startup and shutdown subscribe.
+void mockRuntimeConnectivityEvents(WidgetTester tester) {
+  const channel = MethodChannel(
+    'dev.fluttercommunity.plus/connectivity_status',
+  );
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(channel, (_) async => null);
+  addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 }
 
 /// 从 lifecycleObserver 事件中解析回滚优先级序列。

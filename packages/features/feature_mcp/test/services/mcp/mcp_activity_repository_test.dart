@@ -45,9 +45,11 @@ void main() {
     );
 
     await recorder.record(
-      kind: McpActivityKind.security,
-      outcome: McpActivityOutcome.failed,
-      policyReason: 'request_failed',
+      const McpActivityRequest(
+        identity: McpActivityIdentity(kind: McpActivityKind.security),
+        outcome: McpActivityOutcome.failed,
+        policyReason: 'request_failed',
+      ),
     );
 
     final logText = logger.entries.join('\n');

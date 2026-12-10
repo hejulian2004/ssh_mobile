@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
@@ -60,21 +59,23 @@ void main() {
     () async {
       await expectLater(
         SftpFileCache.get(
-          'connection',
-          'target',
-          '/tmp/a',
-          1,
-          null,
+          (
+            connectionId: 'connection',
+            targetFingerprint: 'target',
+            path: '/tmp/a',
+          ),
+          (size: 1, modifiedAt: null),
           maxBytes: -1,
         ),
         throwsArgumentError,
       );
       await SftpFileCache.put(
-        'connection',
-        'target',
-        '/home/test/.ssh/id_ed25519',
-        1,
-        null,
+        (
+          connectionId: 'connection',
+          targetFingerprint: 'target',
+          path: '/home/test/.ssh/id_ed25519',
+        ),
+        (size: 1, modifiedAt: null),
         Uint8List.fromList([1]),
       );
       expect(await _cacheFiles(tempDir), isEmpty);
@@ -84,24 +85,33 @@ void main() {
   test('removes stale metadata and legacy cache names', () async {
     final bytes = Uint8List.fromList(utf8.encode('stale-data'));
     await SftpFileCache.put(
-      'connection',
-      'target',
-      '/tmp/stale',
-      10,
-      null,
+      (
+        connectionId: 'connection',
+        targetFingerprint: 'target',
+        path: '/tmp/stale',
+      ),
+      (size: 10, modifiedAt: null),
       bytes,
     );
     await SftpFileCache.put(
-      'connection',
-      'target',
-      '/tmp/stale',
-      11,
-      null,
+      (
+        connectionId: 'connection',
+        targetFingerprint: 'target',
+        path: '/tmp/stale',
+      ),
+      (size: 11, modifiedAt: null),
       bytes,
     );
     expect(await _cacheFiles(tempDir), hasLength(1));
     expect(
-      await SftpFileCache.get('connection', 'target', '/tmp/stale', 10, null),
+      await SftpFileCache.get(
+        (
+          connectionId: 'connection',
+          targetFingerprint: 'target',
+          path: '/tmp/stale',
+        ),
+        (size: 10, modifiedAt: null),
+      ),
       isNull,
     );
     expect(await _cacheFiles(tempDir), isEmpty);
@@ -111,31 +121,83 @@ void main() {
     final legacyFile = File('${tempDir.path}/$legacyName')
       ..writeAsStringSync('legacy');
     expect(
-      await SftpFileCache.get('connection', 'target', '/tmp/legacy', 1, null),
+      await SftpFileCache.get(
+        (
+          connectionId: 'connection',
+          targetFingerprint: 'target',
+          path: '/tmp/legacy',
+        ),
+        (size: 1, modifiedAt: null),
+      ),
       isNull,
     );
     expect(await legacyFile.exists(), isFalse);
   });
 
+  test(
+    'modified time mismatch evicts a cache entry of the same size',
+    () async {
+      final original = DateTime.utc(2026, 1, 2, 12);
+      final bytes = Uint8List.fromList([1, 2, 3]);
+      await SftpFileCache.put(
+        (
+          connectionId: 'connection',
+          targetFingerprint: 'target',
+          path: '/tmp/versioned',
+        ),
+        (size: bytes.length, modifiedAt: original),
+        bytes,
+      );
+      expect(
+        await SftpFileCache.get(
+          (
+            connectionId: 'connection',
+            targetFingerprint: 'target',
+            path: '/tmp/versioned',
+          ),
+          (size: bytes.length, modifiedAt: original),
+        ),
+        bytes,
+      );
+      expect(
+        await SftpFileCache.get(
+          (
+            connectionId: 'connection',
+            targetFingerprint: 'target',
+            path: '/tmp/versioned',
+          ),
+          (
+            size: bytes.length,
+            modifiedAt: original.add(const Duration(milliseconds: 1)),
+          ),
+        ),
+        isNull,
+      );
+      expect(await _cacheFiles(tempDir), isEmpty);
+    },
+  );
+
   test('enforces bounded encrypted and plaintext cache reads', () async {
     final bytes = Uint8List.fromList(List<int>.generate(700, (index) => index));
     await SftpFileCache.put(
-      'connection',
-      'target',
-      '/tmp/bounded',
-      bytes.length,
-      null,
+      (
+        connectionId: 'connection',
+        targetFingerprint: 'target',
+        path: '/tmp/bounded',
+      ),
+      (size: bytes.length, modifiedAt: null),
       bytes,
     );
     final file = (await _cacheFiles(tempDir)).single;
     final encryptedLength = await file.length();
     expect(
       await SftpFileCache.get(
-        'connection',
-        'target',
-        '/tmp/bounded',
-        bytes.length,
-        null,
+        (
+          connectionId: 'connection',
+          targetFingerprint: 'target',
+          path: '/tmp/bounded',
+        ),
+        (size: bytes.length, modifiedAt: null),
         maxBytes: 0,
       ),
       isNull,
@@ -143,11 +205,12 @@ void main() {
     expect(await file.exists(), isFalse);
 
     await SftpFileCache.put(
-      'connection',
-      'target',
-      '/tmp/bounded',
-      bytes.length,
-      null,
+      (
+        connectionId: 'connection',
+        targetFingerprint: 'target',
+        path: '/tmp/bounded',
+      ),
+      (size: bytes.length, modifiedAt: null),
       bytes,
     );
     final restoredFile = (await _cacheFiles(tempDir)).single;
@@ -158,11 +221,12 @@ void main() {
     expect(plaintextLimit, lessThan(bytes.length));
     expect(
       await SftpFileCache.get(
-        'connection',
-        'target',
-        '/tmp/bounded',
-        bytes.length,
-        null,
+        (
+          connectionId: 'connection',
+          targetFingerprint: 'target',
+          path: '/tmp/bounded',
+        ),
+        (size: bytes.length, modifiedAt: null),
         maxBytes: plaintextLimit,
       ),
       isNull,

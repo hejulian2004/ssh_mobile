@@ -8,7 +8,15 @@ extension _SftpFilePaneActions on _FilePane {
     final messenger = ScaffoldMessenger.of(context);
     final documents = _systemDocuments(context);
     if (documents != null && documents.usesSystemDocuments) {
-      await _uploadSystemDocument(context, sftp, strings, messenger, documents);
+      await _uploadSystemDocument(
+        _SystemDocumentAction(
+          context: context,
+          sftp: sftp,
+          strings: strings,
+          messenger: messenger,
+        ),
+        documents,
+      );
       return;
     }
 
@@ -141,13 +149,17 @@ extension _SftpFilePaneActions on _FilePane {
     final documents = _systemDocuments(context);
     if (documents != null && documents.usesSystemDocuments) {
       await _downloadSystemDocument(
-        context,
-        entry,
-        sftp,
-        strings,
-        messenger,
-        documents,
-        settings.sftpDownloadLimitBytes,
+        _SystemDocumentAction(
+          context: context,
+          sftp: sftp,
+          strings: strings,
+          messenger: messenger,
+        ),
+        _SystemDocumentDownload(
+          entry: entry,
+          documents: documents,
+          maxBytes: settings.sftpDownloadLimitBytes,
+        ),
       );
       return;
     }
@@ -297,12 +309,13 @@ extension _SftpFilePaneActions on _FilePane {
   }
 
   Future<void> _uploadSystemDocument(
-    BuildContext context,
-    SftpViewModel sftp,
-    SftpStrings strings,
-    ScaffoldMessengerState messenger,
+    _SystemDocumentAction action,
     SftpDocumentAccessPort documents,
   ) async {
+    final context = action.context;
+    final sftp = action.sftp;
+    final strings = action.strings;
+    final messenger = action.messenger;
     try {
       final target = sftp.documentUploadTarget;
       final source = await documents.openForRead(
@@ -353,14 +366,16 @@ extension _SftpFilePaneActions on _FilePane {
   }
 
   Future<void> _downloadSystemDocument(
-    BuildContext context,
-    SftpEntry entry,
-    SftpViewModel sftp,
-    SftpStrings strings,
-    ScaffoldMessengerState messenger,
-    SftpDocumentAccessPort documents,
-    int maxBytes,
+    _SystemDocumentAction action,
+    _SystemDocumentDownload download,
   ) async {
+    final context = action.context;
+    final sftp = action.sftp;
+    final strings = action.strings;
+    final messenger = action.messenger;
+    final entry = download.entry;
+    final documents = download.documents;
+    final maxBytes = download.maxBytes;
     try {
       final sink = await documents.createForWrite(suggestedName: entry.name);
       if (sink == null) return;
@@ -449,4 +464,30 @@ extension _SftpFilePaneActions on _FilePane {
       ),
     );
   }
+}
+
+final class _SystemDocumentAction {
+  const _SystemDocumentAction({
+    required this.context,
+    required this.sftp,
+    required this.strings,
+    required this.messenger,
+  });
+
+  final BuildContext context;
+  final SftpViewModel sftp;
+  final SftpStrings strings;
+  final ScaffoldMessengerState messenger;
+}
+
+final class _SystemDocumentDownload {
+  const _SystemDocumentDownload({
+    required this.entry,
+    required this.documents,
+    required this.maxBytes,
+  });
+
+  final SftpEntry entry;
+  final SftpDocumentAccessPort documents;
+  final int maxBytes;
 }

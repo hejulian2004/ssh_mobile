@@ -50,7 +50,6 @@ jobs:
       relay: ${{ steps.filter.outputs.relay }}
       native: ${{ steps.filter.outputs.native }}
       protocol: ${{ steps.filter.outputs.protocol }}
-      terminal: ${{ steps.filter.outputs.terminal }}
       native_artifact: ${{ steps.filter.outputs.native_artifact }}
       platform_build: ${{ steps.filter.outputs.platform_build }}
       docs_only: ${{ steps.filter.outputs.docs_only }}
@@ -123,14 +122,12 @@ jobs:
           relay_path_pattern='^(relay/)'
           native_path_pattern='^(native/|protocol/)'
           protocol_path_pattern='^(protocol/|native/|relay/)'
-          terminal_path_pattern='^(apps/ssh_mobile_terminal/)'
           docs_path_pattern='(\.md|\.markdown)$|^(\.agents/|docs/|memory_docs/)'
           app=false
           front=false
           relay=false
           native=false
           protocol=false
-          terminal=false
           if scope_hit "$shared_path_pattern"; then
             shared_hit=true
           else
@@ -141,14 +138,12 @@ jobs:
           if [[ "$shared_hit" == true ]] || scope_hit "$relay_path_pattern"; then relay=true; fi
           if [[ "$shared_hit" == true ]] || scope_hit "$native_path_pattern"; then native=true; fi
           if [[ "$shared_hit" == true ]] || scope_hit "$protocol_path_pattern"; then protocol=true; fi
-          if [[ "$shared_hit" == true ]] || scope_hit "$terminal_path_pattern"; then terminal=true; fi
           if [[ "$full_run" == true ]]; then
             app=true
             front=true
             relay=true
             native=true
             protocol=true
-            terminal=true
           fi
           # native-linux-build 是 6 个 job 的产物生产者：它的门禁必须是每个消费者
           # 门禁（只允许 app/relay）的超集，否则生产者被跳过会让消费者的 restore
@@ -184,7 +179,6 @@ jobs:
             echo "relay=$relay"
             echo "native=$native"
             echo "protocol=$protocol"
-            echo "terminal=$terminal"
             echo "native_artifact=$native_artifact"
             echo "platform_build=$platform_build"
             echo "docs_only=$docs_only"
@@ -219,12 +213,12 @@ jobs:
             echo
             echo '| scope | 结果 | 受影响的 job |'
             echo '| --- | --- | --- |'
-            echo "| app | $(scope_markdown app "$app") | app-static-quality、app-unit-tests、app-isolated-tests、app-coverage、android-build（含 release 体积记录）、windows-build、macos-build、ios-build、workspace-core-quality、workspace-features-quality、sdk-dart-quality、lan-network-v2-targeted、client-backend-e2e |"
+            echo "| app | $(scope_markdown app "$app") | app-static-quality、app-unit-tests、app-isolated-tests、app-coverage、workspace-core-quality、workspace-features-quality、sdk-dart-quality、lan-network-v2-targeted、client-backend-e2e |"
             echo "| front | $(scope_markdown front "$front") | front-quality、admin-api-contract、telemetry-contract |"
             echo "| relay | $(scope_markdown relay "$relay") | relay-quality、admin-api-contract、telemetry-contract、client-backend-e2e、native-linux-build |"
             echo "| native | $(scope_markdown native "$native") | native-network-quality、protocol-v2-contract、native-linux-build |"
             echo "| protocol | $(scope_markdown protocol "$protocol") | native-network-quality、protocol-v2-contract、admin/telemetry 契约 job |"
-            echo "| terminal | $(scope_markdown terminal "$terminal") | terminal-smoke-build |"
+            echo "| platform_build | $(scope_markdown platform_build "$platform_build") | Full App：android-build、windows-build、macos-build、ios-build |"
             echo "| native_artifact | $(scope_markdown native_artifact "$native_artifact") | native-linux-build（所有消费者的超集门禁） |"
             echo
             echo '> scope 判定只是加速手段；任何遗漏、跳过或超时都不是 PASS，'
@@ -253,7 +247,7 @@ jobs:
           RELAY: ${{ needs.change_scope.outputs.relay }}
           NATIVE: ${{ needs.change_scope.outputs.native }}
           PROTOCOL: ${{ needs.change_scope.outputs.protocol }}
-          TERMINAL: ${{ needs.change_scope.outputs.terminal }}
+          PLATFORM_BUILD: ${{ needs.change_scope.outputs.platform_build }}
           DOCS_ONLY: ${{ needs.change_scope.outputs.docs_only }}
           FULL_RUN: ${{ needs.change_scope.outputs.full_run }}
         run: |
@@ -270,12 +264,12 @@ jobs:
             echo
             echo "| scope | 决定 |"
             echo '| --- | --- |'
-            echo "| app（Full App / packages / 平台构建 / app-size-build） | $(decision "$APP") |"
+            echo "| app（Full App / packages 校验） | $(decision "$APP") |"
             echo "| front（front-quality、admin-api-contract、telemetry-contract） | $(decision "$FRONT") |"
             echo "| relay（relay-quality、client-backend-e2e） | $(decision "$RELAY") |"
             echo "| native（native-network-quality） | $(decision "$NATIVE") |"
             echo "| protocol（protocol-v2-contract） | $(decision "$PROTOCOL") |"
-            echo "| terminal（terminal-smoke-build） | $(decision "$TERMINAL") |"
+            echo "| platform_build（Full App 平台构建） | $(decision "$PLATFORM_BUILD") |"
             echo
             echo "- 始终运行：\`change_scope\`、\`scope_summary\`、\`architecture-check\`（含 CI 契约回归）。"
             if [[ "$FULL_RUN" == 'true' ]]; then
@@ -336,7 +330,7 @@ jobs:
         if: matrix.shard_index == 0
         # 生产构建只在 front/Dockerfile 的 build 阶段跑一次：job 内不再重复
         # `npm run build`（typecheck / typecheck:tests / lint / test 仍是独立门禁，
-        # 构建失败会让本步骤变红；本地聚合 CI 仍直接跑 npm run build）。
+        # 构建失败会让本步骤变红；本地聚合 CI 只在 Docker 不可用时直接构建）。
         env:
           DOCKER_BUILDKIT: '1'
         run: docker build -t ssh-mobile-relay-front:test .
@@ -903,12 +897,10 @@ jobs:
           esac
           dart run melos run analyze $scopes
       - name: Test core packages
-        run: |
-          case '${{ matrix.shard_index }}' in
-            0) scopes='--scope=android_server_widgets' ;;
-            *) scopes='--scope=app_core --scope=app_diagnostics --scope=app_ui --scope=app_ui_liquid_glass --scope=connection_core --scope=ssh_core' ;;
-          esac
-          dart run melos run test $scopes
+        if: matrix.shard_index == 1
+        run: >-
+          dart run melos run test --scope=app_core --scope=app_diagnostics
+          --scope=app_ui --scope=app_ui_liquid_glass --scope=connection_core --scope=ssh_core
 
       - name: Measure Android widget Dart coverage
         if: matrix.shard_index == 0
@@ -926,13 +918,26 @@ jobs:
     needs: native-linux-build
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # 13 个 Feature 包按测试体量均衡分成 4 片并行；各 shard 只写自己包的
-    # .dart_tool，独立 runner 之间不存在共享可写路径。
+    # 每个 Feature 独立校验，任务耗时由最慢的包和 runner 排队决定。
     strategy:
       fail-fast: false
-      max-parallel: 4
       matrix:
-        shard_index: [0, 1, 2, 3]
+        feature:
+          - feature_ai
+          - feature_connection
+          - feature_developer
+          - feature_lan_share
+          - feature_mcp
+          - feature_monitoring
+          - feature_playbook
+          - feature_rag
+          - feature_screen_share
+          - feature_sftp
+          - feature_system_admin
+          - feature_terminal
+          - feature_webview
+    env:
+      FEATURE_PACKAGE: ${{ matrix.feature }}
     defaults:
       run:
         working-directory: .
@@ -947,63 +952,11 @@ jobs:
       - name: Install workspace dependencies
         run: dart pub get
       - name: Format feature packages
-        run: |
-          case '${{ matrix.shard_index }}' in
-            0) scopes='--scope=feature_lan_share' ;;
-            1) scopes='--scope=feature_connection --scope=feature_mcp --scope=feature_playbook --scope=feature_webview' ;;
-            2) scopes='--scope=feature_ai --scope=feature_sftp --scope=feature_system_admin --scope=feature_screen_share' ;;
-            *) scopes='--scope=feature_rag --scope=feature_monitoring --scope=feature_developer --scope=feature_terminal' ;;
-          esac
-          dart run melos run format $scopes
+        run: dart run melos run format --scope="$FEATURE_PACKAGE"
       - name: Analyze feature packages
-        run: |
-          case '${{ matrix.shard_index }}' in
-            0) scopes='--scope=feature_lan_share' ;;
-            1) scopes='--scope=feature_connection --scope=feature_mcp --scope=feature_playbook --scope=feature_webview' ;;
-            2) scopes='--scope=feature_ai --scope=feature_sftp --scope=feature_system_admin --scope=feature_screen_share' ;;
-            *) scopes='--scope=feature_rag --scope=feature_monitoring --scope=feature_developer --scope=feature_terminal' ;;
-          esac
-          dart run melos run analyze $scopes
+        run: dart run melos run analyze --scope="$FEATURE_PACKAGE"
       - name: Test feature packages
-        run: |
-          case '${{ matrix.shard_index }}' in
-            0) scopes='--scope=feature_lan_share' ;;
-            1) scopes='--scope=feature_connection --scope=feature_mcp --scope=feature_playbook --scope=feature_webview' ;;
-            2) scopes='--scope=feature_ai --scope=feature_sftp --scope=feature_system_admin --scope=feature_screen_share' ;;
-            *) scopes='--scope=feature_rag --scope=feature_monitoring --scope=feature_developer --scope=feature_terminal' ;;
-          esac
-          dart run melos run test $scopes
-
-  terminal-smoke-build:
-    needs: change_scope
-    if: needs.change_scope.outputs.terminal == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 25
-    defaults:
-      run:
-        working-directory: .
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-          targets: x86_64-pc-windows-msvc
-      - uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c
-        with:
-          workspaces: "native/network_core -> target"
-          shared-key: "network-sdk-${{ runner.os }}-${{ runner.arch }}"
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-      - name: Install workspace dependencies
-        run: dart pub get
-      - name: Install Terminal app dependencies
-        working-directory: apps/ssh_mobile_terminal
-        run: flutter pub get
-      - name: Build Terminal-only smoke app
-        working-directory: apps/ssh_mobile_terminal
-        run: flutter build windows --debug --no-pub
+        run: dart run melos run test --scope="$FEATURE_PACKAGE"
 
   app-static-quality:
     needs: change_scope

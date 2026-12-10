@@ -11,29 +11,7 @@ extension LanTransferHttpRoutes on LanTransferService {
           'LAN transfer service is shutting down.',
         );
       }
-      if (request.method == 'POST' && path == '/api/lan/handshake') {
-        await _handleSecureHandshakeRequest(request);
-      } else if (request.method == 'GET' && path == '/api/lan/ws') {
-        await _handleWebSocketUpgrade(request);
-      } else if (request.method == 'GET' && path == '/api/lan/check_pair') {
-        await _handleCheckPairRequest(request);
-      } else if (request.method == 'POST' && path == '/api/lan/announce') {
-        await _handleAnnounceRequest(request);
-      } else if (request.method == 'POST' &&
-          path == '/api/lan/pairing_invite') {
-        await _handlePairingInviteRequest(request);
-      } else if (request.method == 'GET' && path == '/api/lan/capabilities') {
-        await _handleCapabilitiesRequest(request);
-      } else if (request.method == 'POST' && path == '/api/lan/meta') {
-        await _handleMetaRequest(request);
-      } else if (request.method == 'POST' && path == '/api/lan/recall') {
-        await _handleRecallRequest(request);
-      } else {
-        throw const LanHttpException(
-          HttpStatus.notFound,
-          'LAN endpoint not found.',
-        );
-      }
+      await _dispatchLanHttp(request, path);
     } on LanHttpException catch (error) {
       try {
         request.response.statusCode = error.statusCode;
@@ -71,6 +49,32 @@ extension LanTransferHttpRoutes on LanTransferService {
         );
         await request.response.close();
       } catch (_) {}
+    }
+  }
+
+  Future<void> _dispatchLanHttp(HttpRequest request, String path) async {
+    final method = request.method;
+    if (method == 'POST' && path == '/api/lan/handshake') {
+      await _handleSecureHandshakeRequest(request);
+    } else if (method == 'GET' && path == '/api/lan/ws') {
+      await _handleWebSocketUpgrade(request);
+    } else if (method == 'GET' && path == '/api/lan/check_pair') {
+      await _handleCheckPairRequest(request);
+    } else if (method == 'POST' && path == '/api/lan/announce') {
+      await _handleAnnounceRequest(request);
+    } else if (method == 'POST' && path == '/api/lan/pairing_invite') {
+      await _handlePairingInviteRequest(request);
+    } else if (method == 'GET' && path == '/api/lan/capabilities') {
+      await _handleCapabilitiesRequest(request);
+    } else if (method == 'POST' && path == '/api/lan/meta') {
+      await _handleMetaRequest(request);
+    } else if (method == 'POST' && path == '/api/lan/recall') {
+      await _handleRecallRequest(request);
+    } else {
+      throw const LanHttpException(
+        HttpStatus.notFound,
+        'LAN endpoint not found.',
+      );
     }
   }
 

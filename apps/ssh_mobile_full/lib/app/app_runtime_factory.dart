@@ -73,6 +73,39 @@ part 'app_runtime_factory_network.dart';
 part 'app_runtime_factory_telemetry.dart';
 part 'app_runtime_factory_runtime.dart';
 
+/// 可替换的连接存储依赖，数据库仍由 Runtime 接管。
+typedef AppRuntimeConnectionOverrides = ({
+  connection_core.ConnectionDatabase? database,
+  connection_core.ConnectionRepository? repository,
+  connection_core.CredentialRepository? credentials,
+  connection_core.HostKeyRepository? hostKeys,
+});
+
+/// 可替换的网络资源与 LAN 接收开关。
+typedef AppRuntimeNetworkOverrides = ({
+  NetworkRuntime? runtime,
+  NetworkIdentityService? identity,
+  bool? lanShareReceiverEnabled,
+});
+
+/// 各功能模块的持久化工厂。
+typedef AppRuntimeStorageOverrides = ({
+  feature_lan_share.LanShareDatabaseFactory? lanShareDatabase,
+  feature_ai.AiModuleDatabaseFactory? aiDatabase,
+  feature_playbook.PlaybookModuleDatabaseFactory? playbookDatabase,
+  feature_rag.RagDatabaseFactory? ragDatabase,
+  feature_rag.RagCacheStoreFactory? ragCacheStore,
+  feature_mcp.McpModuleDatabaseFactory? mcpDatabase,
+});
+
+/// 初始化、日志归属及回滚观察选项。
+typedef AppRuntimeLifecycleOptions = ({
+  AppLogService? logger,
+  bool disposeLogger,
+  bool startPendingInitialization,
+  void Function(String event)? observer,
+});
+
 /// App Scope 的唯一组装入口，负责创建并连接应用级服务。
 ///
 /// 该工厂只做依赖装配，不把路由级 ViewModel 放进 Runtime；页面状态仍
@@ -83,52 +116,40 @@ final class AppRuntimeFactory {
 
   /// 创建应用级 Runtime，并启动原有的轻量异步初始化任务。
   ///
-  /// Connection 依赖参数只用于测试注入；生产入口不传参时始终创建一组
-  /// Runtime 独占的数据库和 Repository。
-  ///
-  /// [disposeLogger] 默认 [true]，生产行为不变；回归测试可以关闭它，避免
-  /// 销毁跨用例共享的 `AppLogService` 全局单例。
-  /// [startPendingInitialization] 默认 [true]；仅用于不需要后台启动任务的
-  /// App widget/route 测试，生产入口保持原有非阻塞初始化行为。
+  /// 默认创建 Runtime 独占的资源，并以原有非阻塞方式启动初始化。
+  /// 测试可以按职责注入连接、网络或模块存储，或调整生命周期选项。
   static Future<AppRuntime> create({
-    AppLogService? appLogService,
-    connection_core.ConnectionDatabase? connectionDatabase,
-    connection_core.ConnectionRepository? connectionRepository,
-    connection_core.CredentialRepository? credentialRepository,
-    connection_core.HostKeyRepository? hostKeyRepository,
-    NetworkRuntime? networkRuntime,
-    NetworkIdentityService? networkIdentityService,
-    feature_lan_share.LanShareDatabaseFactory? lanShareDatabaseFactory,
-    feature_ai.AiModuleDatabaseFactory? aiDatabaseFactory,
-    feature_playbook.PlaybookModuleDatabaseFactory? playbookDatabaseFactory,
-    feature_rag.RagDatabaseFactory? ragDatabaseFactory,
-    feature_rag.RagCacheStoreFactory? ragCacheStoreFactory,
-    feature_mcp.McpModuleDatabaseFactory? mcpDatabaseFactory,
-    bool? lanShareReceiverEnabled,
-    bool disposeLogger = true,
-    bool startPendingInitialization = true,
-    void Function(String event)? lifecycleObserver,
-  }) {
-    return _AppRuntimeFactoryContext(
-      suppliedAppLogService: appLogService,
-      connectionDatabase: connectionDatabase,
-      connectionRepository: connectionRepository,
-      credentialRepository: credentialRepository,
-      hostKeyRepository: hostKeyRepository,
-      networkRuntime: networkRuntime,
-      networkIdentityService: networkIdentityService,
-      lanShareDatabaseFactory: lanShareDatabaseFactory,
-      aiDatabaseFactory: aiDatabaseFactory,
-      playbookDatabaseFactory: playbookDatabaseFactory,
-      ragDatabaseFactory: ragDatabaseFactory,
-      ragCacheStoreFactory: ragCacheStoreFactory,
-      mcpDatabaseFactory: mcpDatabaseFactory,
-      lanShareReceiverEnabled: lanShareReceiverEnabled,
-      disposeLogger: disposeLogger,
-      startPendingInitialization: startPendingInitialization,
-      lifecycleObserver: lifecycleObserver,
-    ).create();
-  }
+    AppRuntimeConnectionOverrides connections = (
+      database: null,
+      repository: null,
+      credentials: null,
+      hostKeys: null,
+    ),
+    AppRuntimeNetworkOverrides network = (
+      runtime: null,
+      identity: null,
+      lanShareReceiverEnabled: null,
+    ),
+    AppRuntimeStorageOverrides storage = (
+      lanShareDatabase: null,
+      aiDatabase: null,
+      playbookDatabase: null,
+      ragDatabase: null,
+      ragCacheStore: null,
+      mcpDatabase: null,
+    ),
+    AppRuntimeLifecycleOptions lifecycle = (
+      logger: null,
+      disposeLogger: true,
+      startPendingInitialization: true,
+      observer: null,
+    ),
+  }) => _AppRuntimeFactoryContext(
+    connections,
+    network,
+    storage,
+    lifecycle,
+  ).create();
 
   /// 从显式注入或同一 Connection Repository 派生 Host Key 契约。
   static connection_core.HostKeyRepository _resolveHostKeyRepository({

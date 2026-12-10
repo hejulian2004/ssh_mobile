@@ -64,21 +64,33 @@ final class AppCrashTelemetryBridge {
 
   Future<void> _reportFlutterError(FlutterErrorDetails details) async {
     await _recordAndFlush(
-      event: TelemetryEvents.appCrashReported,
-      category: 'flutter',
-      errorCode: TelemetryErrorCodes.appFatalError,
-      errorMessage: details.exceptionAsString(),
-      stackTrace: details.stack?.toString(),
+      _CrashReportRequest(
+        classification: const _CrashReportClassification(
+          event: TelemetryEvents.appCrashReported,
+          category: 'flutter',
+        ),
+        failure: _CrashReportFailure(
+          errorCode: TelemetryErrorCodes.appFatalError,
+          errorMessage: details.exceptionAsString(),
+          stackTrace: details.stack?.toString(),
+        ),
+      ),
     );
   }
 
   Future<void> _reportPlatformError(Object error, StackTrace stackTrace) {
     return _recordAndFlush(
-      event: TelemetryEvents.appCrashReported,
-      category: 'platform',
-      errorCode: TelemetryErrorCodes.appFatalError,
-      errorMessage: error.toString(),
-      stackTrace: stackTrace.toString(),
+      _CrashReportRequest(
+        classification: const _CrashReportClassification(
+          event: TelemetryEvents.appCrashReported,
+          category: 'platform',
+        ),
+        failure: _CrashReportFailure(
+          errorCode: TelemetryErrorCodes.appFatalError,
+          errorMessage: error.toString(),
+          stackTrace: stackTrace.toString(),
+        ),
+      ),
     );
   }
 
@@ -86,22 +98,23 @@ final class AppCrashTelemetryBridge {
   Future<void> reportZoneError(Object error, StackTrace stackTrace) {
     return _enqueueReport(
       () => _recordAndFlush(
-        event: TelemetryEvents.appErrorCaptured,
-        category: 'uncaught',
-        errorCode: TelemetryErrorCodes.appUncaughtError,
-        errorMessage: error.toString(),
-        stackTrace: stackTrace.toString(),
+        _CrashReportRequest(
+          classification: const _CrashReportClassification(
+            event: TelemetryEvents.appErrorCaptured,
+            category: 'uncaught',
+          ),
+          failure: _CrashReportFailure(
+            errorCode: TelemetryErrorCodes.appUncaughtError,
+            errorMessage: error.toString(),
+            stackTrace: stackTrace.toString(),
+          ),
+        ),
       ),
     );
   }
 
-  Future<void> _recordAndFlush({
-    required TelemetryEventDefinition event,
-    required String category,
-    required TelemetryErrorCodeDefinition errorCode,
-    required String? errorMessage,
-    required String? stackTrace,
-  }) async {
+  Future<void> _recordAndFlush(_CrashReportRequest request) async {
+    final event = request.classification.event;
     // The event message is intentionally a static classifier. Raw exception
     // text is retained only in the client's centralized redaction boundary.
     final accepted = await telemetryClient.record(
@@ -110,11 +123,11 @@ final class AppCrashTelemetryBridge {
         'message': event == TelemetryEvents.appCrashReported
             ? 'Application crash captured'
             : 'Application error captured',
-        'category': category,
+        'category': request.classification.category,
       },
-      errorCode: errorCode,
-      errorMessage: errorMessage,
-      stackTrace: stackTrace,
+      errorCode: request.failure.errorCode,
+      errorMessage: request.failure.errorMessage,
+      stackTrace: request.failure.stackTrace,
     );
     if (accepted) await telemetryClient.flush();
   }
@@ -155,6 +168,38 @@ final class AppCrashTelemetryBridge {
     }
     await _reportQueue;
   }
+}
+
+final class _CrashReportRequest {
+  const _CrashReportRequest({
+    required this.classification,
+    required this.failure,
+  });
+
+  final _CrashReportClassification classification;
+  final _CrashReportFailure failure;
+}
+
+final class _CrashReportClassification {
+  const _CrashReportClassification({
+    required this.event,
+    required this.category,
+  });
+
+  final TelemetryEventDefinition event;
+  final String category;
+}
+
+final class _CrashReportFailure {
+  const _CrashReportFailure({
+    required this.errorCode,
+    required this.errorMessage,
+    required this.stackTrace,
+  });
+
+  final TelemetryErrorCodeDefinition errorCode;
+  final String? errorMessage;
+  final String? stackTrace;
 }
 
 /// AppBootstrap routes runZonedGuarded errors to the Runtime-owned bridge.

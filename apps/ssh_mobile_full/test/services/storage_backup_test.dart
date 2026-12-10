@@ -473,6 +473,29 @@ void main() {
     );
   });
 
+  test('validates all backup records before replacing existing data', () async {
+    storage = await initializedStorage();
+    await storage.saveAiConnectionSettings(
+      baseUrl: 'https://example.test',
+      model: 'existing-model',
+    );
+    final invalid = jsonEncode({
+      'format': 'ssh_mobile_backup',
+      'version': 3,
+      'connections': [],
+      'aiSettings': {'model': 'replacement-model'},
+      'playbooks': [
+        {'id': 'invalid-playbook'},
+      ],
+    });
+
+    await expectLater(
+      storage.importAppDataJson(invalid),
+      throwsA(isA<Object>()),
+    );
+    expect((await storage.loadAiConnectionSettings()).model, 'existing-model');
+  });
+
   test('rejects backup chat messages over the field limit', () async {
     storage = await initializedStorage();
 

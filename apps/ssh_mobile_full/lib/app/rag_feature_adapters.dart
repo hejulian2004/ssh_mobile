@@ -90,10 +90,14 @@ final class AppAiRagCapabilityAdapter implements app_core.RagCapability {
     app_core.RagQuery request,
   ) async {
     final chunks = await _service.retrieve(
-      request.query,
-      limit: request.limit,
-      searchMode: request.searchMode,
-      aliyunApiKey: request.apiKey,
+      feature_rag.RagRetrievalRequest(
+        request.query,
+        limit: request.limit,
+        options: feature_rag.RagRetrievalOptions(
+          searchMode: request.searchMode,
+          aliyunApiKey: request.apiKey,
+        ),
+      ),
     );
     return List.unmodifiable(
       chunks.map(

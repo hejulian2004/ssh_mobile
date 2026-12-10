@@ -1,10 +1,31 @@
-# Performance Acceptance Scenarios
+> Last updated: 2026-12-03
 
-> 最新更新时间：2026-11-30
+# Performance Acceptance Scenarios
 
 Use these scenarios before and after changes that touch rendering, storage,
 SSH/SFTP, AI streaming, or monitoring. Record device/emulator, build mode,
 commit, and observed regressions.
+
+## Loading and Streaming Frame Time
+
+- Use the Full App in Android `profile` mode. Use the same device, refresh
+  rate, data, and build mode before and after the change. Record at least
+  five repetitions of each scenario.
+- Exercise RAG PDF import and retrieval, AI history open and body search, SFTP
+  cache hit and miss on a large preview, backup import and export, long AI
+  streaming replies, and terminal history with live output. Use synthetic
+  fixtures and local test targets.
+- Record time to the first visible loading frame, UI build and raster P95,
+  the longest run of consecutive frames over budget, end-to-end duration, and
+  peak memory. Check that UI build P95 fits the display interval and that
+  there are fewer than three consecutive over-budget UI build frames.
+- Record the longest interval without a UI frame during loading. A stalled
+  operation can report few frames and a deceptively low P95. For SFTP cache
+  profiling, run the same loading animation without I/O or encryption once
+  per comparison set to measure the rendering cost on that device.
+- For cold start, capture fresh data, populated data, and an upgrade that
+  requires migration as separate scenarios. Use the same data state for
+  each before-and-after comparison.
 
 ## Terminal Large Output
 

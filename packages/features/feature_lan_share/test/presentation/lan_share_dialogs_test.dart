@@ -62,11 +62,15 @@ void main() {
                 onPressed: () async {
                   result = await LanManualAddDialog.show(
                     context,
-                    title: 'Connect to Device',
-                    description: 'Please enter target address',
-                    hint: 'IP address, IP:Port',
-                    cancelLabel: 'Cancel',
-                    confirmLabel: 'Connect',
+                    copy: const LanManualAddCopy(
+                      title: 'Connect to Device',
+                      description: 'Please enter target address',
+                      hint: 'IP address, IP:Port',
+                    ),
+                    actions: const LanManualAddActions(
+                      cancelLabel: 'Cancel',
+                      confirmLabel: 'Connect',
+                    ),
                   );
                 },
                 child: const Text('Open'),
@@ -111,11 +115,15 @@ void main() {
               onPressed: () async {
                 result = await LanManualAddDialog.show(
                   context,
-                  title: 'Connect to Device',
-                  description: 'Please enter target address',
-                  hint: 'IP address, IP:Port',
-                  cancelLabel: 'Cancel',
-                  confirmLabel: 'Connect',
+                  copy: const LanManualAddCopy(
+                    title: 'Connect to Device',
+                    description: 'Please enter target address',
+                    hint: 'IP address, IP:Port',
+                  ),
+                  actions: const LanManualAddActions(
+                    cancelLabel: 'Cancel',
+                    confirmLabel: 'Connect',
+                  ),
                 );
               },
               child: const Text('Open'),

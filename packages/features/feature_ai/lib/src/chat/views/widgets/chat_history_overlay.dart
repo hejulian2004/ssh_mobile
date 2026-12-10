@@ -111,9 +111,10 @@ class _ChatHistoryOverlay extends StatelessWidget {
                                     await state._deleteChat(chat);
                                   },
                                   onSelectChat: (chatId) {
-                                    viewModel.selectChat(chatId);
+                                    unawaited(viewModel.selectChat(chatId));
                                     state._closeHistoryPanel();
                                   },
+                                  search: viewModel.searchHistory,
                                 ),
                               ),
                             ),

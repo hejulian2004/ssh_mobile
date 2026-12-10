@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import '../test_utils/ai_port_adapters.dart';
 import '../test_utils/ai_tool_test_adapters.dart';
@@ -11,6 +14,7 @@ import 'package:feature_ai/ai_chat.dart';
 import 'package:feature_ai/ai_llm.dart';
 import 'package:ssh_mobile/services/server_diagnostics_service.dart';
 import '../test_utils/test_storage_adapter.dart';
+import 'llm_provider/openai_chat_provider_test.dart' show MockHttpOverrides;
 
 void main() {
   group('LlmChatService token estimates', () {
@@ -160,39 +164,45 @@ void main() {
       );
     });
 
+    Future<LlmChatService> createChatService() async {
+      final storage = TestStorageAdapter();
+      addTearDown(storage.dispose);
+      await storage.init();
+      attachTestAiRepository(storage);
+
+      await storage.saveAiConnectionSettings(
+        baseUrl: 'https://api.example.com',
+        model: 'demo-model',
+        apiKey: 'fixture-key',
+        multiAgentEnabled: false,
+      );
+
+      final ssh = createTestSshService(storage);
+      final sftp = createTestSftpService(storage);
+      final diagnostics = ServerDiagnosticsService(
+        connectionRepository: storage.connectionRepository,
+        sshService: ssh,
+      );
+      final monitor = createTestPerformanceMonitorService(ssh, storage);
+      final tools = createAiToolServiceFromLegacy(
+        storageService: storage,
+        sshService: ssh,
+        sftpService: sftp,
+        serverDiagnosticsService: diagnostics,
+        performanceMonitorToolService: monitor,
+      );
+
+      return LlmChatService(
+        storageService: aiStoragePort(storage),
+        toolService: tools,
+      );
+    }
+
     test(
       'stream with cancelled token during compression throws LlmCancelledException',
       () async {
-        final storage = TestStorageAdapter();
-        await storage.init();
-        attachTestAiRepository(storage);
-
-        await storage.saveAiConnectionSettings(
-          baseUrl: 'https://api.example.com',
-          model: 'demo-model',
-          apiKey: 'dummy-key',
-        );
-
-        final ssh = createTestSshService(storage);
-        final sftp = createTestSftpService(storage);
-        final diagnostics = ServerDiagnosticsService(
-          connectionRepository: storage.connectionRepository,
-          sshService: ssh,
-        );
-        final monitor = createTestPerformanceMonitorService(ssh, storage);
-        final tools = createAiToolServiceFromLegacy(
-          storageService: storage,
-          sshService: ssh,
-          sftpService: sftp,
-          serverDiagnosticsService: diagnostics,
-          performanceMonitorToolService: monitor,
-        );
-
-        final llm = LlmChatService(
-          storageService: aiStoragePort(storage),
-          toolService: tools,
-        );
-
+        final llm = await createChatService();
+        final traces = <LlmTraceEvent>[];
         final token = LlmCancellationToken();
         token.cancel();
 
@@ -203,15 +213,148 @@ void main() {
         await expectLater(
           () => llm
               .stream(
-                messages: messages,
-                cancellationToken: token,
-                forceContextCompression: true,
+                LlmChatStreamRequest(
+                  turn: LlmChatTurnRequest(
+                    prompt: LlmChatPrompt(messages: messages),
+                    callbacks: LlmChatCallbacks(
+                      cancellationToken: token,
+                      onTrace: traces.add,
+                    ),
+                  ),
+                  controls: const LlmChatStreamControls(
+                    forceContextCompression: true,
+                  ),
+                ),
               )
               .toList(),
           throwsA(isA<LlmCancelledException>()),
         );
 
-        storage.dispose();
+        expect(traces.map((trace) => trace.kind), [
+          'agent_run_started',
+          'context_compression_started',
+          'agent_run_summary',
+        ]);
+        final summary = jsonDecode(traces.last.content) as Map<String, dynamic>;
+        expect(summary['finalOutcome'], 'cancelled');
+        expect(summary['modelRoundsUsed'], 0);
+      },
+    );
+    test(
+      'one model round forwards deltas before stats and a single summary',
+      () async {
+        final llm = await createChatService();
+        final events = <String>[];
+        final traces = <LlmTraceEvent>[];
+        final stats = <LlmRunStats>[];
+        final body = [
+          utf8.encode('data: {"choices":[{"delta":{"content":"first "}}]}\n\n'),
+          utf8.encode('data: {"choices":[{"delta":{"content":"second"}}]}\n\n'),
+          utf8.encode(
+            'data: {"usage":{"prompt_tokens":12,"completion_tokens":5,"total_tokens":17}}\n\n',
+          ),
+          utf8.encode('data: [DONE]\n\n'),
+        ];
+        await HttpOverrides.runWithHttpOverrides(() async {
+          await for (final delta in llm.stream(
+            LlmChatStreamRequest(
+              turn: LlmChatTurnRequest(
+                prompt: const LlmChatPrompt(
+                  messages: [
+                    {'role': 'user', 'content': 'hello'},
+                  ],
+                ),
+                callbacks: LlmChatCallbacks(
+                  onTrace: (trace) {
+                    traces.add(trace);
+                    events.add(trace.kind);
+                  },
+                  onStats: (value) {
+                    stats.add(value);
+                    events.add('stats');
+                  },
+                ),
+              ),
+              controls: const LlmChatStreamControls(allowedTools: {}),
+            ),
+          )) {
+            events.add('delta:$delta');
+          }
+        }, MockHttpOverrides((_) => body));
+
+        expect(events, [
+          'agent_run_started',
+          'tool_exposure',
+          'model_round_started',
+          'delta:first ',
+          'delta:second',
+          'model_round_completed',
+          'stats',
+          'agent_run_summary',
+        ]);
+        final summary = jsonDecode(traces.last.content) as Map<String, dynamic>;
+        expect(summary['finalOutcome'], 'success');
+        expect(summary['modelRoundsUsed'], 1);
+        final usage = stats.single;
+        expect(usage.usageFromProvider, isTrue);
+        expect(usage.promptTokens, 12);
+        expect(usage.completionTokens, 5);
+        expect(usage.totalTokens, 17);
+      },
+    );
+
+    test(
+      'provider failure emits one model-error summary and no completion',
+      () async {
+        final llm = await createChatService();
+        final traces = <LlmTraceEvent>[];
+        final stats = <LlmRunStats>[];
+        await HttpOverrides.runWithHttpOverrides(
+          () async {
+            await expectLater(
+              llm
+                  .stream(
+                    LlmChatStreamRequest(
+                      turn: LlmChatTurnRequest(
+                        prompt: const LlmChatPrompt(
+                          messages: [
+                            {'role': 'user', 'content': 'hello'},
+                          ],
+                        ),
+                        callbacks: LlmChatCallbacks(
+                          onTrace: traces.add,
+                          onStats: stats.add,
+                        ),
+                      ),
+                      controls: const LlmChatStreamControls(allowedTools: {}),
+                    ),
+                  )
+                  .toList(),
+              throwsA(
+                isA<StateError>().having(
+                  (error) => error.message,
+                  'message',
+                  contains('400'),
+                ),
+              ),
+            );
+          },
+          MockHttpOverrides(
+            (_) => [utf8.encode('fixture request rejected')],
+            getResponseStatusCode: (_) => 400,
+          ),
+        );
+
+        expect(stats, isEmpty);
+        expect(traces.map((trace) => trace.kind), [
+          'agent_run_started',
+          'tool_exposure',
+          'model_round_started',
+          'agent_run_summary',
+        ]);
+        final summary = jsonDecode(traces.last.content) as Map<String, dynamic>;
+        expect(summary['finalOutcome'], 'modelError');
+        expect(summary['modelRoundsUsed'], 1);
       },
     );
   });
@@ -507,7 +650,10 @@ void main() {
         );
 
         final names = llm
-            .filterVisibleTools(await executor.tools(), planMode: true)
+            .filterVisibleTools(
+              await executor.tools(),
+              const ToolExposureContext(userRequest: '', planMode: true),
+            )
             .map((tool) => tool.name)
             .toList();
 

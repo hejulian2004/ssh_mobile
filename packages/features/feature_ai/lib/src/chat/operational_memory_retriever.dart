@@ -33,6 +33,42 @@ class OperationalMemoryBundle {
   }.toList(growable: false);
 }
 
+final class OperationalMemoryQuery {
+  const OperationalMemoryQuery({
+    required this.query,
+    this.selectedConnectionIds = const {},
+    this.hitLimit = 4,
+  });
+
+  final String query;
+  final Set<String> selectedConnectionIds;
+  final int hitLimit;
+}
+
+final class OperationalMemoryRagQuery {
+  const OperationalMemoryRagQuery({
+    this.enabled = false,
+    this.limit = 3,
+    this.searchMode = 'bm25',
+    this.aliyunApiKey = '',
+  });
+
+  final bool enabled;
+  final int limit;
+  final String searchMode;
+  final String aliyunApiKey;
+}
+
+final class OperationalMemoryRetrievalRequest {
+  const OperationalMemoryRetrievalRequest({
+    required this.query,
+    this.rag = const OperationalMemoryRagQuery(),
+  });
+
+  final OperationalMemoryQuery query;
+  final OperationalMemoryRagQuery rag;
+}
+
 class OperationalMemoryRetriever {
   final AiStoragePort storageService;
   final RagCapability? ragService;
@@ -44,15 +80,16 @@ class OperationalMemoryRetriever {
     SkillIndexService? skillIndexService,
   }) : skillIndexService = skillIndexService ?? SkillIndexService();
 
-  Future<OperationalMemoryBundle> retrieve({
-    required String query,
-    Set<String> selectedConnectionIds = const {},
-    bool ragEnabled = false,
-    int ragLimit = 3,
-    String ragSearchMode = 'bm25',
-    String ragAliyunApiKey = '',
-    int hitLimit = 4,
-  }) async {
+  Future<OperationalMemoryBundle> retrieve(
+    OperationalMemoryRetrievalRequest request,
+  ) async {
+    final query = request.query.query;
+    final selectedConnectionIds = request.query.selectedConnectionIds;
+    final hitLimit = request.query.hitLimit;
+    final ragEnabled = request.rag.enabled;
+    final ragLimit = request.rag.limit;
+    final ragSearchMode = request.rag.searchMode;
+    final ragAliyunApiKey = request.rag.aliyunApiKey;
     final trimmedQuery = query.trim();
     if (trimmedQuery.isEmpty) {
       return const OperationalMemoryBundle();
@@ -292,31 +329,68 @@ class OperationalMemoryRetriever {
     final hits = <OperationalMemoryHit>[];
     final chats = await storageService.loadAiChats();
     for (final chat in chats.take(12)) {
-      for (final message in chat.messages.reversed) {
-        if (message.role != 'assistant') continue;
-        for (final trace in message.traces.reversed) {
-          if (trace.kind == 'rag_context') continue;
-          final haystack = '${trace.title}\n${trace.content}'.toLowerCase();
-          var score = _keywordScore(haystack, keywords);
-          if (score <= 0) continue;
-          for (final step in message.todoSteps) {
-            if (selectedConnectionIds.contains(step.connectionId)) {
-              score += 1;
-              break;
-            }
-          }
-          hits.add(
-            OperationalMemoryHit(
-              sourceType: 'trace',
-              title: trace.title,
-              content: _clip(trace.content),
-              score: score,
-            ),
-          );
-        }
-      }
+      hits.addAll(_traceHitsForChat(chat, keywords, selectedConnectionIds));
     }
     return hits;
+  }
+
+  List<OperationalMemoryHit> _traceHitsForChat(
+    AiChatRecord chat,
+    Set<String> keywords,
+    Set<String> selectedConnectionIds,
+  ) {
+    final hits = <OperationalMemoryHit>[];
+    for (final message in chat.messages.reversed) {
+      if (message.role != 'assistant') continue;
+      hits.addAll(
+        _traceHitsForMessage(message, keywords, selectedConnectionIds),
+      );
+    }
+    return hits;
+  }
+
+  List<OperationalMemoryHit> _traceHitsForMessage(
+    AiChatMessageRecord message,
+    Set<String> keywords,
+    Set<String> selectedConnectionIds,
+  ) {
+    final hits = <OperationalMemoryHit>[];
+    final connectionBonus = _traceConnectionBonus(
+      message,
+      selectedConnectionIds,
+    );
+    for (final trace in message.traces.reversed) {
+      final hit = _traceHit(trace, keywords, connectionBonus);
+      if (hit != null) hits.add(hit);
+    }
+    return hits;
+  }
+
+  int _traceConnectionBonus(
+    AiChatMessageRecord message,
+    Set<String> selectedConnectionIds,
+  ) {
+    for (final step in message.todoSteps) {
+      if (selectedConnectionIds.contains(step.connectionId)) return 1;
+    }
+    return 0;
+  }
+
+  OperationalMemoryHit? _traceHit(
+    AiMessageTrace trace,
+    Set<String> keywords,
+    int connectionBonus,
+  ) {
+    if (trace.kind == 'rag_context') return null;
+    final haystack = '${trace.title}\n${trace.content}'.toLowerCase();
+    final score = _keywordScore(haystack, keywords);
+    if (score <= 0) return null;
+    return OperationalMemoryHit(
+      sourceType: 'trace',
+      title: trace.title,
+      content: _clip(trace.content),
+      score: score + connectionBonus,
+    );
   }
 
   Set<String> _keywords(String text) {

@@ -21,6 +21,24 @@ part 'add_edit_advanced_fields.dart';
 part 'add_edit_actions.dart';
 part 'add_edit_credentials.dart';
 
+final class _EditPageMetrics {
+  const _EditPageMetrics({
+    required this.isDesktop,
+    required this.layoutScale,
+    required this.outerPadding,
+    required this.isSaving,
+  });
+
+  final bool isDesktop;
+  final double layoutScale;
+  final double outerPadding;
+  final bool isSaving;
+
+  EdgeInsets get cardPadding => EdgeInsets.all(20 * layoutScale);
+
+  double get sectionGap => 14 * layoutScale;
+}
+
 class AddEditScreen extends StatefulWidget {
   final String? editId;
 
@@ -162,128 +180,10 @@ class _AddEditScreenState extends State<AddEditScreen>
   @override
   Widget build(BuildContext context) {
     final strings = _strings(context);
-    final colorScheme = Theme.of(context).colorScheme;
     final isSaving = context.select<ConnectionViewModel, bool>(
       (vm) => vm.isSaving,
     );
-
-    final isDesktop = connectionIsDesktopLayout(context);
-    final mobileMetrics = connectionMobileUiMetricsOf(context);
-    final layoutScale = isDesktop ? 1.0 : mobileMetrics.controlScale;
-    final outerPadding = isDesktop
-        ? ConnectionUiTokens.pagePadding
-        : 16 * mobileMetrics.chromeScale;
-    final cardPadding = EdgeInsets.all(20 * layoutScale);
-    final sectionGap = 14 * layoutScale;
-
-    final portAndUserRow = isDesktop
-        ? Row(
-            children: [
-              Expanded(flex: 2, child: _buildPortField(strings)),
-              const SizedBox(width: 12),
-              Expanded(flex: 3, child: _buildUsernameField(strings)),
-            ],
-          )
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildPortField(strings),
-              const SizedBox(height: 12),
-              _buildUsernameField(strings),
-            ],
-          );
-
-    final jumpPortAndUserRow = isDesktop
-        ? Row(
-            children: [
-              Expanded(flex: 2, child: _buildJumpPortField(strings)),
-              const SizedBox(width: 12),
-              Expanded(flex: 3, child: _buildJumpUsernameField(strings)),
-            ],
-          )
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildJumpPortField(strings),
-              const SizedBox(height: 12),
-              _buildJumpUsernameField(strings),
-            ],
-          );
-
-    final stickyActionBar = Container(
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        border: Border(
-          top: BorderSide(
-            color: colorScheme.outlineVariant.withValues(alpha: 0.8),
-            width: 1,
-          ),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            outerPadding,
-            10 * layoutScale,
-            outerPadding,
-            12 * layoutScale,
-          ),
-          child: Center(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton.icon(
-                  key: const ValueKey('connection-save-button'),
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(
-                        ConnectionUiTokens.radiusSmall,
-                      ),
-                    ),
-                    elevation: 0,
-                  ),
-                  onPressed:
-                      isSaving ||
-                          _isLoadingSecrets ||
-                          _credentialsLocked ||
-                          _credentialEditor?.canSubmit == false
-                      ? null
-                      : _save,
-                  icon: isSaving
-                      ? const AppLoadingIndicator(
-                          size: 18,
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        )
-                      : const Icon(Icons.verified_outlined, size: 20),
-                  label: Text(
-                    isSaving ? strings.saving : strings.verifyAndSave,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    final jumpHostSubtitle = !_jumpHostExpanded
-        ? (_jumpHostController.text.isNotEmpty
-              ? _jumpHostController.text
-              : strings.notConfigured)
-        : null;
-
-    final advancedOptionsSubtitle = !_advancedOptionsExpanded
-        ? strings.advancedOptionsSummary
-        : null;
+    final metrics = _editPageMetrics(context, isSaving: isSaving);
 
     return Scaffold(
       appBar: AppPageAppBar(
@@ -293,7 +193,7 @@ class _AddEditScreenState extends State<AddEditScreen>
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
-        child: stickyActionBar,
+        child: _stickyActionBar(strings, metrics),
       ),
       body: ConnectionPageSurface(
         child: Form(
@@ -307,160 +207,7 @@ class _AddEditScreenState extends State<AddEditScreen>
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 800),
-                child: ListView(
-                  physics: _isLoadingSecrets
-                      ? const NeverScrollableScrollPhysics()
-                      : null,
-                  padding: EdgeInsets.fromLTRB(
-                    outerPadding,
-                    14 * layoutScale,
-                    outerPadding,
-                    24 * layoutScale,
-                  ),
-                  children: [
-                    // 顶部 Header Banner
-                    Padding(
-                      padding: EdgeInsets.only(bottom: sectionGap + 2),
-                      child: ConnectionPageHeader(
-                        title: isEditing
-                            ? strings.editConnection
-                            : strings.addConnection,
-                        subtitle: isEditing
-                            ? strings.editSubtitle
-                            : strings.addSubtitle,
-                        icon: isEditing
-                            ? Icons.edit_note_rounded
-                            : Icons.dns_rounded,
-                      ),
-                    ),
-
-                    // 基础信息分组
-                    Padding(
-                      padding: EdgeInsets.only(bottom: sectionGap),
-                      child: ConnectionSectionCard(
-                        title: strings.basicInfo,
-                        icon: Icons.badge_outlined,
-                        padding: cardPadding,
-                        contentGap: 12 * layoutScale,
-                        child: _buildNameField(strings),
-                      ),
-                    ),
-
-                    // 连接信息分组
-                    Padding(
-                      padding: EdgeInsets.only(bottom: sectionGap),
-                      child: ConnectionSectionCard(
-                        title: strings.connectionInfo,
-                        icon: Icons.lan_outlined,
-                        padding: cardPadding,
-                        contentGap: 12 * layoutScale,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildHostField(strings),
-                            const SizedBox(height: 12),
-                            portAndUserRow,
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    // 认证信息分组
-                    Padding(
-                      padding: EdgeInsets.only(bottom: sectionGap),
-                      child: ConnectionSectionCard(
-                        title: strings.authMethod,
-                        icon: Icons.shield_outlined,
-                        padding: cardPadding,
-                        contentGap: 12 * layoutScale,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (!_credentialsLocked) ...[
-                              _buildAuthMethodSelector(strings, colorScheme),
-                              const SizedBox(height: 12),
-                              if (_authMethod == AuthMethod.password ||
-                                  _authMethod == AuthMethod.both) ...[
-                                _buildPasswordField(strings),
-                                const SizedBox(height: 12),
-                              ],
-                              if (_authMethod == AuthMethod.privateKey ||
-                                  _authMethod == AuthMethod.both) ...[
-                                _buildPrivateKeyField(strings),
-                                const SizedBox(height: 12),
-                              ],
-                            ],
-                            if (_credentialEditor != null)
-                              _buildCredentialProtection(
-                                strings,
-                                isSaving: isSaving,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    // 跳板机分组（默认折叠）
-                    Padding(
-                      padding: EdgeInsets.only(bottom: sectionGap),
-                      child: ConnectionSectionCard(
-                        title: strings.jumpHostOptional,
-                        subtitle: jumpHostSubtitle,
-                        icon: Icons.hub_outlined,
-                        padding: cardPadding,
-                        contentGap: 12 * layoutScale,
-                        expanded: _jumpHostExpanded,
-                        onHeaderTap: () => setState(
-                          () => _jumpHostExpanded = !_jumpHostExpanded,
-                        ),
-                        child: _jumpHostExpanded
-                            ? Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _buildJumpHostField(strings),
-                                  const SizedBox(height: 12),
-                                  jumpPortAndUserRow,
-                                ],
-                              )
-                            : null,
-                      ),
-                    ),
-
-                    // 高级选项分组（默认折叠）
-                    Padding(
-                      padding: EdgeInsets.only(bottom: sectionGap),
-                      child: ConnectionSectionCard(
-                        title: strings.advancedOptions,
-                        subtitle: advancedOptionsSubtitle,
-                        icon: Icons.tune_rounded,
-                        padding: cardPadding,
-                        contentGap: 12 * layoutScale,
-                        expanded: _advancedOptionsExpanded,
-                        onHeaderTap: () => setState(
-                          () => _advancedOptionsExpanded =
-                              !_advancedOptionsExpanded,
-                        ),
-                        child: _advancedOptionsExpanded
-                            ? Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _buildServerPlatformSelector(strings),
-                                  const SizedBox(height: 16),
-                                  _buildLaunchModeSelector(strings),
-                                  if (_launchMode ==
-                                      TerminalLaunchMode.tmux) ...[
-                                    const SizedBox(height: 12),
-                                    _buildTmuxAutoDeleteField(strings),
-                                  ],
-                                  const SizedBox(height: 12),
-                                  _buildKeepAliveSwitch(strings),
-                                ],
-                              )
-                            : null,
-                      ),
-                    ),
-                  ],
-                ),
+                child: _editFormList(strings, metrics),
               ),
             ),
           ),

@@ -46,6 +46,14 @@ class ClientWebViewSecurityPolicy {
   }
 
   static String? blockedUriReason(Uri uri) {
+    final schemeReason = _blockedSchemeReason(uri);
+    if (schemeReason != null) return schemeReason;
+    final portReason = _blockedPortReason(uri);
+    if (portReason != null) return portReason;
+    return _blockedHostReason(uri.host.toLowerCase());
+  }
+
+  static String? _blockedSchemeReason(Uri uri) {
     final scheme = uri.scheme.toLowerCase();
     if (_blockedSchemes.contains(scheme)) {
       return 'Blocked URL scheme: $scheme';
@@ -56,6 +64,10 @@ class ClientWebViewSecurityPolicy {
     if (uri.userInfo.isNotEmpty) {
       return 'Blocked URL credentials.';
     }
+    return null;
+  }
+
+  static String? _blockedPortReason(Uri uri) {
     try {
       if (uri.hasPort && (uri.port < 1 || uri.port > 65535)) {
         return 'Blocked invalid URL port.';
@@ -63,7 +75,10 @@ class ClientWebViewSecurityPolicy {
     } on FormatException {
       return 'Blocked invalid URL port.';
     }
-    final host = uri.host.toLowerCase();
+    return null;
+  }
+
+  static String? _blockedHostReason(String host) {
     if (host.isEmpty) return 'Blocked URL without a host.';
     if (_isBlockedHost(host)) {
       return 'Blocked local, private, or metadata host: $host';
@@ -159,22 +174,34 @@ class ClientWebViewSecurityPolicy {
   }
 
   static bool _isGloballyRoutableIpv4(List<int> value) {
+    if (_isNonGlobalIpv4Low(value)) return false;
+    return !_isNonGlobalIpv4High(value);
+  }
+
+  static bool _isNonGlobalIpv4Low(List<int> value) {
     final first = value[0];
     final second = value[1];
     final third = value[2];
-    if (first == 0 || first == 10 || first == 127) return false;
-    if (first == 100 && second >= 64 && second <= 127) return false;
-    if (first == 169 && second == 254) return false;
-    if (first == 172 && second >= 16 && second <= 31) return false;
-    if (first == 192 && second == 0 && third == 0) return false;
-    if (first == 192 && second == 0 && third == 2) return false;
-    if (first == 192 && second == 168) return false;
-    if (first == 192 && second == 88 && third == 99) return false;
-    if (first == 198 && (second == 18 || second == 19)) return false;
-    if (first == 198 && second == 51 && third == 100) return false;
-    if (first == 203 && second == 0 && third == 113) return false;
-    if (first >= 224) return false;
-    return true;
+    if (first == 0 || first == 10 || first == 127) return true;
+    if (first == 100 && second >= 64 && second <= 127) return true;
+    if (first == 169 && second == 254) return true;
+    if (first == 172 && second >= 16 && second <= 31) return true;
+    if (first == 192 && second == 0 && third == 0) return true;
+    if (first == 192 && second == 0 && third == 2) return true;
+    return false;
+  }
+
+  static bool _isNonGlobalIpv4High(List<int> value) {
+    final first = value[0];
+    final second = value[1];
+    final third = value[2];
+    if (first == 192 && second == 168) return true;
+    if (first == 192 && second == 88 && third == 99) return true;
+    if (first == 198 && (second == 18 || second == 19)) return true;
+    if (first == 198 && second == 51 && third == 100) return true;
+    if (first == 203 && second == 0 && third == 113) return true;
+    if (first >= 224) return true;
+    return false;
   }
 
   static List<int>? _parseIpv6(String host) {

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:ui' show Size;
 
 import 'package:feature_screen_share/feature_screen_share.dart';
@@ -55,17 +54,13 @@ final class RealtimeAnnotationTransport
 /// Keeps annotation state with the screen-share operation, not the page.
 final class AppScreenShareAnnotationBinding {
   AppScreenShareAnnotationBinding({
-    required RealtimeSession realtime,
-    required Listenable operation,
-    required ScreenShareOperationSnapshot Function() snapshot,
-    required ValueListenable<Size?> frameSize,
+    required this._realtime,
+    required this._operation,
+    required this._snapshot,
+    required this._frameSize,
     required this.onChanged,
-    ScreenShareGuidanceDisplay? overlay,
-  }) : _realtime = realtime,
-       _operation = operation,
-       _snapshot = snapshot,
-       _frameSize = frameSize,
-       _overlay = overlay;
+    this._overlay,
+  });
 
   final RealtimeSession _realtime;
   final Listenable _operation;

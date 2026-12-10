@@ -10,13 +10,20 @@ class MockHttpOverrides extends HttpOverrides {
   final List<List<int>> Function(Uri url) getResponseBytes;
   final int Function(Uri url)? getResponseStatusCode;
 
-  MockHttpOverrides(this.getResponseBytes, {this.getResponseStatusCode});
+  final void Function(String body)? onRequestBody;
+
+  MockHttpOverrides(
+    this.getResponseBytes, {
+    this.getResponseStatusCode,
+    this.onRequestBody,
+  });
 
   @override
   HttpClient createHttpClient(SecurityContext? context) {
     return MockHttpClient(
       getResponseBytes,
       getResponseStatusCode: getResponseStatusCode,
+      onRequestBody: onRequestBody,
     );
   }
 }
@@ -25,7 +32,13 @@ class MockHttpClient implements HttpClient {
   final List<List<int>> Function(Uri url) getResponseBytes;
   final int Function(Uri url)? getResponseStatusCode;
 
-  MockHttpClient(this.getResponseBytes, {this.getResponseStatusCode});
+  final void Function(String body)? onRequestBody;
+
+  MockHttpClient(
+    this.getResponseBytes, {
+    this.getResponseStatusCode,
+    this.onRequestBody,
+  });
 
   @override
   Duration? connectionTimeout;
@@ -33,19 +46,31 @@ class MockHttpClient implements HttpClient {
   @override
   Future<HttpClientRequest> postUrl(Uri url) async {
     final status = getResponseStatusCode?.call(url) ?? 200;
-    return MockHttpClientRequest(getResponseBytes(url), statusCode: status);
+    return MockHttpClientRequest(
+      getResponseBytes(url),
+      statusCode: status,
+      onRequestBody: onRequestBody,
+    );
   }
 
   @override
   Future<HttpClientRequest> getUrl(Uri url) async {
     final status = getResponseStatusCode?.call(url) ?? 200;
-    return MockHttpClientRequest(getResponseBytes(url), statusCode: status);
+    return MockHttpClientRequest(
+      getResponseBytes(url),
+      statusCode: status,
+      onRequestBody: onRequestBody,
+    );
   }
 
   @override
   Future<HttpClientRequest> openUrl(String method, Uri url) async {
     final status = getResponseStatusCode?.call(url) ?? 200;
-    return MockHttpClientRequest(getResponseBytes(url), statusCode: status);
+    return MockHttpClientRequest(
+      getResponseBytes(url),
+      statusCode: status,
+      onRequestBody: onRequestBody,
+    );
   }
 
   @override
@@ -65,19 +90,27 @@ class MockHttpClientRequest implements HttpClientRequest {
   @override
   int contentLength = 0;
 
-  MockHttpClientRequest(this.responseBytes, {this.statusCode = 200});
+  final void Function(String body)? onRequestBody;
+  final _body = <int>[];
+
+  MockHttpClientRequest(
+    this.responseBytes, {
+    this.statusCode = 200,
+    this.onRequestBody,
+  });
 
   @override
   void write(Object? obj) {}
 
   @override
-  void add(List<int> data) {}
+  void add(List<int> data) => _body.addAll(data);
 
   @override
-  Future<dynamic> addStream(Stream<List<int>> stream) async {}
+  Future<void> addStream(Stream<List<int>> stream) => stream.forEach(add);
 
   @override
   Future<HttpClientResponse> close() async {
+    onRequestBody?.call(utf8.decode(_body));
     return MockHttpClientResponse(responseBytes, statusCode: statusCode);
   }
 
@@ -240,7 +273,9 @@ void main() {
       final sseChunks = [
         'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\n',
         'data: {"choices":[{"delta":{"reasoning_content":"think"}}]}\n\n',
-        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"f1","arguments":"{}"}}]}}]}\n\n',
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":2,"function":{"name":"part","arguments":"{"}}, null]}}]}\n\n',
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":2,"function":{"name":"ial","arguments":"}"}},{"index":3,"id":"unnamed"}]}}]}\n\n',
+        'data: {invalid}\n\n',
         'data: {"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}\n\n',
         'data: [DONE]\n\n',
       ];
@@ -268,8 +303,9 @@ void main() {
         expect(deltaText, equals(['Hello']));
         expect(finalResult.reasoningContent, equals('think'));
         expect(finalResult.toolCalls.length, equals(1));
-        expect(finalResult.toolCalls[0].id, equals('c1'));
-        expect(finalResult.toolCalls[0].name, equals('f1'));
+        expect(finalResult.toolCalls.single.id, 'call_2');
+        expect(finalResult.toolCalls.single.name, 'partial');
+        expect(finalResult.toolCalls.single.argumentsJson, '{}');
         expect(finalResult.usage?.promptTokens, equals(10));
       } finally {
         HttpOverrides.global = null;
@@ -378,6 +414,114 @@ void main() {
         } finally {
           HttpOverrides.global = null;
         }
+      },
+    );
+
+    test(
+      'stream compatibility fallbacks drop only the rejected option in order',
+      () async {
+        final requests = <Map<String, dynamic>>[];
+        final responses = [
+          'unknown parameter stream_options; tool_choice is unsupported',
+          'tool_choice is unsupported; unknown parameter reasoning_effort',
+          'unknown parameter reasoning_effort',
+          'data: {"choices":[{"delta":{"content":"success"}}]}\n\ndata: [DONE]\n\n',
+        ];
+        var attempt = -1;
+        final deltas = <String>[];
+        final result = await HttpOverrides.runWithHttpOverrides(
+          () => provider.streamChat(
+            LlmProviderRequest(
+              baseUrl: 'https://fixture.example.test/v1',
+              apiKey: 'fixture-key',
+              model: 'o3-fixture',
+              messages: const [
+                {'role': 'user', 'content': 'fixture'},
+              ],
+              tools: const [
+                {
+                  'type': 'function',
+                  'function': {'name': 'fixture_tool', 'strict': true},
+                },
+              ],
+              onTextDelta: deltas.add,
+            ),
+          ),
+          MockHttpOverrides(
+            (_) => [utf8.encode(responses[attempt])],
+            getResponseStatusCode: (_) => ++attempt < 3 ? 400 : 200,
+            onRequestBody: (body) =>
+                requests.add(jsonDecode(body) as Map<String, dynamic>),
+          ),
+        );
+        expect(result.text, 'success');
+        expect(deltas, ['success']);
+        expect(requests, hasLength(4));
+        expect(requests.map((r) => r.containsKey('stream_options')), [
+          true,
+          false,
+          false,
+          false,
+        ]);
+        expect(requests.map((r) => r.containsKey('tools')), [
+          true,
+          true,
+          false,
+          false,
+        ]);
+        expect(requests.map((r) => r.containsKey('reasoning_effort')), [
+          true,
+          true,
+          true,
+          false,
+        ]);
+        expect(requests.map((r) => r['parallel_tool_calls']), [
+          false,
+          false,
+          null,
+          null,
+        ]);
+        expect(
+          requests.map((r) => r['messages']),
+          everyElement(requests.first['messages']),
+        );
+      },
+    );
+
+    test(
+      'stream does not replay an already emitted delta after a retryable error',
+      () async {
+        var requests = 0;
+        final deltas = <String>[];
+        await HttpOverrides.runWithHttpOverrides(
+          () async {
+            await expectLater(
+              provider.streamChat(
+                LlmProviderRequest(
+                  baseUrl: 'https://fixture.example.test/v1',
+                  apiKey: 'fixture-key',
+                  model: 'fixture-model',
+                  messages: const [],
+                  onTextDelta: (delta) {
+                    deltas.add(delta);
+                    throw const SocketException('fixture interruption');
+                  },
+                ),
+              ),
+              throwsA(isA<SocketException>()),
+            );
+          },
+          MockHttpOverrides((_) {
+            requests++;
+            return [
+              utf8.encode(
+                'data: {"choices":[{"delta":{"content":"first"}}]}\n\n',
+              ),
+            ];
+          }),
+        );
+        expect(requests, 1);
+        expect(deltas, ['first']);
       },
     );
 

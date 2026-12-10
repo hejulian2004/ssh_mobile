@@ -257,4 +257,223 @@ extension _AddEditFormFields on _AddEditScreenState {
       placeholder: Text(strings.optional),
     );
   }
+
+  _EditPageMetrics _editPageMetrics(
+    BuildContext context, {
+    required bool isSaving,
+  }) {
+    final isDesktop = connectionIsDesktopLayout(context);
+    final mobileMetrics = connectionMobileUiMetricsOf(context);
+    return _EditPageMetrics(
+      isDesktop: isDesktop,
+      layoutScale: isDesktop ? 1.0 : mobileMetrics.controlScale,
+      outerPadding: isDesktop
+          ? ConnectionUiTokens.pagePadding
+          : 16 * mobileMetrics.chromeScale,
+      isSaving: isSaving,
+    );
+  }
+
+  Widget _editFormList(ConnectionStrings strings, _EditPageMetrics metrics) {
+    return ListView(
+      physics: _isLoadingSecrets ? const NeverScrollableScrollPhysics() : null,
+      padding: EdgeInsets.fromLTRB(
+        metrics.outerPadding,
+        14 * metrics.layoutScale,
+        metrics.outerPadding,
+        24 * metrics.layoutScale,
+      ),
+      children: [
+        Padding(
+          padding: EdgeInsets.only(bottom: metrics.sectionGap + 2),
+          child: ConnectionPageHeader(
+            title: isEditing ? strings.editConnection : strings.addConnection,
+            subtitle: isEditing ? strings.editSubtitle : strings.addSubtitle,
+            icon: isEditing ? Icons.edit_note_rounded : Icons.dns_rounded,
+          ),
+        ),
+        _basicInfoSection(strings, metrics),
+        _connectionInfoSection(strings, metrics),
+        _authSection(strings, metrics),
+        _jumpHostSection(strings, metrics),
+        _advancedSection(strings, metrics),
+      ],
+    );
+  }
+
+  Widget _basicInfoSection(
+    ConnectionStrings strings,
+    _EditPageMetrics metrics,
+  ) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: metrics.sectionGap),
+      child: ConnectionSectionCard(
+        title: strings.basicInfo,
+        icon: Icons.badge_outlined,
+        padding: metrics.cardPadding,
+        contentGap: 12 * metrics.layoutScale,
+        child: _buildNameField(strings),
+      ),
+    );
+  }
+
+  Widget _connectionInfoSection(
+    ConnectionStrings strings,
+    _EditPageMetrics metrics,
+  ) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: metrics.sectionGap),
+      child: ConnectionSectionCard(
+        title: strings.connectionInfo,
+        icon: Icons.lan_outlined,
+        padding: metrics.cardPadding,
+        contentGap: 12 * metrics.layoutScale,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildHostField(strings),
+            const SizedBox(height: 12),
+            _pairedFields(
+              isDesktop: metrics.isDesktop,
+              first: _buildPortField(strings),
+              second: _buildUsernameField(strings),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _authSection(ConnectionStrings strings, _EditPageMetrics metrics) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: EdgeInsets.only(bottom: metrics.sectionGap),
+      child: ConnectionSectionCard(
+        title: strings.authMethod,
+        icon: Icons.shield_outlined,
+        padding: metrics.cardPadding,
+        contentGap: 12 * metrics.layoutScale,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!_credentialsLocked) ...[
+              _buildAuthMethodSelector(strings, colorScheme),
+              const SizedBox(height: 12),
+              if (_authMethod == AuthMethod.password ||
+                  _authMethod == AuthMethod.both) ...[
+                _buildPasswordField(strings),
+                const SizedBox(height: 12),
+              ],
+              if (_authMethod == AuthMethod.privateKey ||
+                  _authMethod == AuthMethod.both) ...[
+                _buildPrivateKeyField(strings),
+                const SizedBox(height: 12),
+              ],
+            ],
+            if (_credentialEditor != null)
+              _buildCredentialProtection(strings, isSaving: metrics.isSaving),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _jumpHostSection(ConnectionStrings strings, _EditPageMetrics metrics) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: metrics.sectionGap),
+      child: ConnectionSectionCard(
+        title: strings.jumpHostOptional,
+        subtitle: _jumpHostSubtitle(strings),
+        icon: Icons.hub_outlined,
+        padding: metrics.cardPadding,
+        contentGap: 12 * metrics.layoutScale,
+        expanded: _jumpHostExpanded,
+        onHeaderTap: () =>
+            _updateState(() => _jumpHostExpanded = !_jumpHostExpanded),
+        child: _jumpHostExpanded
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildJumpHostField(strings),
+                  const SizedBox(height: 12),
+                  _pairedFields(
+                    isDesktop: metrics.isDesktop,
+                    first: _buildJumpPortField(strings),
+                    second: _buildJumpUsernameField(strings),
+                  ),
+                ],
+              )
+            : null,
+      ),
+    );
+  }
+
+  Widget _advancedSection(ConnectionStrings strings, _EditPageMetrics metrics) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: metrics.sectionGap),
+      child: ConnectionSectionCard(
+        title: strings.advancedOptions,
+        subtitle: _advancedOptionsSubtitle(strings),
+        icon: Icons.tune_rounded,
+        padding: metrics.cardPadding,
+        contentGap: 12 * metrics.layoutScale,
+        expanded: _advancedOptionsExpanded,
+        onHeaderTap: () => _updateState(
+          () => _advancedOptionsExpanded = !_advancedOptionsExpanded,
+        ),
+        child: _advancedOptionsBody(strings),
+      ),
+    );
+  }
+
+  String? _jumpHostSubtitle(ConnectionStrings strings) {
+    if (_jumpHostExpanded) return null;
+    if (_jumpHostController.text.isNotEmpty) {
+      return _jumpHostController.text;
+    }
+    return strings.notConfigured;
+  }
+
+  String? _advancedOptionsSubtitle(ConnectionStrings strings) {
+    if (_advancedOptionsExpanded) return null;
+    return strings.advancedOptionsSummary;
+  }
+
+  Widget? _advancedOptionsBody(ConnectionStrings strings) {
+    if (!_advancedOptionsExpanded) return null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildServerPlatformSelector(strings),
+        const SizedBox(height: 16),
+        _buildLaunchModeSelector(strings),
+        if (_launchMode == TerminalLaunchMode.tmux) ...[
+          const SizedBox(height: 12),
+          _buildTmuxAutoDeleteField(strings),
+        ],
+        const SizedBox(height: 12),
+        _buildKeepAliveSwitch(strings),
+      ],
+    );
+  }
+
+  Widget _pairedFields({
+    required bool isDesktop,
+    required Widget first,
+    required Widget second,
+  }) {
+    if (isDesktop) {
+      return Row(
+        children: [
+          Expanded(flex: 2, child: first),
+          const SizedBox(width: 12),
+          Expanded(flex: 3, child: second),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [first, const SizedBox(height: 12), second],
+    );
+  }
 }

@@ -15,6 +15,7 @@ import 'package:feature_ai/src/agent/agent_model_profile.dart';
 import 'package:feature_ai/src/domain/ai_compat.dart';
 import 'package:feature_ai/src/chat/views/widgets/ai_strings.dart';
 import '../services/ai_chat_runtime_factory.dart';
+import '../chat_orchestrator.dart';
 import '../services/ai_chat_context_builder.dart';
 import '../services/ai_chat_message_mapper.dart';
 import '../services/plan_command_parser.dart';
@@ -22,7 +23,6 @@ import '../services/plan_approval_eligibility.dart';
 import '../services/ai_chat_token_estimator.dart';
 import '../services/llm_chat_service.dart';
 import 'package:feature_ai/src/llm/runtime/llm_runtime_types.dart';
-import 'package:feature_ai/src/llm/provider/llm_api_format.dart';
 import 'package:feature_ai/src/tools/tool_secret_policy.dart';
 import 'package:connection_core/connection_core.dart';
 import 'package:feature_ai/src/chat/text_chunker.dart';
@@ -241,6 +241,9 @@ class AiChatViewModel extends ChangeNotifier {
   List<AiChatRecord> _chats = const [];
   List<AiChatRecord> _savedHistoryChats = const [];
   String? _activeChatId;
+  final Set<String> _unloadedHistoryIds = {};
+  String? _loadingHistoryId;
+  int _historySelection = 0;
 
   // 操作状态
   bool _loading = true;
@@ -341,7 +344,7 @@ class AiChatViewModel extends ChangeNotifier {
   List<AiChatRecord> get chats => _chats;
   List<AiChatRecord> get savedHistoryChats => _savedHistoryChats;
   String? get activeChatId => _activeChatId;
-  bool get loading => _loading;
+  bool get loading => _loading || _loadingHistoryId != null;
   bool get initialDraftFailed => _initialDraftFailed;
   bool get historyLoading => _historyLoading;
   bool get sending => _sending;
@@ -379,10 +382,13 @@ class AiChatViewModel extends ChangeNotifier {
   Stream<void> get scrollRequests => _scrollRequests.stream;
 
   AiChatRecord? get activeChat {
+    if (_unloadedHistoryIds.contains(_activeChatId)) return null;
     for (final chat in _chats) {
       if (chat.id == _activeChatId) return chat;
     }
-    return _chats.isEmpty ? null : _chats.first;
+    return _chats
+        .where((chat) => !_unloadedHistoryIds.contains(chat.id))
+        .firstOrNull;
   }
 
   set toolsExpanded(bool value) {

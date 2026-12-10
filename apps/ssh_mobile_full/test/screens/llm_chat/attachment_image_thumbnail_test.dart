@@ -64,5 +64,9 @@ void main() {
     expect(find.byType(InteractiveViewer), findsNothing);
     expect(tester.takeException(), isNull);
     semantics.dispose();
+    await tester.pumpWidget(const SizedBox.shrink());
+    imageCache.clear();
+    imageCache.clearLiveImages();
+    await tester.pump();
   });
 }

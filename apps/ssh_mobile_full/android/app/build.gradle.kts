@@ -131,6 +131,10 @@ android {
 
     buildTypes {
         release {
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             // Missing release credentials produce an unsigned artifact instead
             // of silently publishing a build signed with the debug key.
             signingConfig = if (hasReleaseSigning) {

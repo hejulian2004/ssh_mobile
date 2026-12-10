@@ -483,32 +483,14 @@ final class LanWebShareRequestHandler {
     final messageId = validateMessageId(request.headers.value('x-message-id'));
     final fileName = decodeFileNameHeader(request.headers.value('x-file-name'));
     final encrypted = isEncryptedRequest(request);
-    _prunePendingUploads();
-    final pending = _pendingUploads[messageId];
-    if (pending == null) {
-      throw const LanWebShareHttpException(
-        HttpStatus.conflict,
-        'Upload metadata is missing or expired.',
-      );
-    }
-    if (pending.fileName != fileName || pending.encrypted != encrypted) {
-      throw const LanWebShareHttpException(
-        HttpStatus.badRequest,
-        'Upload does not match its accepted metadata.',
-      );
-    }
-
+    final pending = _requirePendingUpload(
+      messageId: messageId,
+      fileName: fileName,
+      encrypted: encrypted,
+    );
     final expectedBodyBytes =
         pending.expectedBytes + (encrypted ? e2eEnvelopeOverheadBytes : 0);
-    final declaredLength = request.contentLength;
-    if (declaredLength >= 0 && declaredLength != expectedBodyBytes) {
-      throw LanWebShareHttpException(
-        declaredLength > expectedBodyBytes
-            ? HttpStatus.requestEntityTooLarge
-            : HttpStatus.badRequest,
-        'Upload length does not match its accepted metadata.',
-      );
-    }
+    _rejectDeclaredUploadLength(request.contentLength, expectedBodyBytes);
 
     // Atomically move the lease to active before the first await. This blocks
     // replay and retains bounded capacity while the request streams.
@@ -519,69 +501,19 @@ final class LanWebShareRequestHandler {
     var bytesReceived = 0;
     try {
       targetFile = await createTargetFile(fileName);
-      if (encrypted) {
-        final encryptedBody = await readBoundedBody(
-          request,
-          maxBytes: expectedBodyBytes,
-        );
-        if (encryptedBody.length != expectedBodyBytes) {
-          throw const LanWebShareHttpException(
-            HttpStatus.badRequest,
-            'Encrypted upload is incomplete.',
-          );
-        }
-        final plainBytes = await _decrypt(encryptedBody);
-        if (plainBytes.length != pending.expectedBytes) {
-          throw const LanWebShareHttpException(
-            HttpStatus.badRequest,
-            'Decrypted upload length does not match metadata.',
-          );
-        }
-        await targetFile.writeAsBytes(plainBytes, flush: true);
-        bytesReceived = plainBytes.length;
-      } else {
-        final sink = targetFile.openWrite();
-        var overrun = false;
-        _bodyReadStarted[request] = true;
-        try {
-          await for (final chunk in request.timeout(
-            LanWebShareLimits.requestBodyIdleTimeout,
-            onTimeout: (sink) {
-              sink
-                ..addError(
-                  const LanWebShareHttpException(
-                    HttpStatus.requestTimeout,
-                    'Upload body timed out.',
-                  ),
-                )
-                ..close();
-            },
-          )) {
-            bytesReceived += chunk.length;
-            if (bytesReceived > pending.expectedBytes) {
-              overrun = true;
-              break;
-            }
-            sink.add(chunk);
-          }
-          if (!overrun) _bodyFullyConsumed[request] = true;
-          if (overrun || bytesReceived > pending.expectedBytes) {
-            throw const LanWebShareHttpException(
-              HttpStatus.requestEntityTooLarge,
-              'Upload exceeds its accepted size.',
+      bytesReceived = encrypted
+          ? await _storeEncryptedUpload(
+              request,
+              targetFile,
+              pending: pending,
+              expectedBodyBytes: expectedBodyBytes,
+            )
+          : await _storePlainUpload(
+              request,
+              targetFile,
+              expectedBytes: pending.expectedBytes,
+              report: (value) => bytesReceived = value,
             );
-          }
-          if (bytesReceived != pending.expectedBytes) {
-            throw const LanWebShareHttpException(
-              HttpStatus.badRequest,
-              'Upload is incomplete.',
-            );
-          }
-          await sink.flush();
-        } finally {
-          await sink.close();
-        }
-      }
 
       _requireToken(request);
 
@@ -632,6 +564,118 @@ final class LanWebShareRequestHandler {
           await deleteFile(targetFile.path);
         } catch (_) {}
       }
+    }
+  }
+
+  _PendingWebUpload _requirePendingUpload({
+    required String messageId,
+    required String fileName,
+    required bool encrypted,
+  }) {
+    _prunePendingUploads();
+    final pending = _pendingUploads[messageId];
+    if (pending == null) {
+      throw const LanWebShareHttpException(
+        HttpStatus.conflict,
+        'Upload metadata is missing or expired.',
+      );
+    }
+    if (pending.fileName != fileName || pending.encrypted != encrypted) {
+      throw const LanWebShareHttpException(
+        HttpStatus.badRequest,
+        'Upload does not match its accepted metadata.',
+      );
+    }
+    return pending;
+  }
+
+  void _rejectDeclaredUploadLength(int declaredLength, int expectedBodyBytes) {
+    if (declaredLength >= 0 && declaredLength != expectedBodyBytes) {
+      throw LanWebShareHttpException(
+        declaredLength > expectedBodyBytes
+            ? HttpStatus.requestEntityTooLarge
+            : HttpStatus.badRequest,
+        'Upload length does not match its accepted metadata.',
+      );
+    }
+  }
+
+  Future<int> _storeEncryptedUpload(
+    HttpRequest request,
+    File targetFile, {
+    required _PendingWebUpload pending,
+    required int expectedBodyBytes,
+  }) async {
+    final encryptedBody = await readBoundedBody(
+      request,
+      maxBytes: expectedBodyBytes,
+    );
+    if (encryptedBody.length != expectedBodyBytes) {
+      throw const LanWebShareHttpException(
+        HttpStatus.badRequest,
+        'Encrypted upload is incomplete.',
+      );
+    }
+    final plainBytes = await _decrypt(encryptedBody);
+    if (plainBytes.length != pending.expectedBytes) {
+      throw const LanWebShareHttpException(
+        HttpStatus.badRequest,
+        'Decrypted upload length does not match metadata.',
+      );
+    }
+    await targetFile.writeAsBytes(plainBytes, flush: true);
+    return plainBytes.length;
+  }
+
+  Future<int> _storePlainUpload(
+    HttpRequest request,
+    File targetFile, {
+    required int expectedBytes,
+    required void Function(int bytes) report,
+  }) async {
+    final sink = targetFile.openWrite();
+    var overrun = false;
+    var bytesReceived = 0;
+    _bodyReadStarted[request] = true;
+    try {
+      await for (final chunk in request.timeout(
+        LanWebShareLimits.requestBodyIdleTimeout,
+        onTimeout: (sink) {
+          sink
+            ..addError(
+              const LanWebShareHttpException(
+                HttpStatus.requestTimeout,
+                'Upload body timed out.',
+              ),
+            )
+            ..close();
+        },
+      )) {
+        bytesReceived += chunk.length;
+        report(bytesReceived);
+        if (bytesReceived > expectedBytes) {
+          overrun = true;
+          break;
+        }
+        sink.add(chunk);
+      }
+      if (!overrun) _bodyFullyConsumed[request] = true;
+      if (overrun || bytesReceived > expectedBytes) {
+        throw const LanWebShareHttpException(
+          HttpStatus.requestEntityTooLarge,
+          'Upload exceeds its accepted size.',
+        );
+      }
+      if (bytesReceived != expectedBytes) {
+        throw const LanWebShareHttpException(
+          HttpStatus.badRequest,
+          'Upload is incomplete.',
+        );
+      }
+      await sink.flush();
+      return bytesReceived;
+    } finally {
+      await sink.close();
     }
   }
 

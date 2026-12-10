@@ -33,9 +33,11 @@ extension _SshServiceBackground on SshService {
           sessionId,
           _failSessionTelemetry(
             session,
-            'connect',
-            errorCode: _mapBackgroundErrorCode(error),
-            errorMessage: error ?? 'Connection failed',
+            _SessionTelemetryFailure(
+              stage: 'connect',
+              errorCode: _mapBackgroundErrorCode(error),
+              errorMessage: error ?? 'Connection failed',
+            ),
           ),
           error ?? 'Connection failed',
         ),

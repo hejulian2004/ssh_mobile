@@ -54,31 +54,100 @@ class AiChatRunFailed extends AiChatRunResult {
   });
 }
 
+final class AiChatGenerationIdentity {
+  const AiChatGenerationIdentity({
+    required this.chatId,
+    required this.initialChat,
+    required this.model,
+    required this.userRequest,
+  });
+
+  final String chatId;
+  final AiChatRecord initialChat;
+  final String model;
+  final String userRequest;
+}
+
+final class AiChatGenerationScope {
+  const AiChatGenerationScope({
+    required this.memorySources,
+    required this.allowedTools,
+    required this.forceContextCompression,
+    required this.selectedConnectionIds,
+  });
+
+  final List<String> memorySources;
+  final Set<String>? allowedTools;
+  final bool forceContextCompression;
+  final Set<String> selectedConnectionIds;
+}
+
+final class AiChatGenerationDelivery {
+  const AiChatGenerationDelivery({
+    required this.cancellationToken,
+    required this.onTextChunk,
+    required this.onTrace,
+    required this.requestToolApproval,
+  });
+
+  final LlmCancellationToken cancellationToken;
+  final void Function(String chunk) onTextChunk;
+  final void Function(LlmTraceEvent event) onTrace;
+  final Future<AiToolApprovalDecision> Function(AiToolApprovalRequest)
+  requestToolApproval;
+}
+
+final class AiChatGenerationTransport {
+  const AiChatGenerationTransport({
+    required this.requestMessagesJson,
+    this.connectionTargets = const <String, ConnectionTargetBinding>{},
+    this.language = AppLanguage.zh,
+    this.runtimeConnectionSnapshot,
+  });
+
+  final List<Map<String, dynamic>> requestMessagesJson;
+  final Map<String, ConnectionTargetBinding> connectionTargets;
+  final AppLanguage language;
+  final AiRuntimeConnectionSnapshot? runtimeConnectionSnapshot;
+}
+
+final class AiChatGenerationRequest {
+  const AiChatGenerationRequest({
+    required this.identity,
+    required this.scope,
+    required this.delivery,
+    required this.transport,
+  });
+
+  final AiChatGenerationIdentity identity;
+  final AiChatGenerationScope scope;
+  final AiChatGenerationDelivery delivery;
+  final AiChatGenerationTransport transport;
+}
+
 class AiChatGenerationRunner {
   final AiChatRuntimeFactory _runtimeFactory;
 
   AiChatGenerationRunner({required this._runtimeFactory});
 
-  Future<AiChatRunResult> run({
-    required String chatId,
-    required AiChatRecord initialChat,
-    required String model,
-    required String userRequest,
-    required List<String> memorySources,
-    required Set<String>? allowedTools,
-    required bool forceContextCompression,
-    required LlmCancellationToken cancellationToken,
-    required Set<String> selectedConnectionIds,
-    Map<String, ConnectionTargetBinding> connectionTargets =
-        const <String, ConnectionTargetBinding>{},
-    AppLanguage language = AppLanguage.zh,
-    required List<Map<String, dynamic>> requestMessagesJson,
-    required void Function(String chunk) onTextChunk,
-    required void Function(LlmTraceEvent event) onTrace,
-    required Future<AiToolApprovalDecision> Function(AiToolApprovalRequest)
-    requestToolApproval,
-    AiRuntimeConnectionSnapshot? runtimeConnectionSnapshot,
-  }) async {
+  Future<AiChatRunResult> run(AiChatGenerationRequest request) async {
+    final chatId = request.identity.chatId;
+    final initialChat = request.identity.initialChat;
+    final model = request.identity.model;
+    final userRequest = request.identity.userRequest;
+    final memorySources = request.scope.memorySources;
+    final allowedTools = request.scope.allowedTools;
+    final forceContextCompression = request.scope.forceContextCompression;
+    final cancellationToken = request.delivery.cancellationToken;
+    final selectedConnectionIds = request.scope.selectedConnectionIds;
+    final connectionTargets = request.transport.connectionTargets;
+    final language = request.transport.language;
+    final requestMessagesJson = request.transport.requestMessagesJson;
+    final onTextChunk = request.delivery.onTextChunk;
+    final onTrace = request.delivery.onTrace;
+    final requestToolApproval = request.delivery.requestToolApproval;
+    final runtimeConnectionSnapshot =
+        request.transport.runtimeConnectionSnapshot;
     final runId = 'run-${const Uuid().v4()}';
     final traceRecorder = AgentTraceRecorder(
       repository:
@@ -106,27 +175,41 @@ class AiChatGenerationRunner {
       LlmRunStats? runStats;
 
       await for (final chunk in service.stream(
-        modelOverride: model,
-        onStats: (stats) => runStats = stats,
-        onTrace: (event) {
-          traceRecorder.record(event);
-          onTrace(event);
-        },
-        requestToolApproval: requestToolApproval,
-        allowedTools: allowedTools,
-        forceContextCompression: forceContextCompression,
-        cancellationToken: cancellationToken,
-        runId: runId,
-        planMode: initialChat.planMode,
-        userRequest: userRequest,
-        selectedConnectionIds: selectedConnectionIds,
-        hasWebViewSession: true,
-        hasApprovedPlan: initialChat.approvedPlan != null,
-        memorySources: memorySources,
-        messages: requestMessagesJson,
-        approvedPlanMessage: initialChat.approvedPlan == null
-            ? null
-            : approvedPlanMessageForChat(initialChat),
+        LlmChatStreamRequest(
+          turn: LlmChatTurnRequest(
+            prompt: LlmChatPrompt(
+              messages: requestMessagesJson,
+              modelOverride: model,
+            ),
+            callbacks: LlmChatCallbacks(
+              onStats: (stats) => runStats = stats,
+              onTrace: (event) {
+                traceRecorder.record(event);
+                onTrace(event);
+              },
+              requestToolApproval: requestToolApproval,
+              cancellationToken: cancellationToken,
+            ),
+            scope: LlmChatRunScope(
+              runId: runId,
+              userRequest: userRequest,
+              selectedConnectionIds: selectedConnectionIds,
+              memorySources: memorySources,
+            ),
+            session: LlmChatSessionFlags(
+              hasWebViewSession: true,
+              hasApprovedPlan: initialChat.approvedPlan != null,
+              planMode: initialChat.planMode,
+              approvedPlanMessage: initialChat.approvedPlan == null
+                  ? null
+                  : approvedPlanMessageForChat(initialChat),
+            ),
+          ),
+          controls: LlmChatStreamControls(
+            allowedTools: allowedTools,
+            forceContextCompression: forceContextCompression,
+          ),
+        ),
       )) {
         answer.write(chunk);
         onTextChunk(chunk);

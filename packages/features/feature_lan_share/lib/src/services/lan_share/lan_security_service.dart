@@ -34,6 +34,51 @@ Map<String, String> generateSelfSignedCertForTest(String commonName) =>
     _generateSelfSignedCertIsolate(commonName);
 
 /// 负责 TLS 证书生成、PIN 校验、ECDH 密钥协商和可信设备存储的服务。
+/// 信任记录中的出入站令牌。两个令牌方向不同，不能合并。
+class LanPeerTrustTokens {
+  final String inboundAccessToken;
+  final String outboundAccessToken;
+
+  const LanPeerTrustTokens({
+    required this.inboundAccessToken,
+    required this.outboundAccessToken,
+  });
+}
+
+/// 信任记录中的对端静态公钥。
+class LanPeerTrustKeys {
+  final Uint8List x25519PublicKey;
+  final Uint8List networkIdentityPublicKey;
+
+  const LanPeerTrustKeys({
+    required this.x25519PublicKey,
+    required this.networkIdentityPublicKey,
+  });
+}
+
+/// 一次原子信任写入的身份、令牌和公钥。
+class LanPeerTrustIdentity {
+  final String deviceId;
+  final String certificateFingerprint;
+  final LanPeerTrustTokens tokens;
+  final LanPeerTrustKeys keys;
+
+  const LanPeerTrustIdentity({
+    required this.deviceId,
+    required this.certificateFingerprint,
+    required this.tokens,
+    required this.keys,
+  });
+}
+
+/// 原子保存完整 V2 信任记录的请求。创建时间缺省时取当前 UTC。
+class LanPeerTrustSaveRequest {
+  final LanPeerTrustIdentity identity;
+  final DateTime? createdAt;
+
+  const LanPeerTrustSaveRequest({required this.identity, this.createdAt});
+}
+
 class LanSecurityService {
   static const String _certKeyPrefix = 'lan_share_cert_';
   static const String _privateKeyPrefix = 'lan_share_key_';
@@ -97,29 +142,22 @@ class LanSecurityService {
 
   /// Atomically persist the complete V2 peer trust record.  No caller should
   /// persist individual certificate, token, or public-key fields.
-  Future<void> savePeerTrustRecord({
-    required String deviceId,
-    required String certificateFingerprint,
-    required String inboundAccessToken,
-    required String outboundAccessToken,
-    required Uint8List x25519PublicKey,
-    required Uint8List networkIdentityPublicKey,
-    DateTime? createdAt,
-  }) async {
+  Future<void> savePeerTrustRecord(LanPeerTrustSaveRequest request) async {
+    final identity = request.identity;
     await peerTrustStore.save(
       LanPeerTrustRecord(
-        deviceId: deviceId,
-        certificateFingerprint: certificateFingerprint,
-        inboundAccessToken: inboundAccessToken,
-        outboundAccessToken: outboundAccessToken,
-        x25519PublicKey: x25519PublicKey,
-        networkIdentityPublicKey: networkIdentityPublicKey,
+        deviceId: identity.deviceId,
+        certificateFingerprint: identity.certificateFingerprint,
+        inboundAccessToken: identity.tokens.inboundAccessToken,
+        outboundAccessToken: identity.tokens.outboundAccessToken,
+        x25519PublicKey: identity.keys.x25519PublicKey,
+        networkIdentityPublicKey: identity.keys.networkIdentityPublicKey,
         origin: PeerTrustOrigin.localPin,
         authorization: const PeerRouteAuthorization(
           localDirect: true,
           relay: false,
         ),
-        createdAt: createdAt ?? DateTime.now().toUtc(),
+        createdAt: request.createdAt ?? DateTime.now().toUtc(),
       ),
     );
   }

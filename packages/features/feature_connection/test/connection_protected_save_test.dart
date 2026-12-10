@@ -11,25 +11,31 @@ void main() {
   late ProtectedCredentialFake credentials;
   late ConnectionViewModel viewModel;
   late ConnectionVerificationFake verification;
+  late ConnectionRuntimeFake runtime;
   setUp(() {
     repository = ConnectionRepositoryFake();
     credentials = ProtectedCredentialFake();
     verification = ConnectionVerificationFake();
+    runtime = ConnectionRuntimeFake();
     viewModel = ConnectionViewModel(
       connectionRepository: repository,
       credentialRepository: credentials,
       hostKeyRepository: repository,
-      runtimePort: ConnectionRuntimeFake(),
+      runtimePort: runtime,
       verificationPort: verification,
     );
   });
   tearDown(() => viewModel.dispose());
   Future<bool> save() => viewModel.verifyAndSaveConnection(
-    config: repository.current!.copyWith(name: 'Edited'),
-    isEditing: true,
-    rawPassword: 'new-fixture-password',
-    rawPrivateKey: 'new-fixture-key',
-    confirmDisconnectCallback: (_) async => true,
+    ConnectionSaveRequest(
+      config: repository.current!.copyWith(name: 'Edited'),
+      isEditing: true,
+      credentials: ConnectionSaveCredentials(
+        password: 'new-fixture-password',
+        privateKey: 'new-fixture-key',
+      ),
+      confirmation: ConnectionSaveConfirmation(disconnect: (_) async => true),
+    ),
   );
 
   test(
@@ -89,12 +95,18 @@ void main() {
     () async {
       await expectLater(
         viewModel.verifyAndSaveConnection(
-          config: repository.current!.copyWith(name: 'Edited'),
-          isEditing: true,
-          rawPassword: 'new-password',
-          rawPrivateKey: null,
-          expectedCredentialRevision: 'obsolete-revision',
-          confirmDisconnectCallback: (_) async => true,
+          ConnectionSaveRequest(
+            config: repository.current!.copyWith(name: 'Edited'),
+            isEditing: true,
+            credentials: ConnectionSaveCredentials(
+              password: 'new-password',
+              privateKey: null,
+              expectedRevision: 'obsolete-revision',
+            ),
+            confirmation: ConnectionSaveConfirmation(
+              disconnect: (_) async => true,
+            ),
+          ),
         ),
         throwsA(
           isA<CredentialProtectionException>().having(
@@ -112,13 +124,19 @@ void main() {
   test('revoked editor access rejects before network verification', () async {
     await expectLater(
       viewModel.verifyAndSaveConnection(
-        config: repository.current!.copyWith(name: 'Edited'),
-        isEditing: true,
-        rawPassword: 'fixture-password',
-        rawPrivateKey: 'fixture-key',
-        expectedCredentialRevision: credentials.revision,
-        isCredentialAccessCurrent: () => false,
-        confirmDisconnectCallback: (_) async => true,
+        ConnectionSaveRequest(
+          config: repository.current!.copyWith(name: 'Edited'),
+          isEditing: true,
+          credentials: ConnectionSaveCredentials(
+            password: 'fixture-password',
+            privateKey: 'fixture-key',
+            expectedRevision: credentials.revision,
+            isAccessCurrent: () => false,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (_) async => true,
+          ),
+        ),
       ),
       throwsA(isA<CredentialProtectionException>()),
     );
@@ -126,6 +144,45 @@ void main() {
     expect(credentials.captures, 0);
     expect(credentials.protectedWrites, 0);
     expect(repository.current!.name, 'Fixture');
+  });
+
+  test('revocation during confirmation prevents disconnect and save', () async {
+    runtime.activeWindows = 2;
+    var current = true;
+    await expectLater(
+      viewModel.verifyAndSaveConnection(
+        ConnectionSaveRequest(
+          config: repository.current!.copyWith(name: 'Edited'),
+          isEditing: true,
+          credentials: ConnectionSaveCredentials(
+            password: 'fixture-password',
+            privateKey: null,
+            isAccessCurrent: () => current,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (activeWindows) async {
+              expect(activeWindows, 2);
+              expect(viewModel.isSaving, isFalse);
+              current = false;
+              return true;
+            },
+          ),
+        ),
+      ),
+      throwsA(
+        isA<CredentialProtectionException>().having(
+          (error) => error.code,
+          'code',
+          CredentialProtectionError.stale,
+        ),
+      ),
+    );
+    expect(verification.calls, 1);
+    expect(runtime.disconnects, 0);
+    expect(credentials.captures, 0);
+    expect(credentials.protectedWrites, 0);
+    expect(repository.current!.name, 'Fixture');
+    expect(viewModel.isSaving, isFalse);
   });
 
   for (final protected in [false, true]) {
@@ -156,12 +213,18 @@ void main() {
       credentials.protected = false;
       await expectLater(
         viewModel.verifyAndSaveConnection(
-          config: repository.current!.copyWith(name: 'Stale edit'),
-          isEditing: true,
-          rawPassword: 'new-password',
-          rawPrivateKey: null,
-          expectedCredentialRevision: 'revision-1',
-          confirmDisconnectCallback: (_) async => true,
+          ConnectionSaveRequest(
+            config: repository.current!.copyWith(name: 'Stale edit'),
+            isEditing: true,
+            credentials: ConnectionSaveCredentials(
+              password: 'new-password',
+              privateKey: null,
+              expectedRevision: 'revision-1',
+            ),
+            confirmation: ConnectionSaveConfirmation(
+              disconnect: (_) async => true,
+            ),
+          ),
         ),
         throwsA(
           isA<CredentialProtectionException>().having(
@@ -229,12 +292,18 @@ void main() {
         return proceed.future;
       };
       final saving = viewModel.verifyAndSaveConnection(
-        config: repository.current!.copyWith(name: 'Edited'),
-        isEditing: true,
-        rawPassword: 'new-password',
-        rawPrivateKey: null,
-        isCredentialAccessCurrent: () => current,
-        confirmDisconnectCallback: (_) async => true,
+        ConnectionSaveRequest(
+          config: repository.current!.copyWith(name: 'Edited'),
+          isEditing: true,
+          credentials: ConnectionSaveCredentials(
+            password: 'new-password',
+            privateKey: null,
+            isAccessCurrent: () => current,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (_) async => true,
+          ),
+        ),
       );
       final rejected = expectLater(
         saving,

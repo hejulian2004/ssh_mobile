@@ -1,3 +1,5 @@
+import 'package:feature_rag/feature_rag.dart'
+    show RagRetrievalRequest, RagRetrievalOptions;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -171,8 +173,10 @@ void main() {
 
         // 2. 向量检索模式验证
         final vectorChunks = await service.retrieve(
-          'reboot nginx',
-          searchMode: 'vector',
+          RagRetrievalRequest(
+            'reboot nginx',
+            options: RagRetrievalOptions(searchMode: 'vector'),
+          ),
         );
         expect(vectorChunks.isNotEmpty, true);
         expect(
@@ -182,8 +186,10 @@ void main() {
 
         // 3. 混合检索模式验证
         final hybridChunks = await service.retrieve(
-          'kubectl get pods',
-          searchMode: 'hybrid',
+          RagRetrievalRequest(
+            'kubectl get pods',
+            options: RagRetrievalOptions(searchMode: 'hybrid'),
+          ),
         );
         expect(hybridChunks.isNotEmpty, true);
         expect(hybridChunks.first.text.contains('kubectl get'), true);

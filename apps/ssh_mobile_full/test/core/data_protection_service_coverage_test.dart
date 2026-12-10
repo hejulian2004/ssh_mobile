@@ -99,6 +99,93 @@ void main() {
       );
     },
   );
+
+  test('checks the binary envelope limit before accessing the key', () async {
+    final input = Uint8List.fromList(List<int>.filled(300000, 42));
+    final encrypted = await DataProtectionService.instance.encryptBytes(input);
+    final storage = _MemorySecureStorage(
+      readError: StateError('key must not be requested'),
+    );
+    final reader = DataProtectionService.forTesting(secureStorage: storage);
+
+    await expectLater(
+      reader.decryptBytes(encrypted, maxPlaintextBytes: input.length - 1),
+      throwsA(isA<FormatException>()),
+    );
+    expect(storage.readCalls, 0);
+    expect(
+      await DataProtectionService.instance.decryptBytes(
+        encrypted,
+        maxPlaintextBytes: input.length,
+      ),
+      orderedEquals(input),
+    );
+  });
+
+  test('legacy plaintext respects explicit byte limits', () async {
+    final storage = _MemorySecureStorage();
+    final service = DataProtectionService.forTesting(secureStorage: storage);
+    final input = Uint8List.fromList([1, 2, 3]);
+    await expectLater(
+      service.decryptBytes(input, maxPlaintextBytes: -1),
+      throwsArgumentError,
+    );
+    await expectLater(
+      service.decryptBytes(input, maxPlaintextBytes: 2),
+      throwsFormatException,
+    );
+    expect(
+      await service.decryptBytes(input, maxPlaintextBytes: 3),
+      same(input),
+    );
+    expect(storage.readCalls, 0);
+  });
+
+  test('a cold reader opens a large envelope with the persisted key', () async {
+    final storage = _MemorySecureStorage();
+    final writer = DataProtectionService.forTesting(secureStorage: storage);
+    final reader = DataProtectionService.forTesting(secureStorage: storage);
+    final input = Uint8List.fromList(List<int>.filled(262144, 41));
+    final encrypted = await writer.encryptBytes(input);
+    final plaintext = await reader.decryptBytes(
+      encrypted,
+      maxPlaintextBytes: input.length,
+    );
+    expect(plaintext, orderedEquals(input));
+    expect(storage.readCalls, 2);
+  });
+
+  test('binary cache still writes the legacy ASCII JSON envelope', () async {
+    final service = DataProtectionService.instance;
+    final input = Uint8List.fromList([0, 1, 128, 255]);
+    final encoded = ascii.decode(await service.encryptBytes(input));
+    expect(encoded, startsWith('ssh-mobile-bin-v1:'));
+    final body = utf8.decode(
+      base64Decode(encoded.substring('ssh-mobile-bin-v1:'.length)),
+    );
+    final fields = jsonDecode(body) as Map<String, dynamic>;
+    expect(fields.keys, orderedEquals(['n', 'm', 'c']));
+    expect(base64Decode(fields['n'] as String), hasLength(12));
+    expect(base64Decode(fields['m'] as String), hasLength(16));
+    expect(base64Decode(fields['c'] as String), hasLength(input.length));
+    expect(body, jsonEncode(fields));
+    expect(await service.decryptBytes(ascii.encode(encoded)), input);
+  });
+
+  test('concurrent first-time writers share the same key', () async {
+    final storage = _MemorySecureStorage();
+    final service = DataProtectionService.forTesting(secureStorage: storage);
+    final input = Uint8List.fromList([1, 4, 9]);
+    final (first, second) = await (
+      service.encryptBytes(input),
+      service.encryptString('companion'),
+    ).wait;
+    final reloaded = DataProtectionService.forTesting(secureStorage: storage);
+
+    expect(storage.readCalls, 1);
+    expect(await reloaded.decryptBytes(first), orderedEquals(input));
+    expect(await reloaded.decryptString(second), 'companion');
+  });
 }
 
 final class _MemorySecureStorage implements FlutterSecureStorage {

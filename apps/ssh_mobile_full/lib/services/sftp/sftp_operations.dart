@@ -56,12 +56,15 @@ extension SftpServiceOperations on SftpService {
           ? null
           : DateTime.fromMillisecondsSinceEpoch(attrs.modifyTime! * 1000);
 
+      final cacheKey = (
+        connectionId: connectionId,
+        targetFingerprint: targetBinding.fingerprint,
+        path: absolutePath,
+      );
+      final cacheVersion = (size: attrs.size, modifiedAt: modifiedAt);
       final cachedBytes = await SftpFileCache.get(
-        connectionId,
-        targetBinding.fingerprint,
-        absolutePath,
-        attrs.size,
-        modifiedAt,
+        cacheKey,
+        cacheVersion,
         maxBytes: maxBytes,
       );
       if (cachedBytes != null) {
@@ -82,14 +85,7 @@ extension SftpServiceOperations on SftpService {
           ),
         );
 
-        await SftpFileCache.put(
-          connectionId,
-          targetBinding.fingerprint,
-          absolutePath,
-          attrs.size,
-          modifiedAt,
-          bytes,
-        );
+        await SftpFileCache.put(cacheKey, cacheVersion, bytes);
 
         return await compute(SftpService._decodeUtf8, bytes);
       } finally {
@@ -119,11 +115,11 @@ extension SftpServiceOperations on SftpService {
         );
         await file.writeBytes(bytes);
         _directoryCache.invalidate(connectionId, targetBinding.fingerprint);
-        await SftpFileCache.invalidate(
-          connectionId,
-          targetBinding.fingerprint,
-          absolutePath,
-        );
+        await SftpFileCache.invalidate((
+          connectionId: connectionId,
+          targetFingerprint: targetBinding.fingerprint,
+          path: absolutePath,
+        ));
         AppLogService.instance.info(
           'SFTP text file saved for tool',
           details: SftpLogSafety.details(
@@ -189,16 +185,16 @@ extension SftpServiceOperations on SftpService {
       final absoluteNewPath = await sftp.absolute(newPath);
       await sftp.rename(absolutePath, absoluteNewPath);
       _directoryCache.invalidate(connectionId, targetBinding.fingerprint);
-      await SftpFileCache.invalidate(
-        connectionId,
-        targetBinding.fingerprint,
-        absolutePath,
-      );
-      await SftpFileCache.invalidate(
-        connectionId,
-        targetBinding.fingerprint,
-        absoluteNewPath,
-      );
+      await SftpFileCache.invalidate((
+        connectionId: connectionId,
+        targetFingerprint: targetBinding.fingerprint,
+        path: absolutePath,
+      ));
+      await SftpFileCache.invalidate((
+        connectionId: connectionId,
+        targetFingerprint: targetBinding.fingerprint,
+        path: absoluteNewPath,
+      ));
       AppLogService.instance.info(
         'SFTP path renamed for tool',
         details: SftpLogSafety.details(
@@ -224,11 +220,11 @@ extension SftpServiceOperations on SftpService {
         await sftp.remove(absolutePath);
       }
       _directoryCache.invalidate(connectionId, targetBinding.fingerprint);
-      await SftpFileCache.invalidate(
-        connectionId,
-        targetBinding.fingerprint,
-        absolutePath,
-      );
+      await SftpFileCache.invalidate((
+        connectionId: connectionId,
+        targetFingerprint: targetBinding.fingerprint,
+        path: absolutePath,
+      ));
       AppLogService.instance.info(
         'SFTP path deleted for tool',
         details: SftpLogSafety.details(
@@ -263,11 +259,11 @@ extension SftpServiceOperations on SftpService {
         await sftp.remove(entry.path);
       }
       _directoryCache.invalidate(entry.connectionId, session.targetFingerprint);
-      await SftpFileCache.invalidate(
-        entry.connectionId,
-        session.targetFingerprint,
-        entry.path,
-      );
+      await SftpFileCache.invalidate((
+        connectionId: entry.connectionId,
+        targetFingerprint: session.targetFingerprint,
+        path: entry.path,
+      ));
       AppLogService.instance.info(
         'SFTP entry deleted',
         details: SftpLogSafety.details(
@@ -347,11 +343,11 @@ extension SftpServiceOperations on SftpService {
       await _closeFileQuietly(file);
       file = null;
       _directoryCache.invalidate(entry.connectionId, session.targetFingerprint);
-      await SftpFileCache.invalidate(
-        entry.connectionId,
-        session.targetFingerprint,
-        entry.path,
-      );
+      await SftpFileCache.invalidate((
+        connectionId: entry.connectionId,
+        targetFingerprint: session.targetFingerprint,
+        path: entry.path,
+      ));
       AppLogService.instance.info(
         'SFTP text file saved',
         details: SftpLogSafety.details(

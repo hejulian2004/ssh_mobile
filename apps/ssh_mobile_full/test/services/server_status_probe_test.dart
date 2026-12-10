@@ -14,6 +14,38 @@ void main() {
     expect(background.single.process, sync.single.process);
   });
 
+  test('Linux performance counters ignore incomplete and virtual rows', () {
+    final report = ServerStatusProbe.parsePerformanceOutput('''
+__PROC__
+cpu 12 2 6 50 5 3 1 invalid
+cpu0 999 999 999 999
+MemTotal: 1000 kB
+MemAvailable: 400 kB
+   8 0 sda 0 0 2 0 0 0 4 0 0 0 0
+   8 1 sda1 0 0 300 0 0 0 400 0 0 0 0
+   8 2 sdb 0 0 100
+eth0: 100 0 0 0 0 0 0 0 200 0 0 0 0 0 0 0
+eth1: invalid 0 0 0 0 0 0 0 25 0 0 0 0 0 0 0
+eth2: 999
+eth3: 999: 999
+lo: 999 0 0 0 0 0 0 0 999 0 0 0 0 0 0 0
+''');
+    expect(report.counters.cpuTotal, 79);
+    expect(report.counters.cpuBusy, 24);
+    expect(report.counters.memoryPercent, 60);
+    expect(report.counters.diskBytes, 6 * 512);
+    expect(report.counters.networkBytes, 325);
+  });
+
+  test('Linux performance counters reject missing required memory data', () {
+    expect(
+      () => ServerStatusProbe.parsePerformanceOutput(
+        'cpu 10 0 0 90\nMemTotal: 1000 kB\n',
+      ),
+      throwsStateError,
+    );
+  });
+
   test('parseDiskUsage filters virtual filesystems and sorts by usage', () {
     final disks = ServerStatusProbe.parseDiskUsage('''
 Filesystem 1B-blocks Used Available Use% Mounted on

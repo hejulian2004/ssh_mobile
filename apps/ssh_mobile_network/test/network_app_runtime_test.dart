@@ -12,6 +12,7 @@ import 'package:ssh_mobile_network/app/network_app.dart';
 import 'package:ssh_mobile_network/app/network_app_runtime.dart';
 import 'package:ssh_mobile_network/lan/network_lan_keys.dart';
 
+import '../../../test/support/await_widget_shutdown.dart';
 import 'support/memory_secret_store.dart';
 
 void main() {
@@ -138,6 +139,7 @@ void main() {
 
     expect(find.byType(LanShareScreen), findsNothing);
     expect(tester.takeException(), isNull);
+    await awaitWidgetShutdown(tester, first);
   });
 
   testWidgets('exit request unmounts the page', (tester) async {
@@ -157,7 +159,8 @@ void main() {
     await tester.pump();
 
     expect(find.byType(LanShareScreen), findsNothing);
-    expect(pending, isA<Future<AppExitResponse>>());
+    await awaitWidgetShutdown(tester, pending.then<void>((_) {}));
+    expect(await pending, AppExitResponse.exit);
     expect(tester.takeException(), isNull);
   });
 
@@ -175,6 +178,7 @@ void main() {
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.detached);
     await tester.pumpWidget(const SizedBox.shrink());
+    await awaitWidgetShutdown(tester, runtime.dispose());
 
     expect(tester.takeException(), isNull);
   });
@@ -184,10 +188,7 @@ void main() {
 ///
 /// Production leaves that ancestor empty, so the coordinator creates the page
 /// model and the screen starts discovery. Tests supply a quiet model so the
-/// page can render without binding mDNS or UDP. The pairing host still
-/// initializes the real receiver services; waiting for their close under the
-/// widget tester does not return, so release is covered by the non-widget
-/// close test.
+/// page can render without binding mDNS or UDP.
 Widget _hostedPage({
   required LanShareViewModel viewModel,
   required NetworkTransportApp app,

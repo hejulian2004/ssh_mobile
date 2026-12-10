@@ -14,22 +14,19 @@ extension _LanPairingConfirmationOperations on LanTransferService {
     final nonce = _trimmedPairingField(json, 'nonce');
     final clientProof = _trimmedPairingField(json, 'clientProof');
     final encryptedInboundCredential = _trimmedPairingField(json, 'credential');
-    if (handshakeId.length < 16 ||
-        handshakeId.length > 128 ||
-        senderDeviceId.isEmpty ||
-        senderDeviceId.length > 128 ||
-        targetDeviceId != currentDeviceId ||
-        nonce.length < 16 ||
-        nonce.length > 128 ||
-        clientProof.isEmpty ||
-        clientProof.length > 256 ||
-        encryptedInboundCredential.isEmpty ||
-        encryptedInboundCredential.length > 4096) {
-      throw const LanHttpException(
-        HttpStatus.badRequest,
-        'Invalid LAN pairing confirmation.',
-      );
-    }
+    _rejectMalformedPairingConfirm(
+      _LanPairingConfirmFields(
+        handshakeId: handshakeId,
+        senderDeviceId: senderDeviceId,
+        targetDeviceId: targetDeviceId,
+        nonce: nonce,
+      ),
+      _LanPairingConfirmProof(
+        clientProof: clientProof,
+        encryptedInboundCredential: encryptedInboundCredential,
+      ),
+      currentDeviceId,
+    );
 
     _prunePendingPairingHandshakes();
     final pending = _pendingPairingHandshakes[handshakeId];
@@ -160,5 +157,271 @@ extension _LanPairingConfirmationOperations on LanTransferService {
       }),
     );
     await request.response.close();
+  }
+}
+
+class _LanPairingConfirmFields {
+  final String handshakeId;
+  final String senderDeviceId;
+  final String targetDeviceId;
+  final String nonce;
+
+  const _LanPairingConfirmFields({
+    required this.handshakeId,
+    required this.senderDeviceId,
+    required this.targetDeviceId,
+    required this.nonce,
+  });
+}
+
+class _LanPairingConfirmProof {
+  final String clientProof;
+  final String encryptedInboundCredential;
+
+  const _LanPairingConfirmProof({
+    required this.clientProof,
+    required this.encryptedInboundCredential,
+  });
+}
+
+void _rejectMalformedPairingConfirm(
+  _LanPairingConfirmFields fields,
+  _LanPairingConfirmProof proof,
+  String currentDeviceId,
+) {
+  final handshakeId = fields.handshakeId;
+  final senderDeviceId = fields.senderDeviceId;
+  final targetDeviceId = fields.targetDeviceId;
+  final nonce = fields.nonce;
+  final clientProof = proof.clientProof;
+  final encryptedInboundCredential = proof.encryptedInboundCredential;
+  if (handshakeId.length < 16 ||
+      handshakeId.length > 128 ||
+      senderDeviceId.isEmpty ||
+      senderDeviceId.length > 128 ||
+      targetDeviceId != currentDeviceId ||
+      nonce.length < 16 ||
+      nonce.length > 128 ||
+      clientProof.isEmpty ||
+      clientProof.length > 256 ||
+      encryptedInboundCredential.isEmpty ||
+      encryptedInboundCredential.length > 4096) {
+    throw const LanHttpException(
+      HttpStatus.badRequest,
+      'Invalid LAN pairing confirmation.',
+    );
+  }
+}
+
+class _OutgoingPairingConfirmRequest {
+  final LanDiscoveredPeer device;
+  final int epoch;
+  final String nonce;
+  final String clientContext;
+
+  const _OutgoingPairingConfirmRequest({
+    required this.device,
+    required this.epoch,
+    required this.nonce,
+    required this.clientContext,
+  });
+}
+
+class _OutgoingPairingConfirmMaterial {
+  final _AcceptedPairingOffer acceptedOffer;
+  final String localInboundAccessToken;
+  final Stopwatch stopwatch;
+  final Uri url;
+
+  const _OutgoingPairingConfirmMaterial({
+    required this.acceptedOffer,
+    required this.localInboundAccessToken,
+    required this.stopwatch,
+    required this.url,
+  });
+}
+
+extension _LanPairingOutgoingConfirm on LanTransferService {
+  /// 发送 confirm，校验凭据，并记下本方向的配对证明。
+  Future<NetworkResult<LanPairingHandshakeProgress>> _confirmOutgoingPairing(
+    _OutgoingPairingConfirmRequest confirmRequest,
+    _OutgoingPairingConfirmMaterial material,
+  ) async {
+    final device = confirmRequest.device;
+    final epoch = confirmRequest.epoch;
+    final nonce = confirmRequest.nonce;
+    final clientContext = confirmRequest.clientContext;
+    final acceptedOffer = material.acceptedOffer;
+    final localInboundAccessToken = material.localInboundAccessToken;
+    final stopwatch = material.stopwatch;
+    final url = material.url;
+    final clients = _pairingHttpClients.putIfAbsent(device.deviceId, () => {});
+    final confirmClient = await _createHttpClient(
+      peerDeviceId: device.deviceId,
+      expectedFingerprint: acceptedOffer.certFingerprint,
+    );
+    clients.add(confirmClient);
+    var confirmSent = false;
+    try {
+      if (epoch != (_peerPairingEpochs[device.deviceId] ?? 0)) {
+        return _cancelledPairing(device.deviceId);
+      }
+      final request = await confirmClient
+          .postUrl(url)
+          .timeout(const Duration(seconds: 4));
+      request.followRedirects = false;
+      request.headers.contentType = ContentType.json;
+      final credentialAssociatedData =
+          LanPairingCrypto.credentialAssociatedData(
+            handshakeId: acceptedOffer.handshakeId,
+            nonce: nonce,
+            issuerDeviceId: currentDeviceId,
+            recipientDeviceId: device.deviceId,
+          );
+      final encryptedInboundCredential =
+          await LanPairingCrypto.encryptCredential(
+            {'inboundAccessToken': localInboundAccessToken},
+            acceptedOffer.sessionSecrets.sessionKey,
+            associatedData: credentialAssociatedData,
+          );
+      request.write(
+        jsonEncode({
+          'protocolVersion': LanPairingCrypto.protocolVersion,
+          'phase': 'confirm',
+          'handshakeId': acceptedOffer.handshakeId,
+          'deviceId': currentDeviceId,
+          'targetDeviceId': device.deviceId,
+          'nonce': nonce,
+          'credential': encryptedInboundCredential,
+          'clientProof': LanPairingCrypto.createClientProof(
+            acceptedOffer.sessionSecrets,
+          ),
+        }),
+      );
+      confirmSent = true;
+      final response = await request.close().timeout(
+        const Duration(seconds: 4),
+      );
+      final json = await readBoundedJsonResponse(response);
+      if (response.statusCode != HttpStatus.ok) {
+        // Only an explicit proof failure drops the opposite direction.
+        // A stale confirm leaves that proof in place on the peer.
+        if (json['discardPairingProofs'] == true) {
+          _discardReciprocalPairing(device.deviceId);
+        }
+        throw lanHttpException(
+          response: LanHttpErrorResponse(
+            statusCode: response.statusCode,
+            body: json,
+            peerId: device.deviceId,
+            fallbackMessage: 'LAN pairing confirmation was rejected.',
+          ),
+          operation: NetworkOperation.sendHandshake,
+        );
+      }
+      final encryptedCredential = json['credential'];
+      if (encryptedCredential is! String || encryptedCredential.isEmpty) {
+        throw const FormatException(
+          'Pairing response omitted its encrypted credential',
+        );
+      }
+      final associatedData = LanPairingCrypto.credentialAssociatedData(
+        handshakeId: acceptedOffer.handshakeId,
+        nonce: nonce,
+        issuerDeviceId: device.deviceId,
+        recipientDeviceId: currentDeviceId,
+      );
+      final credential = await LanPairingCrypto.decryptCredential(
+        encryptedCredential,
+        acceptedOffer.sessionSecrets.sessionKey,
+        associatedData: associatedData,
+      );
+      final requestHash = LanPairingCrypto.requestHash(clientContext);
+      final validatedCredential = _validatePairingCredential(
+        credential,
+        _LanPairingCredentialExpectation(
+          binding: _LanPairingCredentialBinding(
+            nonce: nonce,
+            handshakeId: acceptedOffer.handshakeId,
+            requestHash: requestHash,
+            elapsed: stopwatch.elapsed,
+          ),
+          parties: _LanPairingCredentialParties(
+            issuerDeviceId: device.deviceId,
+            recipientDeviceId: currentDeviceId,
+          ),
+        ),
+      );
+      if (validatedCredential.certFingerprint.toLowerCase() !=
+          acceptedOffer.certFingerprint) {
+        throw const FormatException('LAN pairing certificate changed');
+      }
+      if (!_constantTimeBytesEqual(
+            validatedCredential.x25519PublicKey,
+            acceptedOffer.serverX25519PublicKey,
+          ) ||
+          !_constantTimeBytesEqual(
+            validatedCredential.networkIdentityPublicKey,
+            acceptedOffer.serverNetworkIdentityPublicKey,
+          )) {
+        throw const FormatException('LAN pairing identity changed');
+      }
+      // Tokens stay in memory until the opposite PIN direction verifies the
+      // same peer. Network timeouts above do not reach this write.
+      final proof = LanPairingDirectionProof(
+        peerDeviceId: device.deviceId,
+        initiatorDeviceId: currentDeviceId,
+        certificateFingerprint: acceptedOffer.certFingerprint,
+        x25519PublicKey: validatedCredential.x25519PublicKey,
+        networkIdentityPublicKey: validatedCredential.networkIdentityPublicKey,
+        inboundAccessToken: localInboundAccessToken,
+        outboundAccessToken: validatedCredential.accessToken,
+        alias: device.alias,
+        ip: device.ip,
+        controlPort: device.controlPort,
+        os: device.os,
+        notedAt: DateTime.now(),
+      );
+      if (_closing ||
+          _closed ||
+          epoch != (_peerPairingEpochs[device.deviceId] ?? 0)) {
+        return _cancelledPairing(device.deviceId);
+      }
+      final update = _reciprocalPairing.noteOutbound(proof);
+      try {
+        final progress = await _applyReciprocalUpdate(
+          update: update,
+          observed: proof,
+        );
+        if (progress == null) {
+          return NetworkFailure(
+            NetworkError(
+              code: NetworkErrorCode.authenticationFailed,
+              message: 'LAN pairing authentication failed.',
+              operation: NetworkOperation.sendHandshake,
+              peerId: device.deviceId,
+            ),
+          );
+        }
+        return NetworkSuccess(progress);
+      } on StateError {
+        _discardReciprocalPairing(device.deviceId);
+        return NetworkFailure(
+          NetworkError(
+            code: NetworkErrorCode.identityConflict,
+            message:
+                'The device certificate changed. Unpair the device before re-pairing.',
+            operation: NetworkOperation.sendHandshake,
+            peerId: device.deviceId,
+          ),
+        );
+      }
+    } catch (error) {
+      if (confirmSent) throw _HandshakeConfirmStarted(error);
+      rethrow;
+    } finally {
+      confirmClient.close(force: true);
+      clients.remove(confirmClient);
+    }
   }
 }

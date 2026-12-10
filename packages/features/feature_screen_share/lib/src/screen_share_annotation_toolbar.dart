@@ -40,89 +40,94 @@ final class ScreenShareAnnotationToolbar extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: chinese ? '标注' : 'Annotate',
-                      color: painting ? Colors.amber : Colors.white,
-                      onPressed: ready ? () => onPainting(!painting) : null,
-                      icon: const Icon(Icons.edit_outlined),
-                    ),
-                    IconButton(
-                      tooltip: chinese ? '画笔' : 'Pen',
-                      color: tool == ScreenShareAnnotationTool.pen
-                          ? Colors.amber
-                          : Colors.white,
-                      onPressed: ready && painting
-                          ? () => onTool(ScreenShareAnnotationTool.pen)
-                          : null,
-                      icon: const Icon(Icons.gesture),
-                    ),
-                    IconButton(
-                      tooltip: chinese ? '激光笔' : 'Laser',
-                      color: tool == ScreenShareAnnotationTool.laser
-                          ? Colors.amber
-                          : Colors.white,
-                      onPressed: ready && painting
-                          ? () => onTool(ScreenShareAnnotationTool.laser)
-                          : null,
-                      icon: const Icon(Icons.highlight_alt),
-                    ),
-                    IconButton(
-                      tooltip: chinese ? '撤销' : 'Undo',
-                      color: Colors.white,
-                      onPressed: ready && painting ? session.undo : null,
-                      icon: const Icon(Icons.undo),
-                    ),
-                    IconButton(
-                      tooltip: chinese ? '清空' : 'Clear',
-                      color: Colors.white,
-                      onPressed: ready && painting ? session.clear : null,
-                      icon: const Icon(Icons.delete_outline),
-                    ),
-                  ],
-                ),
-                if (painting)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final entry in ScreenShareAnnotationColor.values)
-                        IconButton(
-                          tooltip: _colorLabel(entry, chinese),
-                          onPressed: ready ? () => onColor(entry) : null,
-                          icon: Icon(
-                            entry == color
-                                ? Icons.circle
-                                : Icons.circle_outlined,
-                            color: _swatch(entry),
-                          ),
-                        ),
-                    ],
-                  ),
-                if (!ready)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-                    child: Text(
-                      chinese ? '标注通道未就绪' : 'Annotation channel is not ready',
-                      style: const TextStyle(color: Colors.white, fontSize: 12),
-                    ),
-                  )
-                else if (session.remoteDisplayReady == false)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-                    child: Text(
-                      chinese
-                          ? '对方看不见标记'
-                          : 'The other device cannot show marks',
-                      style: const TextStyle(color: Colors.white, fontSize: 12),
-                    ),
-                  ),
+                _toolRow(chinese: chinese, ready: ready),
+                if (painting) _colorRow(chinese: chinese, ready: ready),
+                _statusLine(chinese: chinese, ready: ready),
               ],
             ),
           ),
         );
       },
+    );
+  }
+
+  Widget _toolRow({required bool chinese, required bool ready}) {
+    final canUseTool = ready && painting;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: chinese ? '标注' : 'Annotate',
+          color: painting ? Colors.amber : Colors.white,
+          onPressed: ready ? () => onPainting(!painting) : null,
+          icon: const Icon(Icons.edit_outlined),
+        ),
+        IconButton(
+          tooltip: chinese ? '画笔' : 'Pen',
+          color: tool == ScreenShareAnnotationTool.pen
+              ? Colors.amber
+              : Colors.white,
+          onPressed: canUseTool
+              ? () => onTool(ScreenShareAnnotationTool.pen)
+              : null,
+          icon: const Icon(Icons.gesture),
+        ),
+        IconButton(
+          tooltip: chinese ? '激光笔' : 'Laser',
+          color: tool == ScreenShareAnnotationTool.laser
+              ? Colors.amber
+              : Colors.white,
+          onPressed: canUseTool
+              ? () => onTool(ScreenShareAnnotationTool.laser)
+              : null,
+          icon: const Icon(Icons.highlight_alt),
+        ),
+        IconButton(
+          tooltip: chinese ? '撤销' : 'Undo',
+          color: Colors.white,
+          onPressed: canUseTool ? session.undo : null,
+          icon: const Icon(Icons.undo),
+        ),
+        IconButton(
+          tooltip: chinese ? '清空' : 'Clear',
+          color: Colors.white,
+          onPressed: canUseTool ? session.clear : null,
+          icon: const Icon(Icons.delete_outline),
+        ),
+      ],
+    );
+  }
+
+  Widget _colorRow({required bool chinese, required bool ready}) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final entry in ScreenShareAnnotationColor.values)
+          IconButton(
+            tooltip: _colorLabel(entry, chinese),
+            onPressed: ready ? () => onColor(entry) : null,
+            icon: Icon(
+              entry == color ? Icons.circle : Icons.circle_outlined,
+              color: _swatch(entry),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _statusLine({required bool chinese, required bool ready}) {
+    final message = !ready
+        ? (chinese ? '标注通道未就绪' : 'Annotation channel is not ready')
+        : session.remoteDisplayReady == false
+        ? (chinese ? '对方看不见标记' : 'The other device cannot show marks')
+        : null;
+    if (message == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+      child: Text(
+        message,
+        style: const TextStyle(color: Colors.white, fontSize: 12),
+      ),
     );
   }
 }

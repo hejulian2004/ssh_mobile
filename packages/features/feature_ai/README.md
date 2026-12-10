@@ -1,4 +1,4 @@
-最新更新时间：2026-08-24
+最新更新时间：2026-12-06
 
 # feature_ai
 
@@ -43,9 +43,16 @@ flutter test
 - 职责：提供 AI chat、Agent、Skills、LLM provider/runtime、工具编排和 `ai.db`。
 - 不负责：SSH、SFTP、RAG、MCP、WebView、日志或设置的具体 App 实现。
 - Public API：`package:feature_ai/feature_ai.dart` 及分类公共出口；不得引用 `src/`。
-- 依赖：`app_core`、`app_ui`、`connection_core`、`feature_playbook`、`ssh_core`、
+- 依赖：`ai_agent_core`、`app_core`、`app_ui`、`connection_core`、`feature_playbook`、`ssh_core`、
   Flutter/Provider、Drift 和 AI 直接插件。
 - 数据库：`AiModule` 独占 `ai.db`，正文/trace/metrics 等敏感字段写入前加密。
+- 历史面板通过 `AiStoragePort` 读取会话摘要，按 ID 加载会话正文。正文搜索
+  按批读取并解密正文和上下文列，查询结束后仅保留命中的 ID。
+- 多智能体协作通过 `MultiAgentRunRequest` 进入 `MultiAgentCoordinatorAdapter.run`。
+  策略、模型回调和语言/提示词/取消上下文分开携带，空提示词字段保留内置角色提示词。
+- AI 连接设置的部分写入使用 `AiConnectionSettingsUpdate`。未提供的分区不写；
+  分区内的 null 保留原值。助手模型和审核模型用空字符串清除。凭据只在
+  `AiCredentialUpdate` 中替换，并用 `clearApiKey` / `clearQuarkApiKey` 显式清除。
 - 生命周期与资源 Owner：Module 负责数据库/Repository 并阻止初始化迟到复活；Route
   Scope 负责 AI 页面 ViewModel、生成取消/收敛屏障、Stream、Timer 和 Controller；
   AppRuntime 负责注入的 App Ports。

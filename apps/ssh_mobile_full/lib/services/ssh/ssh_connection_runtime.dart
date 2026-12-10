@@ -1,5 +1,73 @@
 part of '../ssh_service.dart';
 
+final class _LocalSessionIdentity {
+  const _LocalSessionIdentity({
+    required this.session,
+    required this.config,
+    required this.launchMode,
+  });
+
+  final SshSession session;
+  final ConnectionConfig config;
+  final TerminalLaunchMode launchMode;
+}
+
+final class _LocalSessionSecrets {
+  const _LocalSessionSecrets({
+    required this.credentials,
+    this.onUnknownHostKey,
+  });
+
+  final SshCredentials credentials;
+  final SshHostKeyConfirmation? onUnknownHostKey;
+}
+
+final class _LocalSessionRoute {
+  const _LocalSessionRoute({this.peerId, this.traceId, this.validateTarget});
+
+  final String? peerId;
+  final String? traceId;
+  final Future<void> Function(ConnectionConfig? authenticatedConfig)?
+  validateTarget;
+}
+
+final class _LocalSessionConnectRequest {
+  const _LocalSessionConnectRequest({
+    required this.identity,
+    required this.secrets,
+    required this.route,
+  });
+
+  final _LocalSessionIdentity identity;
+  final _LocalSessionSecrets secrets;
+  final _LocalSessionRoute route;
+}
+
+final class _HostKeyTransport {
+  const _HostKeyTransport({this.peerId, this.traceId, this.validateTarget});
+
+  final String? peerId;
+  final String? traceId;
+  final Future<void> Function(ConnectionConfig? authenticatedConfig)?
+  validateTarget;
+}
+
+final class _BackgroundHostKeyCheck {
+  const _BackgroundHostKeyCheck({
+    required this.config,
+    required this.credentials,
+    required this.route,
+    this.onUnknownHostKey,
+  });
+
+  final ConnectionConfig config;
+  final SshCredentials credentials;
+  final _HostKeyTransport route;
+  final SshHostKeyConfirmation? onUnknownHostKey;
+}
+
+enum _LocalReconnectStep { retry, stop }
+
 extension _SshConnectionRuntime on SshService {
   Future<RemoteCommandResult> _runOneShotCommandForTarget({
     required ConnectionRuntimeTarget target,
@@ -39,23 +107,17 @@ extension _SshConnectionRuntime on SshService {
 
   /// Mobile background isolates cannot ask the user to trust an unknown host
   /// key, so the UI isolate performs the first TOFU check before handoff.
-  Future<void> _verifyHostKeyBeforeBackground({
-    required ConnectionConfig config,
-    required SshCredentials credentials,
-    required SshHostKeyConfirmation? onUnknownHostKey,
-    String? peerId,
-    String? traceId,
-    Future<void> Function(ConnectionConfig? authenticatedConfig)?
-    validateTarget,
-  }) async {
+  Future<void> _verifyHostKeyBeforeBackground(
+    _BackgroundHostKeyCheck check,
+  ) async {
     final client = await _clientFactory.connectClient(
-      config,
-      credentials: credentials,
+      check.config,
+      credentials: check.credentials,
       timeout: const Duration(seconds: 12),
-      onUnknownHostKey: onUnknownHostKey,
-      peerId: peerId,
-      traceId: traceId,
-      validateTarget: validateTarget,
+      onUnknownHostKey: check.onUnknownHostKey,
+      peerId: check.route.peerId,
+      traceId: check.route.traceId,
+      validateTarget: check.route.validateTarget,
     );
     try {
       await client.ping().timeout(const Duration(seconds: 8));
@@ -68,17 +130,15 @@ extension _SshConnectionRuntime on SshService {
   /// 如果使用 tmux 模式则发送 attach 命令 -> 启动 keep-alive 心跳。
   ///
   /// 三种监听流：stdout（数据输出）、stderr（错误输出）、keepAlive（保活探测）
-  Future<void> _connectLocalSession({
-    required SshSession session,
-    required ConnectionConfig config,
-    required SshCredentials credentials,
-    required TerminalLaunchMode launchMode,
-    SshHostKeyConfirmation? onUnknownHostKey,
-    String? peerId,
-    String? traceId,
-    Future<void> Function(ConnectionConfig? authenticatedConfig)?
-    validateTarget,
-  }) async {
+  Future<void> _connectLocalSession(_LocalSessionConnectRequest request) async {
+    final session = request.identity.session;
+    final config = request.identity.config;
+    final launchMode = request.identity.launchMode;
+    final credentials = request.secrets.credentials;
+    final onUnknownHostKey = request.secrets.onUnknownHostKey;
+    final peerId = request.route.peerId;
+    final traceId = request.route.traceId;
+    final validateTarget = request.route.validateTarget;
     final connectToken = _localConnectGate.begin(session.id);
     final owner = SshConnectionAttemptOwner();
     try {
@@ -238,79 +298,93 @@ extension _SshConnectionRuntime on SshService {
     session.state = SshConnectionState.connecting;
     _notifySessionMetadataChanged();
 
-    for (var i = 1; i <= 5; i++) {
-      if (_shutdownRequested ||
-          !_sessions.containsKey(sessionId) ||
-          _closingSessionIds.contains(sessionId)) {
-        return;
-      }
-      try {
-        AppLogService.instance.info(
-          'Reconnecting local SSH session',
-          details: 'sessionId=$sessionId attempt=$i',
-        );
-        final binding =
-            _sessionTargetBindings[sessionId] ??
-            _captureConnectionTargetBinding(session.connectionId);
-        if (binding == null) return;
-        final target = await RemoteTargetScope.resolveBinding(
-          binding,
-          connectionRepository: _connectionRepository,
-          credentialRepository: _credentialRepository,
-        );
-        if (_shutdownRequested ||
-            _closingSessionIds.contains(sessionId) ||
-            !identical(_sessions[sessionId], session)) {
-          return;
-        }
-        if (target == null) {
-          session.state = SshConnectionState.error;
-          session.errorMessage =
-              'Saved connection target changed; reconnect stopped.';
-          _notifySessionMetadataChanged();
-          return;
-        }
-        _sessionTargetBindings[sessionId] = binding;
-        final config = target.config;
-        final credentials = SshCredentials(
-          password: target.password,
-          privateKey: target.privateKey,
-        );
-        final launchMode = _effectiveLaunchMode(config);
-        await _connectLocalSession(
-          session: session,
-          config: config,
-          credentials: credentials,
-          launchMode: launchMode,
-          traceId: _telemetryTraceIds[session.id],
-        );
-        return;
-      } on _SshServiceClosing {
-        // 显式 connect、disconnect 或 shutdown 已取得该 session 的新 generation；
-        // 旧 reconnect 不得继续退避后再次覆盖新 runtime。
-        return;
-      } catch (e) {
-        if (_shutdownRequested) return;
-        AppLogService.instance.error(
-          'Reconnect attempt failed',
-          error: e,
-          details: 'sessionId=$sessionId attempt=$i',
-        );
-        final delay =
-            _reconnectDelayOverride?.call(i) ??
-            Duration(seconds: min(30, pow(2, i).toInt()));
-        await Future.any<void>(<Future<void>>[
-          Future<void>.delayed(delay),
-          _shutdownSignal.future,
-        ]);
-        if (_shutdownRequested) return;
-      }
+    for (var attempt = 1; attempt <= 5; attempt++) {
+      final step = await _attemptLocalReconnect(session, attempt);
+      if (step == _LocalReconnectStep.stop) return;
     }
 
     if (!_shutdownRequested && _sessions.containsKey(sessionId)) {
       session.state = SshConnectionState.error;
       session.errorMessage = 'Reconnect failed after 5 attempts';
       _notifySessionMetadataChanged();
+    }
+  }
+
+  Future<_LocalReconnectStep> _attemptLocalReconnect(
+    SshSession session,
+    int attempt,
+  ) async {
+    final sessionId = session.id;
+    if (_shutdownRequested ||
+        !_sessions.containsKey(sessionId) ||
+        _closingSessionIds.contains(sessionId)) {
+      return _LocalReconnectStep.stop;
+    }
+    try {
+      AppLogService.instance.info(
+        'Reconnecting local SSH session',
+        details: 'sessionId=$sessionId attempt=$attempt',
+      );
+      final binding =
+          _sessionTargetBindings[sessionId] ??
+          _captureConnectionTargetBinding(session.connectionId);
+      if (binding == null) return _LocalReconnectStep.stop;
+      final target = await RemoteTargetScope.resolveBinding(
+        binding,
+        connectionRepository: _connectionRepository,
+        credentialRepository: _credentialRepository,
+      );
+      if (_shutdownRequested ||
+          _closingSessionIds.contains(sessionId) ||
+          !identical(_sessions[sessionId], session)) {
+        return _LocalReconnectStep.stop;
+      }
+      if (target == null) {
+        session.state = SshConnectionState.error;
+        session.errorMessage =
+            'Saved connection target changed; reconnect stopped.';
+        _notifySessionMetadataChanged();
+        return _LocalReconnectStep.stop;
+      }
+      _sessionTargetBindings[sessionId] = binding;
+      final config = target.config;
+      await _connectLocalSession(
+        _LocalSessionConnectRequest(
+          identity: _LocalSessionIdentity(
+            session: session,
+            config: config,
+            launchMode: _effectiveLaunchMode(config),
+          ),
+          secrets: _LocalSessionSecrets(
+            credentials: SshCredentials(
+              password: target.password,
+              privateKey: target.privateKey,
+            ),
+          ),
+          route: _LocalSessionRoute(traceId: _telemetryTraceIds[session.id]),
+        ),
+      );
+      return _LocalReconnectStep.stop;
+    } on _SshServiceClosing {
+      // 显式 connect、disconnect 或 shutdown 已取得该 session 的新 generation；
+      // 旧 reconnect 不得继续退避后再次覆盖新 runtime。
+      return _LocalReconnectStep.stop;
+    } catch (e) {
+      if (_shutdownRequested) return _LocalReconnectStep.stop;
+      AppLogService.instance.error(
+        'Reconnect attempt failed',
+        error: e,
+        details: 'sessionId=$sessionId attempt=$attempt',
+      );
+      final delay =
+          _reconnectDelayOverride?.call(attempt) ??
+          Duration(seconds: min(30, pow(2, attempt).toInt()));
+      await Future.any<void>(<Future<void>>[
+        Future<void>.delayed(delay),
+        _shutdownSignal.future,
+      ]);
+      if (_shutdownRequested) return _LocalReconnectStep.stop;
+      return _LocalReconnectStep.retry;
     }
   }
 

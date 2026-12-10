@@ -206,19 +206,31 @@ ui.Size boundedLanPreviewPixelSize(
   );
 }
 
+/// Colors interpolated into the sandboxed preview document.
+final class LanPreviewPalette {
+  const LanPreviewPalette({
+    required this.background,
+    required this.foreground,
+    required this.link,
+    required this.codeBackground,
+  });
+
+  final ui.Color background;
+  final ui.Color foreground;
+  final ui.Color link;
+  final ui.Color codeBackground;
+}
+
 String buildLanPreviewSandboxedHtml(
   String rawHtml, {
   required ui.Brightness brightness,
-  required ui.Color backgroundColor,
-  required ui.Color foregroundColor,
-  required ui.Color linkColor,
-  required ui.Color codeBackgroundColor,
+  required LanPreviewPalette palette,
 }) {
   final colorScheme = brightness == ui.Brightness.dark ? 'dark' : 'light';
-  final background = _cssColor(backgroundColor);
-  final foreground = _cssColor(foregroundColor);
-  final link = _cssColor(linkColor);
-  final codeBackground = _cssColor(codeBackgroundColor);
+  final background = _cssColor(palette.background);
+  final foreground = _cssColor(palette.foreground);
+  final link = _cssColor(palette.link);
+  final codeBackground = _cssColor(palette.codeBackground);
   return '''
 <!doctype html>
 <html>

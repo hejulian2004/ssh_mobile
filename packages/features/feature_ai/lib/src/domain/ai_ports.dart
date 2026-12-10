@@ -9,9 +9,11 @@ import 'package:feature_playbook/feature_playbook.dart';
 import 'package:flutter/foundation.dart';
 import 'package:ssh_core/ssh_core.dart' as ssh_core;
 
+import 'ai_connection_settings_update.dart';
 import 'ai_models.dart';
 import 'ai_webview_models.dart';
-import '../llm/provider/llm_api_format.dart';
+
+export 'ai_connection_settings_update.dart';
 
 /// AI 运行时读取和修改聊天、技能、模型设置及应用备份所需的存储能力。
 abstract interface class AiStoragePort {
@@ -20,6 +22,12 @@ abstract interface class AiStoragePort {
   ConnectionConfig? getConnection(String id);
 
   Future<List<AiChatRecord>> loadAiChats();
+  Future<List<AiChatRecord>> loadAiChatSummaries();
+  Future<AiChatRecord?> loadAiChat(String id);
+  Future<Set<String>> searchAiChatHistory(
+    String query, {
+    required bool Function() isCurrent,
+  });
 
   Future<void> saveAiChat(AiChatRecord chat);
 
@@ -57,44 +65,8 @@ abstract interface class AiStoragePort {
 
   Future<void> saveAiConnectionSettings(AiConnectionSettings settings);
 
-  /// 兼容工具侧的增量更新；App Shell 负责合并并持久化完整设置。
-  Future<void> saveAiConnectionSettingsLegacy({
-    required String baseUrl,
-    required String model,
-    String? helperModel,
-    String? auditModel,
-    String? modelFallbackPolicy,
-    int? contextWindowTokens,
-    int? timeoutSeconds,
-    bool? deepSeekThinkingEnabled,
-    String? deepSeekReasoningEffort,
-    String? openAiReasoningEffort,
-    bool? webSearchEnabled,
-    int? webSearchMaxResults,
-    String? webSearchEngine,
-    bool? multiAgentEnabled,
-    int? multiAgentMaxAgents,
-    bool? postToolReviewEnabled,
-    int? toolCallBudget,
-    String? agentLoopMode,
-    int? maxImageSizeBytes,
-    int? maxFileSizeBytes,
-    String? apiKey,
-    String? selectedApiKeyId,
-    bool clearApiKey = false,
-    String? quarkSearchEndpoint,
-    String? quarkApiKey,
-    bool clearQuarkApiKey = false,
-    bool? useCustomPrompts,
-    String? customSystemPrompt,
-    String? customPlannerPrompt,
-    String? customOperatorPrompt,
-    String? customExplorePrompt,
-    String? customReviewerPrompt,
-    String? customSummarizerPrompt,
-    String? customCoordinatorPrompt,
-    LlmApiFormat? apiFormat,
-  });
+  /// 按 [AiConnectionSettingsUpdate] 合并并持久化设置。省略的分区保持原值。
+  Future<void> applyAiConnectionSettings(AiConnectionSettingsUpdate update);
 
   Future<AiRuntimeConnectionSnapshot> loadAiRuntimeConnectionSnapshot();
 
@@ -462,6 +434,62 @@ abstract interface class AiMonitoringPort implements MonitoringCapability {
   );
 }
 
+/// 闹钟的三种触发时间。绝对时间、秒延迟和分钟延迟语义不同，不能合并。
+final class ClientSystemAlarmSchedule {
+  const ClientSystemAlarmSchedule({
+    this.triggerAt,
+    this.delaySeconds,
+    this.delayMinutes,
+  });
+
+  final String? triggerAt;
+  final int? delaySeconds;
+  final int? delayMinutes;
+}
+
+/// 客户端闹钟请求。文案和系统闹钟开关与触发时间分开传递。
+///
+/// [useSystemAlarm] 默认开启，与 App 适配器和服务原来的默认值一致。
+final class ClientSystemAlarmRequest {
+  const ClientSystemAlarmRequest({
+    this.schedule = const ClientSystemAlarmSchedule(),
+    this.label,
+    this.useSystemAlarm = true,
+  });
+
+  final ClientSystemAlarmSchedule schedule;
+  final String? label;
+  final bool useSystemAlarm;
+}
+
+/// 服务端元数据更新时已经批准的目标、当前配置和候选配置。
+///
+/// 连接标识不在这里。目标绑定、当前指纹和候选配置各自保留。
+final class ServerMetadataApproval {
+  const ServerMetadataApproval({
+    this.approvedTarget,
+    this.approvedCurrent,
+    this.approvedCandidate,
+  });
+
+  final ssh_core.SshTargetBinding? approvedTarget;
+  final ConnectionConfig? approvedCurrent;
+  final ConnectionConfig? approvedCandidate;
+}
+
+/// 服务端目录元数据更新请求。
+final class ServerMetadataUpdateRequest {
+  const ServerMetadataUpdateRequest({
+    required this.connectionId,
+    required this.changes,
+    this.approval = const ServerMetadataApproval(),
+  });
+
+  final String connectionId;
+  final Map<String, dynamic> changes;
+  final ServerMetadataApproval approval;
+}
+
 /// 本地客户端系统工具 Port。
 abstract interface class AiClientSystemPort {
   Map<String, dynamic> getClientTime();
@@ -478,13 +506,7 @@ abstract interface class AiClientSystemPort {
 
   Future<Map<String, dynamic>> setClipboard(String text);
 
-  Future<Map<String, dynamic>> setAlarm({
-    String? triggerAt,
-    int? delaySeconds,
-    int? delayMinutes,
-    String? label,
-    bool useSystemAlarm,
-  });
+  Future<Map<String, dynamic>> setAlarm(ClientSystemAlarmRequest request);
 
   Future<Map<String, dynamic>> listAlarms();
 
@@ -627,13 +649,9 @@ abstract interface class AiServerCatalogPort {
     Map<String, dynamic> changes,
   );
 
-  Future<Map<String, dynamic>> updateServerMetadata({
-    required String connectionId,
-    required Map<String, dynamic> changes,
-    ssh_core.SshTargetBinding? approvedTarget,
-    ConnectionConfig? approvedCurrent,
-    ConnectionConfig? approvedCandidate,
-  });
+  Future<Map<String, dynamic>> updateServerMetadata(
+    ServerMetadataUpdateRequest request,
+  );
 
   Future<Map<String, dynamic>> deleteServer(String connectionId);
 

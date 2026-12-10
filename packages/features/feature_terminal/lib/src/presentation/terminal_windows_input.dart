@@ -39,6 +39,8 @@ final _windowsForwardedTerminalKeys = <LogicalKeyboardKey, TerminalKey>{
   LogicalKeyboardKey.keyZ: TerminalKey.keyZ,
 };
 
+typedef _TerminalKeyModifiers = ({bool ctrl, bool alt, bool shift});
+
 extension _TerminalWindowsInput on _TerminalScreenState {
   Widget _buildWindowsCommandInput(
     BuildContext context,
@@ -66,8 +68,8 @@ extension _TerminalWindowsInput on _TerminalScreenState {
                   constraints.maxWidth < 520 ||
                   MediaQuery.textScalerOf(context).scale(1) > 1.4;
               final editor = Focus(
-                onKeyEvent: (node, event) =>
-                    _handleWindowsCommandInputKeyEvent(node, event, viewModel),
+                onKeyEvent: (_, event) =>
+                    _handleWindowsCommandInputKeyEvent(event, viewModel),
                 child: TextField(
                   key: const ValueKey('terminal-command-input'),
                   controller: viewModel.commandInputController,
@@ -201,7 +203,6 @@ extension _TerminalWindowsInput on _TerminalScreenState {
   }
 
   KeyEventResult _handleWindowsCommandInputKeyEvent(
-    FocusNode focusNode,
     KeyEvent event,
     TerminalSessionViewModel viewModel,
   ) {
@@ -210,85 +211,110 @@ extension _TerminalWindowsInput on _TerminalScreenState {
     }
     final keyboard = HardwareKeyboard.instance;
     final value = viewModel.commandInputController.value;
-    final control = keyboard.isControlPressed;
-    final alt = keyboard.isAltPressed;
+    final modifiers = (
+      ctrl: keyboard.isControlPressed,
+      alt: keyboard.isAltPressed,
+      shift: keyboard.isShiftPressed,
+    );
     final meta = keyboard.isMetaPressed;
-    final hasSelection =
-        value.selection.isValid && !value.selection.isCollapsed;
+    final key = event.logicalKey;
 
-    if (event.logicalKey == LogicalKeyboardKey.keyC &&
-        control &&
-        !alt &&
+    // Ctrl+C can cancel a pending composition. Other keys let the IME finish.
+    if (key == LogicalKeyboardKey.keyC &&
+        modifiers.ctrl &&
+        !modifiers.alt &&
         !meta) {
-      if (hasSelection) return KeyEventResult.ignored;
-      final selectedText = viewModel.getSelectedText();
-      if (selectedText.isNotEmpty) {
-        unawaited(Clipboard.setData(ClipboardData(text: selectedText)));
-        return KeyEventResult.handled;
-      }
-      if (value.text.isNotEmpty) viewModel.clearCommandInput();
-      return _sendTerminalKey(viewModel, TerminalKey.keyC, ctrl: true);
+      return _handleCopyOrInterrupt(viewModel, value);
     }
     if (!value.composing.isCollapsed) return KeyEventResult.ignored;
 
-    if (event.logicalKey == LogicalKeyboardKey.enter ||
-        event.logicalKey == LogicalKeyboardKey.numpadEnter) {
-      if (keyboard.isShiftPressed) {
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      if (modifiers.shift) {
         viewModel.insertCommandInputText('\n');
       } else {
         _sendWindowsCommandInput(viewModel);
       }
       return KeyEventResult.handled;
     }
-    if (!control && !alt && !meta) {
-      if (event.logicalKey == LogicalKeyboardKey.arrowUp &&
-          _caretIsOnFirstCommandLine(value)) {
-        if (viewModel.showPreviousCommandInput()) {
-          return KeyEventResult.handled;
-        }
-        if (value.text.isEmpty) {
-          return _sendTerminalKey(viewModel, TerminalKey.arrowUp);
-        }
-      }
-      if (event.logicalKey == LogicalKeyboardKey.arrowDown &&
-          _caretIsOnLastCommandLine(value)) {
-        if (viewModel.showNextCommandInput()) {
-          return KeyEventResult.handled;
-        }
-        if (value.text.isEmpty) {
-          return _sendTerminalKey(viewModel, TerminalKey.arrowDown);
-        }
-      }
-      if (event.logicalKey == LogicalKeyboardKey.tab) {
+    if (!modifiers.ctrl && !modifiers.alt && !meta) {
+      final result = _handleUnmodifiedInput(key, viewModel, value);
+      if (result != null) return result;
+    }
+
+    return _forwardWindowsTerminalKey(key, viewModel, value, modifiers);
+  }
+
+  KeyEventResult _handleCopyOrInterrupt(
+    TerminalSessionViewModel viewModel,
+    TextEditingValue value,
+  ) {
+    if (value.selection.isValid && !value.selection.isCollapsed) {
+      return KeyEventResult.ignored;
+    }
+    final selectedText = viewModel.getSelectedText();
+    if (selectedText.isNotEmpty) {
+      unawaited(Clipboard.setData(ClipboardData(text: selectedText)));
+      return KeyEventResult.handled;
+    }
+    if (value.text.isNotEmpty) viewModel.clearCommandInput();
+    return _sendTerminalKey(viewModel, TerminalKey.keyC, (
+      ctrl: true,
+      alt: false,
+      shift: false,
+    ));
+  }
+
+  KeyEventResult? _handleUnmodifiedInput(
+    LogicalKeyboardKey key,
+    TerminalSessionViewModel viewModel,
+    TextEditingValue value,
+  ) {
+    switch (key) {
+      case LogicalKeyboardKey.arrowUp:
+        if (!_caretIsOnFirstCommandLine(value)) return null;
+        if (viewModel.showPreviousCommandInput()) return KeyEventResult.handled;
+        return value.text.isEmpty
+            ? _sendTerminalKey(viewModel, TerminalKey.arrowUp)
+            : null;
+      case LogicalKeyboardKey.arrowDown:
+        if (!_caretIsOnLastCommandLine(value)) return null;
+        if (viewModel.showNextCommandInput()) return KeyEventResult.handled;
+        return value.text.isEmpty
+            ? _sendTerminalKey(viewModel, TerminalKey.arrowDown)
+            : null;
+      case LogicalKeyboardKey.tab:
         if (value.text.isEmpty) {
           return _sendTerminalKey(viewModel, TerminalKey.tab);
         }
         viewModel.insertCommandInputText('\t');
         return KeyEventResult.handled;
-      }
-      if (event.logicalKey == LogicalKeyboardKey.escape) {
-        if (value.text.isNotEmpty) {
-          viewModel.clearCommandInput();
-          return KeyEventResult.handled;
+      case LogicalKeyboardKey.escape:
+        if (value.text.isEmpty) {
+          return _sendTerminalKey(viewModel, TerminalKey.escape);
         }
-        return _sendTerminalKey(viewModel, TerminalKey.escape);
-      }
+        viewModel.clearCommandInput();
+        return KeyEventResult.handled;
+      default:
+        return null;
     }
+  }
 
-    final terminalKey = _windowsForwardedTerminalKeys[event.logicalKey];
-    final keyId = event.logicalKey.keyId;
+  KeyEventResult _forwardWindowsTerminalKey(
+    LogicalKeyboardKey key,
+    TerminalSessionViewModel viewModel,
+    TextEditingValue value,
+    _TerminalKeyModifiers modifiers,
+  ) {
+    final terminalKey = _windowsForwardedTerminalKeys[key];
+    if (terminalKey == null) return KeyEventResult.ignored;
+
     final isFunctionKey =
-        keyId >= LogicalKeyboardKey.f1.keyId &&
-        keyId <= LogicalKeyboardKey.f12.keyId;
-    if (terminalKey != null &&
-        (isFunctionKey || (value.text.isEmpty && (control || alt)))) {
-      return _sendTerminalKey(
-        viewModel,
-        terminalKey,
-        ctrl: control,
-        alt: alt,
-        shift: keyboard.isShiftPressed,
-      );
+        key.keyId >= LogicalKeyboardKey.f1.keyId &&
+        key.keyId <= LogicalKeyboardKey.f12.keyId;
+    if (isFunctionKey ||
+        (value.text.isEmpty && (modifiers.ctrl || modifiers.alt))) {
+      return _sendTerminalKey(viewModel, terminalKey, modifiers);
     }
     return KeyEventResult.ignored;
   }
@@ -312,16 +338,14 @@ extension _TerminalWindowsInput on _TerminalScreenState {
 
   KeyEventResult _sendTerminalKey(
     TerminalSessionViewModel viewModel,
-    TerminalKey key, {
-    bool ctrl = false,
-    bool alt = false,
-    bool shift = false,
-  }) {
+    TerminalKey key, [
+    _TerminalKeyModifiers modifiers = (ctrl: false, alt: false, shift: false),
+  ]) {
     final handled = viewModel.terminal.keyInput(
       key,
-      ctrl: ctrl,
-      alt: alt,
-      shift: shift,
+      ctrl: modifiers.ctrl,
+      alt: modifiers.alt,
+      shift: modifiers.shift,
     );
     return handled ? KeyEventResult.handled : KeyEventResult.ignored;
   }

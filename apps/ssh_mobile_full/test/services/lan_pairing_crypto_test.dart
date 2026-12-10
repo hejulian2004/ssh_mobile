@@ -15,15 +15,23 @@ void main() {
     required String clientContext,
     String handshakeId = 'handshake-id-with-enough-entropy',
   }) => LanPairingCrypto.sessionAssociatedData(
-    clientContext: clientContext,
-    handshakeId: handshakeId,
-    slot: client.slot,
-    salt: client.salt,
-    clientPublicValue: client.publicValue,
-    serverPublicValue: server.publicValue,
-    serverCertFingerprint: serverFingerprint,
-    serverX25519PublicKey: _key(0x33),
-    serverNetworkIdentityPublicKey: _key(0x44),
+    LanPairingSessionRequest(
+      handshake: LanPairingSessionHandshake(
+        clientContext: clientContext,
+        handshakeId: handshakeId,
+        slot: client.slot,
+        salt: client.salt,
+      ),
+      publicValues: LanPairingSessionPublicValues(
+        clientPublicValue: client.publicValue,
+        serverPublicValue: server.publicValue,
+      ),
+      server: LanPairingServerStaticIdentity(
+        certificateFingerprint: serverFingerprint,
+        x25519PublicKey: _key(0x33),
+        networkIdentityPublicKey: _key(0x44),
+      ),
+    ),
   );
 
   test('SRP peers derive the same session and confirmation keys', () {
@@ -176,19 +184,27 @@ void main() {
 }
 
 String _clientContext() => LanPairingCrypto.clientContext(
-  senderDeviceId: 'client-device',
-  targetDeviceId: 'server-device',
-  nonce: 'nonce-with-enough-entropy',
-  alias: 'Client Device',
-  os: 'test',
-  port: 53317,
-  isInitiator: true,
-  senderCertFingerprint:
-      '1111111111111111111111111111111111111111111111111111111111111111',
-  senderX25519PublicKey: _key(0x11),
-  senderNetworkIdentityPublicKey: _key(0x22),
-  senderInboundAccessTokenHash:
-      'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  LanPairingClientContextRequest(
+    identity: const LanPairingClientIdentity(
+      senderDeviceId: 'client-device',
+      targetDeviceId: 'server-device',
+      nonce: 'nonce-with-enough-entropy',
+      isInitiator: true,
+    ),
+    profile: const LanPairingClientProfile(
+      alias: 'Client Device',
+      os: 'test',
+      port: 53317,
+      senderCertFingerprint:
+          '1111111111111111111111111111111111111111111111111111111111111111',
+    ),
+    senderKeys: LanPairingSenderKeys(
+      x25519PublicKey: _key(0x11),
+      networkIdentityPublicKey: _key(0x22),
+      inboundAccessTokenHash:
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    ),
+  ),
 );
 
 Uint8List _key(int value) => Uint8List.fromList(List<int>.filled(32, value));

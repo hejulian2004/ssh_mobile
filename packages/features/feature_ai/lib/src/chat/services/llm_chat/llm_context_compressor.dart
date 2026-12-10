@@ -4,17 +4,18 @@ part of '../llm_chat_service.dart';
 extension LlmContextCompressor on LlmChatService {
   /// 将除最后一条 user 消息外的历史发给 LLM 做摘要，
   /// 保留服务器名、路径、命令、决策等关键操作信息。
-  Future<List<Map<String, dynamic>>> _compressWorkingMessages({
-    required String baseUrl,
-    required String apiKey,
-    required String model,
-    required List<Map<String, dynamic>> messages,
-    required int contextWindowTokens,
-    required bool deepSeekThinkingEnabled,
-    required String deepSeekReasoningEffort,
-    required String openAiReasoningEffort,
-    LlmCancellationToken? cancellationToken,
-  }) async {
+  Future<List<Map<String, dynamic>>> _compressWorkingMessages(
+    _LlmCompressionRequest request,
+  ) async {
+    final baseUrl = request.endpoint.baseUrl;
+    final apiKey = request.endpoint.apiKey;
+    final model = request.endpoint.model;
+    final messages = request.messages;
+    final contextWindowTokens = request.limit.contextWindowTokens;
+    final deepSeekThinkingEnabled = request.reasoning.deepSeekThinkingEnabled;
+    final deepSeekReasoningEffort = request.reasoning.deepSeekReasoningEffort;
+    final openAiReasoningEffort = request.reasoning.openAiReasoningEffort;
+    final cancellationToken = request.limit.cancellationToken;
     cancellationToken?.throwIfCancelled();
     final lastUserIndex = messages.lastIndexWhere(
       (message) => message['role'] == 'user',

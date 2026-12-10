@@ -139,9 +139,11 @@ extension SshSessionMetadataActions on SshService {
     if (_telemetryTraceIds.containsKey(sessionId)) {
       await _failSessionTelemetry(
         session,
-        'connect',
-        errorCode: _mapMessageErrorCode(message),
-        errorMessage: message,
+        _SessionTelemetryFailure(
+          stage: 'connect',
+          errorCode: _mapMessageErrorCode(message),
+          errorMessage: message,
+        ),
       );
     }
     _notifySessionMetadataChanged();
@@ -229,11 +231,8 @@ extension SshSessionMetadataActions on SshService {
   /// 以失败状态结束 SSH 会话 span，上报 failed 事件并附带注册的错误码。
   Future<void> _failSessionTelemetry(
     SshSession session,
-    String stage, {
-    TelemetryErrorCodeDefinition? errorCode,
-    String? errorMessage,
-    int retryCount = 0,
-  }) async {
+    _SessionTelemetryFailure failure,
+  ) async {
     final client = telemetryClient;
     if (client == null) return;
     final traceId = _telemetryTraceIds.remove(session.id);
@@ -246,9 +245,9 @@ extension SshSessionMetadataActions on SshService {
       client.record(
         event: TelemetryEvents.sshSessionFailed,
         traceId: traceId,
-        errorCode: errorCode,
-        errorMessage: errorMessage,
-        properties: {'stage': stage, 'retry_count': retryCount},
+        errorCode: failure.errorCode,
+        errorMessage: failure.errorMessage,
+        properties: {'stage': failure.stage, 'retry_count': 0},
       ),
     );
   }
@@ -345,4 +344,19 @@ extension SshSessionMetadataActions on SshService {
       BackgroundServiceManager.updateStatus(_notificationSummary());
     }
   }
+}
+
+/// SSH 会话失败遥测。阶段、错误码和错误文本语义不同，不能合并。
+///
+/// 当前调用都没有重试次数，上报的 retry_count 保持 0。
+final class _SessionTelemetryFailure {
+  const _SessionTelemetryFailure({
+    required this.stage,
+    this.errorCode,
+    this.errorMessage,
+  });
+
+  final String stage;
+  final TelemetryErrorCodeDefinition? errorCode;
+  final String? errorMessage;
 }

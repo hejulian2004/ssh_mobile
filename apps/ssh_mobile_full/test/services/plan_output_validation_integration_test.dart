@@ -171,24 +171,7 @@ class FakeMultiAgentCoordinator implements MultiAgentCoordinatorAdapter {
   FakeMultiAgentCoordinator(this.mockResult);
 
   @override
-  Future<MultiAgentRunResult?> run({
-    required List<Map<String, dynamic>> messages,
-    required bool enabled,
-    required int maxAgents,
-    required MultiAgentCompletion complete,
-    required MultiAgentClassificationCompletion classify,
-    void Function()? checkCancelled,
-    AppLanguage language = AppLanguage.zh,
-    String? plannerPrompt,
-    String? operatorPrompt,
-    String? explorePrompt,
-    String? reviewerPrompt,
-    String? summarizerPrompt,
-    String? coordinatorPrompt,
-    bool planMode = false,
-    MultiAgentTrigger trigger = MultiAgentTrigger.preflight,
-    String? postToolContext,
-  }) async {
+  Future<MultiAgentRunResult?> run(MultiAgentRunRequest request) async {
     return mockResult;
   }
 }
@@ -316,10 +299,16 @@ Verification: check port 80.
 
           final chunks = <String>[];
           await for (final chunk in llm.stream(
-            messages: const [
-              {'role': 'user', 'content': 'Pls plan restart'},
-            ],
-            planMode: true,
+            LlmChatStreamRequest(
+              turn: LlmChatTurnRequest(
+                prompt: LlmChatPrompt(
+                  messages: const [
+                    {'role': 'user', 'content': 'Pls plan restart'},
+                  ],
+                ),
+                session: const LlmChatSessionFlags(planMode: true),
+              ),
+            ),
           )) {
             chunks.add(chunk);
           }
@@ -392,10 +381,16 @@ Proposal:
 
           final chunks = <String>[];
           await for (final chunk in llm.stream(
-            messages: const [
-              {'role': 'user', 'content': 'Pls plan restart'},
-            ],
-            planMode: true,
+            LlmChatStreamRequest(
+              turn: LlmChatTurnRequest(
+                prompt: LlmChatPrompt(
+                  messages: const [
+                    {'role': 'user', 'content': 'Pls plan restart'},
+                  ],
+                ),
+                session: const LlmChatSessionFlags(planMode: true),
+              ),
+            ),
           )) {
             chunks.add(chunk);
           }
@@ -450,10 +445,16 @@ Proposal:
 
           final chunks = <String>[];
           await for (final chunk in llm.stream(
-            messages: const [
-              {'role': 'user', 'content': 'Pls plan restart'},
-            ],
-            planMode: true,
+            LlmChatStreamRequest(
+              turn: LlmChatTurnRequest(
+                prompt: LlmChatPrompt(
+                  messages: const [
+                    {'role': 'user', 'content': 'Pls plan restart'},
+                  ],
+                ),
+                session: const LlmChatSessionFlags(planMode: true),
+              ),
+            ),
           )) {
             chunks.add(chunk);
           }
@@ -482,10 +483,15 @@ Proposal:
 
           final chunks = <String>[];
           await for (final chunk in llm.stream(
-            messages: const [
-              {'role': 'user', 'content': 'Hi'},
-            ],
-            planMode: false,
+            const LlmChatStreamRequest(
+              turn: LlmChatTurnRequest(
+                prompt: LlmChatPrompt(
+                  messages: [
+                    {'role': 'user', 'content': 'Hi'},
+                  ],
+                ),
+              ),
+            ),
           )) {
             chunks.add(chunk);
           }
@@ -529,10 +535,16 @@ Proposal:
 
           final chunks = <String>[];
           await for (final chunk in llm.stream(
-            messages: const [
-              {'role': 'user', 'content': 'Pls plan restart'},
-            ],
-            planMode: true,
+            LlmChatStreamRequest(
+              turn: LlmChatTurnRequest(
+                prompt: LlmChatPrompt(
+                  messages: const [
+                    {'role': 'user', 'content': 'Pls plan restart'},
+                  ],
+                ),
+                session: const LlmChatSessionFlags(planMode: true),
+              ),
+            ),
           )) {
             chunks.add(chunk);
           }
@@ -590,10 +602,16 @@ Proposal:
 
           final chunks = <String>[];
           await for (final chunk in llm.stream(
-            messages: const [
-              {'role': 'user', 'content': 'Pls plan restart'},
-            ],
-            planMode: true,
+            LlmChatStreamRequest(
+              turn: LlmChatTurnRequest(
+                prompt: LlmChatPrompt(
+                  messages: const [
+                    {'role': 'user', 'content': 'Pls plan restart'},
+                  ],
+                ),
+                session: const LlmChatSessionFlags(planMode: true),
+              ),
+            ),
           )) {
             chunks.add(chunk);
           }

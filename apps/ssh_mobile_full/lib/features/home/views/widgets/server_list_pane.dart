@@ -12,6 +12,30 @@ final _kPlaceholderConnections = List.generate(
   ),
 );
 
+final class _ServerCardPresentation {
+  const _ServerCardPresentation({
+    this.index = 0,
+    required this.isGrid,
+    this.isSkeleton = false,
+  });
+
+  final int index;
+  final bool isGrid;
+  final bool isSkeleton;
+}
+
+final class _ServerCardRequest {
+  const _ServerCardRequest({
+    required this.connection,
+    required this.strings,
+    required this.presentation,
+  });
+
+  final ConnectionConfig connection;
+  final AppStrings strings;
+  final _ServerCardPresentation presentation;
+}
+
 class ServerListPane extends StatefulWidget {
   const ServerListPane({super.key});
 
@@ -151,12 +175,15 @@ class _ServerListPaneState extends State<ServerListPane> {
                             ),
                         itemCount: connections.length,
                         itemBuilder: (context, index) => _buildConnectionCard(
-                          context,
-                          connections[index],
-                          strings,
-                          connIndex: index,
-                          isGrid: true,
-                          isSkeleton: isSkeleton,
+                          _ServerCardRequest(
+                            connection: connections[index],
+                            strings: strings,
+                            presentation: _ServerCardPresentation(
+                              index: index,
+                              isGrid: true,
+                              isSkeleton: isSkeleton,
+                            ),
+                          ),
                         ),
                       )
                     : isSkeleton
@@ -169,12 +196,15 @@ class _ServerListPaneState extends State<ServerListPane> {
                         ),
                         itemCount: connections.length,
                         itemBuilder: (context, index) => _buildConnectionCard(
-                          context,
-                          connections[index],
-                          strings,
-                          connIndex: index,
-                          isGrid: false,
-                          isSkeleton: isSkeleton,
+                          _ServerCardRequest(
+                            connection: connections[index],
+                            strings: strings,
+                            presentation: _ServerCardPresentation(
+                              index: index,
+                              isGrid: false,
+                              isSkeleton: isSkeleton,
+                            ),
+                          ),
                         ),
                       )
                     : ReorderableListView.builder(
@@ -190,12 +220,15 @@ class _ServerListPaneState extends State<ServerListPane> {
                         ),
                         itemCount: connections.length,
                         itemBuilder: (context, index) => _buildConnectionCard(
-                          context,
-                          connections[index],
-                          strings,
-                          connIndex: index,
-                          isGrid: false,
-                          isSkeleton: isSkeleton,
+                          _ServerCardRequest(
+                            connection: connections[index],
+                            strings: strings,
+                            presentation: _ServerCardPresentation(
+                              index: index,
+                              isGrid: false,
+                              isSkeleton: isSkeleton,
+                            ),
+                          ),
                         ),
                         onReorderItem: (oldIndex, newIndex) {
                           context
@@ -230,14 +263,12 @@ class _ServerListPaneState extends State<ServerListPane> {
     );
   }
 
-  Widget _buildConnectionCard(
-    BuildContext context,
-    ConnectionConfig conn,
-    AppStrings strings, {
-    int connIndex = 0,
-    required bool isGrid,
-    bool isSkeleton = false,
-  }) {
+  Widget _buildConnectionCard(_ServerCardRequest request) {
+    final conn = request.connection;
+    final strings = request.strings;
+    final connIndex = request.presentation.index;
+    final isGrid = request.presentation.isGrid;
+    final isSkeleton = request.presentation.isSkeleton;
     final windowsExpanded = _expandedConnectionWindowIds.contains(conn.id);
     final isSelected = _selectedServerIds.contains(conn.id);
     return RepaintBoundary(

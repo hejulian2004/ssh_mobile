@@ -1,4 +1,4 @@
-> Last updated: 2026-11-27
+> Last updated: 2026-12-07
 
 # Validation Matrix
 
@@ -37,12 +37,18 @@ Observable behavior follows the test-first procedure in
 [Maintenance Workflow](workflow.md). Documentation-only workflow changes use
 documentation checks, not fabricated Red/Green evidence.
 
+Packages that contain `testWidgets` enable not-disposed leak tracking in
+`test/flutter_test_config.dart` through `leak_tracker_flutter_testing`.
+`flutter test` fails when an instrumented object is created and left undisposed.
+Widget tests await async owner shutdown before the test binding stops pumping.
+The shared widget leak test helper matches known third-party leaks by allocation
+frame and type. The experimental not-GCed check stays off. Packages without
+`testWidgets` do not add a Flutter test config for leak tracking.
+
 ## Repository CI and PR handoff
 
-Local aggregate CI is opt-in: run it only when the user explicitly mentions or
-requests local CI. Otherwise use the owning package's focused format/analyze/
-test gates only when requested or needed for the change. GitHub Actions is the
-authoritative CI for a user-requested PR; its jobs are independent and parallel.
+Host aggregate CI scripts, run from the repository root. When to run them is
+defined by the [CI skill](../../ssh-mobile-ci/SKILL.md).
 
 ```bash
 bash scripts/bash/ci/full_test.sh
@@ -57,17 +63,11 @@ scheduled serially by default; `FULL_TEST_WORKSPACE_SHARDS_PARALLEL=1` runs them
 each shard's package scopes are disjoint and Flutter writes only its own package's
 `.dart_tool`/build paths, so parallel shards share no writable path and hit no file locks.
 
-Use `--no-bootstrap`/`-NoBootstrap` for repeat runs. If an explicit local run
-hits host/toolchain/container/permission/resource limits, retain the `GAP` or
-timeout and stop; it is not PASS. After the minimum preflight, push/open the
-requested PR and start a temporary, exact-commit background watcher (for
-example, `gh run watch <run-id> --exit-status > <temp-log> 2>&1 &`). On failure,
-read `gh run view <run-id> --log-failed`, fix the first actionable cause, run
-permitted focused/static checks, commit/push, and restart the watcher for the new
-SHA. Do not approve or merge automatically; the user decides merging. Changes
-to tests, package membership, structure, CI jobs, generated checks, exclusions,
-timeouts, or environment assumptions require synchronized same-relative `.sh`/
-`.ps1` updates and affected `--only`/`-Only` checks.
+Use `--no-bootstrap`/`-NoBootstrap` for repeat runs. If a local run hits
+host/toolchain/container/permission/resource limits, retain the `GAP` or
+timeout. Changes to tests, package membership, structure, CI jobs, generated
+checks, exclusions, timeouts, or environment assumptions require synchronized
+same-relative `.sh`/`.ps1` updates and affected `--only`/`-Only` checks.
 
 ## Language and owner gates
 

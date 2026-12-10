@@ -1,3 +1,4 @@
+import 'package:feature_ai/feature_ai.dart' as ai;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssh_mobile/services/client_health_advisor.dart';
 import 'package:ssh_mobile/services/client_system_tool_service.dart';
@@ -300,13 +301,9 @@ class _FakeClientSystem implements ClientSystemToolAdapter {
   Future<Map<String, dynamic>> setClipboard(String text) async => const {};
 
   @override
-  Future<Map<String, dynamic>> setAlarm({
-    String? triggerAt,
-    int? delaySeconds,
-    int? delayMinutes,
-    String? label,
-    bool useSystemAlarm = true,
-  }) async => const {};
+  Future<Map<String, dynamic>> setAlarm(
+    ai.ClientSystemAlarmRequest request,
+  ) async => const {};
 
   @override
   Future<Map<String, dynamic>> listAlarms() async => const {};

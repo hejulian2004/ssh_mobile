@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:connection_core/connection_core.dart';
+import 'package:feature_ai/feature_ai.dart' as ai;
 import 'package:feature_monitoring/feature_monitoring.dart';
+import 'package:ssh_core/ssh_core.dart' as ssh_core;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ssh_mobile/services/connection_target_binding.dart';
@@ -154,8 +156,10 @@ void main() {
 
       await expectLater(
         catalog.updateServerMetadata(
-          connectionId: 'one',
-          changes: const <String, dynamic>{'password': 'x'},
+          const ai.ServerMetadataUpdateRequest(
+            connectionId: 'one',
+            changes: <String, dynamic>{'password': 'x'},
+          ),
         ),
         throwsA(isA<StateError>()),
       );
@@ -163,27 +167,39 @@ void main() {
       final target = ConnectionTargetBinding.fromConfig(first);
       await expectLater(
         catalog.updateServerMetadata(
-          connectionId: 'one',
-          changes: const <String, dynamic>{},
-          approvedTarget: ConnectionTargetBinding.fromConfig(
-            first.copyWith(host: 'changed.example.test'),
+          ai.ServerMetadataUpdateRequest(
+            connectionId: 'one',
+            changes: const <String, dynamic>{},
+            approval: ai.ServerMetadataApproval(
+              approvedTarget: ssh_core.SshTargetBinding.fromConfig(
+                first.copyWith(host: 'changed.example.test'),
+              ),
+            ),
           ),
         ),
         throwsA(isA<RemoteTargetScopeException>()),
       );
       await expectLater(
         catalog.updateServerMetadata(
-          connectionId: 'one',
-          changes: const <String, dynamic>{},
-          approvedCurrent: first.copyWith(name: 'stale'),
+          ai.ServerMetadataUpdateRequest(
+            connectionId: 'one',
+            changes: const <String, dynamic>{},
+            approval: ai.ServerMetadataApproval(
+              approvedCurrent: first.copyWith(name: 'stale'),
+            ),
+          ),
         ),
         throwsA(isA<RemoteTargetScopeException>()),
       );
       await expectLater(
         catalog.updateServerMetadata(
-          connectionId: 'one',
-          changes: const <String, dynamic>{},
-          approvedCandidate: first.copyWith(id: 'other'),
+          ai.ServerMetadataUpdateRequest(
+            connectionId: 'one',
+            changes: const <String, dynamic>{},
+            approval: ai.ServerMetadataApproval(
+              approvedCandidate: first.copyWith(id: 'other'),
+            ),
+          ),
         ),
         throwsA(isA<StateError>()),
       );

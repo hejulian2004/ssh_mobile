@@ -91,14 +91,27 @@ NetworkErrorCode lanHttpErrorCode(int statusCode) {
   return NetworkErrorCode.ioError;
 }
 
+/// HTTP 错误响应里已经解码的安全字段。调用方操作单独传入。
+final class LanHttpErrorResponse {
+  const LanHttpErrorResponse({
+    required this.statusCode,
+    required this.body,
+    required this.fallbackMessage,
+    this.peerId,
+  });
+
+  final int statusCode;
+  final Map<String, dynamic> body;
+  final String fallbackMessage;
+  final String? peerId;
+}
+
 /// 将 LAN HTTP JSON 错误转换为带安全诊断的内部异常。
 LanNetworkException lanHttpException({
-  required int statusCode,
-  required Map<String, dynamic> body,
+  required LanHttpErrorResponse response,
   required NetworkOperation operation,
-  String? peerId,
-  required String fallbackMessage,
 }) {
+  final body = response.body;
   final rawCode = body['code'];
   final hasKnownCode =
       rawCode is num &&
@@ -110,7 +123,7 @@ LanNetworkException lanHttpException({
           decodedPeerId.isNotEmpty &&
           decodedPeerId.length <= 128
       ? decodedPeerId
-      : peerId;
+      : response.peerId;
   final decodedMessage = body['message'];
   final safeMessage =
       decodedMessage is String &&
@@ -118,15 +131,15 @@ LanNetworkException lanHttpException({
           decodedMessage.length <= 512 &&
           !decodedMessage.contains(RegExp(r'[\r\n]'))
       ? decodedMessage
-      : fallbackMessage;
+      : response.fallbackMessage;
   return LanNetworkException(
     safeMessage,
     code: hasKnownCode
         ? NetworkErrorCode.fromWire(rawCode.toInt())
-        : lanHttpErrorCode(statusCode),
+        : lanHttpErrorCode(response.statusCode),
     operation: decodedOperation ?? operation,
     peerId: safePeerId,
-    statusCode: statusCode,
+    statusCode: response.statusCode,
   );
 }
 

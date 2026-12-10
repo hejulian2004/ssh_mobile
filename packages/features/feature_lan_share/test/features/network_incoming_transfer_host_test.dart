@@ -18,6 +18,7 @@ void main() {
     required FakeLanShareSettings settings,
     required LanShareLoggerPort logger,
   }) {
+    addTearDown(settings.dispose);
     return MultiProvider(
       providers: [
         ListenableProvider<LanShareSettingsPort>.value(value: settings),
@@ -203,7 +204,7 @@ void main() {
         senderId: 'peer-test',
         fileName: 'test.bin',
         totalBytes: 100,
-        expiresAt: DateTime.now().add(const Duration(milliseconds: 100)),
+        expiresAt: DateTime.now().add(const Duration(minutes: 1)),
         accept: () async {
           acceptCalls++;
           return acceptCompleter.future;
@@ -228,7 +229,7 @@ void main() {
       expect(acceptCalls, 1);
 
       // Advance clock past expiry
-      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(minutes: 2));
 
       // Fail the accept with retryable error
       acceptCompleter.complete(
@@ -263,7 +264,7 @@ void main() {
         senderId: 'peer-test',
         fileName: 'test.bin',
         totalBytes: 100,
-        expiresAt: DateTime.now().add(const Duration(milliseconds: 100)),
+        expiresAt: DateTime.now().add(const Duration(minutes: 1)),
         accept: () async {
           acceptCalls++;
           return acceptCompleter.future;
@@ -288,7 +289,7 @@ void main() {
       expect(acceptCalls, 1);
 
       // Advance clock past expiry
-      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(minutes: 2));
 
       // Sockets succeed despite clock
       acceptCompleter.complete(const LanUiOutcome<void>.success());

@@ -14,6 +14,34 @@ import 'package:feature_rag/feature_rag.dart';
 import '../fakes/rag_test_fakes.dart';
 
 void main() {
+  test('a failed import does not expose uncommitted documents', () async {
+    final directory = await Directory.systemTemp.createTemp('rag-commit-test-');
+    addTearDown(() => directory.delete(recursive: true));
+    final repository = _FailingImportRepository();
+    final service = RagService(
+      repository: repository,
+      settings: FakeRagSettings(),
+      logger: RecordingRagLogger(),
+      cacheStore: RagCacheStore(directoryFactory: () async => directory),
+    );
+    addTearDown(service.close);
+    await service.init();
+
+    final operation = service.addDocument(
+      name: 'notes.txt',
+      bytes: 'One synthetic note'.codeUnits,
+      mimeType: 'text/plain',
+    );
+    final failure = expectLater(operation, throwsStateError);
+    await repository.saving.future;
+    final published = service.documents;
+    repository.fail.complete();
+    await failure;
+
+    expect(published, isEmpty);
+    expect(service.documents, isEmpty);
+    expect(await service.retrieve(RagRetrievalRequest('synthetic')), isEmpty);
+  });
   test('module owns rag database and service lifecycle', () async {
     final cacheDirectory = await Directory.systemTemp.createTemp(
       'rag-module-test-',
@@ -41,13 +69,52 @@ void main() {
     expect(module.state, ModuleState.active);
     expect(module.service.documents.single.id, document.id);
 
-    final results = await module.service.retrieve('kubectl get pods');
+    final results = await module.service.retrieve(
+      RagRetrievalRequest('kubectl get pods'),
+    );
     expect(results, isNotEmpty);
     expect(results.first.documentName, 'ops.txt');
 
+    await module.service.init(force: true);
+    expect(
+      (await module.service.retrieve(
+        RagRetrievalRequest('kubectl'),
+      )).single.documentId,
+      document.id,
+    );
+
+    await expectLater(
+      module.service.addDocument(
+        name: 'empty.pdf',
+        bytes: '%PDF-1.5\n%%EOF'.codeUnits,
+        mimeType: 'application/pdf',
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      (await module.service.retrieve(
+        RagRetrievalRequest('kubectl'),
+      )).single.documentId,
+      document.id,
+    );
+
+    final other = await module.service.addDocument(
+      name: 'other.txt',
+      bytes: 'Synthetic backup documentation.'.codeUnits,
+      mimeType: 'text/plain',
+    );
     await module.service.deleteDocument(document.id);
-    expect(module.service.documents, isEmpty);
-    expect(await module.service.retrieve('kubectl'), isEmpty);
+    expect(module.service.documents.single.id, other.id);
+    expect(
+      await module.service.retrieve(RagRetrievalRequest('kubectl')),
+      isEmpty,
+    );
+    expect(
+      (await module.service.retrieve(
+        RagRetrievalRequest('backup'),
+      )).single.documentId,
+      other.id,
+    );
 
     await module.dispose();
     await module.dispose();
@@ -93,18 +160,21 @@ void main() {
       apiKey: 'test-key',
       mode: RagSearchMode.vector,
     );
+    final logger = RecordingRagLogger();
     final module = RagModule(
       databaseFactory: () => RagDatabase.forTesting(NativeDatabase.memory()),
       cacheStoreFactory: () =>
           RagCacheStore(directoryFactory: () async => cacheDirectory),
-      embeddingClientFactory: ({required apiKey, logger}) => FakeRagEmbedding(),
+      embeddingClientFactory: ({required apiKey, logger}) {
+        if (apiKey == 'fixture-embedding-error') {
+          throw StateError('fixture embedding unavailable');
+        }
+        return FakeRagEmbedding();
+      },
     );
 
     await module.register(
-      ModuleContext.fromMap({
-        RagSettingsPort: settings,
-        RagLoggerPort: RecordingRagLogger(),
-      }),
+      ModuleContext.fromMap({RagSettingsPort: settings, RagLoggerPort: logger}),
     );
     await module.initialize();
     await module.activate();
@@ -120,16 +190,55 @@ void main() {
     );
 
     final vectorResults = await module.service.retrieve(
-      'nginx',
-      searchMode: 'vector',
+      RagRetrievalRequest(
+        'nginx',
+        options: RagRetrievalOptions(searchMode: 'vector'),
+      ),
     );
     expect(vectorResults.first.documentId, nginx.id);
 
     final hybridResults = await module.service.retrieve(
-      'pods',
-      searchMode: 'hybrid',
+      RagRetrievalRequest(
+        'pods',
+        options: RagRetrievalOptions(searchMode: 'hybrid'),
+      ),
     );
     expect(hybridResults.first.documentName, 'pods.txt');
+
+    final scoped = await module.service.retrieve(
+      RagRetrievalRequest(
+        'pods',
+        limit: 1,
+        documentIds: {nginx.id},
+        options: RagRetrievalOptions(searchMode: 'hybrid'),
+      ),
+    );
+    expect(scoped.single.documentId, nginx.id);
+    expect(
+      await module.service.retrieve(
+        RagRetrievalRequest('pods', documentIds: {'missing-document'}),
+      ),
+      isEmpty,
+    );
+    final fallback = await module.service.retrieve(
+      RagRetrievalRequest(
+        'pods',
+        options: RagRetrievalOptions(searchMode: 'vector', aliyunApiKey: ''),
+      ),
+    );
+    expect(fallback.first.documentName, 'pods.txt');
+
+    final afterError = await module.service.retrieve(
+      const RagRetrievalRequest(
+        'pods',
+        options: RagRetrievalOptions(
+          searchMode: 'vector',
+          aliyunApiKey: 'fixture-embedding-error',
+        ),
+      ),
+    );
+    expect(afterError.first.documentName, 'pods.txt');
+    expect(logger.messages, contains('error:RAG retrieval failed'));
 
     await module.dispose();
     settings.dispose();
@@ -175,6 +284,33 @@ void main() {
     settings.dispose();
     await cacheDirectory.delete(recursive: true);
   });
+}
+
+final class _FailingImportRepository implements RagRepository {
+  final saving = Completer<void>();
+  final fail = Completer<void>();
+
+  @override
+  Future<RagRepositorySnapshot> loadSnapshot() async =>
+      const RagRepositorySnapshot(documents: [], index: null, cacheEntries: []);
+
+  @override
+  Future<void> saveState({
+    required List<RagDocumentMetadata> documents,
+    required RagIndexMetadata index,
+    required List<RagCacheMetadata> cacheEntries,
+  }) async {
+    if (documents.isEmpty) return;
+    saving.complete();
+    await fail.future;
+    throw StateError('synthetic persistence failure');
+  }
+
+  @override
+  Future<void> updateCacheEntry(RagCacheMetadata entry) async {}
+
+  @override
+  Future<void> deleteCacheEntry(String documentId) async {}
 }
 
 final class _GatedRagEmbedding implements RagEmbeddingPort {

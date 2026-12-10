@@ -97,9 +97,11 @@ extension LanShareViewModelLifecycle on LanShareViewModel {
           msg.id,
           () => historyDao.updateRecordStatus(
             msg.id,
-            msg.status.toJson(),
-            bytesTransferred: msg.bytesTransferred,
-            localPath: msg.localPath,
+            LanHistoryStatusUpdate(msg.status.toJson()),
+            progress: LanHistoryProgressUpdate(
+              bytesTransferred: msg.bytesTransferred,
+              localPath: msg.localPath,
+            ),
           ),
         ),
         'LAN progress persistence failed',
@@ -285,8 +287,10 @@ extension LanShareViewModelLifecycle on LanShareViewModel {
       recall.messageId,
       () => historyDao.updateRecordStatus(
         recall.messageId,
-        LanTransferStatus.recalled.toJson(),
-        isRecalled: true,
+        LanHistoryStatusUpdate(
+          LanTransferStatus.recalled.toJson(),
+          isRecalled: true,
+        ),
       ),
     );
   }

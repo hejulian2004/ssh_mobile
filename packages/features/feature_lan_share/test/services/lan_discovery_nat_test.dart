@@ -5,10 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   final local = LanDiscoveryService.createUdpPingPayload(
-    deviceId: 'desktop',
-    alias: 'Desktop',
-    os: 'windows',
-    port: 53317,
+    const LanDiscoveryIdentity(
+      deviceId: 'desktop',
+      alias: 'Desktop',
+      os: 'windows',
+      port: 53317,
+    ),
   );
   final packet = <String, Object>{
     'type': 'PING',

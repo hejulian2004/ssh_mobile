@@ -9,6 +9,7 @@ import 'screen_share_route_arguments.dart';
 final class AppScreenShareSessions extends ChangeNotifier {
   AppScreenShareOperation? _current;
   final Map<AppScreenShareOperation, int> _views = {};
+  final Set<Future<void>> _retiring = {};
   bool _closed = false;
   bool _notificationPending = false;
   Future<void>? _closing;
@@ -90,7 +91,12 @@ final class AppScreenShareSessions extends ChangeNotifier {
     if (identical(_current, operation)) _current = null;
     _views.remove(operation);
     operation.removeListener(_changed);
-    unawaited(operation.close().whenComplete(operation.dispose));
+    late final Future<void> retirement;
+    retirement = _closeOperation(
+      operation,
+    ).whenComplete(() => _retiring.remove(retirement));
+    _retiring.add(retirement);
+    unawaited(retirement);
   }
 
   Future<void> close() => _closing ??= _close();
@@ -99,9 +105,20 @@ final class AppScreenShareSessions extends ChangeNotifier {
     final operations = _views.keys.toList();
     _views.clear();
     _current = null;
-    for (final operation in operations) {
-      operation.removeListener(_changed);
+    try {
+      for (final operation in operations) {
+        operation.removeListener(_changed);
+        await _closeOperation(operation);
+      }
+    } finally {
+      await Future.wait(_retiring.toList());
+    }
+  }
+
+  Future<void> _closeOperation(AppScreenShareOperation operation) async {
+    try {
       await operation.close();
+    } finally {
       operation.dispose();
     }
   }

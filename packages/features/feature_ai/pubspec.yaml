@@ -10,6 +10,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  ai_agent_core:
+    path: ../../core/ai_agent_core
   app_core:
     path: ../../core/app_core
   app_ui:
@@ -32,6 +34,7 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  leak_tracker_flutter_testing: 3.0.10
   build_runner: ^2.15.1
   drift_dev: ^2.34.5
   flutter_lints: ^6.0.0

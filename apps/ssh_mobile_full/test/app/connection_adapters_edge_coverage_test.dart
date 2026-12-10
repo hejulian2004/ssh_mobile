@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:connection_core/connection_core.dart';
 import 'package:feature_connection/feature_connection.dart';
 import 'package:feature_monitoring/feature_monitoring.dart' as monitoring;
 import 'package:flutter/material.dart';
@@ -228,7 +227,7 @@ void main() {
       credentialRepository: storage.credentialRepository,
       hostKeyRepository: storage.hostKeyRepository,
       logger: AppLogService.instance,
-      connector: (_, __, ___) async => failing,
+      connector: (_, _, _) async => failing,
     );
     await expectLater(
       failingAdapter.verify(config, password: null, privateKey: null),

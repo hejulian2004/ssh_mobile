@@ -1,5 +1,12 @@
 import 'package:connection_core/connection_core.dart';
 
+/// 连接事务的补偿状态。已保护凭据只携带密文快照租约。
+typedef ConnectionSaveRollbackState = ({
+  ConnectionConfig? config,
+  CredentialPair? credentials,
+  CredentialProtectionSnapshot? protectedSnapshot,
+});
+
 /// 串行提交 Connection 结构、Host Key 和安全凭据，并在失败时逆序补偿。
 ///
 /// 该协调器只编排 Repository 契约，不拥有数据库或 Secure Storage。调用方必须
@@ -18,21 +25,18 @@ final class ConnectionPersistenceCoordinator {
   /// 提交候选状态；任一步失败时恢复调用前的三类持久化状态。
   Future<void> commit({
     required ConnectionConfig stagedConfig,
-    required ConnectionConfig? previousConfig,
-    required String? previousPassword,
-    required String? previousPrivateKey,
-    required bool isEditing,
-    required String? password,
-    required String? privateKey,
-    CredentialProtectionSnapshot? protectedSnapshot,
-    bool Function()? isCredentialAccessCurrent,
+    required CredentialPair credentials,
+    required ConnectionSaveRollbackState rollback,
+    required bool Function() isCredentialAccessCurrent,
   }) async {
+    final previousConfig = rollback.config;
+    final protectedSnapshot = rollback.protectedSnapshot;
     var connectionAttempted = false;
     var hostKeyAttempted = false;
     var credentialsAttempted = false;
     try {
       connectionAttempted = true;
-      if (isEditing) {
+      if (previousConfig != null) {
         await _connectionRepository.updateConnection(stagedConfig);
       } else {
         await _connectionRepository.addConnection(stagedConfig);
@@ -51,16 +55,16 @@ final class ConnectionPersistenceCoordinator {
         await (_credentialRepository as CredentialProtectionRepository)
             .saveProtectedCredentials(
               connectionId: stagedConfig.id,
-              password: password,
-              privateKey: privateKey,
+              password: credentials.password,
+              privateKey: credentials.privateKey,
               expectedRevision: protectedSnapshot.revision,
               isCurrent: isCredentialAccessCurrent,
             );
       } else {
         await _credentialRepository.saveCredentials(
           connectionId: stagedConfig.id,
-          password: password,
-          privateKey: privateKey,
+          password: credentials.password,
+          privateKey: credentials.privateKey,
         );
       }
     } catch (error, stackTrace) {
@@ -73,8 +77,8 @@ final class ConnectionPersistenceCoordinator {
           }
           return _credentialRepository.saveCredentials(
             connectionId: stagedConfig.id,
-            password: previousPassword,
-            privateKey: previousPrivateKey,
+            password: rollback.credentials!.password,
+            privateKey: rollback.credentials!.privateKey,
           );
         });
       }

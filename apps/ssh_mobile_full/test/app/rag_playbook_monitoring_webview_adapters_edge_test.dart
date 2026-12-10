@@ -193,32 +193,40 @@ void main() {
       );
       final first = await monitorSsh.runOneShotCommand(
         connectionId: 'server',
-        command: 'uptime',
-        timeout: const Duration(seconds: 2),
+        request: monitoring.MonitoringSshCommand(
+          command: 'uptime',
+          timeout: const Duration(seconds: 2),
+        ),
       );
       final second = await monitorSsh.runOneShotCommandForBinding(
         binding: binding,
-        command: 'uname',
-        timeout: const Duration(seconds: 2),
+        request: monitoring.MonitoringSshCommand(
+          command: 'uname',
+          timeout: const Duration(seconds: 2),
+        ),
       );
       expect(first.stdout, 'ok');
       expect(second.exitCode, 0);
       final third = await monitorSsh.runOneShotCommand(
         connectionId: 'server',
-        command: 'blocked',
-        timeout: const Duration(seconds: 2),
-        priority: monitoring.MonitoringRequestPriority.low,
+        request: monitoring.MonitoringSshCommand(
+          command: 'blocked',
+          timeout: const Duration(seconds: 2),
+          priority: monitoring.MonitoringRequestPriority.low,
+        ),
       );
       expect(third.stdout, 'ok');
       final prompted = <ssh_core.SshHostKeyPromptRequest>[];
       final callbackResult = await monitorSsh.runOneShotCommand(
         connectionId: 'server',
-        command: 'with-callback',
-        timeout: const Duration(seconds: 2),
-        onUnknownHostKey: (request) {
-          prompted.add(request);
-          return true;
-        },
+        request: monitoring.MonitoringSshCommand(
+          command: 'with-callback',
+          timeout: const Duration(seconds: 2),
+          onUnknownHostKey: (request) {
+            prompted.add(request);
+            return true;
+          },
+        ),
       );
       expect(callbackResult.stdout, 'ok');
       expect(prompted.single.connectionId, 'server');
@@ -270,17 +278,11 @@ final class _FakeRagCapability extends ChangeNotifier
   String? lastApiKey;
 
   @override
-  Future<List<rag.RagChunk>> retrieve(
-    String query, {
-    int limit = 3,
-    Set<String>? filterDocumentIds,
-    String? searchMode,
-    String? aliyunApiKey,
-  }) async {
-    lastQuery = query;
-    lastLimit = limit;
-    lastSearchMode = searchMode;
-    lastApiKey = aliyunApiKey;
+  Future<List<rag.RagChunk>> retrieve(rag.RagRetrievalRequest request) async {
+    lastQuery = request.query;
+    lastLimit = request.limit;
+    lastSearchMode = request.options.searchMode;
+    lastApiKey = request.options.aliyunApiKey;
     return const [
       rag.RagChunk(
         id: 'chunk-1',

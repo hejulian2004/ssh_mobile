@@ -34,6 +34,30 @@ abstract interface class McpActivityRepository {
   Future<void> clearMcpActivityRecords();
 }
 
+/// Kind and optional protocol names for one activity row.
+final class McpActivityIdentity {
+  const McpActivityIdentity({required this.kind, this.method, this.toolName});
+
+  final McpActivityKind kind;
+  final String? method;
+  final String? toolName;
+}
+
+/// One redacted activity write. Outcome stays separate from the identity.
+final class McpActivityRequest {
+  const McpActivityRequest({
+    required this.identity,
+    required this.outcome,
+    this.policyReason,
+    this.durationMs,
+  });
+
+  final McpActivityIdentity identity;
+  final McpActivityOutcome outcome;
+  final String? policyReason;
+  final int? durationMs;
+}
+
 class McpActivityRecorder {
   final McpActivityRepository _repository;
   final McpLoggerPort? logger;
@@ -41,24 +65,18 @@ class McpActivityRecorder {
   /// 创建一个不拥有 Repository 的记录器；Repository 生命周期由 Module 管理。
   const McpActivityRecorder(this._repository, {this.logger});
 
-  Future<void> record({
-    required McpActivityKind kind,
-    required McpActivityOutcome outcome,
-    String? method,
-    String? toolName,
-    String? policyReason,
-    int? durationMs,
-  }) async {
+  Future<void> record(McpActivityRequest request) async {
+    final identity = request.identity;
     try {
       await _repository.recordMcpActivity(
         McpActivityRecord(
           occurredAt: DateTime.now(),
-          kind: kind,
-          method: method,
-          toolName: toolName,
-          outcome: outcome,
-          policyReason: policyReason,
-          durationMs: durationMs,
+          kind: identity.kind,
+          method: identity.method,
+          toolName: identity.toolName,
+          outcome: request.outcome,
+          policyReason: request.policyReason,
+          durationMs: request.durationMs,
         ),
       );
     } catch (error) {

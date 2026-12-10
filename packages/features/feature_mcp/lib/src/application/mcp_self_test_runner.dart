@@ -69,9 +69,11 @@ final class McpSelfTestRunner {
     if (!serverRunning) {
       return _failure(
         watch,
-        'server_not_running',
-        serverReachable: false,
-        authenticated: false,
+        const _SelfTestChecks(
+          code: 'server_not_running',
+          serverReachable: false,
+          authenticated: false,
+        ),
       );
     }
 
@@ -89,26 +91,32 @@ final class McpSelfTestRunner {
     if (!initialize.reachable) {
       return _failure(
         watch,
-        'connection_failed',
-        serverReachable: false,
-        authenticated: false,
+        const _SelfTestChecks(
+          code: 'connection_failed',
+          serverReachable: false,
+          authenticated: false,
+        ),
       );
     }
     if (initialize.statusCode == HttpStatus.unauthorized ||
         initialize.statusCode == HttpStatus.forbidden) {
       return _failure(
         watch,
-        'authentication_failed',
-        serverReachable: true,
-        authenticated: false,
+        const _SelfTestChecks(
+          code: 'authentication_failed',
+          serverReachable: true,
+          authenticated: false,
+        ),
       );
     }
     if (!initialize.succeeded) {
       return _failure(
         watch,
-        'initialize_failed',
-        serverReachable: true,
-        authenticated: true,
+        const _SelfTestChecks(
+          code: 'initialize_failed',
+          serverReachable: true,
+          authenticated: true,
+        ),
       );
     }
 
@@ -120,10 +128,12 @@ final class McpSelfTestRunner {
     if (!toolsListed.succeeded) {
       return _failure(
         watch,
-        'tools_list_failed',
-        serverReachable: toolsListed.reachable,
-        authenticated: toolsListed.reachable,
-        initialized: true,
+        _SelfTestChecks(
+          code: 'tools_list_failed',
+          serverReachable: toolsListed.reachable,
+          authenticated: toolsListed.reachable,
+          initialized: true,
+        ),
       );
     }
 
@@ -137,40 +147,56 @@ final class McpSelfTestRunner {
     );
     unawaited(
       activityRecorder.record(
-        kind: McpActivityKind.protocol,
-        outcome: McpActivityOutcome.success,
-        method: 'self_test',
-        durationMs: result.durationMs,
+        McpActivityRequest(
+          identity: const McpActivityIdentity(
+            kind: McpActivityKind.protocol,
+            method: 'self_test',
+          ),
+          outcome: McpActivityOutcome.success,
+          durationMs: result.durationMs,
+        ),
       ),
     );
     return result;
   }
 
-  McpSelfTestResult _failure(
-    Stopwatch watch,
-    String code, {
-    required bool serverReachable,
-    required bool authenticated,
-    bool initialized = false,
-  }) {
+  McpSelfTestResult _failure(Stopwatch watch, _SelfTestChecks checks) {
     watch.stop();
     final result = McpSelfTestResult(
-      serverReachable: serverReachable,
-      authenticated: authenticated,
-      initialized: initialized,
+      serverReachable: checks.serverReachable,
+      authenticated: checks.authenticated,
+      initialized: checks.initialized,
       toolsListed: false,
       durationMs: watch.elapsedMilliseconds,
-      failureCode: code,
+      failureCode: checks.code,
     );
     unawaited(
       activityRecorder.record(
-        kind: McpActivityKind.protocol,
-        outcome: McpActivityOutcome.failed,
-        method: 'self_test',
-        policyReason: code,
-        durationMs: result.durationMs,
+        McpActivityRequest(
+          identity: const McpActivityIdentity(
+            kind: McpActivityKind.protocol,
+            method: 'self_test',
+          ),
+          outcome: McpActivityOutcome.failed,
+          policyReason: checks.code,
+          durationMs: result.durationMs,
+        ),
       ),
     );
     return result;
   }
+}
+
+final class _SelfTestChecks {
+  const _SelfTestChecks({
+    required this.code,
+    required this.serverReachable,
+    required this.authenticated,
+    this.initialized = false,
+  });
+
+  final String code;
+  final bool serverReachable;
+  final bool authenticated;
+  final bool initialized;
 }

@@ -169,188 +169,199 @@ final class _VideoPageState extends State<AppScreenShareVideoPage> {
         },
         child: Focus(
           autofocus: true,
-          child: Scaffold(
-            backgroundColor: _fullscreen || compact
-                ? Colors.black
-                : Colors.transparent,
-            appBar: _fullscreen || compact
-                ? null
-                : AppBar(title: Text(chinese ? '屏幕共享' : 'Screen sharing')),
-            body: Stack(
+          child: _buildScaffold(context, chinese, compact),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context, bool chinese, bool compact) {
+    final immersive = _fullscreen || compact;
+    return Scaffold(
+      backgroundColor: immersive ? Colors.black : Colors.transparent,
+      appBar: immersive
+          ? null
+          : AppBar(title: Text(chinese ? '屏幕共享' : 'Screen sharing')),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          _buildVideoColumn(compact),
+          ..._failureOverlays(context, chinese, compact),
+          ..._viewerOverlays(chinese, compact),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVideoColumn(bool compact) {
+    return Column(
+      children: [
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.all(_fullscreen || compact ? 0 : 16),
+            child: ValueListenableBuilder<Size?>(
+              valueListenable: widget.videoSize,
+              builder: (context, size, _) => _buildRotatedVideo(size, compact),
+            ),
+          ),
+        ),
+        if (!_fullscreen && !compact)
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: widget.controls,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildRotatedVideo(Size? size, bool compact) {
+    final annotation = widget.annotation;
+    final rotated = RotatedBox(
+      quarterTurns: _quarterTurns,
+      child: annotation == null
+          ? widget.video
+          : Stack(
               fit: StackFit.expand,
               children: [
-                Column(
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.all(
-                          _fullscreen || compact ? 0 : 16,
-                        ),
-                        child: ValueListenableBuilder<Size?>(
-                          valueListenable: widget.videoSize,
-                          builder: (context, size, _) {
-                            final annotation = widget.annotation;
-                            final rotated = RotatedBox(
-                              quarterTurns: _quarterTurns,
-                              child: annotation == null
-                                  ? widget.video
-                                  : Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        widget.video,
-                                        if (!compact)
-                                          ScreenShareAnnotationCanvas(
-                                            session: annotation,
-                                            painting: _painting,
-                                            tool: _tool,
-                                            color: _color,
-                                          ),
-                                      ],
-                                    ),
-                            );
-                            final validSize =
-                                size != null &&
-                                size.width.isFinite &&
-                                size.height.isFinite &&
-                                size.width > 0 &&
-                                size.height > 0;
-                            return ColoredBox(
-                              color: Colors.black,
-                              child: Center(
-                                child: validSize
-                                    ? AspectRatio(
-                                        aspectRatio: _quarterTurns.isOdd
-                                            ? size.height / size.width
-                                            : size.width / size.height,
-                                        child: rotated,
-                                      )
-                                    : rotated,
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                    if (!_fullscreen && !compact)
-                      SafeArea(
-                        top: false,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          child: widget.controls,
-                        ),
-                      ),
-                  ],
-                ),
-                if (!compact && _window.failure != null)
-                  Positioned(
-                    bottom: 16,
-                    left: 16,
-                    right: 16,
-                    child: SafeArea(
-                      child: Material(
-                        color: Theme.of(context).colorScheme.errorContainer,
-                        child: Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  chinese
-                                      ? '无法切换或恢复系统全屏。'
-                                      : 'Unable to change or restore fullscreen.',
-                                ),
-                              ),
-                              if (_window.needsRestore)
-                                TextButton(
-                                  onPressed: _window.busy
-                                      ? null
-                                      : _exitFullscreen,
-                                  child: Text(
-                                    chinese ? '重试恢复' : 'Retry restore',
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                if (!compact &&
-                    widget.annotation != null &&
-                    widget.enableViewerControls)
-                  Positioned(
-                    top: 16,
-                    left: 16,
-                    child: SafeArea(
-                      child: ScreenShareAnnotationToolbar(
-                        session: widget.annotation!,
-                        painting: _painting,
-                        tool: _tool,
-                        color: _color,
-                        onPainting: (value) =>
-                            setState(() => _painting = value),
-                        onTool: (value) => setState(() => _tool = value),
-                        onColor: (value) => setState(() => _color = value),
-                      ),
-                    ),
-                  ),
-                if (!compact && widget.enableViewerControls)
-                  Positioned(
-                    top: 16,
-                    right: 16,
-                    child: SafeArea(
-                      child: Material(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: chinese ? '旋转画面' : 'Rotate view',
-                              color: Colors.white,
-                              icon: const Icon(Icons.rotate_right),
-                              onPressed: () => setState(() {
-                                _quarterTurns = (_quarterTurns + 1) % 4;
-                                _syncPictureInPicture();
-                              }),
-                            ),
-                            IconButton(
-                              tooltip: _fullscreen
-                                  ? (chinese ? '退出全屏' : 'Exit fullscreen')
-                                  : (chinese ? '全屏查看' : 'Enter fullscreen'),
-                              color: Colors.white,
-                              icon: Icon(
-                                _fullscreen
-                                    ? Icons.fullscreen_exit
-                                    : Icons.fullscreen,
-                              ),
-                              onPressed: _window.busy
-                                  ? null
-                                  : () => unawaited(
-                                      _window.setFullscreen(
-                                        !_window.needsRestore,
-                                      ),
-                                    ),
-                            ),
-                            if (_fullscreen && widget.onStop != null)
-                              IconButton(
-                                tooltip: chinese
-                                    ? '停止屏幕共享'
-                                    : 'Stop screen share',
-                                color: Colors.white,
-                                icon: const Icon(Icons.stop_circle_outlined),
-                                onPressed: widget.onStop,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
+                widget.video,
+                if (!compact)
+                  ScreenShareAnnotationCanvas(
+                    session: annotation,
+                    painting: _painting,
+                    tool: _tool,
+                    color: _color,
                   ),
               ],
+            ),
+    );
+    final validSize =
+        size != null &&
+        size.width.isFinite &&
+        size.height.isFinite &&
+        size.width > 0 &&
+        size.height > 0;
+    return ColoredBox(
+      color: Colors.black,
+      child: Center(
+        child: validSize
+            ? AspectRatio(
+                aspectRatio: _quarterTurns.isOdd
+                    ? size.height / size.width
+                    : size.width / size.height,
+                child: rotated,
+              )
+            : rotated,
+      ),
+    );
+  }
+
+  List<Widget> _failureOverlays(
+    BuildContext context,
+    bool chinese,
+    bool compact,
+  ) {
+    if (compact || _window.failure == null) return const [];
+    return [
+      Positioned(
+        bottom: 16,
+        left: 16,
+        right: 16,
+        child: SafeArea(
+          child: Material(
+            color: Theme.of(context).colorScheme.errorContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      chinese
+                          ? '无法切换或恢复系统全屏。'
+                          : 'Unable to change or restore fullscreen.',
+                    ),
+                  ),
+                  if (_window.needsRestore)
+                    TextButton(
+                      onPressed: _window.busy ? null : _exitFullscreen,
+                      child: Text(chinese ? '重试恢复' : 'Retry restore'),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
       ),
-    );
+    ];
+  }
+
+  List<Widget> _viewerOverlays(bool chinese, bool compact) {
+    if (compact) return const [];
+    return [
+      if (widget.annotation != null && widget.enableViewerControls)
+        Positioned(
+          top: 16,
+          left: 16,
+          child: SafeArea(
+            child: ScreenShareAnnotationToolbar(
+              session: widget.annotation!,
+              painting: _painting,
+              tool: _tool,
+              color: _color,
+              onPainting: (value) => setState(() => _painting = value),
+              onTool: (value) => setState(() => _tool = value),
+              onColor: (value) => setState(() => _color = value),
+            ),
+          ),
+        ),
+      if (widget.enableViewerControls)
+        Positioned(
+          top: 16,
+          right: 16,
+          child: SafeArea(
+            child: Material(
+              color: Colors.black54,
+              borderRadius: BorderRadius.circular(12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: chinese ? '旋转画面' : 'Rotate view',
+                    color: Colors.white,
+                    icon: const Icon(Icons.rotate_right),
+                    onPressed: () => setState(() {
+                      _quarterTurns = (_quarterTurns + 1) % 4;
+                      _syncPictureInPicture();
+                    }),
+                  ),
+                  IconButton(
+                    tooltip: _fullscreen
+                        ? (chinese ? '退出全屏' : 'Exit fullscreen')
+                        : (chinese ? '全屏查看' : 'Enter fullscreen'),
+                    color: Colors.white,
+                    icon: Icon(
+                      _fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+                    ),
+                    onPressed: _window.busy
+                        ? null
+                        : () => unawaited(
+                            _window.setFullscreen(!_window.needsRestore),
+                          ),
+                  ),
+                  if (_fullscreen && widget.onStop != null)
+                    IconButton(
+                      tooltip: chinese ? '停止屏幕共享' : 'Stop screen share',
+                      color: Colors.white,
+                      icon: const Icon(Icons.stop_circle_outlined),
+                      onPressed: widget.onStop,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+    ];
   }
 }

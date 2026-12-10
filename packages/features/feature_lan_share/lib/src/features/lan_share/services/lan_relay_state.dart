@@ -45,6 +45,40 @@ final class LanRelayRetryDecision {
   final Duration? delay;
 }
 
+/// 阻止立即重连的生命周期门闩。
+final class LanRelayRetryGate {
+  const LanRelayRetryGate({
+    required this.timerScheduled,
+    required this.reconnectEnabled,
+    required this.explicitlyDisconnected,
+    required this.enrolled,
+  });
+
+  final bool timerScheduled;
+  final bool reconnectEnabled;
+  final bool explicitlyDisconnected;
+  final bool enrolled;
+
+  bool get blocksRetry =>
+      timerScheduled ||
+      !reconnectEnabled ||
+      explicitlyDisconnected ||
+      !enrolled;
+}
+
+/// 一次 Relay 失败观察。时间间隔和错误码保持独立字段。
+final class LanRelayRetryObservation {
+  const LanRelayRetryObservation({
+    required this.state,
+    required this.error,
+    required this.attempt,
+  });
+
+  final RelayConnectionState state;
+  final NetworkError? error;
+  final int attempt;
+}
+
 /// 将 typed error、连接状态和有限退避转换为一个可测试决策。
 final class LanRelayRetryPolicy {
   const LanRelayRetryPolicy(this.delays);
@@ -52,18 +86,13 @@ final class LanRelayRetryPolicy {
   final List<Duration> delays;
 
   LanRelayRetryDecision decide({
-    required bool timerScheduled,
-    required bool reconnectEnabled,
-    required bool explicitlyDisconnected,
-    required bool enrolled,
-    required RelayConnectionState state,
-    required NetworkError? error,
-    required int attempt,
+    required LanRelayRetryGate gate,
+    required LanRelayRetryObservation observation,
   }) {
-    if (timerScheduled ||
-        !reconnectEnabled ||
-        explicitlyDisconnected ||
-        !enrolled ||
+    final state = observation.state;
+    final error = observation.error;
+    final attempt = observation.attempt;
+    if (gate.blocksRetry ||
         state == RelayConnectionState.connected ||
         state == RelayConnectionState.connecting) {
       return const LanRelayRetryDecision(LanRelayRetryAction.none);

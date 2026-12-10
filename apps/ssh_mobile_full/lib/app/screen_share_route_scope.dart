@@ -84,106 +84,108 @@ final class _AppScreenShareRouteScopeState
   Widget build(BuildContext context) => AppPageSurface(
     child: FutureBuilder<void>(
       future: _operation.initialization,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return Scaffold(
-            appBar: AppBar(title: const Text('Screen sharing')),
-            body: const Center(child: CircularProgressIndicator()),
-          );
-        }
-        if (snapshot.hasError || _operation.controller == null) {
-          return Scaffold(
-            appBar: AppBar(title: const Text('Screen sharing')),
-            body: Center(
-              child: Text(
-                'Screen sharing unavailable (${_errorCode(snapshot.error)}).',
-              ),
-            ),
-          );
-        }
-        final controller = _operation.controller!;
-        return AnimatedBuilder(
-          animation: _operation,
-          builder: (context, _) {
-            final operation = controller.snapshot;
-            final remoteSurface = _operation.media?.remoteSurface;
-            final presenter =
-                widget.presenter ?? const AppTextureRemoteVideoPresenter();
-            final viewer =
-                remoteSurface != null &&
-                !operation.isTerminal &&
-                !_operation.finished;
-            return AppScreenShareVideoPage(
-              annotation: _operation.annotationInteractive
-                  ? _operation.annotation
-                  : null,
-              videoSize: _operation.media!.remoteVideoSize,
-              autoEnterFullscreen: operation.role == ScreenShareRole.receiver,
-              allowPictureInPicture:
-                  viewer && operation.role == ScreenShareRole.receiver,
-              enableViewerControls: viewer,
-              onStop:
-                  (!operation.isTerminal || _operation.cleanupFailed) &&
-                      !_operation.stopping &&
-                      !_operation.finished
-                  ? _operation.stop
-                  : null,
-              video: remoteSurface == null
-                  ? const Center(
-                      child: Icon(Icons.screen_share_outlined, size: 48),
-                    )
-                  : presenter.build(context, remoteSurface),
-              controls: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (operation.state == ScreenShareOperationState.idle &&
-                      widget.arguments.mode == AppScreenShareRouteMode.send &&
-                      widget.arguments.source != null)
-                    FilledButton.icon(
-                      onPressed: () => controller.startOutgoing(
-                        operationId: widget.arguments.operationId,
-                      ),
-                      icon: const Icon(Icons.screen_share_outlined),
-                      label: const Text('Start sharing'),
-                    ),
-                  if (_operation.finished && !operation.isTerminal)
-                    const Text('Screen sharing stopped')
-                  else
-                    ScreenShareConsentView(
-                      controller: controller,
-                      showIncomingActions:
-                          !widget.arguments.acceptIncomingOnOpen,
-                    ),
-                  if (operation.state == ScreenShareOperationState.failed &&
-                      _operation.media?.failureCode != null)
-                    Text(
-                      _failureDescription(
-                        context,
-                        _operation.media!.failureCode!,
-                      ),
-                    ),
-                  if ((!operation.isTerminal || _operation.cleanupFailed) &&
-                      !_operation.finished &&
-                      operation.state != ScreenShareOperationState.idle) ...[
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _operation.stopping ? null : _operation.stop,
-                      icon: const Icon(Icons.stop_circle_outlined),
-                      label: Text(
-                        _operation.cleanupFailed
-                            ? 'Retry stopping screen share'
-                            : 'Stop screen share',
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            );
-          },
-        );
-      },
+      builder: _buildInitialized,
     ),
   );
+
+  Widget _buildInitialized(BuildContext context, AsyncSnapshot<void> snapshot) {
+    if (snapshot.connectionState != ConnectionState.done) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Screen sharing')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (snapshot.hasError || _operation.controller == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Screen sharing')),
+        body: Center(
+          child: Text(
+            'Screen sharing unavailable (${_errorCode(snapshot.error)}).',
+          ),
+        ),
+      );
+    }
+    final controller = _operation.controller!;
+    return AnimatedBuilder(
+      animation: _operation,
+      builder: (context, _) => _buildVideo(context, controller),
+    );
+  }
+
+  Widget _buildVideo(BuildContext context, ScreenShareController controller) {
+    final operation = controller.snapshot;
+    final remoteSurface = _operation.media?.remoteSurface;
+    final presenter =
+        widget.presenter ?? const AppTextureRemoteVideoPresenter();
+    final viewer =
+        remoteSurface != null && !operation.isTerminal && !_operation.finished;
+    return AppScreenShareVideoPage(
+      annotation: _operation.annotationInteractive
+          ? _operation.annotation
+          : null,
+      videoSize: _operation.media!.remoteVideoSize,
+      autoEnterFullscreen: operation.role == ScreenShareRole.receiver,
+      allowPictureInPicture:
+          viewer && operation.role == ScreenShareRole.receiver,
+      enableViewerControls: viewer,
+      onStop:
+          (!operation.isTerminal || _operation.cleanupFailed) &&
+              !_operation.stopping &&
+              !_operation.finished
+          ? _operation.stop
+          : null,
+      video: remoteSurface == null
+          ? const Center(child: Icon(Icons.screen_share_outlined, size: 48))
+          : presenter.build(context, remoteSurface),
+      controls: _buildControls(context, controller, operation),
+    );
+  }
+
+  Widget _buildControls(
+    BuildContext context,
+    ScreenShareController controller,
+    ScreenShareOperationSnapshot operation,
+  ) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (operation.state == ScreenShareOperationState.idle &&
+            widget.arguments.mode == AppScreenShareRouteMode.send &&
+            widget.arguments.source != null)
+          FilledButton.icon(
+            onPressed: () => controller.startOutgoing(
+              operationId: widget.arguments.operationId,
+            ),
+            icon: const Icon(Icons.screen_share_outlined),
+            label: const Text('Start sharing'),
+          ),
+        if (_operation.finished && !operation.isTerminal)
+          const Text('Screen sharing stopped')
+        else
+          ScreenShareConsentView(
+            controller: controller,
+            showIncomingActions: !widget.arguments.acceptIncomingOnOpen,
+          ),
+        if (operation.state == ScreenShareOperationState.failed &&
+            _operation.media?.failureCode != null)
+          Text(_failureDescription(context, _operation.media!.failureCode!)),
+        if ((!operation.isTerminal || _operation.cleanupFailed) &&
+            !_operation.finished &&
+            operation.state != ScreenShareOperationState.idle) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _operation.stopping ? null : _operation.stop,
+            icon: const Icon(Icons.stop_circle_outlined),
+            label: Text(
+              _operation.cleanupFailed
+                  ? 'Retry stopping screen share'
+                  : 'Stop screen share',
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 String _errorCode(Object? error) => error is RealtimeMediaException

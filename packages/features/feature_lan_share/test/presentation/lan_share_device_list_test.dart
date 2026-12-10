@@ -194,6 +194,53 @@ void main() {
   });
 
   testWidgets(
+    'address refresh keeps the current choices on failure and allows retry',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(540, 800);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final vm = _ViewModel()..ambiguousWebShare = true;
+      final settings = _Settings();
+      addTearDown(vm.dispose);
+      addTearDown(settings.dispose);
+      await _pump(tester, vm, settings);
+      await tester.tap(find.byIcon(Icons.qr_code_outlined));
+      await tester.pumpAndSettle();
+
+      final refreshButton = find
+          .byWidgetPredicate(
+            (widget) => widget is IconButton && widget.tooltip == 'Refresh',
+          )
+          .hitTestable();
+      final failedRefresh = Completer<Map<String, String>>();
+      vm.pendingAddressRefresh = failedRefresh.future;
+      await tester.tap(refreshButton);
+      await tester.pump();
+      expect(tester.widget<IconButton>(refreshButton).onPressed, isNull);
+      failedRefresh.completeError(StateError('fixture refresh failure'));
+      await tester.pumpAndSettle();
+      expect(find.text('192.0.2.8'), findsOneWidget);
+      expect(tester.widget<IconButton>(refreshButton).onPressed, isNotNull);
+
+      vm.pendingAddressRefresh = Future.value({'192.0.2.10': 'wlan1'});
+      await tester.tap(refreshButton);
+      await tester.pumpAndSettle();
+      expect(find.text('192.0.2.8'), findsNothing);
+      expect(find.text('192.0.2.10'), findsOneWidget);
+      await tester.tap(find.text('192.0.2.10'));
+      await tester.pumpAndSettle();
+      expect(vm.addressOverrides, ['192.0.2.10']);
+      expect(vm.webShareStarts, 2);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.windows,
+    }),
+  );
+
+  testWidgets(
     'web share opens the address picker when several LAN addresses match',
     (tester) async {
       final vm = _ViewModel()..ambiguousWebShare = true;
@@ -213,11 +260,17 @@ void main() {
         findsNothing,
       );
 
+      await tester.tap(find.text('Automatic'));
+      await tester.pumpAndSettle();
+      expect(find.text('Select LAN IP Address'), findsOneWidget);
+      expect(vm.addressOverrides, [null]);
+      expect(vm.webShareStarts, 1);
+
       await tester.tap(find.text('192.0.2.9'));
       await tester.pump();
       await tester.pump();
 
-      expect(vm.addressOverrides, ['192.0.2.9']);
+      expect(vm.addressOverrides, [null, '192.0.2.9']);
       expect(vm.webShareStarts, 2);
       expect(
         find.textContaining('https://192.0.2.9:53319/share'),
@@ -380,6 +433,7 @@ final class _ViewModel extends ChangeNotifier implements LanShareViewModel {
   final List<String?> addressOverrides = [];
   LanShareLocalAddressSelectionResult? selectionResult;
   final _pendingInterfaces = Completer<Map<String, String>>();
+  Future<Map<String, String>>? pendingAddressRefresh;
 
   @override
   bool get isWebShareActive => webShareActive;
@@ -397,7 +451,8 @@ final class _ViewModel extends ChangeNotifier implements LanShareViewModel {
       ? 'Multiple LAN addresses detected. Select one manually.'
       : null;
   @override
-  Future<Map<String, String>> localIpInterfaces() => _pendingInterfaces.future;
+  Future<Map<String, String>> localIpInterfaces() =>
+      pendingAddressRefresh ?? _pendingInterfaces.future;
   @override
   LanSecurityService get securityService => FakeLanSecurityService();
   @override

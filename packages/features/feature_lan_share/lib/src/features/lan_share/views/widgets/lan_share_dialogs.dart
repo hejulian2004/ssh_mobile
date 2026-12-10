@@ -3,6 +3,14 @@
 
 part of '../lan_share_screen.dart';
 
+typedef _IpSelectorOption = ({
+  String title,
+  String subtitle,
+  IconData icon,
+  bool isSelected,
+  String? badgeText,
+});
+
 extension _LanShareDialogActions on _LanShareScreenState {
   /// 展示已发现设备并向用户选中的设备发送文件。
   void _showTargetDevicePickerAndSend(List<String> filePaths) {
@@ -244,11 +252,15 @@ extension _LanShareDialogActions on _LanShareScreenState {
 
     return LanManualAddDialog.show(
       context,
-      title: title,
-      description: description,
-      hint: hint,
-      cancelLabel: cancelLabel,
-      confirmLabel: confirmLabel,
+      copy: LanManualAddCopy(
+        title: title,
+        description: description,
+        hint: hint,
+      ),
+      actions: LanManualAddActions(
+        cancelLabel: cancelLabel,
+        confirmLabel: confirmLabel,
+      ),
     );
   }
 
@@ -269,41 +281,37 @@ extension _LanShareDialogActions on _LanShareScreenState {
     Map<String, String> currentIpMap = Map<String, String>.from(ipMap);
     bool isRefreshing = false;
 
-    Future<void> applyOverride(BuildContext dialogContext, String? ip) async {
-      final result = await lanUiIgnored(vm.updateWebShareAddressOverride(ip));
-      if (result.failure != null) {
-        final message = vm.webShareAddressSelectionMessage;
-        if (message != null && context.mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(message)));
-        }
-        return;
+    Future<void> applyOverride(BuildContext dialogContext, String? ip) =>
+        _applyIpSelectorChoice(dialogContext, vm, (
+          address: ip,
+          startWebShare: startWebShareOnSelect,
+        ), onFailure: () => _showIpSelectorFailure(context, vm));
+
+    Future<void> refreshInterfaces(
+      BuildContext ctx,
+      StateSetter setDialogState,
+    ) async {
+      setDialogState(() => isRefreshing = true);
+      try {
+        final updated = await vm.localIpInterfaces();
+        if (!ctx.mounted) return;
+        setDialogState(() {
+          currentIpMap = updated;
+          isRefreshing = false;
+        });
+      } catch (_) {
+        if (ctx.mounted) setDialogState(() => isRefreshing = false);
       }
-      if (startWebShareOnSelect && ip != null && !vm.isWebShareActive) {
-        final started = await lanUiIgnored(vm.toggleWebShare());
-        if (started.failure != null) {
-          final message = vm.webShareAddressSelectionMessage;
-          if (message != null && context.mounted) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(SnackBar(content: Text(message)));
-          }
-          return;
-        }
-      }
-      if (dialogContext.mounted) Navigator.pop(dialogContext);
     }
 
-    Widget buildIpList(BuildContext ctx, StateSetter setDialogState) {
+    Widget buildIpList(BuildContext ctx) {
       final copySuccessMsg = isEn ? 'IP copied to clipboard' : 'IP 已复制到剪贴板';
 
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildIpSelectorCardItem(
-            context: ctx,
+          _buildIpSelectorCardItem(ctx, (
             title: isEn ? 'Automatic' : '自动选择',
             subtitle: isEn
                 ? 'Selects a unique suitable LAN address; choose manually if ambiguous'
@@ -311,9 +319,7 @@ extension _LanShareDialogActions on _LanShareScreenState {
             icon: Icons.alt_route_rounded,
             isSelected: vm.customIp == null,
             badgeText: isEn ? 'Auto' : '自动',
-            copySuccessMsg: copySuccessMsg,
-            onTap: () => applyOverride(ctx, null),
-          ),
+          ), onTap: () => applyOverride(ctx, null)),
           const SizedBox(height: 4),
           ...currentIpMap.entries.map((entry) {
             final ip = entry.key;
@@ -324,15 +330,25 @@ extension _LanShareDialogActions on _LanShareScreenState {
             final badgeText = isSelected ? (isEn ? 'In Use' : '使用中') : null;
 
             return _buildIpSelectorCardItem(
-              context: ctx,
-              title: ip,
-              subtitle: '$friendlyName ($interfaceName)',
-              icon: icon,
-              isSelected: isSelected,
-              badgeText: badgeText,
-              ipToCopy: ip,
-              copySuccessMsg: copySuccessMsg,
+              ctx,
+              (
+                title: ip,
+                subtitle: '$friendlyName ($interfaceName)',
+                icon: icon,
+                isSelected: isSelected,
+                badgeText: badgeText,
+              ),
               onTap: () => applyOverride(ctx, ip),
+              onCopy: () {
+                Clipboard.setData(ClipboardData(text: ip));
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(
+                    content: Text(copySuccessMsg),
+                    duration: const Duration(seconds: 2),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              },
             );
           }),
         ],
@@ -345,9 +361,6 @@ extension _LanShareDialogActions on _LanShareScreenState {
         builder: (ctx) {
           return StatefulBuilder(
             builder: (ctx, setDialogState) {
-              final colors = Theme.of(ctx).colorScheme;
-              final textTheme = Theme.of(ctx).textTheme;
-
               return Dialog(
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
@@ -364,76 +377,17 @@ extension _LanShareDialogActions on _LanShareScreenState {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    isEn
-                                        ? 'Select LAN IP Address'
-                                        : '选择局域网 IP 地址',
-                                    style: textTheme.titleMedium?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 18,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    isEn
-                                        ? 'Pick the preferred network card for discovery & WebShare'
-                                        : '选择用于局域网设备扫描与 WebShare 的优先网卡',
-                                    style: textTheme.bodySmall?.copyWith(
-                                      color: colors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              icon: isRefreshing
-                                  ? AppLoadingIndicator(
-                                      size: 18,
-                                      strokeWidth: 2,
-                                      color: colors.primary,
-                                    )
-                                  : const Icon(Icons.refresh_rounded),
-                              tooltip: isEn ? 'Refresh' : '刷新网卡',
-                              onPressed: isRefreshing
-                                  ? null
-                                  : () async {
-                                      setDialogState(() => isRefreshing = true);
-                                      try {
-                                        final updated = await vm
-                                            .localIpInterfaces();
-                                        if (ctx.mounted) {
-                                          setDialogState(() {
-                                            currentIpMap = updated;
-                                            isRefreshing = false;
-                                          });
-                                        }
-                                      } catch (_) {
-                                        if (ctx.mounted) {
-                                          setDialogState(
-                                            () => isRefreshing = false,
-                                          );
-                                        }
-                                      }
-                                    },
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.close_rounded),
-                              tooltip: isEn ? 'Close' : '关闭',
-                              onPressed: () => Navigator.pop(ctx),
-                            ),
-                          ],
+                        _buildIpSelectorHeader(
+                          ctx,
+                          isEn: isEn,
+                          desktop: true,
+                          onRefresh: isRefreshing
+                              ? null
+                              : () => refreshInterfaces(ctx, setDialogState),
                         ),
                         const SizedBox(height: 12),
                         Flexible(
-                          child: SingleChildScrollView(
-                            child: buildIpList(ctx, setDialogState),
-                          ),
+                          child: SingleChildScrollView(child: buildIpList(ctx)),
                         ),
                         const SizedBox(height: 12),
                         Align(
@@ -463,7 +417,6 @@ extension _LanShareDialogActions on _LanShareScreenState {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             final colors = Theme.of(ctx).colorScheme;
-            final textTheme = Theme.of(ctx).textTheme;
 
             return SafeArea(
               child: Container(
@@ -486,69 +439,17 @@ extension _LanShareDialogActions on _LanShareScreenState {
                         ),
                       ),
                     ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                isEn ? 'Select LAN IP Address' : '选择局域网 IP 地址',
-                                style: textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 17,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                isEn
-                                    ? 'Pick the preferred network card'
-                                    : '选择用于局域网扫描与传输的网卡',
-                                style: textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          icon: isRefreshing
-                              ? AppLoadingIndicator(
-                                  size: 18,
-                                  strokeWidth: 2,
-                                  color: colors.primary,
-                                )
-                              : const Icon(Icons.refresh_rounded),
-                          tooltip: isEn ? 'Refresh' : '刷新网卡',
-                          onPressed: isRefreshing
-                              ? null
-                              : () async {
-                                  setDialogState(() => isRefreshing = true);
-                                  try {
-                                    final updated = await vm
-                                        .localIpInterfaces();
-                                    if (ctx.mounted) {
-                                      setDialogState(() {
-                                        currentIpMap = updated;
-                                        isRefreshing = false;
-                                      });
-                                    }
-                                  } catch (_) {
-                                    if (ctx.mounted) {
-                                      setDialogState(
-                                        () => isRefreshing = false,
-                                      );
-                                    }
-                                  }
-                                },
-                        ),
-                      ],
+                    _buildIpSelectorHeader(
+                      ctx,
+                      isEn: isEn,
+                      desktop: false,
+                      onRefresh: isRefreshing
+                          ? null
+                          : () => refreshInterfaces(ctx, setDialogState),
                     ),
                     const SizedBox(height: 12),
                     Flexible(
-                      child: SingleChildScrollView(
-                        child: buildIpList(ctx, setDialogState),
-                      ),
+                      child: SingleChildScrollView(child: buildIpList(ctx)),
                     ),
                   ],
                 ),
@@ -560,17 +461,103 @@ extension _LanShareDialogActions on _LanShareScreenState {
     );
   }
 
-  Widget _buildIpSelectorCardItem({
-    required BuildContext context,
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required bool isSelected,
-    required VoidCallback onTap,
-    required String copySuccessMsg,
-    String? badgeText,
-    String? ipToCopy,
+  Future<void> _applyIpSelectorChoice(
+    BuildContext dialogContext,
+    LanShareViewModel vm,
+    ({String? address, bool startWebShare}) selection, {
+    required VoidCallback onFailure,
+  }) async {
+    final result = await lanUiIgnored(
+      vm.updateWebShareAddressOverride(selection.address),
+    );
+    if (result.failure != null) {
+      onFailure();
+      return;
+    }
+    if (selection.startWebShare &&
+        selection.address != null &&
+        !vm.isWebShareActive) {
+      final started = await lanUiIgnored(vm.toggleWebShare());
+      if (started.failure != null) {
+        onFailure();
+        return;
+      }
+    }
+    if (dialogContext.mounted) Navigator.pop(dialogContext);
+  }
+
+  void _showIpSelectorFailure(BuildContext context, LanShareViewModel vm) {
+    final message = vm.webShareAddressSelectionMessage;
+    if (message == null || !context.mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Widget _buildIpSelectorHeader(
+    BuildContext context, {
+    required bool isEn,
+    required bool desktop,
+    required VoidCallback? onRefresh,
   }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final subtitle = desktop
+        ? (isEn
+              ? 'Pick the preferred network card for discovery & WebShare'
+              : '选择用于局域网设备扫描与 WebShare 的优先网卡')
+        : (isEn ? 'Pick the preferred network card' : '选择用于局域网扫描与传输的网卡');
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                isEn ? 'Select LAN IP Address' : '选择局域网 IP 地址',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  fontSize: desktop ? 18 : 17,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        IconButton(
+          icon: onRefresh == null
+              ? AppLoadingIndicator(
+                  size: 18,
+                  strokeWidth: 2,
+                  color: colors.primary,
+                )
+              : const Icon(Icons.refresh_rounded),
+          tooltip: isEn ? 'Refresh' : '刷新网卡',
+          onPressed: onRefresh,
+        ),
+        if (desktop)
+          IconButton(
+            icon: const Icon(Icons.close_rounded),
+            tooltip: isEn ? 'Close' : '关闭',
+            onPressed: () => Navigator.pop(context),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildIpSelectorCardItem(
+    BuildContext context,
+    _IpSelectorOption option, {
+    required VoidCallback onTap,
+    VoidCallback? onCopy,
+  }) {
+    final (:title, :subtitle, :icon, :isSelected, :badgeText) = option;
     final colors = Theme.of(context).colorScheme;
 
     return Container(
@@ -675,22 +662,12 @@ extension _LanShareDialogActions on _LanShareScreenState {
                     ],
                   ),
                 ),
-                if (ipToCopy != null) ...[
+                if (onCopy != null)
                   IconButton(
                     icon: const Icon(Icons.copy_rounded, size: 16),
                     tooltip: '复制 IP',
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: ipToCopy));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(copySuccessMsg),
-                          duration: const Duration(seconds: 2),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    },
+                    onPressed: onCopy,
                   ),
-                ],
                 if (isSelected) ...[
                   const SizedBox(width: 4),
                   Icon(

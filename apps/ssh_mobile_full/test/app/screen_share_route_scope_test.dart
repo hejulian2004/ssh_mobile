@@ -18,6 +18,8 @@ import 'package:ssh_mobile/app/screen_share_session_lease.dart';
 import 'package:ssh_mobile/app/screen_share_background_host.dart';
 import 'package:ssh_mobile/app/navigation/app_route_contributions.dart';
 
+import '../../../../test/support/await_widget_shutdown.dart';
+
 late AppScreenShareSessions _testSessions;
 
 void main() {
@@ -2243,16 +2245,8 @@ void _testSharedWidgets(String description, WidgetTesterCallback body) {
     try {
       await body(tester);
     } finally {
-      var closed = false;
-      final closing = _testSessions.close().whenComplete(() => closed = true);
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 5));
-      for (var turn = 0; turn < 20 && !closed; turn++) {
-        await tester.pump();
-        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-      }
-      expect(closed, isTrue, reason: 'App-owned sharing must finish shutdown');
-      await closing;
+      await tester.pumpWidget(const SizedBox.shrink());
+      await awaitWidgetShutdown(tester, _testSessions.close());
     }
   });
 }

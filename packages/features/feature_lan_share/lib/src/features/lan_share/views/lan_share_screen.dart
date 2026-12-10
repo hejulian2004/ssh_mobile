@@ -115,6 +115,50 @@ class _LanShareScreenState extends State<LanShareScreen>
     super.dispose();
   }
 
+  Future<void> _openScanOrManualAdd(
+    BuildContext context,
+    LanShareStrings strings,
+    LanShareViewModel vm,
+  ) async {
+    String? scanned;
+    if (Platform.isAndroid || Platform.isIOS) {
+      final isEn = vm.appSettings.isEnglish;
+      final option = await showModalBottomSheet<String>(
+        context: context,
+        builder: (ctx) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.qr_code_scanner_rounded),
+                title: Text(isEn ? 'Scan QR Code' : '扫码连接'),
+                onTap: () => Navigator.pop(ctx, 'scan'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.keyboard_rounded),
+                title: Text(isEn ? 'Manually Enter Address' : '手动输入地址'),
+                onTap: () => Navigator.pop(ctx, 'manual'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (option == 'scan' && context.mounted) {
+        scanned = await Navigator.push<String>(
+          context,
+          MaterialPageRoute(builder: (_) => const LanQrScannerScreen()),
+        );
+      } else if (option == 'manual' && context.mounted) {
+        scanned = await _showManualAddDialog(context, strings);
+      }
+    } else if (context.mounted) {
+      scanned = await _showManualAddDialog(context, strings);
+    }
+    if (scanned != null && scanned.isNotEmpty && context.mounted) {
+      _connectToScannedOrInput(context, scanned, vm, strings);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<LanShareSettingsPort>();
@@ -163,81 +207,10 @@ class _LanShareScreenState extends State<LanShareScreen>
                             IconButton(
                               icon: const Icon(Icons.qr_code_scanner_rounded),
                               tooltip: strings.lanShareScanOrAdd,
-                              onPressed: () async {
-                                String? scanned;
-                                if (Platform.isAndroid || Platform.isIOS) {
-                                  final isEn = vm.appSettings.isEnglish;
-                                  final option =
-                                      await showModalBottomSheet<String>(
-                                        context: context,
-                                        builder: (ctx) => SafeArea(
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              ListTile(
-                                                leading: const Icon(
-                                                  Icons.qr_code_scanner_rounded,
-                                                ),
-                                                title: Text(
-                                                  isEn
-                                                      ? 'Scan QR Code'
-                                                      : '扫码连接',
-                                                ),
-                                                onTap: () =>
-                                                    Navigator.pop(ctx, 'scan'),
-                                              ),
-                                              ListTile(
-                                                leading: const Icon(
-                                                  Icons.keyboard_rounded,
-                                                ),
-                                                title: Text(
-                                                  isEn
-                                                      ? 'Manually Enter Address'
-                                                      : '手动输入地址',
-                                                ),
-                                                onTap: () => Navigator.pop(
-                                                  ctx,
-                                                  'manual',
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                  if (option == 'scan' && context.mounted) {
-                                    scanned = await Navigator.push<String>(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            const LanQrScannerScreen(),
-                                      ),
-                                    );
-                                  } else if (option == 'manual' &&
-                                      context.mounted) {
-                                    scanned = await _showManualAddDialog(
-                                      context,
-                                      strings,
-                                    );
-                                  }
-                                } else {
-                                  if (context.mounted) {
-                                    scanned = await _showManualAddDialog(
-                                      context,
-                                      strings,
-                                    );
-                                  }
-                                }
-
-                                if (scanned != null &&
-                                    scanned.isNotEmpty &&
-                                    context.mounted) {
-                                  _connectToScannedOrInput(
-                                    context,
-                                    scanned,
-                                    vm,
-                                    strings,
-                                  );
-                                }
+                              onPressed: () {
+                                unawaited(
+                                  _openScanOrManualAdd(context, strings, vm),
+                                );
                               },
                             ),
                             IconButton(

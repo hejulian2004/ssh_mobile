@@ -139,10 +139,12 @@ void main() {
       final found = bridge.peers.firstWhere((peers) => peers.isNotEmpty);
       await bridge.start(
         LanDiscoveryService.createUdpPingPayload(
-          deviceId: 'windows',
-          alias: 'Windows',
-          os: 'windows',
-          port: 53317,
+          const LanDiscoveryIdentity(
+            deviceId: 'windows',
+            alias: 'Windows',
+            os: 'windows',
+            port: 53317,
+          ),
           nativePort: 44000,
         ),
       );
@@ -431,10 +433,12 @@ class _Harness {
     });
     await bridge.start(
       LanDiscoveryService.createUdpPingPayload(
-        deviceId: 'windows',
-        alias: 'Windows',
-        os: 'windows',
-        port: 53317,
+        const LanDiscoveryIdentity(
+          deviceId: 'windows',
+          alias: 'Windows',
+          os: 'windows',
+          port: 53317,
+        ),
       ),
     );
     return fixture;

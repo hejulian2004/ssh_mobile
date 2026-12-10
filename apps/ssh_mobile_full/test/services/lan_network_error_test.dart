@@ -9,16 +9,18 @@ void main() {
   /// 验证合法服务端错误会保留稳定上下文。
   test('decodes a V2 LAN HTTP error response', () {
     final exception = lanHttpException(
-      statusCode: 403,
-      body: const <String, dynamic>{
-        'code': 2,
-        'message': 'safe diagnostic',
-        'operation': 'send_file',
-        'peer_id': 'peer-a',
-      },
+      response: const LanHttpErrorResponse(
+        statusCode: 403,
+        body: <String, dynamic>{
+          'code': 2,
+          'message': 'safe diagnostic',
+          'operation': 'send_file',
+          'peer_id': 'peer-a',
+        },
+        peerId: 'fallback-peer',
+        fallbackMessage: 'fallback',
+      ),
       operation: NetworkOperation.sendFile,
-      peerId: 'fallback-peer',
-      fallbackMessage: 'fallback',
     );
 
     final error = exception.toNetworkError();
@@ -31,10 +33,12 @@ void main() {
   /// 验证不完整响应会按 HTTP 状态回退且不泄露异常文本。
   test('falls back safely for an invalid LAN HTTP error response', () {
     final exception = lanHttpException(
-      statusCode: 408,
-      body: const <String, dynamic>{'message': 'line 1\nline 2'},
+      response: const LanHttpErrorResponse(
+        statusCode: 408,
+        body: <String, dynamic>{'message': 'line 1\nline 2'},
+        fallbackMessage: 'safe fallback',
+      ),
       operation: NetworkOperation.sendMeta,
-      fallbackMessage: 'safe fallback',
     );
 
     final error = exception.toNetworkError();

@@ -414,10 +414,15 @@ void _registerAiToolCoreTests() {
   test(
     'OpenAI strict tool definition strips unsupported schema keywords',
     () async {
-      final settings = (await storage.loadAiConnectionSettings()).copyWith(
-        baseUrl: 'https://api.openai.com/v1',
-        model: 'gpt-4o-2024-08-06',
+      await storage.applyAiConnectionSettings(
+        const ai.AiConnectionSettingsUpdate(
+          model: ai.AiModelSettingsUpdate(
+            baseUrl: 'https://api.openai.com/v1',
+            model: 'gpt-4o-2024-08-06',
+          ),
+        ),
       );
+      final settings = await storage.loadAiConnectionSettings();
       final tool = AiTool(
         name: 'demo_tool',
         description: 'Demo tool',
@@ -471,10 +476,15 @@ void _registerAiToolCoreTests() {
   test(
     'OpenAI strict tool definition is disabled for fine-tuned models',
     () async {
-      final settings = (await storage.loadAiConnectionSettings()).copyWith(
-        baseUrl: 'https://api.openai.com/v1',
-        model: 'ft:gpt-4o-mini:org:suffix:id',
+      await storage.applyAiConnectionSettings(
+        const ai.AiConnectionSettingsUpdate(
+          model: ai.AiModelSettingsUpdate(
+            baseUrl: 'https://api.openai.com/v1',
+            model: 'ft:gpt-4o-mini:org:suffix:id',
+          ),
+        ),
       );
+      final settings = await storage.loadAiConnectionSettings();
       final tool = AiTool(
         name: 'demo_tool',
         description: 'Demo tool',

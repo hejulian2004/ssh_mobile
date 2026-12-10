@@ -4,17 +4,17 @@ part of 'app_runtime_factory.dart';
 extension _AppRuntimeFactoryCore on _AppRuntimeFactoryContext {
   Future<void> _prepareCoreResources() async {
     runtimeConnectionDatabase =
-        connectionDatabase ?? connection_core.ConnectionDatabase();
+        connections.database ?? connection_core.ConnectionDatabase();
     cleanup.add(
       runtimeConnectionDatabase.dispose,
       priority: _CleanupPriority.database,
     );
     runtimeConnectionRepository =
-        connectionRepository ??
+        connections.repository ??
         connection_core.DriftConnectionRepository(
           database: runtimeConnectionDatabase,
         );
-    final suppliedCredentials = credentialRepository;
+    final suppliedCredentials = connections.credentials;
     if (suppliedCredentials != null) {
       runtimeCredentialRepository = suppliedCredentials;
     } else {
@@ -37,15 +37,15 @@ extension _AppRuntimeFactoryCore on _AppRuntimeFactoryContext {
       );
     }
     runtimeHostKeyRepository = AppRuntimeFactory._resolveHostKeyRepository(
-      supplied: hostKeyRepository,
+      supplied: connections.hostKeys,
       connectionRepository: runtimeConnectionRepository,
     );
     // Keep identity and native configuration cold until a network action.
     runtimeNetworkIdentityService =
-        networkIdentityService ?? NetworkIdentityService();
+        network.identity ?? NetworkIdentityService();
     final resources = AppNetworkResources(
       nativeRuntime:
-          networkRuntime ??
+          network.runtime ??
           NetworkRuntimeImpl(
             nativeAdapter: SshMobileNativeNetworkAdapter(
               diagnosticDirectory: DiagnosticConfig.fromEnvironment().enabled

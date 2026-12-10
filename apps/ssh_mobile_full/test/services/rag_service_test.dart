@@ -1,3 +1,4 @@
+import 'package:feature_rag/feature_rag.dart' show RagRetrievalRequest;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -58,7 +59,9 @@ void main() {
         expect(service.documents.length, 1);
 
         // 2. 检索
-        final chunks = await service.retrieve('kubectl get pods');
+        final chunks = await service.retrieve(
+          RagRetrievalRequest('kubectl get pods'),
+        );
         expect(chunks.isNotEmpty, true);
         expect(chunks.first.documentName, docName);
         expect(chunks.first.text.contains('kubectl get pods'), true);
@@ -67,7 +70,9 @@ void main() {
         await service.deleteDocument(metadata.id);
         expect(service.documents.isEmpty, true);
 
-        final chunksAfterDelete = await service.retrieve('kubectl');
+        final chunksAfterDelete = await service.retrieve(
+          RagRetrievalRequest('kubectl'),
+        );
         expect(chunksAfterDelete.isEmpty, true);
       },
     );

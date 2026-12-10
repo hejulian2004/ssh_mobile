@@ -163,11 +163,12 @@ void main() {
       final cachedBytes = Uint8List.fromList(List<int>.filled(64, 7));
 
       await SftpFileCache.put(
-        fixture.connection.id,
-        fixture.targetFingerprint,
-        fixture.entry.path,
-        fixture.entry.size,
-        fixture.entry.modifiedAt,
+        (
+          connectionId: fixture.connection.id,
+          targetFingerprint: fixture.targetFingerprint,
+          path: fixture.entry.path,
+        ),
+        (size: fixture.entry.size, modifiedAt: fixture.entry.modifiedAt),
         cachedBytes,
       );
 

@@ -105,60 +105,74 @@ class TerminalScreenAppBar extends StatelessWidget
             );
             return [
               _menuItem(
-                value: 'new_window',
-                icon: Icons.add_to_photos_outlined,
-                label: strings.newWindow,
-                style: fontStyle,
+                _TerminalMenuItem(
+                  value: 'new_window',
+                  icon: Icons.add_to_photos_outlined,
+                  label: strings.newWindow,
+                  style: fontStyle,
+                ),
               ),
               _menuItem(
-                value: 'toggle_theme',
-                icon: isDarkMode
-                    ? Icons.light_mode_rounded
-                    : Icons.dark_mode_rounded,
-                label: isDarkMode
-                    ? strings.switchToLightMode
-                    : strings.switchToDarkMode,
-                style: fontStyle,
+                _TerminalMenuItem(
+                  value: 'toggle_theme',
+                  icon: isDarkMode
+                      ? Icons.light_mode_rounded
+                      : Icons.dark_mode_rounded,
+                  label: isDarkMode
+                      ? strings.switchToLightMode
+                      : strings.switchToDarkMode,
+                  style: fontStyle,
+                ),
               ),
               if (onOpenSettings != null)
                 _menuItem(
-                  value: 'terminal_settings',
-                  icon: Icons.tune_rounded,
-                  label: strings.terminalAppearance,
-                  style: fontStyle,
+                  _TerminalMenuItem(
+                    value: 'terminal_settings',
+                    icon: Icons.tune_rounded,
+                    label: strings.terminalAppearance,
+                    style: fontStyle,
+                  ),
                 ),
               _menuItem(
-                value: 'smaller_font',
-                icon: Icons.text_decrease_rounded,
-                label: strings.smallerFont,
-                style: fontStyle,
+                _TerminalMenuItem(
+                  value: 'smaller_font',
+                  icon: Icons.text_decrease_rounded,
+                  label: strings.smallerFont,
+                  style: fontStyle,
+                ),
               ),
               _menuItem(
-                value: 'larger_font',
-                icon: Icons.text_increase_rounded,
-                label: strings.largerFont,
-                style: fontStyle,
+                _TerminalMenuItem(
+                  value: 'larger_font',
+                  icon: Icons.text_increase_rounded,
+                  label: strings.largerFont,
+                  style: fontStyle,
+                ),
               ),
               if (!_isConnected)
                 _menuItem(
-                  value: 'reconnect',
-                  icon: Icons.refresh_rounded,
-                  label: reconnectInProgress
-                      ? strings.reconnecting
-                      : strings.reconnect,
-                  style: fontStyle,
+                  _TerminalMenuItem(
+                    value: 'reconnect',
+                    icon: Icons.refresh_rounded,
+                    label: reconnectInProgress
+                        ? strings.reconnecting
+                        : strings.reconnect,
+                    style: fontStyle,
+                  ),
                   enabled: !reconnectInProgress,
                 ),
               const PopupMenuDivider(),
               _menuItem(
-                value: 'close_window',
-                icon: _isConnected
-                    ? Icons.power_settings_new_rounded
-                    : Icons.close_rounded,
-                label: _isConnected
-                    ? strings.disconnect
-                    : strings.closeDisconnected,
-                style: fontStyle.copyWith(color: closeColor),
+                _TerminalMenuItem(
+                  value: 'close_window',
+                  icon: _isConnected
+                      ? Icons.power_settings_new_rounded
+                      : Icons.close_rounded,
+                  label: _isConnected
+                      ? strings.disconnect
+                      : strings.closeDisconnected,
+                  style: fontStyle.copyWith(color: closeColor),
+                ),
                 iconColor: closeColor,
               ),
             ];
@@ -173,22 +187,19 @@ class TerminalScreenAppBar extends StatelessWidget
     );
   }
 
-  PopupMenuItem<String> _menuItem({
-    required String value,
-    required IconData icon,
-    required String label,
-    required TextStyle style,
+  PopupMenuItem<String> _menuItem(
+    _TerminalMenuItem item, {
     bool enabled = true,
     Color? iconColor,
   }) {
     return PopupMenuItem<String>(
-      value: value,
+      value: item.value,
       enabled: enabled,
       child: Row(
         children: [
-          Icon(icon, size: 20, color: iconColor),
+          Icon(item.icon, size: 20, color: iconColor),
           const SizedBox(width: 12),
-          Flexible(child: Text(label, style: style)),
+          Flexible(child: Text(item.label, style: item.style)),
         ],
       ),
     );
@@ -232,6 +243,20 @@ class TerminalScreenAppBar extends StatelessWidget
 
   @override
   Size get preferredSize => const Size.fromHeight(56);
+}
+
+final class _TerminalMenuItem {
+  const _TerminalMenuItem({
+    required this.value,
+    required this.icon,
+    required this.label,
+    required this.style,
+  });
+
+  final String value;
+  final IconData icon;
+  final String label;
+  final TextStyle style;
 }
 
 class _TerminalAppBarTitle extends StatelessWidget {

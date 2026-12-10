@@ -36,6 +36,8 @@ void main() {
         storageService: storage,
         appSettings: settings,
       );
+      addTearDown(viewModel.dispose);
+      addTearDown(settings.dispose);
 
       await tester.pumpWidget(
         ChangeNotifierProvider.value(
@@ -57,6 +59,8 @@ void main() {
         storageService: storage,
         appSettings: settings,
       );
+      addTearDown(viewModel.dispose);
+      addTearDown(settings.dispose);
       await viewModel.loadSkills();
 
       await tester.pumpWidget(
@@ -91,6 +95,8 @@ void main() {
         storageService: storage,
         appSettings: settings,
       );
+      addTearDown(viewModel.dispose);
+      addTearDown(settings.dispose);
       await viewModel.loadSkills();
 
       await tester.pumpWidget(
@@ -126,6 +132,8 @@ void main() {
         storageService: storage,
         appSettings: settings,
       );
+      addTearDown(viewModel.dispose);
+      addTearDown(settings.dispose);
       await viewModel.loadSkills();
 
       Widget host(AppUiStyle style) => ChangeNotifierProvider.value(

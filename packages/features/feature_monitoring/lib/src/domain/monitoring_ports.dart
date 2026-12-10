@@ -9,24 +9,33 @@ import 'package:ssh_core/ssh_core.dart' as ssh_core;
 /// 正在操作的会话。具体队列由 App Shell 的 SSH 适配器负责执行。
 enum MonitoringRequestPriority { low }
 
+/// 一次监控只读 SSH 命令。连接 ID 和目标快照由 Port 方法单独接收。
+final class MonitoringSshCommand {
+  const MonitoringSshCommand({
+    required this.command,
+    required this.timeout,
+    this.onUnknownHostKey,
+    this.priority = MonitoringRequestPriority.low,
+  });
+
+  final String command;
+  final Duration timeout;
+  final ssh_core.SshHostKeyConfirmation? onUnknownHostKey;
+  final MonitoringRequestPriority priority;
+}
+
 /// 监控执行只读 SSH exec 的能力契约。
 abstract interface class MonitoringSshPort {
   /// 按当前连接配置执行低优先级命令。
   Future<ssh_core.RemoteCommandResult> runOneShotCommand({
     required String connectionId,
-    required String command,
-    required Duration timeout,
-    ssh_core.SshHostKeyConfirmation? onUnknownHostKey,
-    MonitoringRequestPriority priority = MonitoringRequestPriority.low,
+    required MonitoringSshCommand request,
   });
 
   /// 按审批时的不可变目标快照执行低优先级命令。
   Future<ssh_core.RemoteCommandResult> runOneShotCommandForBinding({
     required ssh_core.SshTargetBinding binding,
-    required String command,
-    required Duration timeout,
-    ssh_core.SshHostKeyConfirmation? onUnknownHostKey,
-    MonitoringRequestPriority priority = MonitoringRequestPriority.low,
+    required MonitoringSshCommand request,
   });
 }
 

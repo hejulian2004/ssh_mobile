@@ -191,19 +191,23 @@ extension on AppRealtimeSessionBackend {
     }
     pending.completer.complete(
       AppRealtimeSessionBackend._failure(
-        code: event.error == null
-            ? NetworkErrorCode.ioError
-            : NetworkErrorCode.fromWire(event.error!.code),
-        message:
-            event.error?.message ?? 'Native Realtime command was rejected.',
-        operation: pending.operation,
-        peerId: event.error?.peerId ?? pending.peerId,
-        retryDisposition: event.error == null
-            ? RetryDisposition.unspecified
-            : RetryDisposition.fromWire(
-                event.error!.retryDisposition.wireValue,
-              ),
-        retryAfterSeconds: event.error?.retryAfterSeconds ?? 0,
+        _RealtimeFailureRequest(
+          code: event.error == null
+              ? NetworkErrorCode.ioError
+              : NetworkErrorCode.fromWire(event.error!.code),
+          message:
+              event.error?.message ?? 'Native Realtime command was rejected.',
+          operation: pending.operation,
+          target: _RealtimeFailureTarget(
+            peerId: event.error?.peerId ?? pending.peerId,
+            retryDisposition: event.error == null
+                ? RetryDisposition.unspecified
+                : RetryDisposition.fromWire(
+                    event.error!.retryDisposition.wireValue,
+                  ),
+            retryAfterSeconds: event.error?.retryAfterSeconds ?? 0,
+          ),
+        ),
       ),
     );
   }
@@ -216,22 +220,28 @@ SdkResult<void> _mapRealtimeQueueStatus(
 }) => switch (status) {
   NativeOperationStatus.success => const SdkSuccess<void>(null),
   NativeOperationStatus.invalidArgument => AppRealtimeSessionBackend._failure(
-    code: NetworkErrorCode.invalidArgument,
-    message: 'Realtime command arguments were rejected.',
-    operation: operation,
-    peerId: peerId,
+    _RealtimeFailureRequest(
+      code: NetworkErrorCode.invalidArgument,
+      message: 'Realtime command arguments were rejected.',
+      operation: operation,
+      target: _RealtimeFailureTarget(peerId: peerId),
+    ),
   ),
   NativeOperationStatus.stopped => AppRealtimeSessionBackend._failure(
-    code: NetworkErrorCode.cancelled,
-    message: 'Native network runtime is stopped.',
-    operation: operation,
-    peerId: peerId,
+    _RealtimeFailureRequest(
+      code: NetworkErrorCode.cancelled,
+      message: 'Native network runtime is stopped.',
+      operation: operation,
+      target: _RealtimeFailureTarget(peerId: peerId),
+    ),
   ),
   NativeOperationStatus.failure => AppRealtimeSessionBackend._failure(
-    code: NetworkErrorCode.ioError,
-    message: 'Native Realtime command was not queued.',
-    operation: operation,
-    peerId: peerId,
+    _RealtimeFailureRequest(
+      code: NetworkErrorCode.ioError,
+      message: 'Native Realtime command was not queued.',
+      operation: operation,
+      target: _RealtimeFailureTarget(peerId: peerId),
+    ),
   ),
   // These statuses belong to the dedicated realtime-media ABI. They are
   // not expected from the generic command queue, so fail closed if a
@@ -244,10 +254,12 @@ SdkResult<void> _mapRealtimeQueueStatus(
   NativeOperationStatus.driverUnavailable ||
   NativeOperationStatus.peerMismatch ||
   NativeOperationStatus.frameRejected => AppRealtimeSessionBackend._failure(
-    code: NetworkErrorCode.ioError,
-    message: 'Native Realtime command returned an unexpected media status.',
-    operation: operation,
-    peerId: peerId,
+    _RealtimeFailureRequest(
+      code: NetworkErrorCode.ioError,
+      message: 'Native Realtime command returned an unexpected media status.',
+      operation: operation,
+      target: _RealtimeFailureTarget(peerId: peerId),
+    ),
   ),
 };
 
@@ -255,10 +267,12 @@ SdkFailure<void> _realtimePendingCapacityFailure({
   required NetworkOperation operation,
   String? peerId,
 }) => AppRealtimeSessionBackend._failure(
-  code: NetworkErrorCode.ioError,
-  message: 'Too many Realtime commands are awaiting native results.',
-  operation: operation,
-  peerId: peerId,
+  _RealtimeFailureRequest(
+    code: NetworkErrorCode.ioError,
+    message: 'Too many Realtime commands are awaiting native results.',
+    operation: operation,
+    target: _RealtimeFailureTarget(peerId: peerId),
+  ),
 );
 
 RealtimeSessionState _mapRealtimeState(NativeRealtimeSessionState state) =>

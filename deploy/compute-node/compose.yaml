@@ -1,0 +1,41 @@
+# Standalone Linux compute node compose template for Cloud Agent Sandboxes.
+# Requires Docker + gVisor (runsc) registered as a Docker runtime.
+# Governed by docs/adr/ADR-038-cloud-agent-execution.md.
+
+services:
+  sandbox-orchestrator:
+    build:
+      context: ../../relay
+      dockerfile: Dockerfile
+    command: ["/sandbox-orchestrator"]
+    environment:
+      ORCHESTRATOR_ADDR: "0.0.0.0:8092"
+      SANDBOX_IMAGE: "ssh-mobile/agent-sandbox:latest"
+      SANDBOX_EGRESS_NETWORK: "agent_egress_net"
+      ORCHESTRATOR_INTERNAL_TOKEN: "${ORCHESTRATOR_INTERNAL_TOKEN:?required}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - orchestrator_control
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+
+  egress-proxy:
+    image: alpine/socat:latest
+    # Replace with production HTTP/CONNECT egress proxy enforcing RFC1918,
+    # 169.254.169.254, backend CIDR, and SMTP port 25 denylist rules.
+    command: ["-V"]
+    networks:
+      - agent_egress_net
+    restart: "no"
+
+networks:
+  orchestrator_control:
+    driver: bridge
+  agent_egress_net:
+    driver: bridge
+    internal: false

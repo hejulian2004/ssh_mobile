@@ -5,43 +5,17 @@ part of 'app_runtime_factory.dart';
 /// Keeping construction state here lets each phase own one coherent slice of the
 /// graph while preserving the single cleanup stack and commit barrier.
 final class _AppRuntimeFactoryContext {
-  _AppRuntimeFactoryContext({
-    this.suppliedAppLogService,
-    this.connectionDatabase,
-    this.connectionRepository,
-    this.credentialRepository,
-    this.hostKeyRepository,
-    this.networkRuntime,
-    this.networkIdentityService,
-    this.lanShareDatabaseFactory,
-    this.aiDatabaseFactory,
-    this.playbookDatabaseFactory,
-    this.ragDatabaseFactory,
-    this.ragCacheStoreFactory,
-    this.mcpDatabaseFactory,
-    this.lanShareReceiverEnabled,
-    required this.disposeLogger,
-    required this.startPendingInitialization,
-    this.lifecycleObserver,
-  });
+  _AppRuntimeFactoryContext(
+    this.connections,
+    this.network,
+    this.storage,
+    this.lifecycle,
+  );
 
-  final AppLogService? suppliedAppLogService;
-  final connection_core.ConnectionDatabase? connectionDatabase;
-  final connection_core.ConnectionRepository? connectionRepository;
-  final connection_core.CredentialRepository? credentialRepository;
-  final connection_core.HostKeyRepository? hostKeyRepository;
-  final NetworkRuntime? networkRuntime;
-  final NetworkIdentityService? networkIdentityService;
-  final feature_lan_share.LanShareDatabaseFactory? lanShareDatabaseFactory;
-  final feature_ai.AiModuleDatabaseFactory? aiDatabaseFactory;
-  final feature_playbook.PlaybookModuleDatabaseFactory? playbookDatabaseFactory;
-  final feature_rag.RagDatabaseFactory? ragDatabaseFactory;
-  final feature_rag.RagCacheStoreFactory? ragCacheStoreFactory;
-  final feature_mcp.McpModuleDatabaseFactory? mcpDatabaseFactory;
-  final bool? lanShareReceiverEnabled;
-  final bool disposeLogger;
-  final bool startPendingInitialization;
-  final void Function(String event)? lifecycleObserver;
+  final AppRuntimeConnectionOverrides connections;
+  final AppRuntimeNetworkOverrides network;
+  final AppRuntimeStorageOverrides storage;
+  final AppRuntimeLifecycleOptions lifecycle;
 
   late final AppLogService logger;
   late final _CleanupStack cleanup;
@@ -120,16 +94,16 @@ final class _AppRuntimeFactoryContext {
   late final AppDeveloperDiagnosticsAdapter developerDiagnosticsAdapter;
 
   Future<AppRuntime> create() async {
-    logger = suppliedAppLogService ?? AppLogService();
+    logger = lifecycle.logger ?? AppLogService();
     final diagnostics = DiagnosticFileSink.fromEnvironment('flutter');
     if (diagnostics != null) logger.addLocalSink(diagnostics);
-    cleanup = _CleanupStack(observer: lifecycleObserver);
+    cleanup = _CleanupStack(observer: lifecycle.observer);
     pendingInitialization = AppRuntimeInitializationOwner(
       onError: (description, error, stackTrace) {
         logger.error(description, error: error, stackTrace: stackTrace);
       },
     );
-    if (disposeLogger) {
+    if (lifecycle.disposeLogger) {
       cleanup.add(logger.dispose, priority: _CleanupPriority.logger);
       cleanup.add(logger.closeLocalSinks, priority: _CleanupPriority.logger);
     }
@@ -160,7 +134,7 @@ final class _AppRuntimeFactoryContext {
 
       final runtime = _buildRuntime();
       cleanup.commit();
-      if (startPendingInitialization) {
+      if (lifecycle.startPendingInitialization) {
         pendingInitialization.start();
       }
       return runtime;

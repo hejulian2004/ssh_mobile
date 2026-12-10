@@ -50,6 +50,9 @@ void main() {
 
   tearDown(() {
     debugDefaultTargetPlatformOverride = null;
+    settingsAdapter.dispose();
+    adminVm.dispose();
+    monitorVm.dispose();
     appSettings.dispose();
   });
 

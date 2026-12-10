@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../test/support/widget_leak_tracking.dart';
+
 typedef _DlopenNative =
     Pointer<Void> Function(Pointer<Uint8> filename, Int32 flags);
 typedef _DlopenDart =
@@ -42,16 +44,22 @@ class _ToleranceGoldenComparator extends LocalFileComparator {
       await getGoldenBytes(golden),
     );
 
-    final maxDiffPercent = _maxDiffPercentFor(golden);
-    if (!result.passed && result.diffPercent > maxDiffPercent) {
-      final String error = await generateFailureOutput(result, golden, basedir);
-      throw FlutterError(error);
+    try {
+      final maxDiffPercent = _maxDiffPercentFor(golden);
+      if (!result.passed && result.diffPercent > maxDiffPercent) {
+        final error = await generateFailureOutput(result, golden, basedir);
+        throw FlutterError(error);
+      }
+      return true;
+    } finally {
+      result.dispose();
     }
-    return true;
   }
 }
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
+  enableWidgetLeakTrackingWithUpstreamExceptions();
+
   if (goldenFileComparator is LocalFileComparator) {
     final orig = goldenFileComparator as LocalFileComparator;
     goldenFileComparator = _ToleranceGoldenComparator(

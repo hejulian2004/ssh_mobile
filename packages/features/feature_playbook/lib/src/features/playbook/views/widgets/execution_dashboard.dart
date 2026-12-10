@@ -141,13 +141,17 @@ extension _PlaybookScreenExecutionDashboard on _PlaybookScreenState {
               final step = playbook.steps[index];
               final isCurrent = viewModel.currentStepIndex == index;
               return _buildStepCard(
-                index,
-                step,
-                isCurrent,
-                playbook,
-                viewModel,
-                strings,
-                colorScheme,
+                _StepCardIdentity(
+                  index: index,
+                  step: step,
+                  isCurrent: isCurrent,
+                  playbook: playbook,
+                ),
+                _StepCardChrome(
+                  viewModel: viewModel,
+                  strings: strings,
+                  colorScheme: colorScheme,
+                ),
               );
             },
           ),
@@ -159,15 +163,14 @@ extension _PlaybookScreenExecutionDashboard on _PlaybookScreenState {
     );
   }
 
-  Widget _buildStepCard(
-    int index,
-    PlaybookStep step,
-    bool isCurrent,
-    Playbook playbook,
-    PlaybookViewModel viewModel,
-    _PlaybookStrings strings,
-    ColorScheme colorScheme,
-  ) {
+  Widget _buildStepCard(_StepCardIdentity identity, _StepCardChrome chrome) {
+    final index = identity.index;
+    final step = identity.step;
+    final isCurrent = identity.isCurrent;
+    final playbook = identity.playbook;
+    final viewModel = chrome.viewModel;
+    final strings = chrome.strings;
+    final colorScheme = chrome.colorScheme;
     final isExpanded = viewModel.expandedSteps.contains(index);
     final hasOutput =
         (step.stdout != null && step.stdout!.isNotEmpty) ||
@@ -672,4 +675,30 @@ Please analyze what went wrong and provide:
       rootNavigator.pop();
     }
   }
+}
+
+final class _StepCardIdentity {
+  const _StepCardIdentity({
+    required this.index,
+    required this.step,
+    required this.isCurrent,
+    required this.playbook,
+  });
+
+  final int index;
+  final PlaybookStep step;
+  final bool isCurrent;
+  final Playbook playbook;
+}
+
+final class _StepCardChrome {
+  const _StepCardChrome({
+    required this.viewModel,
+    required this.strings,
+    required this.colorScheme,
+  });
+
+  final PlaybookViewModel viewModel;
+  final _PlaybookStrings strings;
+  final ColorScheme colorScheme;
 }

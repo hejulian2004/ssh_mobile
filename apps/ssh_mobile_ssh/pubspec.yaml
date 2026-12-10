@@ -34,6 +34,7 @@ dev_dependencies:
   drift: ^2.34.3
   flutter_test:
     sdk: flutter
+  leak_tracker_flutter_testing: 3.0.10
   flutter_lints: ^6.0.0
 
 flutter:

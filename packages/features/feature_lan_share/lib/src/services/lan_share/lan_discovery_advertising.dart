@@ -102,15 +102,7 @@ extension LanDiscoveryAdvertisingOperations on LanDiscoveryService {
     }
 
     await _startUdpListener(port, nativePort: nativePort);
-    await _bridgeBinding.start(
-      LanDiscoveryService.createUdpPingPayload(
-        deviceId: currentDeviceId,
-        alias: currentDeviceAlias,
-        os: Platform.operatingSystem,
-        port: port,
-        nativePort: nativePort,
-      ),
-    );
+    await _bridgeBinding.start(_udpPingPayload(port, nativePort));
   }
 
   Future<void> _performStopAdvertising() async {
@@ -156,13 +148,7 @@ extension LanDiscoveryAdvertisingOperations on LanDiscoveryService {
       _udpSocket = socket;
       socket.broadcastEnabled = true;
       final handler = LanDiscoveryDatagramHandler(
-        advertisement: LanDiscoveryService.createUdpPingPayload(
-          deviceId: currentDeviceId,
-          alias: currentDeviceAlias,
-          os: Platform.operatingSystem,
-          port: listeningHttpPort,
-          nativePort: nativePort,
-        ),
+        advertisement: _udpPingPayload(listeningHttpPort, nativePort),
         reply: (bytes, address, port) =>
             socket.send(bytes, InternetAddress(address), port),
         onPeer: (peer) {
@@ -295,18 +281,50 @@ extension LanDiscoveryAdvertisingOperations on LanDiscoveryService {
     return '255.255.255.255';
   }
 
+  Map<String, Object> _udpPingPayload(int port, int? nativePort) {
+    return LanDiscoveryService.createUdpPingPayload(
+      LanDiscoveryIdentity(
+        deviceId: currentDeviceId,
+        alias: currentDeviceAlias,
+        os: Platform.operatingSystem,
+        port: port,
+      ),
+      nativePort: nativePort,
+    );
+  }
+
+  /// 周期性的 /24 单播备用路径可帮助屏蔽广播的热点实现。
+  void _probePrivateSubnet(
+    RawDatagramSocket socket,
+    List<int> bytes,
+    String ip,
+  ) {
+    if (!_isPrivateIPv4(ip)) return;
+    final parts = ip.split('.');
+    if (parts.length != 4) return;
+    final prefix = '${parts[0]}.${parts[1]}.${parts[2]}';
+    final selfHost = int.tryParse(parts[3]);
+    for (var i = 1; i <= 254; i++) {
+      if (i == selfHost) continue; // 跳过本机。
+      try {
+        socket.send(
+          bytes,
+          InternetAddress('$prefix.$i'),
+          LanDiscoveryService.udpDiscoveryPort,
+        );
+      } catch (_) {}
+    }
+  }
+
   /// 向全局、子网和限速主机目标发送发现 ping。
   Future<void> _sendUdpPing() async {
     final socket = _udpSocket;
     if (socket == null || !_isScanning || _closing || _closed) return;
     try {
       final payload = jsonEncode(
-        LanDiscoveryService.createUdpPingPayload(
-          deviceId: currentDeviceId,
-          alias: currentDeviceAlias,
-          os: Platform.operatingSystem,
-          port: _advertisedPort ?? LanDiscoveryService.defaultPort,
-          nativePort: _advertisedNativePort,
+        _udpPingPayload(
+          _advertisedPort ?? LanDiscoveryService.defaultPort,
+          _advertisedNativePort,
         ),
       );
       final bytes = utf8.encode(payload);
@@ -340,22 +358,8 @@ extension LanDiscoveryAdvertisingOperations on LanDiscoveryService {
         // 不要每秒重复发送。
         final shouldProbeSubnet =
             _udpBroadcastCount <= 1 || _udpBroadcastCount % 6 == 0;
-        if (shouldProbeSubnet && _isPrivateIPv4(ip)) {
-          final parts = ip.split('.');
-          if (parts.length == 4) {
-            final prefix = '${parts[0]}.${parts[1]}.${parts[2]}';
-            final selfHost = int.tryParse(parts[3]);
-            for (int i = 1; i <= 254; i++) {
-              if (i == selfHost) continue; // 跳过本机。
-              try {
-                socket.send(
-                  bytes,
-                  InternetAddress('$prefix.$i'),
-                  LanDiscoveryService.udpDiscoveryPort,
-                );
-              } catch (_) {}
-            }
-          }
+        if (shouldProbeSubnet) {
+          _probePrivateSubnet(socket, bytes, ip);
         }
       }
     } catch (_) {}

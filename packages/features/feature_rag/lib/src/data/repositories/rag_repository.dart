@@ -5,6 +5,8 @@
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import '../database/rag_database.dart' as db;
 import '../../domain/rag_models.dart';
 
@@ -49,13 +51,10 @@ final class DriftRagRepository implements RagRepository {
       ],
       index: indexRow == null
           ? null
-          : RagIndexMetadata(
-              totalDocs: indexRow.totalDocs,
-              avgDocLength: indexRow.avgDocLength,
-              docLengths: _decodeIntMap(indexRow.docLengthsJson),
-              invertedIndex: _decodeNestedIntMap(indexRow.invertedIndexJson),
-              updatedAt: indexRow.updatedAt,
-            ),
+          : indexRow.docLengthsJson.length + indexRow.invertedIndexJson.length <
+                4096
+          ? _decodeIndex(indexRow)
+          : await compute(_decodeIndex, indexRow),
       cacheEntries: [
         for (final row in cacheRows)
           RagCacheMetadata(
@@ -90,6 +89,15 @@ final class DriftRagRepository implements RagRepository {
   @override
   Future<void> deleteCacheEntry(String documentId) =>
       _database.ragDao.deleteCacheEntry(documentId);
+
+  static RagIndexMetadata _decodeIndex(db.RagIndexMetadataTableData row) =>
+      RagIndexMetadata(
+        totalDocs: row.totalDocs,
+        avgDocLength: row.avgDocLength,
+        docLengths: _decodeIntMap(row.docLengthsJson),
+        invertedIndex: _decodeNestedIntMap(row.invertedIndexJson),
+        updatedAt: row.updatedAt,
+      );
 
   static Map<String, int> _decodeIntMap(String value) {
     final decoded = jsonDecode(value);

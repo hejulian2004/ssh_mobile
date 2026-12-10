@@ -310,12 +310,14 @@ class MonitoringService extends ChangeNotifier {
         return;
       }
       final result = await _runOneShotWithRetry(
-        connectionId: connectionId,
-        monitoringEpoch: epoch,
-        targetBinding: targetBinding,
+        target: _MonitoringProbeTarget(
+          connectionId: connectionId,
+          monitoringEpoch: epoch,
+          targetBinding: targetBinding,
+          onUnknownHostKey: onUnknownHostKey,
+        ),
         command: ServerStatusProbe.performanceCommand,
         timeout: _commandTimeout,
-        onUnknownHostKey: onUnknownHostKey,
       );
       if (result.exitCode != 0 && result.stdout.trim().isEmpty) {
         throw StateError(
@@ -329,10 +331,12 @@ class MonitoringService extends ChangeNotifier {
       );
       final sample = _sampleStore.sampleFromCounters(
         connectionId,
-        raw.counters,
-        DateTime.now(),
-        raw.diskUsage,
-        _interval,
+        MonitoringCounterSample(
+          counters: raw.counters,
+          time: DateTime.now(),
+          diskUsage: raw.diskUsage,
+          interval: _interval,
+        ),
       );
       if (!_isCurrentTarget(epoch, connectionId, targetBinding)) {
         return;
@@ -374,11 +378,13 @@ class MonitoringService extends ChangeNotifier {
     ssh_core.SshHostKeyConfirmation? onUnknownHostKey,
   }) async {
     final status = await _fetchWindowsStatus(
-      connectionId,
+      _MonitoringProbeTarget(
+        connectionId: connectionId,
+        monitoringEpoch: epoch,
+        targetBinding: targetBinding,
+        onUnknownHostKey: onUnknownHostKey,
+      ),
       _commandTimeout,
-      monitoringEpoch: epoch,
-      targetBinding: targetBinding,
-      onUnknownHostKey: onUnknownHostKey,
     );
     final sample = PerformanceSample(
       connectionId: connectionId,
@@ -424,16 +430,20 @@ class MonitoringService extends ChangeNotifier {
   }) async {
     if (_platformFor(connectionId) == ServerPlatform.windows) {
       return (await _fetchWindowsStatus(
-        connectionId,
+        _MonitoringProbeTarget(
+          connectionId: connectionId,
+          onUnknownHostKey: onUnknownHostKey,
+        ),
         const Duration(seconds: 20),
-        onUnknownHostKey: onUnknownHostKey,
       )).ports;
     }
     final result = await _runOneShotWithRetry(
-      connectionId: connectionId,
+      target: _MonitoringProbeTarget(
+        connectionId: connectionId,
+        onUnknownHostKey: onUnknownHostKey,
+      ),
       command: ServerStatusProbe.portsCommand,
       timeout: const Duration(seconds: 12),
-      onUnknownHostKey: onUnknownHostKey,
     );
     if (result.exitCode != 0 && result.stdout.trim().isEmpty) {
       throw StateError(result.stderr.trim());
@@ -447,16 +457,20 @@ class MonitoringService extends ChangeNotifier {
   }) async {
     if (_platformFor(connectionId) == ServerPlatform.windows) {
       return (await _fetchWindowsStatus(
-        connectionId,
+        _MonitoringProbeTarget(
+          connectionId: connectionId,
+          onUnknownHostKey: onUnknownHostKey,
+        ),
         const Duration(seconds: 20),
-        onUnknownHostKey: onUnknownHostKey,
       )).applications;
     }
     final result = await _runOneShotWithRetry(
-      connectionId: connectionId,
+      target: _MonitoringProbeTarget(
+        connectionId: connectionId,
+        onUnknownHostKey: onUnknownHostKey,
+      ),
       command: ServerStatusProbe.applicationsCommand,
       timeout: const Duration(seconds: 12),
-      onUnknownHostKey: onUnknownHostKey,
     );
     if (result.exitCode != 0 && result.stdout.trim().isEmpty) {
       throw StateError(result.stderr.trim());
@@ -470,16 +484,20 @@ class MonitoringService extends ChangeNotifier {
   }) async {
     if (_platformFor(connectionId) == ServerPlatform.windows) {
       return (await _fetchWindowsStatus(
-        connectionId,
+        _MonitoringProbeTarget(
+          connectionId: connectionId,
+          onUnknownHostKey: onUnknownHostKey,
+        ),
         const Duration(seconds: 20),
-        onUnknownHostKey: onUnknownHostKey,
       )).services;
     }
     final result = await _runOneShotWithRetry(
-      connectionId: connectionId,
+      target: _MonitoringProbeTarget(
+        connectionId: connectionId,
+        onUnknownHostKey: onUnknownHostKey,
+      ),
       command: ServerStatusProbe.servicesCommand,
       timeout: const Duration(seconds: 12),
-      onUnknownHostKey: onUnknownHostKey,
     );
     if (result.exitCode != 0 && result.stdout.trim().isEmpty) {
       throw StateError(result.stderr.trim());
@@ -488,19 +506,13 @@ class MonitoringService extends ChangeNotifier {
   }
 
   Future<WindowsStatusSnapshot> _fetchWindowsStatus(
-    String connectionId,
-    Duration timeout, {
-    int? monitoringEpoch,
-    ssh_core.SshTargetBinding? targetBinding,
-    ssh_core.SshHostKeyConfirmation? onUnknownHostKey,
-  }) async {
+    _MonitoringProbeTarget target,
+    Duration timeout,
+  ) async {
     final result = await _runOneShotWithRetry(
-      connectionId: connectionId,
-      monitoringEpoch: monitoringEpoch,
-      targetBinding: targetBinding,
+      target: target,
       command: ServerStatusProbe.windowsStatusCommand,
       timeout: timeout,
-      onUnknownHostKey: onUnknownHostKey,
     );
     if (result.exitCode != 0 && result.stdout.trim().isEmpty) {
       throw StateError(
@@ -518,13 +530,19 @@ class MonitoringService extends ChangeNotifier {
   }
 
   Future<ssh_core.RemoteCommandResult> _runOneShotWithRetry({
-    required String connectionId,
+    required _MonitoringProbeTarget target,
     required String command,
     required Duration timeout,
-    int? monitoringEpoch,
-    ssh_core.SshTargetBinding? targetBinding,
-    ssh_core.SshHostKeyConfirmation? onUnknownHostKey,
   }) async {
+    final connectionId = target.connectionId;
+    final monitoringEpoch = target.monitoringEpoch;
+    final targetBinding = target.targetBinding;
+    final onUnknownHostKey = target.onUnknownHostKey;
+    final request = MonitoringSshCommand(
+      command: command,
+      timeout: timeout,
+      onUnknownHostKey: onUnknownHostKey,
+    );
     Future<ssh_core.RemoteCommandResult> run() {
       if (monitoringEpoch != null &&
           !_isCurrentTarget(monitoringEpoch, connectionId, targetBinding)) {
@@ -533,17 +551,11 @@ class MonitoringService extends ChangeNotifier {
       return targetBinding == null
           ? _sshPort.runOneShotCommand(
               connectionId: connectionId,
-              command: command,
-              timeout: timeout,
-              onUnknownHostKey: onUnknownHostKey,
-              priority: MonitoringRequestPriority.low,
+              request: request,
             )
           : _sshPort.runOneShotCommandForBinding(
               binding: targetBinding,
-              command: command,
-              timeout: timeout,
-              onUnknownHostKey: onUnknownHostKey,
-              priority: MonitoringRequestPriority.low,
+              request: request,
             );
     }
 
@@ -619,4 +631,19 @@ class MonitoringService extends ChangeNotifier {
 
 final class _StaleMonitoringRunException implements Exception {
   const _StaleMonitoringRunException();
+}
+
+/// 一次探测的连接身份。命令文本和超时仍由调用方单独传入。
+final class _MonitoringProbeTarget {
+  const _MonitoringProbeTarget({
+    required this.connectionId,
+    this.monitoringEpoch,
+    this.targetBinding,
+    this.onUnknownHostKey,
+  });
+
+  final String connectionId;
+  final int? monitoringEpoch;
+  final ssh_core.SshTargetBinding? targetBinding;
+  final ssh_core.SshHostKeyConfirmation? onUnknownHostKey;
 }

@@ -88,65 +88,26 @@ class ToolExposureRouter {
     final decisions = <ToolExposureDecision>[];
 
     for (final tool in tools) {
-      final blockedBy = <String>[];
-      final reasons = <String>[];
-
-      if (normalizedAllowed != null &&
-          !normalizedAllowed.contains(tool.name.toLowerCase())) {
-        blockedBy.add('allowedTools_filter');
-      }
-      if (context.planMode && !tool.executionMode.allowedInPlanMode) {
-        blockedBy.add('plan_mode_blocked');
-      }
-      if (!context.planMode &&
-          tool.executionMode == AiToolExecutionMode.planOnly) {
-        blockedBy.add('plan_only_outside_plan_mode');
-      }
-      if (!context.hasApprovedPlan &&
-          tool.executionMode == AiToolExecutionMode.executionOnly) {
-        blockedBy.add('execution_only_without_approved_plan');
-      }
-      if (tool.needsWebViewSession && !context.hasWebViewSession) {
-        blockedBy.add('webview_session_missing');
-      }
-      if (tool.needsServerSelection &&
-          !context.planMode &&
-          context.selectedConnectionIds.isEmpty &&
-          !_isServerRelevantRequest(context.userRequest, requestedCaps)) {
-        blockedBy.add('server_selection_missing');
-      }
-      final hasCapabilityMismatch =
-          requestedCaps.isNotEmpty &&
-          tool.effectiveCapabilities.isNotEmpty &&
-          requestedCaps.intersection(tool.effectiveCapabilities).isEmpty &&
-          !_isBaselineTool(tool, context);
-      if (hasCapabilityMismatch) {
-        blockedBy.add('capability_mismatch');
-      }
-
+      final blockedBy = _exposureBlocks(
+        tool,
+        context,
+        normalizedAllowed,
+        requestedCaps,
+      );
       final isSelected = blockedBy.isEmpty;
-      if (isSelected) {
-        selected.add(tool);
-        reasons.add('selected');
-        if (_isBaselineTool(tool, context)) {
-          reasons.add('baseline_tool_allowed');
-        } else if (requestedCaps.isNotEmpty &&
-            tool.effectiveCapabilities.isNotEmpty &&
-            requestedCaps.intersection(tool.effectiveCapabilities).isNotEmpty) {
-          reasons.add('selected_by_capability');
-        } else if (normalizedAllowed != null &&
-            normalizedAllowed.contains(tool.name.toLowerCase())) {
-          reasons.add('selected_by_allowedTools');
-        } else if (context.planMode && tool.executionMode.allowedInPlanMode) {
-          reasons.add('selected_by_plan_mode');
-        }
-      }
-
+      if (isSelected) selected.add(tool);
       decisions.add(
         ToolExposureDecision(
           toolName: tool.name,
           selected: isSelected,
-          reasons: reasons,
+          reasons: isSelected
+              ? _exposureSelectionReasons(
+                  tool,
+                  context,
+                  normalizedAllowed,
+                  requestedCaps,
+                )
+              : const [],
           blockedBy: blockedBy,
           toolCapabilities: tool.effectiveCapabilities,
         ),
@@ -159,6 +120,70 @@ class ToolExposureRouter {
       requestedCapabilities: requestedCaps,
       decisions: decisions,
     );
+  }
+
+  List<String> _exposureBlocks(
+    AiTool tool,
+    ToolExposureContext context,
+    Set<String>? normalizedAllowed,
+    Set<AiToolCapability> requestedCaps,
+  ) {
+    final blockedBy = <String>[];
+    if (normalizedAllowed != null &&
+        !normalizedAllowed.contains(tool.name.toLowerCase())) {
+      blockedBy.add('allowedTools_filter');
+    }
+    if (context.planMode && !tool.executionMode.allowedInPlanMode) {
+      blockedBy.add('plan_mode_blocked');
+    }
+    if (!context.planMode &&
+        tool.executionMode == AiToolExecutionMode.planOnly) {
+      blockedBy.add('plan_only_outside_plan_mode');
+    }
+    if (!context.hasApprovedPlan &&
+        tool.executionMode == AiToolExecutionMode.executionOnly) {
+      blockedBy.add('execution_only_without_approved_plan');
+    }
+    if (tool.needsWebViewSession && !context.hasWebViewSession) {
+      blockedBy.add('webview_session_missing');
+    }
+    if (tool.needsServerSelection &&
+        !context.planMode &&
+        context.selectedConnectionIds.isEmpty &&
+        !_isServerRelevantRequest(context.userRequest, requestedCaps)) {
+      blockedBy.add('server_selection_missing');
+    }
+    final hasCapabilityMismatch =
+        requestedCaps.isNotEmpty &&
+        tool.effectiveCapabilities.isNotEmpty &&
+        requestedCaps.intersection(tool.effectiveCapabilities).isEmpty &&
+        !_isBaselineTool(tool, context);
+    if (hasCapabilityMismatch) {
+      blockedBy.add('capability_mismatch');
+    }
+    return blockedBy;
+  }
+
+  List<String> _exposureSelectionReasons(
+    AiTool tool,
+    ToolExposureContext context,
+    Set<String>? normalizedAllowed,
+    Set<AiToolCapability> requestedCaps,
+  ) {
+    final reasons = <String>['selected'];
+    if (_isBaselineTool(tool, context)) {
+      reasons.add('baseline_tool_allowed');
+    } else if (requestedCaps.isNotEmpty &&
+        tool.effectiveCapabilities.isNotEmpty &&
+        requestedCaps.intersection(tool.effectiveCapabilities).isNotEmpty) {
+      reasons.add('selected_by_capability');
+    } else if (normalizedAllowed != null &&
+        normalizedAllowed.contains(tool.name.toLowerCase())) {
+      reasons.add('selected_by_allowedTools');
+    } else if (context.planMode && tool.executionMode.allowedInPlanMode) {
+      reasons.add('selected_by_plan_mode');
+    }
+    return reasons;
   }
 
   Set<AiToolCapability> _requestedCapabilities(ToolExposureContext context) {

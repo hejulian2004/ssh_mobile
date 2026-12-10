@@ -156,7 +156,7 @@ void main() {
         expect(backup, contains('connections'));
         await viewModel.importBackup(backup);
 
-        expect(await viewModel.exportAppData((_, __) async => null), isFalse);
+        expect(await viewModel.exportAppData((_, _) async => null), isFalse);
         expect(viewModel.isExporting, isFalse);
         expect(viewModel.lastOperationMessage, isNull);
         expect(await viewModel.importAppData(() async => null), isFalse);
@@ -174,7 +174,7 @@ void main() {
         );
         final saveError = StateError('save failed');
         await expectLater(
-          viewModel.exportAppData((_, __) async => throw saveError),
+          viewModel.exportAppData((_, _) async => throw saveError),
           throwsA(same(saveError)),
         );
         expect(viewModel.isExporting, isFalse);

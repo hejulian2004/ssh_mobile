@@ -98,20 +98,7 @@ class AnthropicMessagesProvider implements LlmProviderAdapter {
       final client = http.Client();
       request.cancellationToken?.onCancel(() => client.close());
       try {
-        String? systemPrompt;
-        final convertedMessages = _convertOpenAiMessagesToAnthropic(
-          request.messages,
-          onSystemPrompt: (sys) => systemPrompt = sys,
-        );
-
-        final requestBody = <String, dynamic>{
-          'model': request.model,
-          'messages': convertedMessages,
-          'system': ?systemPrompt,
-          'max_tokens': 4096,
-          if (request.includeTools && request.tools.isNotEmpty)
-            'tools': _convertOpenAiToolsToAnthropic(request.tools),
-        };
+        final requestBody = _buildMessageRequest(request, stream: false);
 
         request.cancellationToken?.throwIfCancelled();
 
@@ -136,52 +123,7 @@ class AnthropicMessagesProvider implements LlmProviderAdapter {
           );
         }
 
-        final decoded = jsonDecode(body) as Map<String, dynamic>;
-        final contentList = decoded['content'] as List? ?? const [];
-        final textBuffer = StringBuffer();
-        final providerToolCalls = <LlmProviderToolCall>[];
-
-        for (final item in contentList) {
-          if (item is Map) {
-            final type = item['type'];
-            if (type == 'text') {
-              textBuffer.write(item['text'] ?? '');
-            } else if (type == 'tool_use') {
-              final id = item['id'] as String? ?? '';
-              final name = item['name'] as String? ?? '';
-              final inputMap = item['input'] as Map? ?? const {};
-              providerToolCalls.add(
-                LlmProviderToolCall(
-                  id: id,
-                  name: name,
-                  argumentsJson: jsonEncode(inputMap),
-                ),
-              );
-            }
-          }
-        }
-
-        LlmTokenUsage? usage;
-        final rawUsage = decoded['usage'] as Map?;
-        if (rawUsage != null) {
-          final input = rawUsage['input_tokens'] as int? ?? 0;
-          final output = rawUsage['output_tokens'] as int? ?? 0;
-          usage = LlmTokenUsage(
-            promptTokens: input,
-            completionTokens: output,
-            totalTokens: input + output,
-            promptCacheHitTokens: rawUsage['cache_read_input_tokens'] as int?,
-            promptCacheMissTokens:
-                rawUsage['cache_creation_input_tokens'] as int?,
-            reasoningTokens: null,
-          );
-        }
-
-        return LlmProviderResult(
-          text: textBuffer.toString(),
-          toolCalls: providerToolCalls,
-          usage: usage,
-        );
+        return _parseCompletion(body);
       } catch (e, stackTrace) {
         if (request.cancellationToken?.isCancelled == true) {
           throw const LlmCancelledException();
@@ -220,12 +162,7 @@ class AnthropicMessagesProvider implements LlmProviderAdapter {
       final client = http.Client();
       request.cancellationToken?.onCancel(() => client.close());
       final startedAt = DateTime.now();
-      final contentChunks = <String>[];
-      final toolCalls = <int, _StreamingAnthropicToolCall>{};
-      int inputTokens = 0;
-      int outputTokens = 0;
-      int? cacheHitTokens;
-      int? cacheMissTokens;
+      final events = _AnthropicStreamEvents(request.onTextDelta);
 
       AppLogService.instance.info(
         'Anthropic stream request sent',
@@ -236,21 +173,7 @@ class AnthropicMessagesProvider implements LlmProviderAdapter {
       try {
         request.cancellationToken?.throwIfCancelled();
 
-        String? systemPrompt;
-        final convertedMessages = _convertOpenAiMessagesToAnthropic(
-          request.messages,
-          onSystemPrompt: (sys) => systemPrompt = sys,
-        );
-
-        final requestBody = <String, dynamic>{
-          'model': request.model,
-          'messages': convertedMessages,
-          'system': ?systemPrompt,
-          'max_tokens': 4096,
-          if (request.includeTools && request.tools.isNotEmpty)
-            'tools': _convertOpenAiToolsToAnthropic(request.tools),
-          'stream': true,
-        };
+        final requestBody = _buildMessageRequest(request, stream: true);
 
         final encodedBody = encodeBoundedJsonRequest(requestBody);
 
@@ -286,91 +209,16 @@ class AnthropicMessagesProvider implements LlmProviderAdapter {
 
         await for (final line in lines) {
           request.cancellationToken?.throwIfCancelled();
-          final trimmed = line.trim();
-          if (!trimmed.startsWith('data:')) continue;
-          final data = trimmed.substring(5).trim();
-          if (data.isEmpty) continue;
-
-          final decoded = jsonDecode(data) as Map<String, dynamic>;
-          final type = decoded['type'];
-
-          if (type == 'message_start') {
-            final msg = decoded['message'] as Map?;
-            final usage = msg?['usage'] as Map?;
-            if (usage != null) {
-              inputTokens = usage['input_tokens'] as int? ?? 0;
-              outputTokens = usage['output_tokens'] as int? ?? 0;
-              cacheHitTokens = usage['cache_read_input_tokens'] as int?;
-              cacheMissTokens = usage['cache_creation_input_tokens'] as int?;
-            }
-          } else if (type == 'content_block_start') {
-            final index = decoded['index'] as int? ?? 0;
-            final block = decoded['content_block'] as Map?;
-            if (block != null && block['type'] == 'tool_use') {
-              toolCalls[index] = _StreamingAnthropicToolCall(
-                id: block['id'] as String? ?? '',
-                name: block['name'] as String? ?? '',
-              );
-            }
-          } else if (type == 'content_block_delta') {
-            final index = decoded['index'] as int? ?? 0;
-            final delta = decoded['delta'] as Map?;
-            if (delta != null) {
-              final deltaType = delta['type'];
-              if (deltaType == 'text_delta') {
-                final text = delta['text'] as String? ?? '';
-                if (text.isNotEmpty) {
-                  contentChunks.add(text);
-                  if (request.onTextDelta != null) {
-                    request.onTextDelta!(text);
-                  }
-                }
-              } else if (deltaType == 'input_json_delta') {
-                final partial = delta['partial_json'] as String? ?? '';
-                toolCalls[index]?.inputJsonBuffer.write(partial);
-              }
-            }
-          } else if (type == 'message_delta') {
-            final usage = decoded['usage'] as Map?;
-            if (usage != null) {
-              outputTokens = usage['output_tokens'] as int? ?? outputTokens;
-              if (usage['cache_read_input_tokens'] != null) {
-                cacheHitTokens = usage['cache_read_input_tokens'] as int?;
-              }
-              if (usage['cache_creation_input_tokens'] != null) {
-                cacheMissTokens = usage['cache_creation_input_tokens'] as int?;
-              }
-            }
-          }
+          events.acceptLine(line);
         }
 
-        final finalToolCalls = toolCalls.entries.map((entry) {
-          final stc = entry.value;
-          return LlmProviderToolCall(
-            id: stc.id,
-            name: stc.name,
-            argumentsJson: stc.inputJsonBuffer.toString(),
-          );
-        }).toList();
-
+        final result = events.result();
         AppLogService.instance.info(
           'Anthropic stream response completed',
           details:
-              'elapsedMs=${DateTime.now().difference(startedAt).inMilliseconds} chunks=${contentChunks.length} toolCalls=${finalToolCalls.length} attempt=${attempt + 1}',
+              'elapsedMs=${DateTime.now().difference(startedAt).inMilliseconds} chunks=${events.chunkCount} toolCalls=${result.toolCalls.length} attempt=${attempt + 1}',
         );
-
-        return LlmProviderResult(
-          text: contentChunks.join(),
-          toolCalls: finalToolCalls,
-          usage: LlmTokenUsage(
-            promptTokens: inputTokens,
-            completionTokens: outputTokens,
-            totalTokens: inputTokens + outputTokens,
-            promptCacheHitTokens: cacheHitTokens,
-            promptCacheMissTokens: cacheMissTokens,
-            reasoningTokens: null,
-          ),
-        );
+        return result;
       } catch (e, stackTrace) {
         if (request.cancellationToken?.isCancelled == true ||
             e is LlmCancelledException) {
@@ -381,10 +229,7 @@ class AnthropicMessagesProvider implements LlmProviderAdapter {
           throw const LlmCancelledException();
         }
         final canRetry =
-            _isRetryableNetworkError(e) &&
-            contentChunks.isEmpty &&
-            toolCalls.isEmpty &&
-            attempt < 3;
+            _isRetryableNetworkError(e) && !events.hasOutput && attempt < 3;
         if (canRetry) {
           AppLogService.instance.warning(
             'Anthropic stream network error, retrying',
@@ -411,7 +256,6 @@ class AnthropicMessagesProvider implements LlmProviderAdapter {
 
   // NOTE: This returns an OpenAI-style canonical message v1 Map.
   // It will be converted to Anthropic tool_use blocks in _convertOpenAiMessagesToAnthropic.
-  // TODO: Introduce LlmCanonicalMessage to fully replace OpenAI-style Maps internally.
   @override
   Map<String, dynamic> buildAssistantToolCallMessage({
     required String? text,
@@ -436,7 +280,6 @@ class AnthropicMessagesProvider implements LlmProviderAdapter {
 
   // NOTE: This returns an OpenAI-style canonical message v1 Map.
   // It will be converted to Anthropic tool_result blocks in _convertOpenAiMessagesToAnthropic.
-  // TODO: Introduce LlmCanonicalMessage to fully replace OpenAI-style Maps internally.
   @override
   Map<String, dynamic> buildToolResultMessage({
     required LlmProviderToolCall call,
@@ -449,128 +292,189 @@ class AnthropicMessagesProvider implements LlmProviderAdapter {
     return LlmUrlUtils.resolveAnthropicUrl(baseUrl, path);
   }
 
+  Map<String, dynamic> _buildMessageRequest(
+    LlmProviderRequest request, {
+    required bool stream,
+  }) {
+    String? systemPrompt;
+    final messages = _convertOpenAiMessagesToAnthropic(
+      request.messages,
+      onSystemPrompt: (value) => systemPrompt = value,
+    );
+    return {
+      'model': request.model,
+      'messages': messages,
+      'system': ?systemPrompt,
+      'max_tokens': 4096,
+      if (request.includeTools && request.tools.isNotEmpty)
+        'tools': _convertOpenAiToolsToAnthropic(request.tools),
+      if (stream) 'stream': true,
+    };
+  }
+
+  LlmProviderResult _parseCompletion(String body) {
+    final decoded = jsonDecode(body) as Map<String, dynamic>;
+    final contents = decoded['content'] as List? ?? const [];
+    final text = StringBuffer();
+    final tools = <LlmProviderToolCall>[];
+    for (final item in contents) {
+      if (item is! Map) continue;
+      switch (item['type']) {
+        case 'text':
+          text.write(item['text'] ?? '');
+        case 'tool_use':
+          final id = item['id'] as String? ?? '';
+          final name = item['name'] as String? ?? '';
+          final input = item['input'] as Map? ?? const {};
+          tools.add(
+            LlmProviderToolCall(
+              id: id,
+              name: name,
+              argumentsJson: jsonEncode(input),
+            ),
+          );
+      }
+    }
+    return LlmProviderResult(
+      text: text.toString(),
+      toolCalls: tools,
+      usage: _parseCompletionUsage(decoded['usage'] as Map?),
+    );
+  }
+
+  LlmTokenUsage? _parseCompletionUsage(Map<dynamic, dynamic>? usage) {
+    if (usage == null) return null;
+    final input = usage['input_tokens'] as int? ?? 0;
+    final output = usage['output_tokens'] as int? ?? 0;
+    return LlmTokenUsage(
+      promptTokens: input,
+      completionTokens: output,
+      totalTokens: input + output,
+      promptCacheHitTokens: usage['cache_read_input_tokens'] as int?,
+      promptCacheMissTokens: usage['cache_creation_input_tokens'] as int?,
+      reasoningTokens: null,
+    );
+  }
+
   List<Map<String, dynamic>> _convertOpenAiMessagesToAnthropic(
     List<Map<String, dynamic>> openAiMessages, {
     required void Function(String systemPrompt) onSystemPrompt,
   }) {
-    final anthropicMessages = <Map<String, dynamic>>[];
-    final systemPromptBuffer = StringBuffer();
-
-    for (final msg in openAiMessages) {
-      final role = msg['role'];
-      final content = msg['content'];
-
-      if (role == 'system') {
-        if (content is String) {
-          if (systemPromptBuffer.isNotEmpty) systemPromptBuffer.write('\n\n');
-          systemPromptBuffer.write(content);
-        }
-        continue;
-      }
-
-      if (role == 'user') {
-        anthropicMessages.add({'role': 'user', 'content': content ?? ''});
-        continue;
-      }
-
-      if (role == 'assistant') {
-        final toolCalls = msg['tool_calls'] as List?;
-        if (toolCalls == null || toolCalls.isEmpty) {
-          anthropicMessages.add({
+    final messages = <Map<String, dynamic>>[];
+    final systemPrompt = StringBuffer();
+    for (final message in openAiMessages) {
+      final content = message['content'];
+      switch (message['role']) {
+        case 'system':
+          if (content is String) {
+            if (systemPrompt.isNotEmpty) systemPrompt.write('\n\n');
+            systemPrompt.write(content);
+          }
+        case 'user':
+          messages.add({'role': 'user', 'content': content ?? ''});
+        case 'assistant':
+          messages.add({
             'role': 'assistant',
-            'content': content ?? '',
+            'content': _convertAssistantContent(
+              content,
+              message['tool_calls'] as List?,
+            ),
           });
-        } else {
-          final contentList = <Map<String, dynamic>>[];
-          if (content is String && content.isNotEmpty) {
-            contentList.add({'type': 'text', 'text': content});
-          }
-          for (final tc in toolCalls) {
-            if (tc is Map) {
-              final function = tc['function'] as Map?;
-              final name = (function?['name'] as String?) ?? '';
-              final argsString = (function?['arguments'] as String?) ?? '';
-              Map<String, dynamic> parsedInput = {};
-              try {
-                if (argsString.isNotEmpty) {
-                  parsedInput = jsonDecode(argsString) as Map<String, dynamic>;
-                }
-              } catch (_) {
-                parsedInput = {'raw_arguments': argsString};
-              }
-              contentList.add({
-                'type': 'tool_use',
-                'id': (tc['id'] as String?) ?? '',
-                'name': name,
-                'input': parsedInput,
-              });
-            }
-          }
-          anthropicMessages.add({'role': 'assistant', 'content': contentList});
-        }
-        continue;
-      }
-
-      if (role == 'tool') {
-        final toolCallId = msg['tool_call_id'] ?? '';
-        final resultBlock = {
-          'type': 'tool_result',
-          'tool_use_id': toolCallId,
-          'content': content ?? '',
-        };
-
-        if (anthropicMessages.isNotEmpty &&
-            anthropicMessages.last['role'] == 'user' &&
-            anthropicMessages.last['content'] is List) {
-          final existingContent = anthropicMessages.last['content'] as List;
-          existingContent.add(resultBlock);
-        } else {
-          anthropicMessages.add({
-            'role': 'user',
-            'content': [resultBlock],
-          });
-        }
-        continue;
+        case 'tool':
+          _appendToolResult(
+            messages,
+            message['tool_call_id'] ?? '',
+            content ?? '',
+          );
       }
     }
-
-    if (systemPromptBuffer.isNotEmpty) {
-      onSystemPrompt(systemPromptBuffer.toString());
-    }
-
-    final normalizedMessages = <Map<String, dynamic>>[];
-    for (final msg in anthropicMessages) {
-      if (normalizedMessages.isEmpty) {
-        normalizedMessages.add(msg);
-        continue;
-      }
-
-      final prevMsg = normalizedMessages.last;
-      if (prevMsg['role'] == msg['role']) {
-        final prevContent = prevMsg['content'];
-        final nextContent = msg['content'];
-        if (prevContent is String && nextContent is String) {
-          prevMsg['content'] = '$prevContent\n\n$nextContent';
-        } else {
-          final prevList = prevContent is List
-              ? prevContent
-              : [
-                  {'type': 'text', 'text': prevContent},
-                ];
-          final nextList = nextContent is List
-              ? nextContent
-              : [
-                  {'type': 'text', 'text': nextContent},
-                ];
-          prevMsg['content'] = [...prevList, ...nextList];
-        }
-      } else {
-        normalizedMessages.add(msg);
-      }
-    }
-
-    return normalizedMessages;
+    if (systemPrompt.isNotEmpty) onSystemPrompt(systemPrompt.toString());
+    return _mergeAdjacentMessages(messages);
   }
+
+  Object _convertAssistantContent(Object? content, List<dynamic>? toolCalls) {
+    if (toolCalls == null || toolCalls.isEmpty) return content ?? '';
+    final blocks = <Map<String, dynamic>>[
+      if (content is String && content.isNotEmpty)
+        {'type': 'text', 'text': content},
+    ];
+    for (final call in toolCalls) {
+      if (call is! Map) continue;
+      final function = call['function'] as Map?;
+      final name = function?['name'] as String? ?? '';
+      final arguments = function?['arguments'] as String? ?? '';
+      final input = _decodeToolInput(arguments);
+      blocks.add({
+        'type': 'tool_use',
+        'id': call['id'] as String? ?? '',
+        'name': name,
+        'input': input,
+      });
+    }
+    return blocks;
+  }
+
+  Map<String, dynamic> _decodeToolInput(String arguments) {
+    if (arguments.isEmpty) return {};
+    try {
+      return jsonDecode(arguments) as Map<String, dynamic>;
+    } catch (_) {
+      return {'raw_arguments': arguments};
+    }
+  }
+
+  void _appendToolResult(
+    List<Map<String, dynamic>> messages,
+    Object toolCallId,
+    Object content,
+  ) {
+    final block = {
+      'type': 'tool_result',
+      'tool_use_id': toolCallId,
+      'content': content,
+    };
+    if (messages.isNotEmpty && messages.last['role'] == 'user') {
+      final previous = messages.last['content'];
+      if (previous is List) {
+        previous.add(block);
+        return;
+      }
+    }
+    messages.add({
+      'role': 'user',
+      'content': [block],
+    });
+  }
+
+  List<Map<String, dynamic>> _mergeAdjacentMessages(
+    List<Map<String, dynamic>> messages,
+  ) {
+    final merged = <Map<String, dynamic>>[];
+    for (final message in messages) {
+      if (merged.isEmpty || merged.last['role'] != message['role']) {
+        merged.add(message);
+        continue;
+      }
+      final previous = merged.last;
+      final left = previous['content'];
+      final right = message['content'];
+      if (left is String && right is String) {
+        previous['content'] = '$left\n\n$right';
+        continue;
+      }
+      previous['content'] = [
+        ..._asContentBlocks(left),
+        ..._asContentBlocks(right),
+      ];
+    }
+    return merged;
+  }
+
+  List<dynamic> _asContentBlocks(Object? content) => content is List
+      ? content
+      : [
+          {'type': 'text', 'text': content},
+        ];
 
   List<Map<String, dynamic>> _convertOpenAiToolsToAnthropic(
     List<Map<String, dynamic>> openAiTools,
@@ -621,4 +525,103 @@ class AnthropicMessagesProvider implements LlmProviderAdapter {
       );
     }
   }
+}
+
+/// Collects the decoded SSE events for one request attempt.
+final class _AnthropicStreamEvents {
+  _AnthropicStreamEvents(this._onTextDelta);
+
+  final void Function(String)? _onTextDelta;
+  final _chunks = <String>[];
+  final _toolCalls = <int, _StreamingAnthropicToolCall>{};
+  int _inputTokens = 0;
+  int _outputTokens = 0;
+  int? _cacheHitTokens;
+  int? _cacheMissTokens;
+
+  bool get hasOutput => _chunks.isNotEmpty || _toolCalls.isNotEmpty;
+  int get chunkCount => _chunks.length;
+
+  void acceptLine(String line) {
+    final trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) return;
+    final data = trimmed.substring(5).trim();
+    if (data.isEmpty) return;
+
+    final event = jsonDecode(data) as Map<String, dynamic>;
+    switch (event['type']) {
+      case 'message_start':
+        _startMessage(event['message'] as Map?);
+      case 'content_block_start':
+        _startContentBlock(event);
+      case 'content_block_delta':
+        _appendContentDelta(event);
+      case 'message_delta':
+        _updateUsage(event['usage'] as Map?);
+    }
+  }
+
+  void _startMessage(Map<dynamic, dynamic>? message) {
+    final usage = message?['usage'] as Map?;
+    if (usage == null) return;
+    _inputTokens = usage['input_tokens'] as int? ?? 0;
+    _outputTokens = usage['output_tokens'] as int? ?? 0;
+    _cacheHitTokens = usage['cache_read_input_tokens'] as int?;
+    _cacheMissTokens = usage['cache_creation_input_tokens'] as int?;
+  }
+
+  void _startContentBlock(Map<String, dynamic> event) {
+    final index = event['index'] as int? ?? 0;
+    final block = event['content_block'] as Map?;
+    if (block == null || block['type'] != 'tool_use') return;
+    _toolCalls[index] = _StreamingAnthropicToolCall(
+      id: block['id'] as String? ?? '',
+      name: block['name'] as String? ?? '',
+    );
+  }
+
+  void _appendContentDelta(Map<String, dynamic> event) {
+    final index = event['index'] as int? ?? 0;
+    final delta = event['delta'] as Map?;
+    if (delta == null) return;
+    switch (delta['type']) {
+      case 'text_delta':
+        final text = delta['text'] as String? ?? '';
+        if (text.isEmpty) return;
+        _chunks.add(text);
+        _onTextDelta?.call(text);
+      case 'input_json_delta':
+        final partial = delta['partial_json'] as String? ?? '';
+        _toolCalls[index]?.inputJsonBuffer.write(partial);
+    }
+  }
+
+  void _updateUsage(Map<dynamic, dynamic>? usage) {
+    if (usage == null) return;
+    _outputTokens = usage['output_tokens'] as int? ?? _outputTokens;
+    _cacheHitTokens =
+        usage['cache_read_input_tokens'] as int? ?? _cacheHitTokens;
+    _cacheMissTokens =
+        usage['cache_creation_input_tokens'] as int? ?? _cacheMissTokens;
+  }
+
+  LlmProviderResult result() => LlmProviderResult(
+    text: _chunks.join(),
+    toolCalls: [
+      for (final call in _toolCalls.values)
+        LlmProviderToolCall(
+          id: call.id,
+          name: call.name,
+          argumentsJson: call.inputJsonBuffer.toString(),
+        ),
+    ],
+    usage: LlmTokenUsage(
+      promptTokens: _inputTokens,
+      completionTokens: _outputTokens,
+      totalTokens: _inputTokens + _outputTokens,
+      promptCacheHitTokens: _cacheHitTokens,
+      promptCacheMissTokens: _cacheMissTokens,
+      reasoningTokens: null,
+    ),
+  );
 }

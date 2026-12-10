@@ -24,18 +24,14 @@ final class AppMonitoringSshAdapter implements monitoring.MonitoringSshPort {
   @override
   Future<ssh_core.RemoteCommandResult> runOneShotCommand({
     required String connectionId,
-    required String command,
-    required Duration timeout,
-    ssh_core.SshHostKeyConfirmation? onUnknownHostKey,
-    monitoring.MonitoringRequestPriority priority =
-        monitoring.MonitoringRequestPriority.low,
+    required monitoring.MonitoringSshCommand request,
   }) async {
-    _ensureLowPriority(priority);
+    _ensureLowPriority(request.priority);
     final result = await _sshService.runOneShotCommand(
       connectionId: connectionId,
-      command: command,
-      timeout: timeout,
-      onUnknownHostKey: _toLegacyConfirmation(onUnknownHostKey),
+      command: request.command,
+      timeout: request.timeout,
+      onUnknownHostKey: _toLegacyConfirmation(request.onUnknownHostKey),
     );
     return ssh_core.RemoteCommandResult(
       exitCode: result.exitCode,
@@ -47,19 +43,15 @@ final class AppMonitoringSshAdapter implements monitoring.MonitoringSshPort {
   @override
   Future<ssh_core.RemoteCommandResult> runOneShotCommandForBinding({
     required ssh_core.SshTargetBinding binding,
-    required String command,
-    required Duration timeout,
-    ssh_core.SshHostKeyConfirmation? onUnknownHostKey,
-    monitoring.MonitoringRequestPriority priority =
-        monitoring.MonitoringRequestPriority.low,
+    required monitoring.MonitoringSshCommand request,
   }) async {
-    _ensureLowPriority(priority);
+    _ensureLowPriority(request.priority);
     final legacyBinding = ConnectionTargetBinding.fromConfig(binding.config);
     final result = await _sshService.runOneShotCommandForBinding(
       binding: legacyBinding,
-      command: command,
-      timeout: timeout,
-      onUnknownHostKey: _toLegacyConfirmation(onUnknownHostKey),
+      command: request.command,
+      timeout: request.timeout,
+      onUnknownHostKey: _toLegacyConfirmation(request.onUnknownHostKey),
     );
     return ssh_core.RemoteCommandResult(
       exitCode: result.exitCode,

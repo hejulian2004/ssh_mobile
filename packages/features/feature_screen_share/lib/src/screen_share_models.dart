@@ -109,29 +109,81 @@ final class ScreenShareOperationSnapshot {
   };
 }
 
+/// Operation and peer identity carried by one consent message.
+final class ScreenShareConsentIdentity {
+  const ScreenShareConsentIdentity({
+    required this.operationId,
+    required this.realtimeId,
+    required this.sharedSessionInstanceId,
+    required this.senderPeerId,
+  });
+
+  final String operationId;
+  final String realtimeId;
+  final String sharedSessionInstanceId;
+  final String senderPeerId;
+}
+
+/// Deadline and decision carried by one consent message.
+final class ScreenShareConsentWindow {
+  const ScreenShareConsentWindow({
+    required this.issuedAt,
+    required this.expiresAt,
+    required this.decision,
+    required this.actionRevision,
+  });
+
+  final DateTime issuedAt;
+  final DateTime expiresAt;
+  final RealtimeConsentDecision decision;
+  final int actionRevision;
+}
+
+/// Nested consent inputs. Identity and the decision window stay separate.
+final class ScreenShareConsentRequest {
+  const ScreenShareConsentRequest({
+    required this.identity,
+    required this.window,
+  });
+
+  final ScreenShareConsentIdentity identity;
+  final ScreenShareConsentWindow window;
+}
+
 /// Creates a wire value with the common screen-share defaults.
-RealtimeConsent buildScreenShareConsent({
-  required String operationId,
-  required String realtimeId,
-  required String sharedSessionInstanceId,
-  required DateTime issuedAt,
-  required DateTime expiresAt,
-  required RealtimeConsentDecision decision,
-  required String senderPeerId,
-  required int actionRevision,
-}) => RealtimeConsent(
-  operationId: operationId,
-  realtimeId: realtimeId,
-  sharedSessionInstanceId: sharedSessionInstanceId,
-  issuedAt: issuedAt,
-  // Replies cannot extend the request deadline or exceed the local wire limit
-  // when the requester clock is slightly ahead of the responding device.
-  expiresAt:
-      decision != RealtimeConsentDecision.request &&
-          expiresAt.isAfter(issuedAt.add(RealtimeConsent.maxLifetime))
-      ? issuedAt.add(RealtimeConsent.maxLifetime)
-      : expiresAt,
-  decision: decision,
-  senderPeerId: senderPeerId,
-  actionRevision: actionRevision,
-);
+RealtimeConsent buildScreenShareConsent(ScreenShareConsentRequest request) {
+  final identity = request.identity;
+  final window = request.window;
+  final limit = window.issuedAt.add(RealtimeConsent.maxLifetime);
+  return RealtimeConsent(
+    operationId: identity.operationId,
+    realtimeId: identity.realtimeId,
+    sharedSessionInstanceId: identity.sharedSessionInstanceId,
+    issuedAt: window.issuedAt,
+    // Replies cannot extend the request deadline or exceed the local wire limit
+    // when the requester clock is slightly ahead of the responding device.
+    expiresAt:
+        window.decision != RealtimeConsentDecision.request &&
+            window.expiresAt.isAfter(limit)
+        ? limit
+        : window.expiresAt,
+    decision: window.decision,
+    senderPeerId: identity.senderPeerId,
+    actionRevision: window.actionRevision,
+  );
+}
+
+/// A view-space point and the view size it was measured in.
+final class AnnotationViewMapping {
+  const AnnotationViewMapping({
+    required this.dx,
+    required this.dy,
+    required this.viewWidth,
+    required this.viewHeight,
+  });
+
+  final double dx;
+  final double dy;
+  final double viewWidth;
+  final double viewHeight;
+}

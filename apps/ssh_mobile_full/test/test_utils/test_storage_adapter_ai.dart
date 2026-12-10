@@ -3,6 +3,11 @@ part of 'test_storage_adapter.dart';
 /// Owns AI persistence facade operations.
 mixin _TestStorageAdapterAi on _TestStorageAdapterBase {
   Future<List<ai.AiChatRecord>> loadAiChats() => _delegate.loadAiChats();
+
+  Future<List<ai.AiChatRecord>> loadAiChatSummaries() =>
+      _delegate.loadAiChatSummaries();
+
+  Future<ai.AiChatRecord?> loadAiChat(String id) => _delegate.loadAiChat(id);
   Future<void> saveAiChat(ai.AiChatRecord chat) => _delegate.saveAiChat(chat);
   Future<void> deleteAiChat(String id) => _delegate.deleteAiChat(id);
   Future<void> replaceAiChats(List<ai.AiChatRecord> chats) =>
@@ -37,7 +42,7 @@ mixin _TestStorageAdapterAi on _TestStorageAdapterBase {
   Future<ai.AiConnectionSettings> loadAiConnectionSettings() =>
       _delegate.loadAiConnectionSettings();
 
-  /// 兼容旧测试的增量设置方法，底层转发到 AI Port 的明确方法。
+  /// 测试夹具仍用字段参数描述一次旧式写入，再装进存储协议。
   Future<void> saveAiConnectionSettings({
     required String baseUrl,
     required String model,
@@ -74,117 +79,49 @@ mixin _TestStorageAdapterAi on _TestStorageAdapterBase {
     String? customSummarizerPrompt,
     String? customCoordinatorPrompt,
     ai.LlmApiFormat? apiFormat,
-  }) => _delegate.saveAiConnectionSettingsLegacy(
-    baseUrl: baseUrl,
-    model: model,
-    helperModel: helperModel,
-    auditModel: auditModel,
-    modelFallbackPolicy: modelFallbackPolicy,
-    contextWindowTokens: contextWindowTokens,
-    timeoutSeconds: timeoutSeconds,
-    deepSeekThinkingEnabled: deepSeekThinkingEnabled,
-    deepSeekReasoningEffort: deepSeekReasoningEffort,
-    openAiReasoningEffort: openAiReasoningEffort,
-    webSearchEnabled: webSearchEnabled,
-    webSearchMaxResults: webSearchMaxResults,
-    webSearchEngine: webSearchEngine,
-    multiAgentEnabled: multiAgentEnabled,
-    multiAgentMaxAgents: multiAgentMaxAgents,
-    postToolReviewEnabled: postToolReviewEnabled,
-    toolCallBudget: toolCallBudget,
-    agentLoopMode: agentLoopMode,
-    maxImageSizeBytes: maxImageSizeBytes,
-    maxFileSizeBytes: maxFileSizeBytes,
-    apiKey: apiKey,
-    selectedApiKeyId: selectedApiKeyId,
-    clearApiKey: clearApiKey,
-    quarkSearchEndpoint: quarkSearchEndpoint,
-    quarkApiKey: quarkApiKey,
-    clearQuarkApiKey: clearQuarkApiKey,
-    useCustomPrompts: useCustomPrompts,
-    customSystemPrompt: customSystemPrompt,
-    customPlannerPrompt: customPlannerPrompt,
-    customOperatorPrompt: customOperatorPrompt,
-    customExplorePrompt: customExplorePrompt,
-    customReviewerPrompt: customReviewerPrompt,
-    customSummarizerPrompt: customSummarizerPrompt,
-    customCoordinatorPrompt: customCoordinatorPrompt,
-    apiFormat: apiFormat,
+  }) => applyAiConnectionSettings(
+    _aiConnectionSettingsUpdate(
+      baseUrl: baseUrl,
+      model: model,
+      helperModel: helperModel,
+      auditModel: auditModel,
+      modelFallbackPolicy: modelFallbackPolicy,
+      contextWindowTokens: contextWindowTokens,
+      timeoutSeconds: timeoutSeconds,
+      deepSeekThinkingEnabled: deepSeekThinkingEnabled,
+      deepSeekReasoningEffort: deepSeekReasoningEffort,
+      openAiReasoningEffort: openAiReasoningEffort,
+      webSearchEnabled: webSearchEnabled,
+      webSearchMaxResults: webSearchMaxResults,
+      webSearchEngine: webSearchEngine,
+      multiAgentEnabled: multiAgentEnabled,
+      multiAgentMaxAgents: multiAgentMaxAgents,
+      postToolReviewEnabled: postToolReviewEnabled,
+      toolCallBudget: toolCallBudget,
+      agentLoopMode: agentLoopMode,
+      maxImageSizeBytes: maxImageSizeBytes,
+      maxFileSizeBytes: maxFileSizeBytes,
+      apiKey: apiKey,
+      selectedApiKeyId: selectedApiKeyId,
+      clearApiKey: clearApiKey,
+      quarkSearchEndpoint: quarkSearchEndpoint,
+      quarkApiKey: quarkApiKey,
+      clearQuarkApiKey: clearQuarkApiKey,
+      useCustomPrompts: useCustomPrompts,
+      customSystemPrompt: customSystemPrompt,
+      customPlannerPrompt: customPlannerPrompt,
+      customOperatorPrompt: customOperatorPrompt,
+      customExplorePrompt: customExplorePrompt,
+      customReviewerPrompt: customReviewerPrompt,
+      customSummarizerPrompt: customSummarizerPrompt,
+      customCoordinatorPrompt: customCoordinatorPrompt,
+      apiFormat: apiFormat,
+    ),
   );
 
-  Future<void> saveAiConnectionSettingsLegacy({
-    required String baseUrl,
-    required String model,
-    String? helperModel,
-    String? auditModel,
-    String? modelFallbackPolicy,
-    int? contextWindowTokens,
-    int? timeoutSeconds,
-    bool? deepSeekThinkingEnabled,
-    String? deepSeekReasoningEffort,
-    String? openAiReasoningEffort,
-    bool? webSearchEnabled,
-    int? webSearchMaxResults,
-    String? webSearchEngine,
-    bool? multiAgentEnabled,
-    int? multiAgentMaxAgents,
-    bool? postToolReviewEnabled,
-    int? toolCallBudget,
-    String? agentLoopMode,
-    int? maxImageSizeBytes,
-    int? maxFileSizeBytes,
-    String? apiKey,
-    String? selectedApiKeyId,
-    bool clearApiKey = false,
-    String? quarkSearchEndpoint,
-    String? quarkApiKey,
-    bool clearQuarkApiKey = false,
-    bool? useCustomPrompts,
-    String? customSystemPrompt,
-    String? customPlannerPrompt,
-    String? customOperatorPrompt,
-    String? customExplorePrompt,
-    String? customReviewerPrompt,
-    String? customSummarizerPrompt,
-    String? customCoordinatorPrompt,
-    ai.LlmApiFormat? apiFormat,
-  }) => saveAiConnectionSettings(
-    baseUrl: baseUrl,
-    model: model,
-    helperModel: helperModel,
-    auditModel: auditModel,
-    modelFallbackPolicy: modelFallbackPolicy,
-    contextWindowTokens: contextWindowTokens,
-    timeoutSeconds: timeoutSeconds,
-    deepSeekThinkingEnabled: deepSeekThinkingEnabled,
-    deepSeekReasoningEffort: deepSeekReasoningEffort,
-    openAiReasoningEffort: openAiReasoningEffort,
-    webSearchEnabled: webSearchEnabled,
-    webSearchMaxResults: webSearchMaxResults,
-    webSearchEngine: webSearchEngine,
-    multiAgentEnabled: multiAgentEnabled,
-    multiAgentMaxAgents: multiAgentMaxAgents,
-    postToolReviewEnabled: postToolReviewEnabled,
-    toolCallBudget: toolCallBudget,
-    agentLoopMode: agentLoopMode,
-    maxImageSizeBytes: maxImageSizeBytes,
-    maxFileSizeBytes: maxFileSizeBytes,
-    apiKey: apiKey,
-    selectedApiKeyId: selectedApiKeyId,
-    clearApiKey: clearApiKey,
-    quarkSearchEndpoint: quarkSearchEndpoint,
-    quarkApiKey: quarkApiKey,
-    clearQuarkApiKey: clearQuarkApiKey,
-    useCustomPrompts: useCustomPrompts,
-    customSystemPrompt: customSystemPrompt,
-    customPlannerPrompt: customPlannerPrompt,
-    customOperatorPrompt: customOperatorPrompt,
-    customExplorePrompt: customExplorePrompt,
-    customReviewerPrompt: customReviewerPrompt,
-    customSummarizerPrompt: customSummarizerPrompt,
-    customCoordinatorPrompt: customCoordinatorPrompt,
-    apiFormat: apiFormat,
-  );
+  Future<void> applyAiConnectionSettings(
+    ai.AiConnectionSettingsUpdate update,
+  ) => _delegate.applyAiConnectionSettings(update);
 
   Future<ai.AiRuntimeConnectionSnapshot> loadAiRuntimeConnectionSnapshot() =>
       _delegate.loadAiRuntimeConnectionSnapshot();
@@ -213,12 +150,11 @@ mixin _TestStorageAdapterAi on _TestStorageAdapterBase {
     return _delegate.getQuarkApiKey();
   }
 
-  Future<void> saveQuarkApiKey(String key) =>
-      _delegate.saveAiConnectionSettingsLegacy(
-        baseUrl: 'https://api.deepseek.com',
-        model: 'deepseek-v4-flash',
-        quarkApiKey: key,
-      );
+  Future<void> saveQuarkApiKey(String key) => applyAiConnectionSettings(
+    ai.AiConnectionSettingsUpdate(
+      credentials: ai.AiCredentialUpdate(quarkApiKey: key),
+    ),
+  );
   Future<String?> getAliyunApiKey() async {
     final value = await _delegate.getAliyunApiKey();
     if (value == null || value.isEmpty) return null;
@@ -255,6 +191,19 @@ final class _TestAiStoragePort implements ai.AiStoragePort {
 
   @override
   Future<List<ai.AiChatRecord>> loadAiChats() => _owner.loadAiChats();
+
+  @override
+  Future<List<ai.AiChatRecord>> loadAiChatSummaries() =>
+      _owner.loadAiChatSummaries();
+
+  @override
+  Future<ai.AiChatRecord?> loadAiChat(String id) => _owner.loadAiChat(id);
+
+  @override
+  Future<Set<String>> searchAiChatHistory(
+    String query, {
+    required bool Function() isCurrent,
+  }) => _owner._delegate.searchAiChatHistory(query, isCurrent: isCurrent);
   @override
   Future<void> saveAiChat(ai.AiChatRecord chat) => _owner.saveAiChat(chat);
   @override
@@ -300,79 +249,9 @@ final class _TestAiStoragePort implements ai.AiStoragePort {
   Future<void> saveAiConnectionSettings(ai.AiConnectionSettings settings) =>
       _owner.aiStorage.saveAiConnectionSettings(settings);
   @override
-  Future<void> saveAiConnectionSettingsLegacy({
-    required String baseUrl,
-    required String model,
-    String? helperModel,
-    String? auditModel,
-    String? modelFallbackPolicy,
-    int? contextWindowTokens,
-    int? timeoutSeconds,
-    bool? deepSeekThinkingEnabled,
-    String? deepSeekReasoningEffort,
-    String? openAiReasoningEffort,
-    bool? webSearchEnabled,
-    int? webSearchMaxResults,
-    String? webSearchEngine,
-    bool? multiAgentEnabled,
-    int? multiAgentMaxAgents,
-    bool? postToolReviewEnabled,
-    int? toolCallBudget,
-    String? agentLoopMode,
-    int? maxImageSizeBytes,
-    int? maxFileSizeBytes,
-    String? apiKey,
-    String? selectedApiKeyId,
-    bool clearApiKey = false,
-    String? quarkSearchEndpoint,
-    String? quarkApiKey,
-    bool clearQuarkApiKey = false,
-    bool? useCustomPrompts,
-    String? customSystemPrompt,
-    String? customPlannerPrompt,
-    String? customOperatorPrompt,
-    String? customExplorePrompt,
-    String? customReviewerPrompt,
-    String? customSummarizerPrompt,
-    String? customCoordinatorPrompt,
-    ai.LlmApiFormat? apiFormat,
-  }) => _owner.saveAiConnectionSettings(
-    baseUrl: baseUrl,
-    model: model,
-    helperModel: helperModel,
-    auditModel: auditModel,
-    modelFallbackPolicy: modelFallbackPolicy,
-    contextWindowTokens: contextWindowTokens,
-    timeoutSeconds: timeoutSeconds,
-    deepSeekThinkingEnabled: deepSeekThinkingEnabled,
-    deepSeekReasoningEffort: deepSeekReasoningEffort,
-    openAiReasoningEffort: openAiReasoningEffort,
-    webSearchEnabled: webSearchEnabled,
-    webSearchMaxResults: webSearchMaxResults,
-    webSearchEngine: webSearchEngine,
-    multiAgentEnabled: multiAgentEnabled,
-    multiAgentMaxAgents: multiAgentMaxAgents,
-    postToolReviewEnabled: postToolReviewEnabled,
-    toolCallBudget: toolCallBudget,
-    agentLoopMode: agentLoopMode,
-    maxImageSizeBytes: maxImageSizeBytes,
-    maxFileSizeBytes: maxFileSizeBytes,
-    apiKey: apiKey,
-    selectedApiKeyId: selectedApiKeyId,
-    clearApiKey: clearApiKey,
-    quarkSearchEndpoint: quarkSearchEndpoint,
-    quarkApiKey: quarkApiKey,
-    clearQuarkApiKey: clearQuarkApiKey,
-    useCustomPrompts: useCustomPrompts,
-    customSystemPrompt: customSystemPrompt,
-    customPlannerPrompt: customPlannerPrompt,
-    customOperatorPrompt: customOperatorPrompt,
-    customExplorePrompt: customExplorePrompt,
-    customReviewerPrompt: customReviewerPrompt,
-    customSummarizerPrompt: customSummarizerPrompt,
-    customCoordinatorPrompt: customCoordinatorPrompt,
-    apiFormat: apiFormat,
-  );
+  Future<void> applyAiConnectionSettings(
+    ai.AiConnectionSettingsUpdate update,
+  ) => _owner.applyAiConnectionSettings(update);
   @override
   Future<ai.AiRuntimeConnectionSnapshot> loadAiRuntimeConnectionSnapshot() =>
       _owner.loadAiRuntimeConnectionSnapshot();
@@ -436,6 +315,111 @@ final class _TestAiStoragePort implements ai.AiStoragePort {
   Future<ssh_core.SshRuntimeTarget?> resolveConnectionTarget(
     ssh_core.SshTargetBinding binding,
   ) => _owner.aiStorage.resolveConnectionTarget(binding);
+}
+
+ai.AiConnectionSettingsUpdate _aiConnectionSettingsUpdate({
+  required String baseUrl,
+  required String model,
+  String? helperModel,
+  String? auditModel,
+  String? modelFallbackPolicy,
+  int? contextWindowTokens,
+  int? timeoutSeconds,
+  bool? deepSeekThinkingEnabled,
+  String? deepSeekReasoningEffort,
+  String? openAiReasoningEffort,
+  bool? webSearchEnabled,
+  int? webSearchMaxResults,
+  String? webSearchEngine,
+  bool? multiAgentEnabled,
+  int? multiAgentMaxAgents,
+  bool? postToolReviewEnabled,
+  int? toolCallBudget,
+  String? agentLoopMode,
+  int? maxImageSizeBytes,
+  int? maxFileSizeBytes,
+  String? apiKey,
+  String? selectedApiKeyId,
+  bool clearApiKey = false,
+  String? quarkSearchEndpoint,
+  String? quarkApiKey,
+  bool clearQuarkApiKey = false,
+  bool? useCustomPrompts,
+  String? customSystemPrompt,
+  String? customPlannerPrompt,
+  String? customOperatorPrompt,
+  String? customExplorePrompt,
+  String? customReviewerPrompt,
+  String? customSummarizerPrompt,
+  String? customCoordinatorPrompt,
+  ai.LlmApiFormat? apiFormat,
+}) {
+  final hasPrompts =
+      useCustomPrompts != null ||
+      customSystemPrompt != null ||
+      customPlannerPrompt != null ||
+      customOperatorPrompt != null ||
+      customExplorePrompt != null ||
+      customReviewerPrompt != null ||
+      customSummarizerPrompt != null ||
+      customCoordinatorPrompt != null;
+  final hasCredentials =
+      apiKey != null ||
+      selectedApiKeyId != null ||
+      clearApiKey ||
+      quarkApiKey != null ||
+      clearQuarkApiKey;
+  return ai.AiConnectionSettingsUpdate(
+    model: ai.AiModelSettingsUpdate(
+      baseUrl: baseUrl,
+      model: model,
+      helperModel: helperModel,
+      auditModel: auditModel,
+      modelFallbackPolicy: modelFallbackPolicy,
+      contextWindowTokens: contextWindowTokens,
+      timeoutSeconds: timeoutSeconds,
+      deepSeekThinkingEnabled: deepSeekThinkingEnabled,
+      deepSeekReasoningEffort: deepSeekReasoningEffort,
+      openAiReasoningEffort: openAiReasoningEffort,
+      apiFormat: apiFormat,
+    ),
+    search: ai.AiSearchSettingsUpdate(
+      webSearchEnabled: webSearchEnabled,
+      webSearchMaxResults: webSearchMaxResults,
+      webSearchEngine: webSearchEngine,
+      quarkSearchEndpoint: quarkSearchEndpoint,
+    ),
+    prompts: hasPrompts
+        ? ai.AiPromptSettingsUpdate(
+            useCustomPrompts: useCustomPrompts,
+            customSystemPrompt: customSystemPrompt,
+            customPlannerPrompt: customPlannerPrompt,
+            customOperatorPrompt: customOperatorPrompt,
+            customExplorePrompt: customExplorePrompt,
+            customReviewerPrompt: customReviewerPrompt,
+            customSummarizerPrompt: customSummarizerPrompt,
+            customCoordinatorPrompt: customCoordinatorPrompt,
+          )
+        : null,
+    limits: ai.AiLimitSettingsUpdate(
+      multiAgentEnabled: multiAgentEnabled,
+      postToolReviewEnabled: postToolReviewEnabled,
+      multiAgentMaxAgents: multiAgentMaxAgents,
+      toolCallBudget: toolCallBudget,
+      agentLoopMode: agentLoopMode,
+      maxImageSizeBytes: maxImageSizeBytes,
+      maxFileSizeBytes: maxFileSizeBytes,
+    ),
+    credentials: hasCredentials
+        ? ai.AiCredentialUpdate(
+            apiKey: apiKey,
+            selectedApiKeyId: selectedApiKeyId,
+            clearApiKey: clearApiKey,
+            quarkApiKey: quarkApiKey,
+            clearQuarkApiKey: clearQuarkApiKey,
+          )
+        : null,
+  );
 }
 
 /// 测试专用的可逆文本保护；只验证 Repository 的加密边界，不保存真实密钥。

@@ -90,7 +90,7 @@ void main() {
     await tester.pumpAndSettle();
     final viewModel = harness.viewModel!;
     await tester.runAsync(viewModel.loadHistoryChatsIfNeeded);
-    viewModel.selectChat(planChat.id);
+    await tester.runAsync(() => viewModel.selectChat(planChat.id));
     await tester.pumpAndSettle();
 
     final approve = find.byKey(
@@ -129,24 +129,24 @@ void main() {
     await tester.pumpAndSettle();
     final viewModel = harness.viewModel!;
     await tester.runAsync(viewModel.loadHistoryChatsIfNeeded);
-    viewModel.selectChat(first.id);
+    await tester.runAsync(() => viewModel.selectChat(first.id));
     await tester.pump();
 
     final input = find.byKey(const ValueKey<String>('chat-composer-input'));
     await tester.enterText(input, '/plan inspect first server');
-    viewModel.selectChat(second.id);
+    await tester.runAsync(() => viewModel.selectChat(second.id));
     await tester.pump();
     expect(tester.widget<TextField>(input).controller!.text, isEmpty);
 
     await tester.enterText(input, 'second chat draft');
-    viewModel.selectChat(first.id);
+    await tester.runAsync(() => viewModel.selectChat(first.id));
     await tester.pump();
     expect(
       tester.widget<TextField>(input).controller!.text,
       '/plan inspect first server',
     );
 
-    viewModel.selectChat(second.id);
+    await tester.runAsync(() => viewModel.selectChat(second.id));
     await tester.pump();
     expect(
       tester.widget<TextField>(input).controller!.text,
@@ -213,7 +213,7 @@ void main() {
     final input = find.byKey(const ValueKey<String>('chat-composer-input'));
     await tester.enterText(input, 'do not lose this draft');
 
-    viewModel.selectChat(history.id);
+    await tester.runAsync(() => viewModel.selectChat(history.id));
     await tester.pump();
     final strings = AiStrings(harness.appSettings.language);
     await tester.tap(find.byTooltip(strings.newChat).first);
@@ -411,7 +411,7 @@ void main() {
     await tester.pumpAndSettle();
     final viewModel = harness.viewModel!;
     await tester.runAsync(viewModel.loadHistoryChatsIfNeeded);
-    viewModel.selectChat('boundary-plan-chat');
+    await tester.runAsync(() => viewModel.selectChat('boundary-plan-chat'));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey<String>('plan-approval-area')),
@@ -496,7 +496,7 @@ void main() {
     await tester.pumpAndSettle();
     final viewModel = harness.viewModel!;
     await tester.runAsync(viewModel.loadHistoryChatsIfNeeded);
-    viewModel.selectChat('compact-plan-chat');
+    await tester.runAsync(() => viewModel.selectChat('compact-plan-chat'));
     await tester.pumpAndSettle();
 
     expect(

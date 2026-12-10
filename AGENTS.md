@@ -1,4 +1,4 @@
-> Last updated: 2026-10-09
+> Last updated: 2026-12-07
 
 # Repository Bootstrap
 
@@ -79,12 +79,8 @@ Maintained Markdown begins with `Last updated: YYYY-MM-DD` (English) or
 always run `git diff --check`, inspect status/final diff, and report only checks
 actually run with exact gaps.
 
-本地 CI 仅在用户明确提及时运行；常规改动按受影响 Owner 做 format/diff/focused
-检查。用户要求发起 PR 时，完成最小门禁后可提交、推送并发起 PR，由 GitHub
-Actions 的并行 jobs 作为 CI 基准。推送/发起 PR 后立即按 commit/run 绑定启动后台
-watcher；watcher 失败时读取失败 job 日志、自动完成最小修复并重新推送，然后重启
-watcher，直到通过或遇到明确阻塞。遗漏、GAP、超时或失败都不是 PASS；不自动批准
-或合并，合并权只属于用户。
+发起 PR 与本地 aggregate CI 的规则只写在
+[CI skill](.agents/skills/ssh-mobile-ci/SKILL.md)。
 四大领域 coverage 门禁及新手写生产文件的独立测试/90% 文件覆盖率要求仍适用；
 coverage 旧别名保持兼容。Bash/PowerShell 同相对路径脚本须同步参数、环境、
 步骤、超时、清理、退出语义和范围，且按实际主机使用 Linux/WSL Bash 或原生

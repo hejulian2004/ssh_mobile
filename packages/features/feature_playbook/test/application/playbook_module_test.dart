@@ -165,6 +165,106 @@ void main() {
     );
     expect(ssh.commands, isEmpty);
   });
+
+  test('a nonzero exit pauses the run and keeps the command output', () async {
+    final ssh = FakePlaybookSshPort()
+      ..result = const ssh_core.RemoteCommandResult(
+        exitCode: 2,
+        stdout: 'partial',
+        stderr: 'denied',
+      );
+    final service = await _startedService(ssh, _samplePlaybook());
+    addTearDown(service.dispose);
+
+    expect(service.isRunning, isFalse);
+    expect(service.isPaused, isTrue);
+    final step = service.activePlaybook!.steps.single;
+    expect(step.status, StepStatus.failed);
+    expect(step.stdout, 'partial');
+    expect(step.stderr, 'denied');
+    expect(step.exitCode, 2);
+  });
+
+  test('an unmatched expected outcome fails the step', () async {
+    final ssh = FakePlaybookSshPort();
+    final playbook = _samplePlaybook().copyWith(
+      steps: [
+        _samplePlaybook().steps.single.copyWith(expectedOutcomeRegex: '^Linux'),
+      ],
+    );
+    final service = await _startedService(ssh, playbook);
+    addTearDown(service.dispose);
+
+    expect(service.isPaused, isTrue);
+    expect(service.activePlaybook!.steps.single.status, StepStatus.failed);
+  });
+
+  test('a command exception pauses with exit code -1', () async {
+    final ssh = FakePlaybookSshPort()..error = StateError('socket closed');
+    final service = await _startedService(ssh, _samplePlaybook());
+    addTearDown(service.dispose);
+
+    expect(service.isPaused, isTrue);
+    final step = service.activePlaybook!.steps.single;
+    expect(step.status, StepStatus.failed);
+    expect(step.exitCode, -1);
+    expect(step.stderr, contains('socket closed'));
+  });
+}
+
+Future<PlaybookService> _startedService(
+  FakePlaybookSshPort ssh,
+  Playbook source,
+) async {
+  final database = PlaybookDatabase.forTesting(NativeDatabase.memory());
+  final repository = DriftPlaybookRepository(
+    database: database,
+    dataProtection: FakePlaybookDataProtection(),
+  );
+  final service = PlaybookService(
+    repository: repository,
+    sshPort: ssh,
+    logger: FakePlaybookLogger(),
+  );
+  addTearDown(database.dispose);
+  await repository.savePlaybook(source);
+  final playbook = (await repository.loadPlaybooks()).single;
+  final started = await service.startApprovedExecution(
+    playbook: playbook,
+    actionFingerprint: _actionFingerprint(playbook),
+    connectionTarget: ssh_core.SshTargetBinding.fromConfig(
+      ConnectionConfig(
+        id: 'connection-1',
+        name: '测试服务器',
+        host: 'example.test',
+        username: 'gary',
+      ),
+    ),
+  );
+  expect(started, isTrue);
+  for (var attempt = 0; attempt < 20 && service.isRunning; attempt++) {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+  return service;
+}
+
+String _actionFingerprint(Playbook playbook) {
+  return jsonEncode({
+    'id': playbook.id,
+    'name': playbook.name,
+    'description': playbook.description,
+    'steps': playbook.steps
+        .map(
+          (step) => {
+            'id': step.id,
+            'name': step.name,
+            'command': step.command,
+            'description': step.description,
+            'expectedOutcomeRegex': step.expectedOutcomeRegex,
+          },
+        )
+        .toList(growable: false),
+  });
 }
 
 Playbook _samplePlaybook() {

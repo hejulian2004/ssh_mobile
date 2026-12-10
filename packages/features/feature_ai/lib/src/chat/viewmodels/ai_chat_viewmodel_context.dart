@@ -1,6 +1,18 @@
 part of 'ai_chat_viewmodel.dart';
 
 extension AiChatContextActions on AiChatViewModel {
+  void updateSelectedConnections(Set<String> connectionIds) {
+    _selectedConnectionIds.clear();
+    _selectedConnectionIds.addAll(connectionIds);
+    notify();
+  }
+
+  ConnectionConfig? getConnection(String id) {
+    return _storageService.getConnection(id);
+  }
+
+  List<ConnectionConfig> get connections => _storageService.connections;
+
   Future<String?> contextTextForUser(
     String text, {
     List<RagChunk> ragChunks = const [],
@@ -22,12 +34,16 @@ extension AiChatContextActions on AiChatViewModel {
       }
     }
     return _contextBuilder.buildUserContextText(
-      text: text,
-      language: _appSettings.language,
-      isEnglish: _appSettings.isEnglish,
-      selectedConnections: selected,
-      ragChunks: ragChunks,
-      approvedPlanMessage: approvedPlanMessage,
+      AiChatUserContextRequest(
+        text: text,
+        language: _appSettings.language,
+        isEnglish: _appSettings.isEnglish,
+        evidence: AiChatUserContextEvidence(
+          selectedConnections: selected,
+          ragChunks: ragChunks,
+          approvedPlanMessage: approvedPlanMessage,
+        ),
+      ),
     );
   }
 

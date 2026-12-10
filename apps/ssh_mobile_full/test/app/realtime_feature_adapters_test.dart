@@ -86,6 +86,69 @@ void main() {
     await backend.dispose();
   });
 
+  test(
+    'application channel and data retain their native session identity',
+    () async {
+      const peerId = 'peer-application';
+      const instanceId = '112233445566778899aabbccddeeff00';
+      final gateway = _FakeRealtimeGateway();
+      final backend = AppRealtimeSessionBackend(
+        networkRuntime: _FakeNetworkRuntime(gateway),
+      );
+      addTearDown(backend.dispose);
+      backend.observeGateway(gateway);
+      final observed = backend.events.take(2).toList();
+      gateway._events.add(
+        const NativeRealtimeApplicationChannelEvent(
+          eventId: 'open',
+          timestampMs: 1,
+          protocolVersion: 2,
+          realtimeId: realtimeId,
+          peerId: peerId,
+          generation: 3,
+          sharedSessionInstanceId: instanceId,
+          open: true,
+        ),
+      );
+      gateway._events.add(
+        NativeRealtimeApplicationDataEvent(
+          eventId: 'bytes',
+          timestampMs: 2,
+          protocolVersion: 2,
+          realtimeId: realtimeId,
+          peerId: peerId,
+          generation: 3,
+          sharedSessionInstanceId: instanceId,
+          payload: Uint8List.fromList([1, 2, 3]),
+        ),
+      );
+
+      final events = await observed;
+      final channel = events.first as RealtimeApplicationChannelBackendEvent;
+      expect(
+        (
+          channel.realtimeId,
+          channel.peerId,
+          channel.generation,
+          channel.sharedSessionInstanceId,
+          channel.open,
+        ),
+        (realtimeId, peerId, 3, instanceId, true),
+      );
+      final data = events.last as RealtimeApplicationDataBackendEvent;
+      expect(
+        (
+          data.realtimeId,
+          data.peerId,
+          data.generation,
+          data.sharedSessionInstanceId,
+        ),
+        (realtimeId, peerId, 3, instanceId),
+      );
+      expect(data.payload, [1, 2, 3]);
+    },
+  );
+
   for (final state in [0, 1, 2]) {
     test(
       'V2 command terminal state $state completes without timeout',

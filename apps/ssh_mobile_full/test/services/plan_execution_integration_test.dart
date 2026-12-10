@@ -6,10 +6,62 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:feature_ai/ai_tools.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 import 'package:feature_ai/ai_chat.dart';
+import 'package:feature_ai/ai_llm.dart';
 import '../test_utils/test_storage_adapter.dart';
 import 'package:feature_ai/ai_agent.dart';
 import 'package:feature_playbook/feature_playbook.dart';
 import 'package:connection_core/connection_core.dart';
+
+Future<ToolLoopResult> _toolLoopCalls(
+  ToolLoopController controller, {
+  required List<StreamingToolCall> toolCalls,
+  required Map<String, AiTool> visibleToolsByName,
+  required bool planMode,
+  required AppLanguage language,
+  required String apiKey,
+  required String auditModel,
+  required String originalUserGoal,
+  required List<Map<String, dynamic>> workingMessages,
+  required Future<AiToolApprovalDecision> Function(
+    AiToolApprovalRequest request,
+  )?
+  requestToolApproval,
+  required void Function(LlmTraceEvent event)? onTrace,
+  required LlmCancellationToken? cancellationToken,
+  required AiConnectionSettings settings,
+  required MultiAgentCompletion complete,
+  required MultiAgentClassificationCompletion classify,
+  PlanExecutionSnapshot? planExecutionSnapshot,
+}) {
+  return controller.handleToolCalls(
+    ToolLoopRequest(
+      calls: ToolLoopCalls(
+        toolCalls: toolCalls,
+        visibleToolsByName: visibleToolsByName,
+      ),
+      session: ToolLoopSession(
+        planMode: planMode,
+        language: language,
+        originalUserGoal: originalUserGoal,
+        planExecutionSnapshot: planExecutionSnapshot,
+      ),
+      audit: ToolLoopAudit(
+        apiKey: apiKey,
+        auditModel: auditModel,
+        settings: settings,
+      ),
+      flow: ToolLoopFlow(
+        workingMessages: workingMessages,
+        callbacks: ToolLoopCallbacks(
+          requestToolApproval: requestToolApproval,
+          onTrace: onTrace,
+          cancellationToken: cancellationToken,
+          reviewers: ToolLoopReviewers(complete: complete, classify: classify),
+        ),
+      ),
+    ),
+  );
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -156,7 +208,8 @@ void main() {
       );
 
       // --- PHASE 3.1: Execute step 1 without marking it running first -> should be BLOCKED ---
-      await controller.handleToolCalls(
+      await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call-1',
@@ -186,7 +239,8 @@ void main() {
       expect(ledger.last.quality, ToolResultQuality.planStepNeedsUpdate.name);
 
       // --- PHASE 3.1b: Execute read-only remote tool (detect_os) without marking it running first -> should be BLOCKED ---
-      await controller.handleToolCalls(
+      await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call-1b',
@@ -235,7 +289,8 @@ void main() {
         latestChat.messages.last.todoSteps,
       );
 
-      await controller.handleToolCalls(
+      await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call-2',
@@ -274,7 +329,8 @@ void main() {
         latestChat.messages.last.todoSteps,
       );
 
-      await controller.handleToolCalls(
+      await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call-3',
@@ -317,7 +373,8 @@ void main() {
         latestChat.messages.last.todoSteps,
       );
 
-      await controller.handleToolCalls(
+      await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call-4',

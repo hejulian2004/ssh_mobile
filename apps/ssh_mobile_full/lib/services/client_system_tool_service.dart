@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:app_notifications/app_notifications.dart';
+import 'package:feature_ai/feature_ai.dart' as ai;
 import 'package:feature_sftp/feature_sftp.dart' as feature_sftp;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -30,13 +31,7 @@ abstract interface class ClientSystemToolAdapter {
 
   Future<Map<String, dynamic>> setClipboard(String text);
 
-  Future<Map<String, dynamic>> setAlarm({
-    String? triggerAt,
-    int? delaySeconds,
-    int? delayMinutes,
-    String? label,
-    bool useSystemAlarm = true,
-  });
+  Future<Map<String, dynamic>> setAlarm(ai.ClientSystemAlarmRequest request);
 
   Future<Map<String, dynamic>> listAlarms();
 
@@ -300,21 +295,18 @@ class ClientSystemToolService implements ClientSystemToolAdapter {
   }
 
   @override
-  Future<Map<String, dynamic>> setAlarm({
-    String? triggerAt,
-    int? delaySeconds,
-    int? delayMinutes,
-    String? label,
-    bool useSystemAlarm = true,
-  }) async {
+  Future<Map<String, dynamic>> setAlarm(
+    ai.ClientSystemAlarmRequest request,
+  ) async {
     final now = DateTime.now();
     final fireAt = _resolveFireTime(
       now: now,
-      triggerAt: triggerAt,
-      delaySeconds: delaySeconds,
-      delayMinutes: delayMinutes,
+      triggerAt: request.schedule.triggerAt,
+      delaySeconds: request.schedule.delaySeconds,
+      delayMinutes: request.schedule.delayMinutes,
     );
     final title = 'SSH Mobile';
+    final label = request.label;
     final body = (label?.trim().isNotEmpty == true)
         ? label!.trim()
         : 'Client reminder';
@@ -349,7 +341,7 @@ class ClientSystemToolService implements ClientSystemToolAdapter {
     final systemAlarm = await _trySetSystemAlarm(
       fireAt: fireAt,
       label: body,
-      enabled: useSystemAlarm,
+      enabled: request.useSystemAlarm,
     );
 
     return {

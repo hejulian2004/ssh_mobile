@@ -294,25 +294,9 @@ class _PlanLlmChatService extends LlmChatService {
   }) : super(toolService: const _NoopAiToolExecutor());
 
   @override
-  Stream<String> stream({
-    required List<Map<String, dynamic>> messages,
-    String? modelOverride,
-    Future<AiToolApprovalDecision> Function(AiToolApprovalRequest request)?
-    requestToolApproval,
-    void Function(LlmRunStats stats)? onStats,
-    void Function(LlmTraceEvent event)? onTrace,
-    LlmCancellationToken? cancellationToken,
-    String? runId,
-    Set<String>? allowedTools,
-    String userRequest = '',
-    Set<String> selectedConnectionIds = const {},
-    bool hasWebViewSession = false,
-    bool hasApprovedPlan = false,
-    List<String> memorySources = const [],
-    bool forceContextCompression = false,
-    bool planMode = false,
-    AiChatMessageRecord? approvedPlanMessage,
-  }) async* {
+  Stream<String> stream(LlmChatStreamRequest request) async* {
+    final onTrace = request.turn.callbacks.onTrace;
+    final cancellationToken = request.turn.callbacks.cancellationToken;
     onStreamStarted();
     if (persistTodoDuringStream) {
       await _persistTodoState();

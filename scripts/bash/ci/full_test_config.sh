@@ -59,6 +59,7 @@ SKIP_BOOTSTRAP=0
 DOCKER_ENABLED=1
 VERBOSE=0
 ONLY_JOBS=""
+PLATFORM_ONLY=0
 
 # Flutter's test runner starts a local VM service and coverage endpoint. A
 # WSL-local HTTP(S) proxy must not receive those loopback requests; dependency
@@ -102,6 +103,8 @@ Options:
   --no-bootstrap            Do not run dependency installation first.
   --no-docker               Do not use Docker-backed CI checks.
   --only JOBS               Comma-separated job names to run.
+  --platform-only           Run the Android build and its dependency setup only.
+                            Cannot be combined with --only.
   --verbose                 Print a short tail for successful jobs too.
   -h, --help                Show this help.
 
@@ -228,6 +231,10 @@ while (($# > 0)); do
       DOCKER_ENABLED=0
       shift
       ;;
+    --platform-only)
+      PLATFORM_ONLY=1
+      shift
+      ;;
     --only)
       (($# >= 2)) || { echo "--only requires a value" >&2; exit 64; }
       ONLY_JOBS="$2"
@@ -252,6 +259,14 @@ while (($# > 0)); do
       ;;
   esac
 done
+
+if ((PLATFORM_ONLY)); then
+  if [[ -n "$ONLY_JOBS" ]]; then
+    echo "--platform-only cannot be combined with --only." >&2
+    exit 64
+  fi
+  ONLY_JOBS=bootstrap,android-build
+fi
 
 if [[ -z "$JOB_LIMIT" ]]; then
   CPU_COUNT="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
@@ -389,7 +404,7 @@ if ! command_available rg; then
 fi
 
 DOCKER_AVAILABLE=0
-if ((DOCKER_ENABLED)) && command_available docker; then
+if ((DOCKER_ENABLED && !PLATFORM_ONLY)) && command_available docker; then
   if docker info >/dev/null 2>&1; then
     DOCKER_AVAILABLE=1
   fi
@@ -397,18 +412,22 @@ fi
 
 printf 'SSH Mobile local CI\n'
 printf 'root: %s\n' "$ROOT_DIR"
-printf 'parallel jobs: %s; Flutter workers per App process: %s\n' "$JOB_LIMIT" "$FLUTTER_CONCURRENCY"
-printf 'Melos package concurrency: %s\n' "$MELOS_CONCURRENCY"
-printf 'Melos test-case concurrency: %s\n' "$MELOS_TEST_CONCURRENCY"
-printf 'App test attempt timeout: %s\n' "$APP_TIMEOUT"
-printf 'App coverage: %s\n' "$([[ $APP_COVERAGE_ENABLED -eq 1 ]] && echo enabled || echo disabled)"
-printf 'App shard scheduling: %s\n' "$([[ $APP_SHARDS_PARALLEL -eq 1 ]] && echo parallel-with-isolated-builds || echo serial)"
-printf 'App shard count: %s\n' "$APP_SHARD_COUNT"
-printf 'Workspace shard scheduling: %s\n' "$([[ $WORKSPACE_SHARDS_PARALLEL -eq 1 ]] && echo parallel-disjoint-scopes || echo serial)"
-printf 'Workspace package test timeout: %s\n' "$WORKSPACE_TEST_TIMEOUT"
-printf 'Feature loopback tests: %s\n' "$([[ $FEATURE_LOOPBACK_ENABLED -eq 1 ]] && echo enabled || echo skipped-for-WSL)"
-printf 'Client-backend smoke: %s\n' "$([[ $WITH_CLIENT_BACKEND_SMOKE -eq 1 ]] && echo enabled || echo skipped-by-default)"
-printf 'Docker-backed checks: %s\n' "$([[ $DOCKER_AVAILABLE -eq 1 ]] && echo available || echo unavailable)"
+if ((PLATFORM_ONLY)); then
+  printf 'Scope: Android platform build\n'
+else
+  printf 'parallel jobs: %s; Flutter workers per App process: %s\n' "$JOB_LIMIT" "$FLUTTER_CONCURRENCY"
+  printf 'Melos package concurrency: %s\n' "$MELOS_CONCURRENCY"
+  printf 'Melos test-case concurrency: %s\n' "$MELOS_TEST_CONCURRENCY"
+  printf 'App test attempt timeout: %s\n' "$APP_TIMEOUT"
+  printf 'App coverage: %s\n' "$([[ $APP_COVERAGE_ENABLED -eq 1 ]] && echo enabled || echo disabled)"
+  printf 'App shard scheduling: %s\n' "$([[ $APP_SHARDS_PARALLEL -eq 1 ]] && echo parallel-with-isolated-builds || echo serial)"
+  printf 'App shard count: %s\n' "$APP_SHARD_COUNT"
+  printf 'Workspace shard scheduling: %s\n' "$([[ $WORKSPACE_SHARDS_PARALLEL -eq 1 ]] && echo parallel-disjoint-scopes || echo serial)"
+  printf 'Workspace package test timeout: %s\n' "$WORKSPACE_TEST_TIMEOUT"
+  printf 'Feature loopback tests: %s\n' "$([[ $FEATURE_LOOPBACK_ENABLED -eq 1 ]] && echo enabled || echo skipped-for-WSL)"
+  printf 'Client-backend smoke: %s\n' "$([[ $WITH_CLIENT_BACKEND_SMOKE -eq 1 ]] && echo enabled || echo skipped-by-default)"
+  printf 'Docker-backed checks: %s\n' "$([[ $DOCKER_AVAILABLE -eq 1 ]] && echo available || echo unavailable)"
+fi
 printf 'logs: %s\n\n' "$LOG_DIR"
 
 declare -a SELECTED_NAMES=()

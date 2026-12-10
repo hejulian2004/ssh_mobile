@@ -38,9 +38,10 @@ extension AiChatHistoryActions on AiChatViewModel {
     _historyLoading = true;
     notify();
     try {
-      final chats = (await _storageService.loadAiChats())
+      final chats = (await _storageService.loadAiChatSummaries())
           .where((chat) => !_deletedChatIds.contains(chat.id))
           .toList();
+      if (_closing) return;
       _historyLoadStarted = true;
       final currentChats = List<AiChatRecord>.from(_chats);
       final currentById = {for (final chat in currentChats) chat.id: chat};
@@ -48,6 +49,9 @@ extension AiChatHistoryActions on AiChatViewModel {
       final mergedIds = <String>{};
       for (final storedChat in chats) {
         final current = currentById[storedChat.id];
+        if (current == null || current.messages.isEmpty) {
+          _unloadedHistoryIds.add(storedChat.id);
+        }
         mergedHistory.add(
           current != null && current.messages.isNotEmpty ? current : storedChat,
         );
@@ -62,7 +66,9 @@ extension AiChatHistoryActions on AiChatViewModel {
       _savedHistoryChats = mergedHistory;
 
       final drafts = currentChats
-          .where((chat) => chat.messages.isEmpty)
+          .where(
+            (chat) => chat.messages.isEmpty && !mergedIds.contains(chat.id),
+          )
           .toList();
       final draftIds = drafts.map((chat) => chat.id).toSet();
       _chats = [
@@ -95,21 +101,71 @@ extension AiChatHistoryActions on AiChatViewModel {
     _chats = [
       chat,
       ..._chats.where(
-        (item) => item.messages.isNotEmpty || preserveChatIds.contains(item.id),
+        (item) =>
+            item.messages.isNotEmpty ||
+            _unloadedHistoryIds.contains(item.id) ||
+            preserveChatIds.contains(item.id),
       ),
     ];
     _activeChatId = chat.id;
+    _historySelection++;
+    _loadingHistoryId = null;
     notify();
     _triggerScroll();
     return true;
   }
 
-  void selectChat(String id) {
-    if (_chatMutationLocked) return;
-    if (_activeChatId == id) return;
+  Future<void> selectChat(String id) async {
+    if (_closing || _chatMutationLocked || _loadingHistoryId == id) return;
+    if (_chatById(id) == null) return;
+    final selection = ++_historySelection;
+    _loadingHistoryId = null;
+    if (_unloadedHistoryIds.contains(id)) {
+      _loadingHistoryId = id;
+      notify();
+      try {
+        final chat = await _storageService.loadAiChat(id);
+        if (_closing ||
+            selection != _historySelection ||
+            _deletedChatIds.contains(id) ||
+            _chatMutationLocked) {
+          return;
+        }
+        if (chat == null) return;
+        _unloadedHistoryIds.remove(id);
+        _replaceChat(chat, sort: false, activate: false);
+        _activeChatId = id;
+        _triggerScroll();
+      } catch (error, stackTrace) {
+        AppLogService.instance.error(
+          'Failed to open AI chat history',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      } finally {
+        if (selection == _historySelection) {
+          _loadingHistoryId = null;
+          notify();
+        }
+      }
+      return;
+    }
     _activeChatId = id;
     notify();
     _triggerScroll();
+  }
+
+  Future<Set<String>> searchHistory(
+    String query, {
+    required bool Function() isCurrent,
+  }) => _storageService.searchAiChatHistory(
+    query,
+    isCurrent: () => !_closing && isCurrent(),
+  );
+
+  bool _isPersistedHistoryChat(String id) {
+    return _unloadedHistoryIds.contains(id) ||
+        _savedHistoryChats.any((chat) => chat.id == id);
   }
 
   Future<void> deleteChat(String id) async {
@@ -119,6 +175,7 @@ extension AiChatHistoryActions on AiChatViewModel {
     )) {
       return;
     }
+    String? nextHistoryId;
     try {
       if (_chats.isEmpty && _savedHistoryChats.isEmpty) return;
       if (_activeGenerationChatId == id) {
@@ -133,7 +190,14 @@ extension AiChatHistoryActions on AiChatViewModel {
         }
       }
       final deleted = _chatById(id);
+      final persisted =
+          _isPersistedHistoryChat(id) || deleted?.messages.isNotEmpty == true;
       if (deleted != null) _deletedChatIds.add(id);
+      _unloadedHistoryIds.remove(id);
+      if (_loadingHistoryId == id) {
+        _historySelection++;
+        _loadingHistoryId = null;
+      }
       _chatAllowedTools.remove(id);
       _pendingForceCompressionChats.remove(id);
       final nextChats = _chats.where((chat) => chat.id != id).toList();
@@ -146,16 +210,21 @@ extension AiChatHistoryActions on AiChatViewModel {
           .where((chat) => chat.id != id)
           .toList();
       if (_activeChatId == id || _activeChatId == null) {
-        _activeChatId = nextChats.first.id;
+        final first = nextChats.first.id;
+        _activeChatId = first;
+        if (_unloadedHistoryIds.contains(first)) nextHistoryId = first;
       }
       notify();
-      if (deleted?.messages.isNotEmpty == true) {
+      if (persisted) {
         await _storageService.deleteAiChat(id);
       }
       ClientWebViewService.instance.clearSession(id);
       _triggerScroll();
     } finally {
       _endChatStateWrite();
+    }
+    if (nextHistoryId != null && _activeChatId == nextHistoryId) {
+      await selectChat(nextHistoryId);
     }
   }
 
@@ -225,19 +294,6 @@ extension AiChatHistoryActions on AiChatViewModel {
     notify();
   }
 
-  // 选择服务器连接
-  void updateSelectedConnections(Set<String> connectionIds) {
-    _selectedConnectionIds.clear();
-    _selectedConnectionIds.addAll(connectionIds);
-    notify();
-  }
-
-  ConnectionConfig? getConnection(String id) {
-    return _storageService.getConnection(id);
-  }
-
-  List<ConnectionConfig> get connections => _storageService.connections;
-
   String? checkPendingDiagnosticPrompt() {
     final prompt = _playbookService.pendingDiagnosticPrompt;
     if (prompt != null) {
@@ -273,88 +329,20 @@ extension AiChatHistoryActions on AiChatViewModel {
     return await _storageService.loadAiConnectionSettings();
   }
 
-  Future<void> saveAiConnectionSettings({
-    required String baseUrl,
-    required String model,
-    String? helperModel,
-    String? auditModel,
-    String? modelFallbackPolicy,
-    int? contextWindowTokens,
-    int? timeoutSeconds,
-    bool? deepSeekThinkingEnabled,
-    String? deepSeekReasoningEffort,
-    String? openAiReasoningEffort,
-    bool? webSearchEnabled,
-    int? webSearchMaxResults,
-    String? webSearchEngine,
-    bool? multiAgentEnabled,
-    int? multiAgentMaxAgents,
-    bool? postToolReviewEnabled,
-    int? toolCallBudget,
-    String? agentLoopMode,
-    int? maxImageSizeBytes,
-    int? maxFileSizeBytes,
-    String? apiKey,
-    String? selectedApiKeyId,
-    bool clearApiKey = false,
-    String? quarkSearchEndpoint,
-    String? quarkApiKey,
-    bool clearQuarkApiKey = false,
-    bool? useCustomPrompts,
-    String? customSystemPrompt,
-    String? customPlannerPrompt,
-    String? customOperatorPrompt,
-    String? customExplorePrompt,
-    String? customReviewerPrompt,
-    String? customSummarizerPrompt,
-    String? customCoordinatorPrompt,
-    LlmApiFormat? apiFormat,
-  }) async {
+  Future<void> saveAiConnectionSettings(
+    AiConnectionSettingsUpdate update,
+  ) async {
     try {
-      await _storageService.saveAiConnectionSettingsLegacy(
-        baseUrl: baseUrl,
-        model: model,
-        helperModel: helperModel,
-        auditModel: auditModel,
-        modelFallbackPolicy: modelFallbackPolicy,
-        contextWindowTokens: contextWindowTokens,
-        timeoutSeconds: timeoutSeconds,
-        deepSeekThinkingEnabled: deepSeekThinkingEnabled,
-        deepSeekReasoningEffort: deepSeekReasoningEffort,
-        openAiReasoningEffort: openAiReasoningEffort,
-        webSearchEnabled: webSearchEnabled,
-        webSearchMaxResults: webSearchMaxResults,
-        webSearchEngine: webSearchEngine,
-        multiAgentEnabled: multiAgentEnabled,
-        multiAgentMaxAgents: multiAgentMaxAgents,
-        postToolReviewEnabled: postToolReviewEnabled,
-        toolCallBudget: toolCallBudget,
-        agentLoopMode: agentLoopMode,
-        maxImageSizeBytes: maxImageSizeBytes,
-        maxFileSizeBytes: maxFileSizeBytes,
-        apiKey: apiKey,
-        selectedApiKeyId: selectedApiKeyId,
-        clearApiKey: clearApiKey,
-        quarkSearchEndpoint: quarkSearchEndpoint,
-        quarkApiKey: quarkApiKey,
-        clearQuarkApiKey: clearQuarkApiKey,
-        useCustomPrompts: useCustomPrompts,
-        customSystemPrompt: customSystemPrompt,
-        customPlannerPrompt: customPlannerPrompt,
-        customOperatorPrompt: customOperatorPrompt,
-        customExplorePrompt: customExplorePrompt,
-        customReviewerPrompt: customReviewerPrompt,
-        customSummarizerPrompt: customSummarizerPrompt,
-        customCoordinatorPrompt: customCoordinatorPrompt,
-        apiFormat: apiFormat,
-      );
+      await _storageService.applyAiConnectionSettings(update);
       notify();
     } catch (_, stackTrace) {
+      final model = update.model;
+      final credentials = update.credentials;
       AppLogService.instance.error(
         'LLM settings save failed',
         stackTrace: stackTrace,
         details:
-            'hasBaseUrl=${baseUrl.trim().isNotEmpty} modelConfigured=${model.trim().isNotEmpty} hasApiKeyInput=${apiKey?.trim().isNotEmpty == true} selectedApiKey=${selectedApiKeyId?.trim().isNotEmpty == true}',
+            'hasBaseUrl=${model?.baseUrl.trim().isNotEmpty == true} modelConfigured=${model?.model.trim().isNotEmpty == true} hasApiKeyInput=${credentials?.apiKey?.trim().isNotEmpty == true} selectedApiKey=${credentials?.selectedApiKeyId?.trim().isNotEmpty == true}',
       );
       rethrow;
     }

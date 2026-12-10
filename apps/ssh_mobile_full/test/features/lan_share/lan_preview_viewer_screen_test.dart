@@ -108,10 +108,12 @@ void main() {
       final sandboxed = buildLanPreviewSandboxedHtml(
         rawHtml,
         brightness: Brightness.dark,
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        linkColor: Colors.blue,
-        codeBackgroundColor: Colors.grey,
+        palette: const LanPreviewPalette(
+          background: Colors.black,
+          foreground: Colors.white,
+          link: Colors.blue,
+          codeBackground: Colors.grey,
+        ),
       );
 
       expect(sandboxed, contains("default-src 'none'"));

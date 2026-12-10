@@ -138,27 +138,35 @@ void main() {
 
       final runner = AiChatGenerationRunner(runtimeFactory: factory);
       final result = await runner.run(
-        chatId: 'test_chat',
-        initialChat: AiChatRecord(
-          id: 'test_chat',
-          title: 'Title',
-          messages: const [],
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-          model: 'demo-model',
+        AiChatGenerationRequest(
+          identity: AiChatGenerationIdentity(
+            chatId: 'test_chat',
+            initialChat: AiChatRecord(
+              id: 'test_chat',
+              title: 'Title',
+              messages: const [],
+              createdAt: DateTime.now(),
+              updatedAt: DateTime.now(),
+              model: 'demo-model',
+            ),
+            model: 'demo-model',
+            userRequest: 'hello',
+          ),
+          scope: const AiChatGenerationScope(
+            memorySources: [],
+            allowedTools: null,
+            forceContextCompression: false,
+            selectedConnectionIds: {},
+          ),
+          transport: const AiChatGenerationTransport(requestMessagesJson: []),
+          delivery: AiChatGenerationDelivery(
+            cancellationToken: LlmCancellationToken(),
+            onTextChunk: (_) {},
+            onTrace: (_) {},
+            requestToolApproval: (req) async =>
+                const AiToolApprovalDecision.approved(),
+          ),
         ),
-        model: 'demo-model',
-        userRequest: 'hello',
-        memorySources: const [],
-        allowedTools: null,
-        forceContextCompression: false,
-        cancellationToken: LlmCancellationToken(),
-        selectedConnectionIds: const {},
-        requestMessagesJson: const [],
-        onTextChunk: (_) {},
-        onTrace: (_) {},
-        requestToolApproval: (req) async =>
-            const AiToolApprovalDecision.approved(),
       );
 
       expect(result, isA<AiChatRunFailed>());

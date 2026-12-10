@@ -138,81 +138,109 @@ final class AppLanEmulatorDiscovery implements LanShareDiscoveryBridgePort {
 
   Future<void> _observe(_EmulatorRoute route, List<int> bytes) async {
     try {
-      final body = jsonDecode(utf8.decode(bytes));
-      if (body is! Map<String, dynamic> ||
-          body['type'] != 'PONG' ||
-          body['os'] != 'android') {
+      final pong = _readObservedPong(jsonDecode(utf8.decode(bytes)));
+      if (pong == null || !_routeIsCurrent(route)) {
         return;
       }
-      final id = body['id'];
-      final alias = body['alias'];
-      final control = body['port'];
-      final native = body['nativePort'];
-      if (id is! String ||
-          id.isEmpty ||
-          id.length > 128 ||
-          id == _advertisement?['id'] ||
-          alias is! String ||
-          alias.isEmpty ||
-          alias.length > 128 ||
-          control is! int ||
-          control < 1 ||
-          control > 65535 ||
-          (native != null &&
-              (native is! int || native < 1 || native > 65535))) {
+      if (_observedEndpointsChanged(route, pong)) {
+        await _rebindObservedEndpoints(route, pong);
+      }
+      if (!_routeIsCurrent(route)) {
         return;
       }
-      if (!_active || !identical(_routes[route.serial], route)) {
-        return;
-      }
-      if (route.peer?.deviceId != id ||
-          route.guestControl != control ||
-          route.guestNative != native) {
-        route.peer = null;
-        _publish();
-        await _releaseEndpoints(route);
-        route.guestControl = control;
-        route.guestNative = native as int?;
-        route.controlPort = await host.addRedirection(
-          route.serial,
-          'tcp',
-          control,
-        );
-        if (native != null) {
-          route.nativePort = await host.addRedirection(
-            route.serial,
-            'tcp',
-            native,
-          );
-          await host.addRedirection(
-            route.serial,
-            'udp',
-            native,
-            hostPort: route.nativePort,
-          );
-          route.nativeUdp = true;
-        }
-      }
-      if (!_active || !identical(_routes[route.serial], route)) {
-        return;
-      }
-      route.peer = LanDiscoveredPeer(
-        deviceId: id,
-        alias: alias,
-        ip: '127.0.0.1',
-        controlPort: route.controlPort!,
-        advertisedNativePort: route.nativePort,
-        os: 'android',
-        deviceType: LanDeviceType.mobile,
-        lastSeen: DateTime.now(),
-      );
-      _publish();
+      _publishObservedPeer(route, pong);
     } on Object catch (error) {
       route.peer = null;
       await _releaseEndpoints(route);
       _publish();
       _warning(error);
     }
+  }
+
+  _ObservedEmulatorPong? _readObservedPong(Object? body) {
+    if (body is! Map<String, dynamic> ||
+        body['type'] != 'PONG' ||
+        body['os'] != 'android') {
+      return null;
+    }
+    final id = body['id'];
+    final alias = body['alias'];
+    final control = body['port'];
+    final native = body['nativePort'];
+    if (id is! String ||
+        id.isEmpty ||
+        id.length > 128 ||
+        id == _advertisement?['id'] ||
+        alias is! String ||
+        alias.isEmpty ||
+        alias.length > 128 ||
+        control is! int ||
+        control < 1 ||
+        control > 65535 ||
+        !_acceptableNativePort(native)) {
+      return null;
+    }
+    return _ObservedEmulatorPong(
+      id: id,
+      alias: alias,
+      controlPort: control,
+      nativePort: native as int?,
+    );
+  }
+
+  bool _acceptableNativePort(Object? native) =>
+      native == null || (native is int && native >= 1 && native <= 65535);
+
+  bool _routeIsCurrent(_EmulatorRoute route) =>
+      _active && identical(_routes[route.serial], route);
+
+  bool _observedEndpointsChanged(
+    _EmulatorRoute route,
+    _ObservedEmulatorPong pong,
+  ) =>
+      route.peer?.deviceId != pong.id ||
+      route.guestControl != pong.controlPort ||
+      route.guestNative != pong.nativePort;
+
+  Future<void> _rebindObservedEndpoints(
+    _EmulatorRoute route,
+    _ObservedEmulatorPong pong,
+  ) async {
+    route.peer = null;
+    _publish();
+    await _releaseEndpoints(route);
+    route.guestControl = pong.controlPort;
+    route.guestNative = pong.nativePort;
+    route.controlPort = await host.addRedirection(
+      route.serial,
+      'tcp',
+      pong.controlPort,
+    );
+    final native = pong.nativePort;
+    if (native != null) {
+      route.nativePort = await host.addRedirection(route.serial, 'tcp', native);
+      await host.addRedirection(
+        route.serial,
+        'udp',
+        native,
+        hostPort: route.nativePort,
+      );
+      route.nativeUdp = true;
+    }
+  }
+
+  void _publishObservedPeer(_EmulatorRoute route, _ObservedEmulatorPong pong) {
+    route.peer = LanDiscoveredPeer(
+      deviceId: pong.id,
+      alias: pong.alias,
+      ip: '127.0.0.1',
+      controlPort: route.controlPort!,
+      advertisedNativePort: route.nativePort,
+      os: 'android',
+      deviceType: LanDeviceType.mobile,
+      lastSeen: DateTime.now(),
+    );
+    _publish();
   }
 
   void _publish() {
@@ -328,6 +356,20 @@ final class AppLanEmulatorDiscovery implements LanShareDiscoveryBridgePort {
     _closed = true;
     await _peers.close();
   }
+}
+
+final class _ObservedEmulatorPong {
+  const _ObservedEmulatorPong({
+    required this.id,
+    required this.alias,
+    required this.controlPort,
+    required this.nativePort,
+  });
+
+  final String id;
+  final String alias;
+  final int controlPort;
+  final int? nativePort;
 }
 
 class _EmulatorRoute {

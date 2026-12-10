@@ -26,6 +26,34 @@ const _builtinTerminalShortcutCommands = <TerminalShortcutCommand>[
   TerminalShortcutCommand(id: 'ctrl_l', label: 'CTRL+L', code: '\x0c'),
 ];
 
+final class _QuickKeySelection {
+  const _QuickKeySelection({
+    required this.service,
+    required this.commandId,
+    required this.enabled,
+    required this.selected,
+  });
+
+  final TerminalShortcutPort service;
+  final String commandId;
+  final bool enabled;
+  final Set<String> selected;
+}
+
+final class _ToolbarIconRequest {
+  const _ToolbarIconRequest({
+    required this.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final Key key;
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+}
+
 class TerminalShortcutPanel extends StatelessWidget {
   final TerminalStrings strings;
   final Color toolbarColor;
@@ -87,18 +115,22 @@ class TerminalShortcutPanel extends StatelessWidget {
               children: [
                 _toolbarIconButton(
                   context,
-                  key: const ValueKey('terminal-add-shortcut'),
-                  icon: Icons.add_rounded,
-                  tooltip: strings.addShortcut,
-                  onPressed: () => _showAddShortcutDialog(context),
+                  _ToolbarIconRequest(
+                    key: const ValueKey('terminal-add-shortcut'),
+                    icon: Icons.add_rounded,
+                    tooltip: strings.addShortcut,
+                    onPressed: () => _showAddShortcutDialog(context),
+                  ),
                 ),
                 const SizedBox(width: 6),
                 _toolbarIconButton(
                   context,
-                  key: const ValueKey('terminal-advanced-keyboard'),
-                  icon: Icons.keyboard_rounded,
-                  tooltip: strings.windowsKeyboard,
-                  onPressed: () => _showAdvancedKeyboardBottomSheet(context),
+                  _ToolbarIconRequest(
+                    key: const ValueKey('terminal-advanced-keyboard'),
+                    icon: Icons.keyboard_rounded,
+                    tooltip: strings.windowsKeyboard,
+                    onPressed: () => _showAdvancedKeyboardBottomSheet(context),
+                  ),
                 ),
               ],
             );
@@ -128,20 +160,14 @@ class TerminalShortcutPanel extends StatelessWidget {
     );
   }
 
-  Widget _toolbarIconButton(
-    BuildContext context, {
-    required Key key,
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback onPressed,
-  }) {
+  Widget _toolbarIconButton(BuildContext context, _ToolbarIconRequest request) {
     return SizedBox(
-      key: key,
+      key: request.key,
       width: 48,
       height: 48,
       child: IconButton(
-        icon: Icon(icon, size: 21),
-        tooltip: tooltip,
+        icon: Icon(request.icon, size: 21),
+        tooltip: request.tooltip,
         style: IconButton.styleFrom(
           backgroundColor: Theme.of(
             context,
@@ -153,7 +179,7 @@ class TerminalShortcutPanel extends StatelessWidget {
             ).colorScheme.primary.withValues(alpha: 0.18),
           ),
         ),
-        onPressed: onPressed,
+        onPressed: request.onPressed,
       ),
     );
   }
@@ -550,6 +576,28 @@ class TerminalShortcutPanel extends StatelessWidget {
     );
   }
 
+  Future<void> _toggleQuickKey(
+    BuildContext context,
+    StateSetter setModalState,
+    _QuickKeySelection selection,
+    void Function(Set<String> next) replaceSelected,
+  ) async {
+    if (!selection.enabled && selection.selected.length == 1) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(strings.quickKeysAtLeastOne)));
+      return;
+    }
+    final next = {...selection.selected};
+    if (selection.enabled) {
+      next.add(selection.commandId);
+    } else {
+      next.remove(selection.commandId);
+    }
+    setModalState(() => replaceSelected(next));
+    await selection.service.setQuickCommandIds(next);
+  }
+
   Future<void> _showQuickKeyCustomizer(BuildContext context) async {
     final service = context.read<TerminalShortcutPort>();
     var selected = service.quickCommandIds.toSet();
@@ -587,25 +635,17 @@ class TerminalShortcutPanel extends StatelessWidget {
                           ),
                         ),
                         selected: selected.contains(command.id),
-                        onSelected: (enabled) async {
-                          if (!enabled && selected.length == 1) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(strings.quickKeysAtLeastOne),
-                              ),
-                            );
-                            return;
-                          }
-                          setModalState(() {
-                            selected = {...selected};
-                            if (enabled) {
-                              selected.add(command.id);
-                            } else {
-                              selected.remove(command.id);
-                            }
-                          });
-                          await service.setQuickCommandIds(selected);
-                        },
+                        onSelected: (enabled) => _toggleQuickKey(
+                          context,
+                          setModalState,
+                          _QuickKeySelection(
+                            service: service,
+                            commandId: command.id,
+                            enabled: enabled,
+                            selected: selected,
+                          ),
+                          (next) => selected = next,
+                        ),
                       );
                     }).toList(),
                   ),

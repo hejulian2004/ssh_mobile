@@ -676,15 +676,8 @@ final class FakeLanHistoryDao extends Fake implements LanHistoryDao {
   @override
   Future<bool> updateRecordStatus(
     String id,
-    String status, {
-    int? bytesTransferred,
-    bool? isRecalled,
-    String? localPath,
-    String? transport,
-    String? routeType,
-    int? avgRtt,
-    int? bytesTotal,
-    String? failureReason,
-    bool clearFailureReason = false,
+    LanHistoryStatusUpdate state, {
+    LanHistoryProgressUpdate? progress,
+    LanHistoryRouteUpdate? route,
   }) async => true;
 }

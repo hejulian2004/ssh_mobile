@@ -58,22 +58,29 @@ LanNotificationEvent? transferRequestNotification({
   );
 }
 
+/// Peer identity carried by a notification. File names do not belong here.
+final class LanNotificationPeer {
+  const LanNotificationPeer({required this.peerId, this.displayName});
+
+  final String peerId;
+  final String? displayName;
+}
+
 /// Returns one terminal event for an incoming transfer, never for progress.
 LanNotificationEvent? incomingTransferTerminalNotification({
   required bool isIncoming,
   required bool succeeded,
   required String transferId,
-  required String peerId,
-  String? displayName,
+  required LanNotificationPeer peer,
 }) {
-  if (!isIncoming || transferId.isEmpty || peerId.isEmpty) return null;
+  if (!isIncoming || transferId.isEmpty || peer.peerId.isEmpty) return null;
   return LanNotificationEvent(
     kind: succeeded
         ? LanNotificationKind.transferSucceeded
         : LanNotificationKind.transferFailed,
     businessId: transferId,
-    peerId: peerId,
-    displayName: displayName,
+    peerId: peer.peerId,
+    displayName: peer.displayName,
   );
 }
 
@@ -99,29 +106,42 @@ final class LanNotificationIgnore extends LanNotificationClick {
   const LanNotificationIgnore();
 }
 
+/// Identity of one notification click. Loaded history is passed separately.
+final class LanNotificationClickQuery {
+  const LanNotificationClickQuery({
+    required this.kind,
+    required this.peerId,
+    required this.businessId,
+    this.visiblePeerId,
+  });
+
+  final LanNotificationKind kind;
+  final String peerId;
+  final String businessId;
+  final String? visiblePeerId;
+}
+
 /// Chooses a click result from history that is already loaded.
 ///
 /// A missing history row still opens chat: the event was persisted before the
 /// notification was published. A recalled row or a different peer does not.
-LanNotificationClick decideLanNotificationClick({
-  required LanNotificationKind kind,
-  required String peerId,
-  required String businessId,
-  required Iterable<LanMessage> history,
-  String? visiblePeerId,
-}) {
-  if (peerId.isEmpty || businessId.isEmpty) {
+LanNotificationClick decideLanNotificationClick(
+  LanNotificationClickQuery query,
+  Iterable<LanMessage> history,
+) {
+  if (query.peerId.isEmpty || query.businessId.isEmpty) {
     return const LanNotificationIgnore();
   }
   for (final message in history) {
-    if (message.id != businessId) continue;
+    if (message.id != query.businessId) continue;
     if (message.isRecalled) return const LanNotificationIgnore();
     final expected = message.isIncoming ? message.senderId : message.receiverId;
-    if (expected != peerId) return const LanNotificationIgnore();
+    if (expected != query.peerId) return const LanNotificationIgnore();
     break;
   }
-  if (kind == LanNotificationKind.transferRequest || visiblePeerId == peerId) {
+  if (query.kind == LanNotificationKind.transferRequest ||
+      query.visiblePeerId == query.peerId) {
     return const LanNotificationShowApp();
   }
-  return LanNotificationOpenChat(peerId);
+  return LanNotificationOpenChat(query.peerId);
 }

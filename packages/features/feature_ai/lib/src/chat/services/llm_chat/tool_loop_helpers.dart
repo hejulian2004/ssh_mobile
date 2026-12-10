@@ -324,17 +324,27 @@ final class _ToolBudgetAuditCoordinator {
         }),
       );
       final audit = await chatService._runToolSafetyAudit(
-        baseUrl: settings.baseUrl,
-        apiKey: apiKey,
-        model: auditModel,
-        deepSeekThinkingEnabled: settings.deepSeekThinkingEnabled,
-        deepSeekReasoningEffort: settings.deepSeekReasoningEffort,
-        openAiReasoningEffort: settings.openAiReasoningEffort,
-        originalUserGoal: originalUserGoal,
-        workingMessages: workingMessages,
-        toolLedger: toolLedger,
-        toolBudget: toolBudget,
-        cancellationToken: cancellationToken,
+        _LlmSafetyAuditRequest(
+          endpoint: _LlmProviderEndpoint(
+            baseUrl: settings.baseUrl,
+            apiKey: apiKey,
+            model: auditModel,
+          ),
+          reasoning: _LlmReasoningControls(
+            deepSeekThinkingEnabled: settings.deepSeekThinkingEnabled,
+            deepSeekReasoningEffort: settings.deepSeekReasoningEffort,
+            openAiReasoningEffort: settings.openAiReasoningEffort,
+          ),
+          subject: _LlmSafetyAuditSubject(
+            originalUserGoal: originalUserGoal,
+            workingMessages: workingMessages,
+            cancellationToken: cancellationToken,
+          ),
+          usage: _LlmToolUsageSnapshot(
+            toolLedger: toolLedger,
+            toolBudget: toolBudget,
+          ),
+        ),
       );
       cancellationToken?.throwIfCancelled();
       if (!audit.shouldContinue) {
@@ -804,15 +814,23 @@ extension ToolLoopControllerHelpers on ToolLoopController {
     chatService._emitPostToolReviewTrace(onTrace, trigger, postToolContext);
 
     final reviewResult = await chatService.multiAgentCoordinator.run(
-      messages: workingMessages,
-      enabled: settings.postToolReviewEnabled,
-      maxAgents: settings.multiAgentMaxAgents,
-      trigger: trigger,
-      postToolContext: postToolContext,
-      checkCancelled: cancellationToken?.throwIfCancelled,
-      language: language,
-      complete: complete,
-      classify: classify,
+      MultiAgentRunRequest(
+        messages: workingMessages,
+        policy: MultiAgentRunPolicy(
+          enabled: settings.postToolReviewEnabled,
+          maxAgents: settings.multiAgentMaxAgents,
+          trigger: trigger,
+        ),
+        callbacks: MultiAgentRunCallbacks(
+          complete: complete,
+          classify: classify,
+        ),
+        context: MultiAgentRunContext(
+          postToolContext: postToolContext,
+          checkCancelled: cancellationToken?.throwIfCancelled,
+          language: language,
+        ),
+      ),
     );
 
     if (reviewResult != null) {

@@ -93,3 +93,5 @@ front/coverage/
 **/test/**/failures/
 ssh_mobile_telemetry_codegen_*/
 
+# Widget Preview related
+.widget_preview/

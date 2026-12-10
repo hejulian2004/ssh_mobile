@@ -1,4 +1,4 @@
-> Last updated: 2026-12-04
+> Last updated: 2026-12-10
 
 <p align="center">
   <img src="apps/ssh_mobile_full/assets/app_icon_1024.png" alt="SSH Mobile icon" width="112" />
@@ -338,8 +338,9 @@ flutter analyze --no-fatal-infos
 flutter test
 ```
 
-For ordinary changes, run the affected owner's focused checks. Run aggregate
-local CI only when explicitly requested, from the repository root:
+For ordinary changes, run the affected owner's focused checks. When to run
+aggregate local CI is defined by `.agents/skills/ssh-mobile-ci/SKILL.md`.
+From the repository root:
 
 ```bash
 bash scripts/bash/ci/full_test.sh --no-bootstrap
@@ -347,11 +348,15 @@ bash scripts/bash/ci/full_test.sh --no-bootstrap
 
 Run the script family for the actual host: Linux and WSL use `scripts/bash/`,
 while native Windows PowerShell 7 uses `scripts/powershell/`. Same-relative-path
-`.sh`/`.ps1` scripts are maintained together. The Windows aggregate entry is:
+`.sh`/`.ps1` scripts are maintained together. With both checkouts, run the
+aggregate in WSL and validate the desktop build from the native Windows
+checkout:
 
 ```powershell
-& .\scripts\powershell\ci\full_test.ps1 -NoBootstrap
+& .\scripts\powershell\ci\full_test.ps1 -PlatformOnly
 ```
+
+Omit `-PlatformOnly` to run the standalone Windows aggregate.
 
 This aggregate checks the runnable formatting, analysis, contract, workspace,
 App test, and build jobs without collecting Flutter coverage. Coverage is a

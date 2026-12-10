@@ -1,16 +1,5 @@
 part of '../ai_storage_adapter.dart';
 
-const int _maxBackupJsonChars = 10 * 1024 * 1024;
-const int _maxBackupConnections = 200;
-const int _maxBackupAiChats = 500;
-const int _maxBackupAiSkills = 200;
-const int _maxBackupPlaybooks = 200;
-const int _maxBackupTerminalHistoryRecords = 500;
-const int _maxBackupAgentRunMetrics = 1000;
-const int _maxShortFieldChars = 128;
-const int _maxHostChars = 255;
-const int _maxChatMessageChars = 50000;
-
 /// App 数据备份的导出/导入实现。
 ///
 /// 备份只包含非敏感 Connection 快照和 AI/Terminal 元数据；密码、私钥、
@@ -27,7 +16,7 @@ extension AppBackupOps on AppAiStorageAdapter {
     unregisterOnImportCallback(callback);
   }
 
-  Future<String> _exportAppDataJson() async {
+  Future<T> _exportAppData<T>(T Function(Map<String, dynamic>) encode) async {
     await init();
     final connectionPayloads = [
       for (final connection in connections)
@@ -55,7 +44,7 @@ extension AppBackupOps on AppAiStorageAdapter {
         'enabled': isSecretCacheEnabled,
         'ttlSeconds': secretCacheTtl.inSeconds,
       },
-      'aiChats': (await loadAiChats()).map((item) => item.toJson()).toList(),
+      'aiChats': await loadAiChats(),
       'aiSkills': (await loadAiSkills()).map((item) => item.toJson()).toList(),
       'agentRunMetrics': (await loadAgentRunMetrics())
           .map((item) => item.toJson())
@@ -70,51 +59,35 @@ extension AppBackupOps on AppAiStorageAdapter {
       details:
           'connections=${connectionPayloads.length} chats=${(payload['aiChats'] as List).length} skills=${(payload['aiSkills'] as List).length} playbooks=${(payload['playbooks'] as List).length} secrets=omitted',
     );
-    return const JsonEncoder.withIndent('  ').convert(payload);
+    return compute(encode, payload);
   }
 
-  Future<void> _importAppDataJson(String jsonText) async {
+  Future<void> _importAppData(Object source) async {
+    final backup = await compute(_prepareBackup, source);
     await init();
-    final decoded = _decodeAndValidateBackupJson(jsonText);
-    final importedConnections = <ConnectionConfig>[];
-    for (final item in _mapList(decoded['connections'])) {
-      final config = ConnectionConfig.fromJson(item)
-        ..password = null
-        ..privateKey = null;
-      importedConnections.add(config);
-    }
 
     await deleteConnections(connections.map((item) => item.id));
-    for (final connection in importedConnections) {
+    for (final connection in backup.connections) {
       await addConnection(connection);
     }
 
-    await _importAiSettings(decoded['aiSettings']);
-    await _importPreferences(decoded);
+    await _importAiSettings(backup.settings['aiSettings']);
+    await _importPreferences(backup.settings);
     // 模型列表是当前设备针对旧端点的运行时缓存，不属于备份数据；导入
     // 新配置后清除，避免页面继续展示与当前端点无关的模型。
     await clearCachedAiModels();
-    await _importTerminalMetadata(decoded);
-    await replaceAiChats([
-      for (final item in _mapList(decoded['aiChats']))
-        feature_ai.AiChatRecord.fromJson(item),
-    ]);
+    await _importTerminalMetadata(backup.tmux, backup.history);
+    await replaceAiChats(backup.chats);
     await _runExclusiveAiSkillOperation(
-      () => _saveAiSkills([
-        for (final item in _mapList(decoded['aiSkills']))
-          feature_ai.AiSkillRecord.fromJson(item),
-      ], immediate: true),
+      () => _saveAiSkills(backup.skills, immediate: true),
     );
-    await replaceAgentRunMetrics([
-      for (final item in _mapList(decoded['agentRunMetrics']))
-        feature_ai.AgentRunMetrics.fromJson(item),
-    ]);
+    await replaceAgentRunMetrics(backup.metrics);
 
     for (final existing in await loadPlaybooks()) {
       await deletePlaybook(existing.id);
     }
-    for (final item in _mapList(decoded['playbooks'])) {
-      await savePlaybook(feature_playbook.Playbook.fromJson(item));
+    for (final playbook in backup.playbooks) {
+      await savePlaybook(playbook);
     }
 
     for (final callback in List<FutureOr<void> Function()>.from(
@@ -126,7 +99,7 @@ extension AppBackupOps on AppAiStorageAdapter {
     AppLogService.instance.info(
       'App data imported',
       details:
-          'connections=${importedConnections.length} chats=${_mapList(decoded['aiChats']).length} skills=${_mapList(decoded['aiSkills']).length} playbooks=${_mapList(decoded['playbooks']).length}',
+          'connections=${backup.connections.length} chats=${backup.chats.length} skills=${backup.skills.length} playbooks=${backup.playbooks.length}',
     );
   }
 
@@ -185,29 +158,43 @@ extension AppBackupOps on AppAiStorageAdapter {
     final settings = value is Map<String, dynamic>
         ? value
         : const <String, dynamic>{};
-    await saveAiConnectionSettingsLegacy(
-      baseUrl: settings['baseUrl'] as String? ?? 'https://api.deepseek.com',
-      model: settings['model'] as String? ?? 'deepseek-v4-flash',
-      helperModel: settings['helperModel'] as String?,
-      auditModel: settings['auditModel'] as String?,
-      modelFallbackPolicy: settings['modelFallbackPolicy'] as String?,
-      contextWindowTokens: (settings['contextWindowTokens'] as num?)?.toInt(),
-      timeoutSeconds: (settings['timeoutSeconds'] as num?)?.toInt(),
-      deepSeekThinkingEnabled: settings['deepSeekThinkingEnabled'] as bool?,
-      deepSeekReasoningEffort: settings['deepSeekReasoningEffort'] as String?,
-      openAiReasoningEffort: settings['openAiReasoningEffort'] as String?,
-      webSearchEnabled: settings['webSearchEnabled'] as bool?,
-      webSearchMaxResults: (settings['webSearchMaxResults'] as num?)?.toInt(),
-      webSearchEngine: settings['webSearchEngine'] as String?,
-      quarkSearchEndpoint: settings['quarkSearchEndpoint'] as String?,
-      multiAgentEnabled: settings['multiAgentEnabled'] as bool?,
-      multiAgentMaxAgents: (settings['multiAgentMaxAgents'] as num?)?.toInt(),
-      toolCallBudget: (settings['toolCallBudget'] as num?)?.toInt(),
-      agentLoopMode: settings['agentLoopMode'] as String?,
-      maxImageSizeBytes: (settings['maxImageSizeBytes'] as num?)?.toInt(),
-      maxFileSizeBytes: (settings['maxFileSizeBytes'] as num?)?.toInt(),
-      clearApiKey: true,
-      clearQuarkApiKey: true,
+    await applyAiConnectionSettings(
+      AiConnectionSettingsUpdate(
+        model: AiModelSettingsUpdate(
+          baseUrl: settings['baseUrl'] as String? ?? 'https://api.deepseek.com',
+          model: settings['model'] as String? ?? 'deepseek-v4-flash',
+          helperModel: settings['helperModel'] as String? ?? '',
+          auditModel: settings['auditModel'] as String? ?? '',
+          modelFallbackPolicy: settings['modelFallbackPolicy'] as String?,
+          contextWindowTokens: (settings['contextWindowTokens'] as num?)
+              ?.toInt(),
+          timeoutSeconds: (settings['timeoutSeconds'] as num?)?.toInt(),
+          deepSeekThinkingEnabled: settings['deepSeekThinkingEnabled'] as bool?,
+          deepSeekReasoningEffort:
+              settings['deepSeekReasoningEffort'] as String?,
+          openAiReasoningEffort: settings['openAiReasoningEffort'] as String?,
+        ),
+        search: AiSearchSettingsUpdate(
+          webSearchEnabled: settings['webSearchEnabled'] as bool?,
+          webSearchMaxResults: (settings['webSearchMaxResults'] as num?)
+              ?.toInt(),
+          webSearchEngine: settings['webSearchEngine'] as String?,
+          quarkSearchEndpoint: settings['quarkSearchEndpoint'] as String?,
+        ),
+        limits: AiLimitSettingsUpdate(
+          multiAgentEnabled: settings['multiAgentEnabled'] as bool?,
+          multiAgentMaxAgents: (settings['multiAgentMaxAgents'] as num?)
+              ?.toInt(),
+          toolCallBudget: (settings['toolCallBudget'] as num?)?.toInt(),
+          agentLoopMode: settings['agentLoopMode'] as String?,
+          maxImageSizeBytes: (settings['maxImageSizeBytes'] as num?)?.toInt(),
+          maxFileSizeBytes: (settings['maxFileSizeBytes'] as num?)?.toInt(),
+        ),
+        credentials: const AiCredentialUpdate(
+          clearApiKey: true,
+          clearQuarkApiKey: true,
+        ),
+      ),
     );
   }
 
@@ -294,19 +281,15 @@ extension AppBackupOps on AppAiStorageAdapter {
     }
   }
 
-  Future<void> _importTerminalMetadata(Map<String, dynamic> decoded) async {
-    final restorable = [
-      for (final item in _mapList(decoded['restorableTmuxSessions']))
-        RestorableTmuxSession.fromJson(item),
-    ];
+  Future<void> _importTerminalMetadata(
+    List<RestorableTmuxSession> restorable,
+    List<TerminalHistoryRecord> history,
+  ) async {
     await terminalMetadataStore.clearRestorableTmuxSessions();
     for (final item in restorable) {
       await terminalMetadataStore.saveRestorableTmuxSession(item);
     }
-    await terminalMetadataStore.replaceTerminalHistoryRecords([
-      for (final item in _mapList(decoded['terminalHistoryRecords']))
-        TerminalHistoryRecord.fromJson(item),
-    ]);
+    await terminalMetadataStore.replaceTerminalHistoryRecords(history);
   }
 
   String _appPreferenceKey(String exportedKey) => switch (exportedKey) {
@@ -331,79 +314,5 @@ extension AppBackupOps on AppAiStorageAdapter {
     Object? value,
   ) async {
     if (value is bool) await prefs.setBool(key, value);
-  }
-}
-
-Map<String, dynamic> _decodeAndValidateBackupJson(String jsonText) {
-  if (jsonText.length > _maxBackupJsonChars) {
-    throw StateError('Backup file is too large.');
-  }
-  final Object? decoded;
-  try {
-    decoded = jsonDecode(jsonText);
-  } catch (_) {
-    throw StateError('Malformed backup JSON.');
-  }
-  if (decoded is! Map<String, dynamic> ||
-      decoded['format'] != 'ssh_mobile_backup') {
-    throw StateError('Unsupported backup file.');
-  }
-  final version = decoded['version'];
-  if (version is! num || version < 1 || version > 3) {
-    throw StateError('Unsupported backup version.');
-  }
-  final connections = decoded['connections'];
-  if (connections is! List) {
-    throw StateError('Backup connections must be a list.');
-  }
-  _checkListLimit(decoded, 'connections', _maxBackupConnections);
-  _checkListLimit(decoded, 'aiChats', _maxBackupAiChats);
-  _checkListLimit(decoded, 'aiSkills', _maxBackupAiSkills);
-  _checkListLimit(decoded, 'playbooks', _maxBackupPlaybooks);
-  _checkListLimit(
-    decoded,
-    'terminalHistoryRecords',
-    _maxBackupTerminalHistoryRecords,
-  );
-  _checkListLimit(decoded, 'agentRunMetrics', _maxBackupAgentRunMetrics);
-  for (final item in connections) {
-    if (item is! Map<String, dynamic>) {
-      throw StateError('Backup connections must contain objects.');
-    }
-    _requireString(item, 'id', _maxShortFieldChars);
-    _requireString(item, 'name', _maxShortFieldChars);
-    _requireString(item, 'host', _maxHostChars);
-    _requireString(item, 'username', _maxShortFieldChars);
-  }
-  for (final item in _mapList(decoded['aiChats'])) {
-    for (final message in _mapList(item['messages'])) {
-      final text = message['text'];
-      if (text is String && text.length > _maxChatMessageChars) {
-        throw StateError('Backup chat message is too large.');
-      }
-    }
-  }
-  return decoded;
-}
-
-List<Map<String, dynamic>> _mapList(Object? value) {
-  if (value is! List) return const [];
-  return [
-    for (final item in value)
-      if (item is Map<String, dynamic>) item,
-  ];
-}
-
-void _checkListLimit(Map<String, dynamic> json, String key, int limit) {
-  final value = json[key];
-  if (value is List && value.length > limit) {
-    throw StateError('Backup $key contains too many items.');
-  }
-}
-
-void _requireString(Map<String, dynamic> json, String key, int limit) {
-  final value = json[key];
-  if (value is! String || value.trim().isEmpty || value.length > limit) {
-    throw StateError('Backup $key is invalid.');
   }
 }

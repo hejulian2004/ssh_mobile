@@ -7,13 +7,11 @@
 import 'package:feature_ai/feature_ai.dart' as ai;
 import 'package:connection_core/connection_core.dart' as connection_core;
 import 'package:feature_webview/feature_webview.dart' as webview;
-import 'package:ssh_core/ssh_core.dart' as ssh_core;
 
 import '../core/services/data_protection_service.dart';
 import '../services/app_log_service.dart';
 import '../services/client_health_advisor.dart' as legacy_health;
 import '../services/client_system_tool_service.dart' as legacy_system;
-import '../services/connection_target_binding.dart';
 import '../services/server_catalog_service.dart' as legacy_catalog;
 import '../services/server_diagnostics_service.dart' as legacy_diagnostics;
 import '../services/sftp_service.dart';
@@ -66,19 +64,8 @@ final class AppAiClientSystemAdapter implements ai.AiClientSystemPort {
       _delegate.setClipboard(text);
 
   @override
-  Future<Map<String, dynamic>> setAlarm({
-    String? triggerAt,
-    int? delaySeconds,
-    int? delayMinutes,
-    String? label,
-    bool useSystemAlarm = true,
-  }) => _delegate.setAlarm(
-    triggerAt: triggerAt,
-    delaySeconds: delaySeconds,
-    delayMinutes: delayMinutes,
-    label: label,
-    useSystemAlarm: useSystemAlarm,
-  );
+  Future<Map<String, dynamic>> setAlarm(ai.ClientSystemAlarmRequest request) =>
+      _delegate.setAlarm(request);
 
   @override
   Future<Map<String, dynamic>> listAlarms() => _delegate.listAlarms();
@@ -375,21 +362,9 @@ final class AppAiServerCatalogAdapter implements ai.AiServerCatalogPort {
   );
 
   @override
-  Future<Map<String, dynamic>> updateServerMetadata({
-    required String connectionId,
-    required Map<String, dynamic> changes,
-    ssh_core.SshTargetBinding? approvedTarget,
-    connection_core.ConnectionConfig? approvedCurrent,
-    connection_core.ConnectionConfig? approvedCandidate,
-  }) => _delegate.updateServerMetadata(
-    connectionId: connectionId,
-    changes: changes,
-    approvedTarget: approvedTarget == null
-        ? null
-        : ConnectionTargetBinding.fromConfig(approvedTarget.config),
-    approvedCurrent: approvedCurrent,
-    approvedCandidate: approvedCandidate,
-  );
+  Future<Map<String, dynamic>> updateServerMetadata(
+    ai.ServerMetadataUpdateRequest request,
+  ) => _delegate.updateServerMetadata(request);
 
   @override
   Future<Map<String, dynamic>> deleteServer(String connectionId) =>

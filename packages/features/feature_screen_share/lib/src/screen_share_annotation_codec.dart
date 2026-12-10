@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'screen_share_models.dart';
+
 /// Capture-frame coordinate. 65535 is the far edge of the frame.
 final class ScreenShareAnnotationPoint {
   const ScreenShareAnnotationPoint(this.x, this.y);
@@ -41,13 +43,14 @@ double annotationStrokeWidth({
 ///
 /// [quarterTurns] is the receiver-only clockwise rotation. Zero means the
 /// point is already in capture-frame space.
-ScreenShareAnnotationPoint? mapViewPointToFrame({
-  required double dx,
-  required double dy,
-  required double viewWidth,
-  required double viewHeight,
+ScreenShareAnnotationPoint? mapViewPointToFrame(
+  AnnotationViewMapping view, {
   int quarterTurns = 0,
 }) {
+  final dx = view.dx;
+  final dy = view.dy;
+  final viewWidth = view.viewWidth;
+  final viewHeight = view.viewHeight;
   if (viewWidth <= 0 ||
       viewHeight <= 0 ||
       dx < 0 ||
@@ -238,12 +241,16 @@ abstract final class ScreenShareAnnotationCodec {
     if (sequence == 0 || generation == 0) return null;
     return _decodeBody(
       kind,
-      bytes,
-      data,
-      offset,
-      sequence: sequence,
-      generation: generation,
-      operationId: operationId,
+      _AnnotationDecodeFrame(
+        bytes: bytes,
+        data: data,
+        offset: offset,
+        identity: _AnnotationIdentity(
+          sequence: sequence,
+          generation: generation,
+          operationId: operationId,
+        ),
+      ),
     );
   }
 }
@@ -293,13 +300,14 @@ Uint8List _body(ScreenShareAnnotationMessage message) => switch (message) {
 
 ScreenShareAnnotationMessage? _decodeBody(
   int kind,
-  Uint8List bytes,
-  ByteData data,
-  int offset, {
-  required int sequence,
-  required int generation,
-  required String operationId,
-}) {
+  _AnnotationDecodeFrame frame,
+) {
+  final bytes = frame.bytes;
+  final data = frame.data;
+  final offset = frame.offset;
+  final sequence = frame.identity.sequence;
+  final generation = frame.identity.generation;
+  final operationId = frame.identity.operationId;
   int need(int size) => offset + size <= bytes.length ? size : -1;
   switch (kind) {
     case 1:
@@ -449,6 +457,32 @@ ScreenShareAnnotationMessage annotationMessageWithSequence(
     ready: message.ready,
   ),
 };
+
+final class _AnnotationIdentity {
+  const _AnnotationIdentity({
+    required this.sequence,
+    required this.generation,
+    required this.operationId,
+  });
+
+  final int sequence;
+  final int generation;
+  final String operationId;
+}
+
+final class _AnnotationDecodeFrame {
+  const _AnnotationDecodeFrame({
+    required this.bytes,
+    required this.data,
+    required this.offset,
+    required this.identity,
+  });
+
+  final Uint8List bytes;
+  final ByteData data;
+  final int offset;
+  final _AnnotationIdentity identity;
+}
 
 Uint8List _u16(int value) {
   final data = ByteData(2)..setUint16(0, value);

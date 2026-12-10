@@ -183,517 +183,569 @@ class _ServerConnectionCard extends StatefulWidget {
   State<_ServerConnectionCard> createState() => _ServerConnectionCardState();
 }
 
+final class _ConnectionCardFrame {
+  const _ConnectionCardFrame({
+    required this.margin,
+    required this.padding,
+    required this.background,
+    required this.border,
+  });
+
+  final EdgeInsets margin;
+  final EdgeInsets padding;
+  final Color background;
+  final Color border;
+}
+
+final class _ConnectionCardMetrics {
+  const _ConnectionCardMetrics({
+    required this.scale,
+    required this.sessionCount,
+    required this.mutedTextColor,
+    required this.success,
+  });
+
+  final double scale;
+  final int sessionCount;
+  final Color mutedTextColor;
+  final Color success;
+}
+
 class _ServerConnectionCardState extends State<_ServerConnectionCard> {
   bool _isHovered = false;
 
   @override
   Widget build(BuildContext context) {
     final scale = mobileUiScaleOf(context);
-    final isActive = widget.sessionSummary.hasConnected;
     final sessionCount = widget.sessionSummary.count;
-    final latestState = widget.sessionSummary.latestState;
-    final colorScheme = Theme.of(context).colorScheme;
-    final primary = colorScheme.primary;
-    final success = colorScheme.secondary;
-    final cardColor = _panelColor(context);
-    final textColor = _panelTextColor(context);
-    final mutedTextColor = _panelMutedTextColor(context);
-    final borderColor = isActive
-        ? success.withValues(alpha: 0.42)
-        : _panelBorderColor(context);
-
-    final cardBgColor = widget.isSelected
-        ? colorScheme.primary.withValues(alpha: 0.12)
-        : cardColor;
-    final activeBorderColor = widget.isSelected
-        ? colorScheme.primary.withValues(alpha: 0.54)
-        : borderColor;
-
-    final actualWindowsExpanded =
-        widget.windowsExpanded && !widget.isGrid && sessionCount > 0;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final extColors = Theme.of(context).extension<ExtendedColors>();
-    final compactMobileCard =
-        !widget.isGrid && WindowSizeClass.of(context).isCompact;
-
-    final boxBorderColor = _isHovered
-        ? (extColors?.cardHoverBorder ??
-              colorScheme.primary.withValues(alpha: 0.34))
-        : activeBorderColor;
-
-    final boxBgColor = _isHovered
-        ? Color.alphaBlend(
-            colorScheme.primary.withValues(alpha: isDark ? 0.06 : 0.035),
-            cardBgColor,
-          )
-        : cardBgColor;
-
-    // 条目外边距与内边距：旧绘制与新体系共用同一份，翻面不许改节奏。
-    final cardMargin = EdgeInsets.only(bottom: widget.isGrid ? 0 : (6 * scale));
-    final cardPadding = EdgeInsets.all(
-      widget.isGrid ? 10 * scale : (compactMobileCard ? 8 : 14) * scale,
+    final metrics = _ConnectionCardMetrics(
+      scale: scale,
+      sessionCount: sessionCount,
+      mutedTextColor: _panelMutedTextColor(context),
+      success: Theme.of(context).colorScheme.secondary,
     );
-
-    // 界面体系开关：旧绘制逐像素保持原样；新体系只把**容器**换成 AppCard 壳
-    // （无描边、全站一档连续曲率半径、一层紧阴影），内容与全部交互原样传递。
-    Widget cardContainer({required Widget child}) {
-      if (appUiStyleOf(context) != AppUiStyle.redesigned) {
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          curve: Curves.easeOutCubic,
-          margin: cardMargin,
-          padding: cardPadding,
-          decoration: BoxDecoration(
-            color: boxBgColor,
-            borderRadius: BorderRadius.circular(
-              widget.isGrid ? AppTheme.radiusMedium : AppTheme.radiusSmall,
-            ),
-            border: Border.all(color: boxBorderColor, width: 1),
-          ),
-          child: child,
-        );
-      }
-      return Padding(
-        padding: cardMargin,
-        child: AppCard(
-          variant: AppCardVariant.tile,
-          selected: widget.isSelected,
-          padding: cardPadding,
-          child: child,
-        ),
-      );
-    }
-
     return MouseRegion(
       onEnter: (_) => setState(() => _isHovered = true),
       onExit: (_) => setState(() => _isHovered = false),
       child: TactileFeedback(
         onTap: widget.onTap,
         onLongPress: widget.onLongPress,
-        child: cardContainer(
-          child: Column(
+        child: _wrapConnectionCard(
+          _connectionCardFrame(scale),
+          Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  if (!widget.serverSelectionMode && !widget.isGrid)
-                    Padding(
-                      padding: EdgeInsets.only(right: 4 * scale),
-                      child: Tooltip(
-                        message: widget.strings.reorderServer,
-                        child: ReorderableDragStartListener(
-                          index: widget.connIndex,
-                          child: SizedBox.square(
-                            key: ValueKey(
-                              'server-drag-handle-${widget.conn.id}',
-                            ),
-                            dimension: 48,
-                            child: Icon(
-                              Icons.drag_handle_rounded,
-                              size: 20 * scale,
-                              color: mutedTextColor.withValues(alpha: 0.58),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (widget.serverSelectionMode)
-                    Checkbox(
-                      value: widget.isSelected,
-                      onChanged: widget.onSelectedChanged,
-                    ),
-                  Container(
-                    width: 36 * scale,
-                    height: 36 * scale,
-                    decoration: BoxDecoration(
-                      color: isActive
-                          ? success.withValues(alpha: 0.15)
-                          : primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                    ),
-                    child: Icon(
-                      _getStatusIcon(widget.conn, latestState),
-                      color: isActive ? success : primary,
-                      size: 20 * scale,
-                    ),
-                  ),
-                  SizedBox(width: 12 * scale),
-                  Expanded(
-                    child: compactMobileCard
-                        ? Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              OverflowScrollText(
-                                widget.conn.name,
-                                selectable: false,
-                                maxLines: 1,
-                                style: TextStyle(
-                                  color: textColor,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              SizedBox(height: 2 * scale),
-                              Text(
-                                '${widget.conn.username}@${widget.conn.host}:${widget.conn.port}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: mutedTextColor,
-                                ),
-                              ),
-                            ],
-                          )
-                        : OverflowScrollText(
-                            widget.conn.name,
-                            selectable: false,
-                            maxLines: 1,
-                            style: TextStyle(
-                              color: textColor,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                  ),
-                  if (!widget.serverSelectionMode)
-                    PopupMenuButton<String>(
-                      icon: Icon(
-                        Icons.more_vert,
-                        color: mutedTextColor,
-                        size: 20 * scale,
-                      ),
-                      onSelected: widget.onAction,
-                      itemBuilder: (_) => [
-                        PopupMenuItem(
-                          value: 'edit',
-                          child: Row(
-                            children: [
-                              Icon(Icons.edit, size: 18 * scale),
-                              SizedBox(width: 8 * scale),
-                              Text(widget.strings.edit),
-                            ],
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'delete',
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.delete,
-                                size: 18 * scale,
-                                color: colorScheme.error,
-                              ),
-                              SizedBox(width: 8 * scale),
-                              Text(
-                                widget.strings.delete,
-                                style: TextStyle(color: colorScheme.error),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-              if (widget.isGrid) ...[
-                SizedBox(height: 8 * scale),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.dns_outlined,
-                      size: 13 * scale,
-                      color: mutedTextColor.withValues(alpha: 0.72),
-                    ),
-                    SizedBox(width: 5 * scale),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Text(
-                          '${widget.conn.username}@${widget.conn.host}:${widget.conn.port}',
-                          style: TextStyle(fontSize: 13, color: mutedTextColor),
-                        ),
-                      ),
-                    ),
-                    if (sessionCount > 0) ...[
-                      SizedBox(width: 8 * scale),
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 6 * scale,
-                          vertical: 2 * scale,
-                        ),
-                        decoration: BoxDecoration(
-                          color: success.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(
-                            AppTheme.radiusPill,
-                          ),
-                        ),
-                        child: Text(
-                          widget.strings.language == AppLanguage.en
-                              ? '$sessionCount window${sessionCount == 1 ? "" : "s"}'
-                              : '$sessionCount 个窗口',
-                          style: TextStyle(
-                            color: success,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                SizedBox(height: 6 * scale),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child:
-                      Selector<
-                        monitoring.MonitoringService?,
-                        monitoring.ServerHealthSnapshot?
-                      >(
-                        selector: (_, monitor) =>
-                            monitor?.healthFor(widget.conn.id),
-                        builder: (context, health, _) => health == null
-                            ? const SizedBox.shrink()
-                            : _buildHealthChip(context, health, widget.strings),
-                      ),
-                ),
-                SizedBox(height: 12 * scale),
-                Divider(height: 1, color: colorScheme.outlineVariant),
-                SizedBox(height: 8 * scale),
-                Row(
-                  children: [
-                    IconButton(
-                      visualDensity: VisualDensity.standard,
-                      constraints: const BoxConstraints(
-                        minWidth: 44,
-                        minHeight: 44,
-                      ),
-                      tooltip: widget.strings.newWindow,
-                      icon: Icon(
-                        Icons.add_to_photos_outlined,
-                        size: 16 * scale,
-                      ),
-                      onPressed: widget.onOpenNewTerminal,
-                    ),
-                    if (sessionCount > 0) ...[
-                      const SizedBox(width: 4),
-                      IconButton(
-                        visualDensity: VisualDensity.standard,
-                        constraints: const BoxConstraints(
-                          minWidth: 44,
-                          minHeight: 44,
-                        ),
-                        tooltip: widget.strings.windows,
-                        icon: Icon(Icons.terminal_outlined, size: 16 * scale),
-                        onPressed: () => Navigator.pushNamed(
-                          context,
-                          '/terminal-windows',
-                          arguments: widget.conn.id,
-                        ),
-                      ),
-                    ],
-                    const Spacer(),
-                  ],
-                ),
-              ] else if (compactMobileCard) ...[
-                SizedBox(height: 2 * scale),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          if (sessionCount > 0) ...[
-                            Flexible(
-                              child: TextButton.icon(
-                                onPressed: widget.onToggleConnectionWindows,
-                                icon: Icon(
-                                  widget.windowsExpanded
-                                      ? Icons.expand_less_rounded
-                                      : Icons.expand_more_rounded,
-                                  size: 16 * scale,
-                                ),
-                                label: Text(
-                                  widget.strings.language == AppLanguage.en
-                                      ? 'Window List · $sessionCount'
-                                      : '窗口列表 · $sessionCount',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                style: TextButton.styleFrom(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 8 * scale,
-                                    vertical: 4 * scale,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SizedBox(width: 8 * scale),
-                          ],
-                          Flexible(
-                            child: TextButton.icon(
-                              onPressed: widget.onOpenNewTerminal,
-                              icon: Icon(
-                                Icons.add_to_photos_outlined,
-                                size: 16 * scale,
-                              ),
-                              label: Text(
-                                widget.strings.newWindow,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              style: TextButton.styleFrom(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 8 * scale,
-                                  vertical: 4 * scale,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ] else ...[
-                SizedBox(height: 8 * scale),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.dns_outlined,
-                            size: 13 * scale,
-                            color: mutedTextColor.withValues(alpha: 0.72),
-                          ),
-                          SizedBox(width: 5 * scale),
-                          Flexible(
-                            child: Text(
-                              '${widget.conn.username}@${widget.conn.host}:${widget.conn.port}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: mutedTextColor,
-                              ),
-                            ),
-                          ),
-                          Selector<
-                            monitoring.MonitoringService?,
-                            monitoring.ServerHealthSnapshot?
-                          >(
-                            selector: (_, monitor) =>
-                                monitor?.healthFor(widget.conn.id),
-                            builder: (context, health, _) => health == null
-                                ? const SizedBox.shrink()
-                                : Padding(
-                                    padding: EdgeInsets.only(left: 8 * scale),
-                                    child: _buildHealthChip(
-                                      context,
-                                      health,
-                                      widget.strings,
-                                    ),
-                                  ),
-                          ),
-                          if (sessionCount > 0) ...[
-                            Padding(
-                              padding: EdgeInsets.only(left: 8 * scale),
-                              child: Container(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 6 * scale,
-                                  vertical: 2 * scale,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: success.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(
-                                    AppTheme.radiusPill,
-                                  ),
-                                ),
-                                child: Text(
-                                  widget.strings.language == AppLanguage.en
-                                      ? '$sessionCount window${sessionCount == 1 ? "" : "s"}'
-                                      : '$sessionCount 个窗口',
-                                  style: TextStyle(
-                                    color: success,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (!widget.serverSelectionMode) ...[
-                      SizedBox(width: 12 * scale),
-                      if (sessionCount > 0) ...[
-                        TextButton.icon(
-                          onPressed: widget.onToggleConnectionWindows,
-                          icon: Icon(
-                            widget.windowsExpanded
-                                ? Icons.expand_less_rounded
-                                : Icons.expand_more_rounded,
-                            size: 16 * scale,
-                          ),
-                          label: Text(
-                            widget.strings.language == AppLanguage.en
-                                ? 'Window List · $sessionCount'
-                                : '窗口列表 · $sessionCount',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          style: TextButton.styleFrom(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 8 * scale,
-                              vertical: 4 * scale,
-                            ),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        ),
-                        SizedBox(width: 8 * scale),
-                      ],
-                      TextButton.icon(
-                        onPressed: widget.onOpenNewTerminal,
-                        icon: Icon(
-                          Icons.add_to_photos_outlined,
-                          size: 16 * scale,
-                        ),
-                        label: Text(
-                          widget.strings.newWindow,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        style: TextButton.styleFrom(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 8 * scale,
-                            vertical: 4 * scale,
-                          ),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-              if (actualWindowsExpanded) ...[
-                SizedBox(height: 8 * scale),
-                Divider(height: 1, color: colorScheme.outlineVariant),
-                TerminalWindowsPage(
-                  key: PageStorageKey<String>(
-                    'server-windows-${widget.conn.id}',
-                  ),
-                  connectionId: widget.conn.id,
-                  showHeader: false,
-                  embedded: true,
-                ),
-              ],
+              _buildConnectionCardHeader(scale),
+              if (widget.isGrid)
+                ..._buildGridConnectionDetails(metrics)
+              else if (_compactMobileConnectionCard(context))
+                ..._buildCompactConnectionDetails(metrics)
+              else
+                ..._buildRegularConnectionDetails(metrics),
+              if (_connectionWindowsExpanded(sessionCount))
+                ..._buildEmbeddedConnectionWindows(),
             ],
           ),
         ),
       ),
     );
+  }
+
+  bool _compactMobileConnectionCard(BuildContext context) =>
+      !widget.isGrid && WindowSizeClass.of(context).isCompact;
+
+  bool _connectionWindowsExpanded(int sessionCount) =>
+      widget.windowsExpanded && !widget.isGrid && sessionCount > 0;
+
+  _ConnectionCardFrame _connectionCardFrame(double scale) {
+    final isActive = widget.sessionSummary.hasConnected;
+    final colorScheme = Theme.of(context).colorScheme;
+    final success = colorScheme.secondary;
+    final cardColor = _panelColor(context);
+    final borderColor = isActive
+        ? success.withValues(alpha: 0.42)
+        : _panelBorderColor(context);
+    final cardBgColor = widget.isSelected
+        ? colorScheme.primary.withValues(alpha: 0.12)
+        : cardColor;
+    final activeBorderColor = widget.isSelected
+        ? colorScheme.primary.withValues(alpha: 0.54)
+        : borderColor;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final extColors = Theme.of(context).extension<ExtendedColors>();
+    final compactMobileCard = _compactMobileConnectionCard(context);
+    final boxBorderColor = _isHovered
+        ? (extColors?.cardHoverBorder ??
+              colorScheme.primary.withValues(alpha: 0.34))
+        : activeBorderColor;
+    final boxBgColor = _isHovered
+        ? Color.alphaBlend(
+            colorScheme.primary.withValues(alpha: isDark ? 0.06 : 0.035),
+            cardBgColor,
+          )
+        : cardBgColor;
+    final cardMargin = EdgeInsets.only(bottom: widget.isGrid ? 0 : (6 * scale));
+    final cardPadding = EdgeInsets.all(
+      widget.isGrid ? 10 * scale : (compactMobileCard ? 8 : 14) * scale,
+    );
+    return _ConnectionCardFrame(
+      margin: cardMargin,
+      padding: cardPadding,
+      background: boxBgColor,
+      border: boxBorderColor,
+    );
+  }
+
+  Widget _wrapConnectionCard(_ConnectionCardFrame frame, Widget child) {
+    if (appUiStyleOf(context) != AppUiStyle.redesigned) {
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOutCubic,
+        margin: frame.margin,
+        padding: frame.padding,
+        decoration: BoxDecoration(
+          color: frame.background,
+          borderRadius: BorderRadius.circular(
+            widget.isGrid ? AppTheme.radiusMedium : AppTheme.radiusSmall,
+          ),
+          border: Border.all(color: frame.border, width: 1),
+        ),
+        child: child,
+      );
+    }
+    return Padding(
+      padding: frame.margin,
+      child: AppCard(
+        variant: AppCardVariant.tile,
+        selected: widget.isSelected,
+        padding: frame.padding,
+        child: child,
+      ),
+    );
+  }
+
+  Widget _buildConnectionCardHeader(double scale) {
+    final isActive = widget.sessionSummary.hasConnected;
+    final latestState = widget.sessionSummary.latestState;
+    final colorScheme = Theme.of(context).colorScheme;
+    final primary = colorScheme.primary;
+    final success = colorScheme.secondary;
+    final textColor = _panelTextColor(context);
+    final mutedTextColor = _panelMutedTextColor(context);
+    final compactMobileCard = _compactMobileConnectionCard(context);
+    return Row(
+      children: [
+        if (!widget.serverSelectionMode && !widget.isGrid)
+          Padding(
+            padding: EdgeInsets.only(right: 4 * scale),
+            child: Tooltip(
+              message: widget.strings.reorderServer,
+              child: ReorderableDragStartListener(
+                index: widget.connIndex,
+                child: SizedBox.square(
+                  key: ValueKey('server-drag-handle-${widget.conn.id}'),
+                  dimension: 48,
+                  child: Icon(
+                    Icons.drag_handle_rounded,
+                    size: 20 * scale,
+                    color: mutedTextColor.withValues(alpha: 0.58),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (widget.serverSelectionMode)
+          Checkbox(
+            value: widget.isSelected,
+            onChanged: widget.onSelectedChanged,
+          ),
+        Container(
+          width: 36 * scale,
+          height: 36 * scale,
+          decoration: BoxDecoration(
+            color: isActive
+                ? success.withValues(alpha: 0.15)
+                : primary.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+          ),
+          child: Icon(
+            _getStatusIcon(widget.conn, latestState),
+            color: isActive ? success : primary,
+            size: 20 * scale,
+          ),
+        ),
+        SizedBox(width: 12 * scale),
+        Expanded(
+          child: compactMobileCard
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    OverflowScrollText(
+                      widget.conn.name,
+                      selectable: false,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: textColor,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    SizedBox(height: 2 * scale),
+                    Text(
+                      '${widget.conn.username}@${widget.conn.host}:${widget.conn.port}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: mutedTextColor),
+                    ),
+                  ],
+                )
+              : OverflowScrollText(
+                  widget.conn.name,
+                  selectable: false,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+        ),
+        if (!widget.serverSelectionMode)
+          PopupMenuButton<String>(
+            icon: Icon(
+              Icons.more_vert,
+              color: mutedTextColor,
+              size: 20 * scale,
+            ),
+            onSelected: widget.onAction,
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'edit',
+                child: Row(
+                  children: [
+                    Icon(Icons.edit, size: 18 * scale),
+                    SizedBox(width: 8 * scale),
+                    Text(widget.strings.edit),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'delete',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.delete,
+                      size: 18 * scale,
+                      color: colorScheme.error,
+                    ),
+                    SizedBox(width: 8 * scale),
+                    Text(
+                      widget.strings.delete,
+                      style: TextStyle(color: colorScheme.error),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  List<Widget> _buildGridConnectionDetails(_ConnectionCardMetrics metrics) {
+    final scale = metrics.scale;
+    final sessionCount = metrics.sessionCount;
+    final mutedTextColor = metrics.mutedTextColor;
+    final success = metrics.success;
+    final colorScheme = Theme.of(context).colorScheme;
+    return [
+      SizedBox(height: 8 * scale),
+      Row(
+        children: [
+          Icon(
+            Icons.dns_outlined,
+            size: 13 * scale,
+            color: mutedTextColor.withValues(alpha: 0.72),
+          ),
+          SizedBox(width: 5 * scale),
+          Flexible(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Text(
+                '${widget.conn.username}@${widget.conn.host}:${widget.conn.port}',
+                style: TextStyle(fontSize: 13, color: mutedTextColor),
+              ),
+            ),
+          ),
+          if (sessionCount > 0) ...[
+            SizedBox(width: 8 * scale),
+            Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: 6 * scale,
+                vertical: 2 * scale,
+              ),
+              decoration: BoxDecoration(
+                color: success.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+              ),
+              child: Text(
+                widget.strings.language == AppLanguage.en
+                    ? '$sessionCount window${sessionCount == 1 ? "" : "s"}'
+                    : '$sessionCount 个窗口',
+                style: TextStyle(
+                  color: success,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+      SizedBox(height: 6 * scale),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child:
+            Selector<
+              monitoring.MonitoringService?,
+              monitoring.ServerHealthSnapshot?
+            >(
+              selector: (_, monitor) => monitor?.healthFor(widget.conn.id),
+              builder: (context, health, _) => health == null
+                  ? const SizedBox.shrink()
+                  : _buildHealthChip(context, health, widget.strings),
+            ),
+      ),
+      SizedBox(height: 12 * scale),
+      Divider(height: 1, color: colorScheme.outlineVariant),
+      SizedBox(height: 8 * scale),
+      Row(
+        children: [
+          IconButton(
+            visualDensity: VisualDensity.standard,
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            tooltip: widget.strings.newWindow,
+            icon: Icon(Icons.add_to_photos_outlined, size: 16 * scale),
+            onPressed: widget.onOpenNewTerminal,
+          ),
+          if (sessionCount > 0) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              visualDensity: VisualDensity.standard,
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              tooltip: widget.strings.windows,
+              icon: Icon(Icons.terminal_outlined, size: 16 * scale),
+              onPressed: () => Navigator.pushNamed(
+                context,
+                '/terminal-windows',
+                arguments: widget.conn.id,
+              ),
+            ),
+          ],
+          const Spacer(),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _buildCompactConnectionDetails(_ConnectionCardMetrics metrics) {
+    final scale = metrics.scale;
+    final sessionCount = metrics.sessionCount;
+    return [
+      SizedBox(height: 2 * scale),
+      Row(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                if (sessionCount > 0) ...[
+                  Flexible(
+                    child: TextButton.icon(
+                      onPressed: widget.onToggleConnectionWindows,
+                      icon: Icon(
+                        widget.windowsExpanded
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        size: 16 * scale,
+                      ),
+                      label: Text(
+                        widget.strings.language == AppLanguage.en
+                            ? 'Window List · $sessionCount'
+                            : '窗口列表 · $sessionCount',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 8 * scale,
+                          vertical: 4 * scale,
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: 8 * scale),
+                ],
+                Flexible(
+                  child: TextButton.icon(
+                    onPressed: widget.onOpenNewTerminal,
+                    icon: Icon(Icons.add_to_photos_outlined, size: 16 * scale),
+                    label: Text(
+                      widget.strings.newWindow,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 8 * scale,
+                        vertical: 4 * scale,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _buildRegularConnectionDetails(_ConnectionCardMetrics metrics) {
+    final scale = metrics.scale;
+    final sessionCount = metrics.sessionCount;
+    final mutedTextColor = metrics.mutedTextColor;
+    final success = metrics.success;
+    return [
+      SizedBox(height: 8 * scale),
+      Row(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                Icon(
+                  Icons.dns_outlined,
+                  size: 13 * scale,
+                  color: mutedTextColor.withValues(alpha: 0.72),
+                ),
+                SizedBox(width: 5 * scale),
+                Flexible(
+                  child: Text(
+                    '${widget.conn.username}@${widget.conn.host}:${widget.conn.port}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: mutedTextColor),
+                  ),
+                ),
+                Selector<
+                  monitoring.MonitoringService?,
+                  monitoring.ServerHealthSnapshot?
+                >(
+                  selector: (_, monitor) => monitor?.healthFor(widget.conn.id),
+                  builder: (context, health, _) => health == null
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: EdgeInsets.only(left: 8 * scale),
+                          child: _buildHealthChip(
+                            context,
+                            health,
+                            widget.strings,
+                          ),
+                        ),
+                ),
+                if (sessionCount > 0) ...[
+                  Padding(
+                    padding: EdgeInsets.only(left: 8 * scale),
+                    child: Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 6 * scale,
+                        vertical: 2 * scale,
+                      ),
+                      decoration: BoxDecoration(
+                        color: success.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(
+                          AppTheme.radiusPill,
+                        ),
+                      ),
+                      child: Text(
+                        widget.strings.language == AppLanguage.en
+                            ? '$sessionCount window${sessionCount == 1 ? "" : "s"}'
+                            : '$sessionCount 个窗口',
+                        style: TextStyle(
+                          color: success,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (!widget.serverSelectionMode) ...[
+            SizedBox(width: 12 * scale),
+            if (sessionCount > 0) ...[
+              TextButton.icon(
+                onPressed: widget.onToggleConnectionWindows,
+                icon: Icon(
+                  widget.windowsExpanded
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  size: 16 * scale,
+                ),
+                label: Text(
+                  widget.strings.language == AppLanguage.en
+                      ? 'Window List · $sessionCount'
+                      : '窗口列表 · $sessionCount',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 8 * scale,
+                    vertical: 4 * scale,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+              SizedBox(width: 8 * scale),
+            ],
+            TextButton.icon(
+              onPressed: widget.onOpenNewTerminal,
+              icon: Icon(Icons.add_to_photos_outlined, size: 16 * scale),
+              label: Text(
+                widget.strings.newWindow,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 8 * scale,
+                  vertical: 4 * scale,
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          ],
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _buildEmbeddedConnectionWindows() {
+    final scale = mobileUiScaleOf(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    return [
+      SizedBox(height: 8 * scale),
+      Divider(height: 1, color: colorScheme.outlineVariant),
+      TerminalWindowsPage(
+        key: PageStorageKey<String>('server-windows-${widget.conn.id}'),
+        connectionId: widget.conn.id,
+        showHeader: false,
+        embedded: true,
+      ),
+    ];
   }
 
   Widget _buildHealthChip(

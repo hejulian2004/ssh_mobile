@@ -84,8 +84,7 @@ void main() {
         isIncoming: true,
         succeeded: true,
         transferId: 'tx-1',
-        peerId: 'peer',
-        displayName: 'Phone',
+        peer: const LanNotificationPeer(peerId: 'peer', displayName: 'Phone'),
       )?.kind,
       LanNotificationKind.transferSucceeded,
     );
@@ -94,7 +93,7 @@ void main() {
         isIncoming: true,
         succeeded: false,
         transferId: 'tx-1',
-        peerId: 'peer',
+        peer: const LanNotificationPeer(peerId: 'peer'),
       )?.kind,
       LanNotificationKind.transferFailed,
     );
@@ -103,7 +102,7 @@ void main() {
         isIncoming: false,
         succeeded: true,
         transferId: 'tx-1',
-        peerId: 'peer',
+        peer: const LanNotificationPeer(peerId: 'peer'),
       ),
       isNull,
     );
@@ -116,56 +115,68 @@ void main() {
     ];
     expect(
       decideLanNotificationClick(
-        kind: LanNotificationKind.message,
-        peerId: 'peer',
-        businessId: 'm1',
-        history: history,
+        const LanNotificationClickQuery(
+          kind: LanNotificationKind.message,
+          peerId: 'peer',
+          businessId: 'm1',
+        ),
+        history,
       ),
       isA<LanNotificationOpenChat>(),
     );
     expect(
       decideLanNotificationClick(
-        kind: LanNotificationKind.message,
-        peerId: 'peer',
-        businessId: 'm1',
-        history: history,
-        visiblePeerId: 'peer',
+        const LanNotificationClickQuery(
+          kind: LanNotificationKind.message,
+          peerId: 'peer',
+          businessId: 'm1',
+          visiblePeerId: 'peer',
+        ),
+        history,
       ),
       isA<LanNotificationShowApp>(),
     );
     expect(
       decideLanNotificationClick(
-        kind: LanNotificationKind.transferRequest,
-        peerId: 'peer',
-        businessId: 'tx',
-        history: const [],
+        const LanNotificationClickQuery(
+          kind: LanNotificationKind.transferRequest,
+          peerId: 'peer',
+          businessId: 'tx',
+        ),
+        const <LanMessage>[],
       ),
       isA<LanNotificationShowApp>(),
     );
     expect(
       decideLanNotificationClick(
-        kind: LanNotificationKind.message,
-        peerId: 'peer',
-        businessId: 'old',
-        history: history,
+        const LanNotificationClickQuery(
+          kind: LanNotificationKind.message,
+          peerId: 'peer',
+          businessId: 'old',
+        ),
+        history,
       ),
       isA<LanNotificationIgnore>(),
     );
     expect(
       decideLanNotificationClick(
-        kind: LanNotificationKind.transferSucceeded,
-        peerId: 'other',
-        businessId: 'm1',
-        history: history,
+        const LanNotificationClickQuery(
+          kind: LanNotificationKind.transferSucceeded,
+          peerId: 'other',
+          businessId: 'm1',
+        ),
+        history,
       ),
       isA<LanNotificationIgnore>(),
     );
     expect(
       decideLanNotificationClick(
-        kind: LanNotificationKind.message,
-        peerId: '',
-        businessId: 'm1',
-        history: history,
+        const LanNotificationClickQuery(
+          kind: LanNotificationKind.message,
+          peerId: '',
+          businessId: 'm1',
+        ),
+        history,
       ),
       isA<LanNotificationIgnore>(),
     );

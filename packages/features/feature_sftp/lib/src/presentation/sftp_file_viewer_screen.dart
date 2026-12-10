@@ -19,6 +19,7 @@ import '../domain/sftp_strings.dart';
 
 part 'widgets/sftp_file_preview_chrome.dart';
 part 'widgets/sftp_file_preview_renderers.dart';
+part 'widgets/sftp_text_preview.dart';
 
 typedef SftpViewerReadBytes =
     Future<Uint8List> Function(
@@ -37,6 +38,53 @@ typedef SftpViewerImageProviderBuilder =
     ImageProvider Function(Uint8List bytes, int width, int height);
 
 enum _PreviewKind { image, pdf, markdown, html, text, unsupported }
+
+const _previewKindsByExtension = {
+  '.bash': _PreviewKind.text,
+  '.bat': _PreviewKind.text,
+  '.bmp': _PreviewKind.image,
+  '.c': _PreviewKind.text,
+  '.cmd': _PreviewKind.text,
+  '.conf': _PreviewKind.text,
+  '.cpp': _PreviewKind.text,
+  '.css': _PreviewKind.text,
+  '.csv': _PreviewKind.text,
+  '.dart': _PreviewKind.text,
+  '.gif': _PreviewKind.image,
+  '.go': _PreviewKind.text,
+  '.h': _PreviewKind.text,
+  '.hpp': _PreviewKind.text,
+  '.htm': _PreviewKind.html,
+  '.html': _PreviewKind.html,
+  '.ini': _PreviewKind.text,
+  '.java': _PreviewKind.text,
+  '.jpeg': _PreviewKind.image,
+  '.jpg': _PreviewKind.image,
+  '.js': _PreviewKind.text,
+  '.json': _PreviewKind.text,
+  '.kt': _PreviewKind.text,
+  '.log': _PreviewKind.text,
+  '.markdown': _PreviewKind.markdown,
+  '.md': _PreviewKind.markdown,
+  '.pdf': _PreviewKind.pdf,
+  '.png': _PreviewKind.image,
+  '.properties': _PreviewKind.text,
+  '.ps1': _PreviewKind.text,
+  '.py': _PreviewKind.text,
+  '.rb': _PreviewKind.text,
+  '.rs': _PreviewKind.text,
+  '.sh': _PreviewKind.text,
+  '.sql': _PreviewKind.text,
+  '.swift': _PreviewKind.text,
+  '.toml': _PreviewKind.text,
+  '.ts': _PreviewKind.text,
+  '.txt': _PreviewKind.text,
+  '.webp': _PreviewKind.image,
+  '.xml': _PreviewKind.text,
+  '.yaml': _PreviewKind.text,
+  '.yml': _PreviewKind.text,
+  '.zsh': _PreviewKind.text,
+};
 
 const _textPreviewHardLimitBytes = 8 * 1024 * 1024;
 const _imagePreviewHardLimitBytes = 32 * 1024 * 1024;
@@ -164,8 +212,10 @@ class _SftpFileViewerScreenState extends State<SftpFileViewerScreen> {
       }
 
       if (_isTextPreview) {
-        final text = await compute(_parseUtf8, bytes);
-        return _PreviewPayload.text(text);
+        return await compute(_decodeTextPreview, (
+          bytes: bytes,
+          markdown: _kind == _PreviewKind.markdown,
+        ));
       }
       if (_kind == _PreviewKind.image) {
         final imageMetadata = await _inspectImage(bytes);
@@ -382,6 +432,7 @@ class _SftpFileViewerScreenState extends State<SftpFileViewerScreen> {
       return _TextPreview(
         key: const ValueKey('sftp-viewer-text'),
         text: payload.text!,
+        blocks: payload.textBlocks,
       );
     }
 
@@ -398,7 +449,7 @@ class _SftpFileViewerScreenState extends State<SftpFileViewerScreen> {
       case _PreviewKind.pdf:
         return _buildPdfUnavailable(strings);
       case _PreviewKind.markdown:
-        return _MarkdownPreview(text: payload.text!, strings: strings);
+        return _MarkdownPreview(payload: payload, strings: strings);
       case _PreviewKind.html:
         if (!_supportsHtmlPreview) {
           return _PreviewStateView(
@@ -420,6 +471,7 @@ class _SftpFileViewerScreenState extends State<SftpFileViewerScreen> {
         return _TextPreview(
           key: const ValueKey('sftp-viewer-text'),
           text: payload.text!,
+          blocks: payload.textBlocks,
         );
       case _PreviewKind.unsupported:
         return _PreviewStateView(
@@ -436,11 +488,13 @@ class _SftpFileViewerScreenState extends State<SftpFileViewerScreen> {
     final colors = theme.colorScheme;
     final sandboxedHtml = _sandboxHtml(
       html,
-      brightness: theme.brightness,
-      backgroundColor: colors.surface,
-      foregroundColor: colors.onSurface,
-      linkColor: colors.primary,
-      codeBackgroundColor: colors.surfaceContainerHighest,
+      theme.brightness,
+      _SandboxPalette(
+        backgroundColor: colors.surface,
+        foregroundColor: colors.onSurface,
+        linkColor: colors.primary,
+        codeBackgroundColor: colors.surfaceContainerHighest,
+      ),
     );
     final loadingWidget = _InlineLoading(label: strings.loadingFilePreview);
     Widget errorBuilder(BuildContext context, Object error) {
@@ -497,58 +551,9 @@ class _SftpFileViewerScreenState extends State<SftpFileViewerScreen> {
   }
 
   _PreviewKind _previewKind(String filename) {
-    final lower = filename.toLowerCase();
-    if (lower.endsWith('.png') ||
-        lower.endsWith('.jpg') ||
-        lower.endsWith('.jpeg') ||
-        lower.endsWith('.gif') ||
-        lower.endsWith('.webp') ||
-        lower.endsWith('.bmp')) {
-      return _PreviewKind.image;
-    }
-    if (lower.endsWith('.pdf')) return _PreviewKind.pdf;
-    if (lower.endsWith('.md') || lower.endsWith('.markdown')) {
-      return _PreviewKind.markdown;
-    }
-    if (lower.endsWith('.html') || lower.endsWith('.htm')) {
-      return _PreviewKind.html;
-    }
-    if (lower.endsWith('.txt') ||
-        lower.endsWith('.log') ||
-        lower.endsWith('.json') ||
-        lower.endsWith('.yaml') ||
-        lower.endsWith('.yml') ||
-        lower.endsWith('.toml') ||
-        lower.endsWith('.xml') ||
-        lower.endsWith('.csv') ||
-        lower.endsWith('.ini') ||
-        lower.endsWith('.conf') ||
-        lower.endsWith('.properties') ||
-        lower.endsWith('.sh') ||
-        lower.endsWith('.bash') ||
-        lower.endsWith('.zsh') ||
-        lower.endsWith('.ps1') ||
-        lower.endsWith('.bat') ||
-        lower.endsWith('.cmd') ||
-        lower.endsWith('.py') ||
-        lower.endsWith('.rb') ||
-        lower.endsWith('.go') ||
-        lower.endsWith('.rs') ||
-        lower.endsWith('.java') ||
-        lower.endsWith('.kt') ||
-        lower.endsWith('.swift') ||
-        lower.endsWith('.c') ||
-        lower.endsWith('.h') ||
-        lower.endsWith('.cpp') ||
-        lower.endsWith('.hpp') ||
-        lower.endsWith('.js') ||
-        lower.endsWith('.ts') ||
-        lower.endsWith('.css') ||
-        lower.endsWith('.sql') ||
-        lower.endsWith('.dart')) {
-      return _PreviewKind.text;
-    }
-    return _PreviewKind.unsupported;
+    final dot = filename.lastIndexOf('.');
+    final extension = dot < 0 ? '' : filename.substring(dot).toLowerCase();
+    return _previewKindsByExtension[extension] ?? _PreviewKind.unsupported;
   }
 
   int _previewLimitFor(_PreviewKind kind, SftpSettingsPort settings) {
@@ -574,15 +579,31 @@ class _SftpFileViewerScreenState extends State<SftpFileViewerScreen> {
 }
 
 class _PreviewPayload {
-  const _PreviewPayload._({this.bytes, this.text, this.imageMetadata});
+  const _PreviewPayload._({
+    this.bytes,
+    this.text,
+    this.textBlocks,
+    this.markdownBlocks,
+    this.imageMetadata,
+  });
 
-  const _PreviewPayload.text(String text) : this._(text: text);
+  const _PreviewPayload.text(
+    String text, {
+    List<String>? textBlocks,
+    List<String>? markdownBlocks,
+  }) : this._(
+         text: text,
+         textBlocks: textBlocks,
+         markdownBlocks: markdownBlocks,
+       );
 
   const _PreviewPayload.image(Uint8List bytes, _ImageMetadata imageMetadata)
     : this._(bytes: bytes, imageMetadata: imageMetadata);
 
   final Uint8List? bytes;
   final String? text;
+  final List<String>? textBlocks;
+  final List<String>? markdownBlocks;
   final _ImageMetadata? imageMetadata;
 }
 
@@ -666,13 +687,11 @@ bool sftpViewerImageMetadataWithinBudget(
       pixelsPerFrame * frameCount <= _maxImageAnimationPixels;
 }
 
-Size _boundedPixelSize(
-  Size source, {
-  required double maxWidth,
-  required double maxHeight,
-  required int maxPixels,
-  required bool allowUpscaling,
-}) {
+Size _boundedPixelSize(Size source, _PixelSizeBudget budget) {
+  final maxWidth = budget.maxWidth;
+  final maxHeight = budget.maxHeight;
+  final maxPixels = budget.maxPixels;
+  final allowUpscaling = budget.allowUpscaling;
   if (!source.width.isFinite ||
       !source.height.isFinite ||
       source.width <= 0 ||
@@ -731,18 +750,15 @@ const _htmlPreviewCsp =
     "navigate-to 'none'";
 
 String _sandboxHtml(
-  String rawHtml, {
-  required Brightness brightness,
-  required Color backgroundColor,
-  required Color foregroundColor,
-  required Color linkColor,
-  required Color codeBackgroundColor,
-}) {
+  String rawHtml,
+  Brightness brightness,
+  _SandboxPalette palette,
+) {
   final colorScheme = brightness == Brightness.dark ? 'dark' : 'light';
-  final background = _cssColor(backgroundColor);
-  final foreground = _cssColor(foregroundColor);
-  final link = _cssColor(linkColor);
-  final codeBackground = _cssColor(codeBackgroundColor);
+  final background = _cssColor(palette.backgroundColor);
+  final foreground = _cssColor(palette.foregroundColor);
+  final link = _cssColor(palette.linkColor);
+  final codeBackground = _cssColor(palette.codeBackgroundColor);
   return '''
 <!doctype html>
 <html>
@@ -775,6 +791,34 @@ $rawHtml
 </body>
 </html>
 ''';
+}
+
+final class _PixelSizeBudget {
+  const _PixelSizeBudget({
+    required this.maxWidth,
+    required this.maxHeight,
+    required this.maxPixels,
+    required this.allowUpscaling,
+  });
+
+  final double maxWidth;
+  final double maxHeight;
+  final int maxPixels;
+  final bool allowUpscaling;
+}
+
+final class _SandboxPalette {
+  const _SandboxPalette({
+    required this.backgroundColor,
+    required this.foregroundColor,
+    required this.linkColor,
+    required this.codeBackgroundColor,
+  });
+
+  final Color backgroundColor;
+  final Color foregroundColor;
+  final Color linkColor;
+  final Color codeBackgroundColor;
 }
 
 String _cssColor(Color color) {

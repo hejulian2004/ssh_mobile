@@ -7,14 +7,11 @@ extension AiChatGenerationActions on AiChatViewModel {
   }) async {
     final memoryChat = _chatById(chatId) ?? fallback;
     try {
-      final persistedChats = await _storageService.loadAiChats();
-      final persistedIndex = persistedChats.indexWhere(
-        (chat) => chat.id == chatId,
-      );
-      if (persistedIndex < 0) return memoryChat;
+      final persistedChat = await _storageService.loadAiChat(chatId);
+      if (persistedChat == null) return memoryChat;
       return const AiChatRunStateReconciler().reconcile(
         memoryChat: memoryChat,
-        persistedChat: persistedChats[persistedIndex],
+        persistedChat: persistedChat,
       );
     } catch (_) {
       AppLogService.instance.warning(
@@ -63,6 +60,12 @@ extension AiChatGenerationActions on AiChatViewModel {
       );
 
       final translator = AiChatStatusTranslator(language);
+      final metricsContext = AiChatRunMetricsContext(
+        modelProfile: modelProfile,
+        model: model,
+        startedAt: assistantMessage.createdAt,
+        ragHits: ragHits,
+      );
       final metricsRecorder = AiChatRunMetricsRecorder(_storageService);
       final runner = AiChatGenerationRunner(runtimeFactory: _runtimeFactory);
       final answer = StringBuffer();
@@ -76,51 +79,61 @@ extension AiChatGenerationActions on AiChatViewModel {
       var lastStreamUiUpdate = DateTime.fromMillisecondsSinceEpoch(0);
 
       final runResult = await runner.run(
-        chatId: chatId,
-        initialChat: initialChat,
-        model: model,
-        userRequest: userRequest,
-        memorySources: memorySources,
-        allowedTools: allowedTools,
-        forceContextCompression: forceContextCompression,
-        cancellationToken: cancellationToken,
-        selectedConnectionIds: selectedConnectionIds,
-        connectionTargets: connectionTargets,
-        language: language,
-        runtimeConnectionSnapshot: runtimeConnection,
-        requestMessagesJson: _messagesForRequest(
-          requestMessages,
-          placeholder: assistantMessage,
-        ),
-        onTextChunk: (chunk) {
-          answer.write(chunk);
-          _updateStreamingAssistantStatus(
-            translator.translateStatus(AgentStatusString.responding),
-          );
+        AiChatGenerationRequest(
+          identity: AiChatGenerationIdentity(
+            chatId: chatId,
+            initialChat: initialChat,
+            model: model,
+            userRequest: userRequest,
+          ),
+          scope: AiChatGenerationScope(
+            memorySources: memorySources,
+            allowedTools: allowedTools,
+            forceContextCompression: forceContextCompression,
+            selectedConnectionIds: selectedConnectionIds,
+          ),
+          transport: AiChatGenerationTransport(
+            requestMessagesJson: _messagesForRequest(
+              requestMessages,
+              placeholder: assistantMessage,
+            ),
+            connectionTargets: connectionTargets,
+            language: language,
+            runtimeConnectionSnapshot: runtimeConnection,
+          ),
+          delivery: AiChatGenerationDelivery(
+            cancellationToken: cancellationToken,
+            onTextChunk: (chunk) {
+              answer.write(chunk);
+              _updateStreamingAssistantStatus(
+                translator.translateStatus(AgentStatusString.responding),
+              );
 
-          final now = DateTime.now();
-          if (now.difference(lastStreamUiUpdate) >=
-              const Duration(milliseconds: 120)) {
-            lastStreamUiUpdate = now;
-            _updateStreamingAssistant(answer.toString());
-            _triggerScroll();
-          }
-        },
-        onTrace: (event) {
-          _updateStreamingAssistantStatus(translator.translateTrace(event));
-          _appendTraceToAssistant(
-            chatId: chatId,
-            assistantCreatedAt: assistantMessage.createdAt,
-            event: event,
-          );
-        },
-        requestToolApproval: (request) {
-          return _requestToolApproval(
-            chatId: chatId,
-            request: request,
-            translator: translator,
-          );
-        },
+              final now = DateTime.now();
+              if (now.difference(lastStreamUiUpdate) >=
+                  const Duration(milliseconds: 120)) {
+                lastStreamUiUpdate = now;
+                _updateStreamingAssistant(answer.toString());
+                _triggerScroll();
+              }
+            },
+            onTrace: (event) {
+              _updateStreamingAssistantStatus(translator.translateTrace(event));
+              _appendTraceToAssistant(
+                chatId: chatId,
+                assistantCreatedAt: assistantMessage.createdAt,
+                event: event,
+              );
+            },
+            requestToolApproval: (request) {
+              return _requestToolApproval(
+                chatId: chatId,
+                request: request,
+                translator: translator,
+              );
+            },
+          ),
+        ),
       );
       if (_generationCannotPublish(chatId)) return;
 
@@ -195,14 +208,9 @@ extension AiChatGenerationActions on AiChatViewModel {
         }
 
         await metricsRecorder.record(
-          modelProfile: modelProfile,
-          model: model,
-          startedAt: assistantMessage.createdAt,
+          metricsContext,
+          runResult,
           finishedAt: DateTime.now(),
-          runStats: runResult.runStats,
-          ragHits: ragHits,
-          success: runResult.succeeded,
-          runId: runResult.runId,
         );
       } else if (runResult is AiChatRunCancelled) {
         AppLogService.instance.info(
@@ -264,13 +272,9 @@ extension AiChatGenerationActions on AiChatViewModel {
         }
 
         await metricsRecorder.record(
-          modelProfile: modelProfile,
-          model: model,
-          startedAt: assistantMessage.createdAt,
+          metricsContext,
+          runResult,
           finishedAt: DateTime.now(),
-          ragHits: ragHits,
-          success: false,
-          runId: runResult.runId,
         );
       } else if (runResult is AiChatRunFailed) {
         final currentChat = await _reconciledChatForRun(
@@ -348,13 +352,9 @@ extension AiChatGenerationActions on AiChatViewModel {
         }
 
         await metricsRecorder.record(
-          modelProfile: modelProfile,
-          model: model,
-          startedAt: assistantMessage.createdAt,
+          metricsContext,
+          runResult,
           finishedAt: DateTime.now(),
-          ragHits: ragHits,
-          success: false,
-          runId: runResult.runId,
         );
       }
     } catch (e, stackTrace) {

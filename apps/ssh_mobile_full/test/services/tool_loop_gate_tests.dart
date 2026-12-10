@@ -22,14 +22,20 @@ void _registerToolLoopGateTests() {
       );
 
       final workingMessages = <Map<String, dynamic>>[];
-      final settings = (await storage.loadAiConnectionSettings()).copyWith(
-        multiAgentEnabled: true,
-        postToolReviewEnabled: false,
+      await storage.applyAiConnectionSettings(
+        const AiConnectionSettingsUpdate(
+          limits: AiLimitSettingsUpdate(
+            multiAgentEnabled: true,
+            postToolReviewEnabled: false,
+          ),
+        ),
       );
+      final settings = await storage.loadAiConnectionSettings();
 
       final events = <LlmTraceEvent>[];
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call_no_appr',
@@ -103,7 +109,8 @@ void _registerToolLoopGateTests() {
       final workingMessages = <Map<String, dynamic>>[];
       final settings = await storage.loadAiConnectionSettings();
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call_blocked_pending',
@@ -206,7 +213,8 @@ void _registerToolLoopGateTests() {
       final workingMessages = <Map<String, dynamic>>[];
       final settings = await storage.loadAiConnectionSettings();
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call_task_running',
@@ -320,7 +328,8 @@ void _registerToolLoopGateTests() {
       final workingMessages = <Map<String, dynamic>>[];
       final settings = await storage.loadAiConnectionSettings();
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call_allowed_running',
@@ -418,7 +427,8 @@ void _registerToolLoopGateTests() {
       final workingMessages = <Map<String, dynamic>>[];
       final settings = await storage.loadAiConnectionSettings();
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call_blocked_failed',
@@ -524,7 +534,8 @@ void _registerToolLoopGateTests() {
       final workingMessages = <Map<String, dynamic>>[];
       final settings = await storage.loadAiConnectionSettings();
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call_blocked_read_only',
@@ -620,7 +631,8 @@ void _registerToolLoopGateTests() {
     final workingMessages = <Map<String, dynamic>>[];
     final settings = await storage.loadAiConnectionSettings();
 
-    final loopResult = await controller.handleToolCalls(
+    final loopResult = await _toolLoopCalls(
+      controller,
       toolCalls: [
         StreamingToolCall(
           id: 'call_client_bypass',
@@ -719,7 +731,8 @@ void _registerToolLoopGateTests() {
     final settings = await storage.loadAiConnectionSettings();
     final traces = <LlmTraceEvent>[];
 
-    await controller.handleToolCalls(
+    await _toolLoopCalls(
+      controller,
       toolCalls: [
         StreamingToolCall(
           id: 'call_blocked_trace',

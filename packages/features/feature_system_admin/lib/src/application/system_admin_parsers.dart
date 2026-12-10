@@ -38,47 +38,64 @@ List<ActiveSession> parseActiveSessions(String text) {
 /// 解析 `/etc/passwd` 及其状态输出。
 List<LinuxUserAccount> parseLinuxUserAccounts(String text) {
   final sections = text.split('===STATUS===');
-  final statusMap = <String, String>{};
-  if (sections.length > 1) {
-    for (final line in const LineSplitter().convert(sections[1])) {
-      final fields = line.trim().split(RegExp(r'\s+'));
-      if (fields.length >= 2 && fields.first.isNotEmpty) {
-        statusMap[fields[0]] = fields[1];
-      }
-    }
-  }
-
+  final statusMap = _linuxAccountStatus(sections.length > 1 ? sections[1] : '');
   final accounts = <LinuxUserAccount>[];
   for (final line in const LineSplitter().convert(sections.first)) {
-    final fields = line.trim().split(':');
-    if (fields.length < 7 || fields.first.isEmpty) continue;
-    final uid = int.tryParse(fields[2]) ?? -1;
-    final gid = int.tryParse(fields[3]) ?? -1;
-    final shell = fields[6];
-    final isInteractiveShell =
-        shell.isNotEmpty &&
-        !shell.contains('nologin') &&
-        !shell.contains('false') &&
-        (shell.endsWith('sh') || shell.contains('sh'));
-    if (uid == 0 || (uid >= 1000 && uid < 65534) || isInteractiveShell) {
-      accounts.add(
-        LinuxUserAccount(
-          username: fields[0],
-          uid: uid,
-          gid: gid,
-          homeDir: fields[5],
-          shell: shell,
-          status: statusMap[fields[0]] ?? 'Unknown',
-        ),
-      );
+    final account = _linuxAccountFromPasswdLine(line, statusMap);
+    if (account != null) accounts.add(account);
+  }
+  accounts.sort(_compareLinuxAccounts);
+  return accounts;
+}
+
+Map<String, String> _linuxAccountStatus(String text) {
+  final statusMap = <String, String>{};
+  for (final line in const LineSplitter().convert(text)) {
+    final fields = line.trim().split(RegExp(r'\s+'));
+    if (fields.length >= 2 && fields.first.isNotEmpty) {
+      statusMap[fields[0]] = fields[1];
     }
   }
-  accounts.sort((a, b) {
-    if (a.uid == 0) return -1;
-    if (b.uid == 0) return 1;
-    return a.username.compareTo(b.username);
-  });
-  return accounts;
+  return statusMap;
+}
+
+LinuxUserAccount? _linuxAccountFromPasswdLine(
+  String line,
+  Map<String, String> statusMap,
+) {
+  final fields = line.trim().split(':');
+  if (fields.length < 7 || fields.first.isEmpty) return null;
+  final uid = int.tryParse(fields[2]) ?? -1;
+  final gid = int.tryParse(fields[3]) ?? -1;
+  final shell = fields[6];
+  if (!_includeLinuxAccount(uid, shell)) return null;
+  return LinuxUserAccount(
+    username: fields[0],
+    uid: uid,
+    gid: gid,
+    homeDir: fields[5],
+    shell: shell,
+    status: statusMap[fields[0]] ?? 'Unknown',
+  );
+}
+
+bool _includeLinuxAccount(int uid, String shell) {
+  return uid == 0 ||
+      (uid >= 1000 && uid < 65534) ||
+      _isInteractiveLinuxShell(shell);
+}
+
+bool _isInteractiveLinuxShell(String shell) {
+  return shell.isNotEmpty &&
+      !shell.contains('nologin') &&
+      !shell.contains('false') &&
+      (shell.endsWith('sh') || shell.contains('sh'));
+}
+
+int _compareLinuxAccounts(LinuxUserAccount a, LinuxUserAccount b) {
+  if (a.uid == 0) return -1;
+  if (b.uid == 0) return 1;
+  return a.username.compareTo(b.username);
 }
 
 /// 解析 `ps` 输出为指定用户的进程快照。

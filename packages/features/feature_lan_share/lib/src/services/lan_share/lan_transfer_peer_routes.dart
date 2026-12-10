@@ -72,24 +72,16 @@ extension LanTransferPeerRoutes on LanTransferService {
     final os = json['os'] is String ? (json['os'] as String).trim() : '';
     final port =
         (json['port'] as num?)?.toInt() ?? LanTransferService.defaultHttpPort;
-    if (senderId.isEmpty ||
-        senderId == currentDeviceId ||
-        senderId.length > 128 ||
-        sessionId.isEmpty ||
-        sessionId.length > 128 ||
-        alias.isEmpty ||
-        alias.length > 128 ||
-        os.isEmpty ||
-        os.length > 64 ||
-        port < 1 ||
-        port > 65535 ||
-        validForMs <= 0 ||
-        validForMs > const Duration(minutes: 2).inMilliseconds) {
-      throw const LanHttpException(
-        HttpStatus.badRequest,
-        'Invalid pairing invitation.',
-      );
-    }
+    _rejectInvalidPairingInvite(
+      _LanPairingInviteIdentity(
+        senderId: senderId,
+        sessionId: sessionId,
+        alias: alias,
+        os: os,
+      ),
+      _LanPairingInviteWindow(port: port, validForMs: validForMs),
+      currentDeviceId,
+    );
     final expiresAt = DateTime.now().add(Duration(milliseconds: validForMs));
     var hostIp = request.connectionInfo?.remoteAddress.address ?? '';
     if (hostIp.startsWith('::ffff:')) {
@@ -140,5 +132,57 @@ extension LanTransferPeerRoutes on LanTransferService {
       return LanDeviceType.webBrowser;
     }
     return LanDeviceType.desktop;
+  }
+}
+
+class _LanPairingInviteIdentity {
+  final String senderId;
+  final String sessionId;
+  final String alias;
+  final String os;
+
+  const _LanPairingInviteIdentity({
+    required this.senderId,
+    required this.sessionId,
+    required this.alias,
+    required this.os,
+  });
+}
+
+class _LanPairingInviteWindow {
+  final int port;
+  final int validForMs;
+
+  const _LanPairingInviteWindow({required this.port, required this.validForMs});
+}
+
+void _rejectInvalidPairingInvite(
+  _LanPairingInviteIdentity identity,
+  _LanPairingInviteWindow window,
+  String currentDeviceId,
+) {
+  final senderId = identity.senderId;
+  final sessionId = identity.sessionId;
+  final alias = identity.alias;
+  final os = identity.os;
+  final port = window.port;
+  final validForMs = window.validForMs;
+  if (senderId.isEmpty ||
+      senderId == currentDeviceId ||
+      senderId.length > 128 ||
+      sessionId.isEmpty ||
+      sessionId.length > 128 ||
+      alias.isEmpty ||
+      alias.length > 128 ||
+      os.isEmpty ||
+      os.length > 64 ||
+      port < 1 ||
+      port > 65535 ||
+      validForMs <= 0 ||
+      validForMs > const Duration(minutes: 2).inMilliseconds) {
+    throw const LanHttpException(
+      HttpStatus.badRequest,
+      'Invalid pairing invitation.',
+    );
   }
 }

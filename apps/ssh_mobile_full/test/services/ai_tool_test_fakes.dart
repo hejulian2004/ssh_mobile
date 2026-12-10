@@ -125,13 +125,9 @@ class _FakeClientSystemToolService implements ClientSystemToolAdapter {
   };
 
   @override
-  Future<Map<String, dynamic>> setAlarm({
-    String? triggerAt,
-    int? delaySeconds,
-    int? delayMinutes,
-    String? label,
-    bool useSystemAlarm = true,
-  }) async => {'execution': 'client', 'created': true};
+  Future<Map<String, dynamic>> setAlarm(
+    ai.ClientSystemAlarmRequest request,
+  ) async => {'execution': 'client', 'created': true};
 
   @override
   Future<Map<String, dynamic>> listAlarms() async => {
@@ -647,20 +643,20 @@ class _FakeServerCatalogService implements ServerCatalogAdapter {
       {'reordered': true, 'orderedIds': orderedIds};
 
   @override
-  Future<Map<String, dynamic>> updateServerMetadata({
-    required String connectionId,
-    required Map<String, dynamic> changes,
-    ConnectionTargetBinding? approvedTarget,
-    ConnectionConfig? approvedCurrent,
-    ConnectionConfig? approvedCandidate,
-  }) async {
+  Future<Map<String, dynamic>> updateServerMetadata(
+    ai.ServerMetadataUpdateRequest request,
+  ) async {
+    final changes = request.changes;
+    final approvedCandidate = request.approval.approvedCandidate;
     lastMetadataChanges = Map<String, dynamic>.from(changes);
     lastApprovedCandidate = approvedCandidate == null
         ? null
         : ConnectionConfig.fromJson(approvedCandidate.toJson());
     return {
       'updated': true,
-      'server': approvedCandidate?.toJson() ?? {'id': connectionId, ...changes},
+      'server':
+          approvedCandidate?.toJson() ??
+          {'id': request.connectionId, ...changes},
     };
   }
 }

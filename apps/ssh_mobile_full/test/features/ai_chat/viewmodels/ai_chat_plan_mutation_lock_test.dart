@@ -258,6 +258,47 @@ void main() {
     final ids = viewModel.chats.map((chat) => chat.id).toSet();
     expect(ids, containsAll(<String>['older-chat', currentChatId, branchId]));
   });
+
+  test('only the latest history selection may publish a chat body', () async {
+    final storage = _GateChatBodyStorage();
+    final harness = await _MutationHarness.create(storage);
+    addTearDown(harness.dispose);
+    final now = DateTime.utc(2026, 7, 12);
+    for (final id in ['slow', 'latest', 'unopened']) {
+      await storage.saveAiChat(
+        AiChatRecord(
+          id: id,
+          title: id,
+          model: 'fixture-model',
+          messages: [
+            AiChatMessageRecord(role: 'user', text: 'body-$id', createdAt: now),
+          ],
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    }
+    final viewModel = harness.viewModel();
+    addTearDown(viewModel.dispose);
+    await viewModel.loadInitialDraft();
+    await viewModel.loadHistoryChatsIfNeeded();
+    expect(
+      viewModel.savedHistoryChats.every((chat) => chat.messages.isEmpty),
+      isTrue,
+    );
+    expect(storage.bodyReads, isEmpty);
+
+    final slow = viewModel.selectChat('slow');
+    await storage.waiting.future;
+    await viewModel.selectChat('latest');
+    storage.release.complete();
+    await slow;
+    expect(viewModel.activeChat?.messages.single.text, 'body-latest');
+    expect(storage.bodyReads, ['slow', 'latest']);
+
+    await viewModel.deleteChat('unopened');
+    expect(await storage.loadAiChat('unopened'), isNull);
+  });
 }
 
 Future<String> _seedFailedPlan(AiChatViewModel viewModel) async {
@@ -429,8 +470,8 @@ class _GateHistorySnapshotStorage extends TestStorageAdapter {
   void releaseHistoryLoad() => _historyGate?.complete();
 
   @override
-  Future<List<AiChatRecord>> loadAiChats() async {
-    final snapshot = await super.loadAiChats();
+  Future<List<AiChatRecord>> loadAiChatSummaries() async {
+    final snapshot = await super.loadAiChatSummaries();
     final gate = _historyGate;
     if (gate != null) {
       _snapshotCaptured?.complete();
@@ -445,11 +486,27 @@ class _FailOnceHistoryLoadStorage extends TestStorageAdapter {
   bool _shouldFail = true;
 
   @override
-  Future<List<AiChatRecord>> loadAiChats() {
+  Future<List<AiChatRecord>> loadAiChatSummaries() {
     if (_shouldFail) {
       _shouldFail = false;
       throw StateError('simulated history load failure');
     }
-    return super.loadAiChats();
+    return super.loadAiChatSummaries();
+  }
+}
+
+class _GateChatBodyStorage extends TestStorageAdapter {
+  final waiting = Completer<void>();
+  final release = Completer<void>();
+  final bodyReads = <String>[];
+
+  @override
+  Future<AiChatRecord?> loadAiChat(String id) async {
+    bodyReads.add(id);
+    if (id == 'slow') {
+      waiting.complete();
+      await release.future;
+    }
+    return super.loadAiChat(id);
   }
 }

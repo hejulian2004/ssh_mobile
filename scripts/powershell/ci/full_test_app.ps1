@@ -15,7 +15,8 @@ function Assert-AppSecurityIdentifiers{
   foreach($needle in $forbidden){$matches=@(Get-ChildItem (Join-Path $directory 'lib') -Recurse -File -Filter '*.dart'|Select-String -SimpleMatch $needle);if($matches){$matches|Write-Host;throw "Security regression grep found $needle"}}
 }
 function JobApp([int]$Shard){
-  if(-not(Need @('flutter'))){exit$gap};$directory=Join-Path $root 'apps\ssh_mobile_full';$files=@(Partition-AppFiles @(AppFiles) $Shard)
+  if(-not(Need @('flutter'))){exit $gap};$directory=Join-Path $root 'apps\ssh_mobile_full';$files=@(Partition-AppFiles @(AppFiles) $Shard)
+  Initialize-ShardFlutterBuild "full-test-shard-$Shard"
   $coverageDir=Join-Path $LogDir "coverage\shard-$Shard";New-Item -ItemType Directory $coverageDir -Force|Out-Null
   $batchSize=10
   for($offset=0;$offset -lt $files.Count;$offset+=$batchSize){
@@ -49,6 +50,9 @@ function JobAndroid{
   Cmd (Join-Path $root 'apps\ssh_mobile_full\android\gradlew.bat') @(':android_server_widgets:verifyWidgetCoverage','--no-daemon','--console=plain') (Join-Path $root 'apps\ssh_mobile_full\android')
   Cmd (Join-Path $root 'apps\ssh_mobile_full\android\gradlew.bat') @(':app:assembleDebugAndroidTest','--no-daemon','--console=plain') (Join-Path $root 'apps\ssh_mobile_full\android')
 }
-function JobWindows{Cmd flutter @('build','windows','--no-pub') (Join-Path $root 'apps\ssh_mobile_full')}
+function JobWindows {
+  if (-not (Need @('flutter'))) { exit $gap }
+  Cmd flutter @('build','windows','--no-pub') (Join-Path $root 'apps\ssh_mobile_full')
+}
 function JobTerminal{Cmd flutter @('build','windows','--debug','--no-pub') (Join-Path $root 'apps\ssh_mobile_terminal')}
 function JobE2E{Script (Join-Path $PSScriptRoot '..\e2e\client_backend_e2e.ps1') @{Mode='smoke';TempRoot=$temp}}

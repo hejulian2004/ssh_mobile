@@ -120,7 +120,10 @@ void main() {
       expect(await call(), _ok);
     }
     expect(await adapter.setClipboard('text'), _ok);
-    expect(await adapter.setAlarm(label: 'label'), _ok);
+    expect(
+      await adapter.setAlarm(const ai.ClientSystemAlarmRequest(label: 'label')),
+      _ok,
+    );
     expect(await adapter.cancelAlarm('alarm-1'), _ok);
     expect(await adapter.queryLogs(limit: 10), _ok);
     expect(await adapter.deleteLogEntries(const <int>[1, 2]), _ok);
@@ -228,19 +231,27 @@ void main() {
 
     await expectLater(
       adapter.updateServerMetadata(
-        connectionId: 'server-a',
-        changes: const <String, dynamic>{'name': 'New'},
-        approvedTarget: ssh_core.SshTargetBinding.fromConfig(
-          _config().copyWith(host: 'changed.example.test'),
+        ai.ServerMetadataUpdateRequest(
+          connectionId: 'server-a',
+          changes: const <String, dynamic>{'name': 'New'},
+          approval: ai.ServerMetadataApproval(
+            approvedTarget: ssh_core.SshTargetBinding.fromConfig(
+              _config().copyWith(host: 'changed.example.test'),
+            ),
+          ),
         ),
       ),
       throwsA(isA<RemoteTargetScopeException>()),
     );
     await expectLater(
       adapter.updateServerMetadata(
-        connectionId: 'server-a',
-        changes: const <String, dynamic>{'name': 'New'},
-        approvedCurrent: _config().copyWith(name: 'Old'),
+        ai.ServerMetadataUpdateRequest(
+          connectionId: 'server-a',
+          changes: const <String, dynamic>{'name': 'New'},
+          approval: ai.ServerMetadataApproval(
+            approvedCurrent: _config().copyWith(name: 'Old'),
+          ),
+        ),
       ),
       throwsA(isA<RemoteTargetScopeException>()),
     );

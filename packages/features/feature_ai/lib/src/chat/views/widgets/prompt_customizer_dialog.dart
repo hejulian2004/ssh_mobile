@@ -213,17 +213,18 @@ class _PromptCustomizerDialogState extends State<PromptCustomizerDialog> {
     });
     try {
       final viewModel = context.read<AiChatViewModel>();
-      final settings = await viewModel.loadAiConnectionSettings();
       await viewModel.saveAiConnectionSettings(
-        baseUrl: settings.baseUrl,
-        model: settings.model,
-        useCustomPrompts: _useCustomPrompts,
-        customSystemPrompt: _customPrompts['system'],
-        customPlannerPrompt: _customPrompts['planner'],
-        customOperatorPrompt: _customPrompts['operator'],
-        customExplorePrompt: _customPrompts['explore'],
-        customReviewerPrompt: _customPrompts['reviewer'],
-        customSummarizerPrompt: _customPrompts['summarizer'],
+        AiConnectionSettingsUpdate(
+          prompts: AiPromptSettingsUpdate(
+            useCustomPrompts: _useCustomPrompts,
+            customSystemPrompt: _customPrompts['system'],
+            customPlannerPrompt: _customPrompts['planner'],
+            customOperatorPrompt: _customPrompts['operator'],
+            customExplorePrompt: _customPrompts['explore'],
+            customReviewerPrompt: _customPrompts['reviewer'],
+            customSummarizerPrompt: _customPrompts['summarizer'],
+          ),
+        ),
       );
 
       if (mounted) {

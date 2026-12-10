@@ -224,6 +224,30 @@ void main() {
     },
   );
 
+  test('three rejected keep-alive pings trigger reconnect', () async {
+    factory.pingError = StateError('fixture ping failure');
+    await ssh.ensureInitialized();
+    await ssh.connect('local', sessionId: 'local-ping-error');
+    final client = factory.clients.single;
+    final timer = timers.last;
+    factory.connectError = StateError('fixture reconnect failure');
+
+    for (var attempt = 1; attempt <= 3; attempt++) {
+      timer.fire();
+      await _pump();
+      expect(client.pingCalls, attempt);
+      if (attempt < 3) expect(timer.isActive, isTrue);
+    }
+
+    expect(timer.isActive, isFalse);
+    await _waitUntil(
+      () =>
+          ssh.getSession('local-ping-error')?.errorMessage ==
+          'Reconnect failed after 5 attempts',
+    );
+    expect(client.closeCalls, greaterThan(0));
+  });
+
   test('local shell setup and tmux cleanup failures are recorded', () async {
     await ssh.ensureInitialized();
     factory.shellError = StateError('shell open failed');

@@ -108,7 +108,6 @@ final class AppRuntime implements Disposable {
   /// 供新模块通过 Core Contract 获取同一个日志 Owner。
   AppLogger get logger => appLogService;
 
-  // TODO(refactor-step-06): 替换为配置模块的公共设置契约。
   final AppSettings appSettings;
 
   /// Connection 模块独立数据库，由 Runtime 创建并在数据库阶段关闭。
@@ -146,7 +145,6 @@ final class AppRuntime implements Disposable {
 
   /// 启动协调器属于 App Shell，负责首帧前后的核心初始化状态。
   final AppBootstrapCoordinator bootstrapCoordinator;
-  // TODO(refactor-step-18): 将快捷键配置迁移到 settings 模块。
   final ShortcutCommandService shortcutCommandService;
 
   /// SSH 关闭后排空并释放的 App Scope 偏好/终端元数据 Owner。
@@ -160,7 +158,6 @@ final class AppRuntime implements Disposable {
   /// App Scope 的 native SSH ReliableStream 连接器；null 表示未启用 native 传输。
   final SshNativeStreamConnector? sshNativeStreamConnector;
 
-  // TODO(refactor-step-10): 替换为 sftp feature 的公共运行时契约。
   final SftpService sftpService;
 
   /// Monitoring Module 的 App Scope Owner；Module 不在激活时默认轮询。

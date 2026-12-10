@@ -37,11 +37,17 @@ void main() {
       expect(viewModel.connections, isEmpty);
 
       final saved = await viewModel.verifyAndSaveConnection(
-        config: config,
-        isEditing: false,
-        rawPassword: 'secret',
-        rawPrivateKey: null,
-        confirmDisconnectCallback: (_) async => true,
+        ConnectionSaveRequest(
+          config: config,
+          isEditing: false,
+          credentials: ConnectionSaveCredentials(
+            password: 'secret',
+            privateKey: null,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (_) async => true,
+          ),
+        ),
       );
 
       expect(saved, isTrue);
@@ -83,11 +89,17 @@ void main() {
 
     await expectLater(
       viewModel.verifyAndSaveConnection(
-        config: edited,
-        isEditing: true,
-        rawPassword: 'credential-after',
-        rawPrivateKey: null,
-        confirmDisconnectCallback: (_) async => true,
+        ConnectionSaveRequest(
+          config: edited,
+          isEditing: true,
+          credentials: ConnectionSaveCredentials(
+            password: 'credential-after',
+            privateKey: null,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (_) async => true,
+          ),
+        ),
       ),
       throwsStateError,
     );
@@ -124,11 +136,17 @@ void main() {
 
     await expectLater(
       viewModel.verifyAndSaveConnection(
-        config: config,
-        isEditing: false,
-        rawPassword: 'credential-after',
-        rawPrivateKey: null,
-        confirmDisconnectCallback: (_) async => true,
+        ConnectionSaveRequest(
+          config: config,
+          isEditing: false,
+          credentials: ConnectionSaveCredentials(
+            password: 'credential-after',
+            privateKey: null,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (_) async => true,
+          ),
+        ),
       ),
       throwsStateError,
     );
@@ -174,11 +192,17 @@ void main() {
 
       await expectLater(
         viewModel.verifyAndSaveConnection(
-          config: edited,
-          isEditing: true,
-          rawPassword: 'credential-after',
-          rawPrivateKey: 'private-key-after',
-          confirmDisconnectCallback: (_) async => true,
+          ConnectionSaveRequest(
+            config: edited,
+            isEditing: true,
+            credentials: ConnectionSaveCredentials(
+              password: 'credential-after',
+              privateKey: 'private-key-after',
+            ),
+            confirmation: ConnectionSaveConfirmation(
+              disconnect: (_) async => true,
+            ),
+          ),
         ),
         throwsStateError,
       );
@@ -224,11 +248,17 @@ void main() {
       Object? failure;
       try {
         await viewModel.verifyAndSaveConnection(
-          config: _connection('server-1'),
-          isEditing: true,
-          rawPassword: 'credential-after',
-          rawPrivateKey: null,
-          confirmDisconnectCallback: (_) async => true,
+          ConnectionSaveRequest(
+            config: _connection('server-1'),
+            isEditing: true,
+            credentials: ConnectionSaveCredentials(
+              password: 'credential-after',
+              privateKey: null,
+            ),
+            confirmation: ConnectionSaveConfirmation(
+              disconnect: (_) async => true,
+            ),
+          ),
         );
       } catch (error) {
         failure = error;
@@ -272,11 +302,17 @@ void main() {
       await viewModel.fetchConnections();
 
       final saved = await viewModel.verifyAndSaveConnection(
-        config: config,
-        isEditing: true,
-        rawPassword: 'secret',
-        rawPrivateKey: null,
-        confirmDisconnectCallback: (_) async => false,
+        ConnectionSaveRequest(
+          config: config,
+          isEditing: true,
+          credentials: ConnectionSaveCredentials(
+            password: 'secret',
+            privateKey: null,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (_) async => false,
+          ),
+        ),
       );
 
       expect(saved, isFalse);
@@ -346,11 +382,17 @@ void main() {
       addTearDown(viewModel.dispose);
 
       final save = viewModel.verifyAndSaveConnection(
-        config: _connection('server-1')..name = 'After',
-        isEditing: true,
-        rawPassword: 'after',
-        rawPrivateKey: null,
-        confirmDisconnectCallback: (_) async => true,
+        ConnectionSaveRequest(
+          config: _connection('server-1')..name = 'After',
+          isEditing: true,
+          credentials: ConnectionSaveCredentials(
+            password: 'after',
+            privateKey: null,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (_) async => true,
+          ),
+        ),
       );
       await updateReached.future;
 
@@ -586,11 +628,15 @@ void main() {
     final config = _connection('late-save');
 
     final save = viewModel.verifyAndSaveConnection(
-      config: config,
-      isEditing: false,
-      rawPassword: 'secret',
-      rawPrivateKey: null,
-      confirmDisconnectCallback: (_) async => true,
+      ConnectionSaveRequest(
+        config: config,
+        isEditing: false,
+        credentials: ConnectionSaveCredentials(
+          password: 'secret',
+          privateKey: null,
+        ),
+        confirmation: ConnectionSaveConfirmation(disconnect: (_) async => true),
+      ),
     );
     final notificationsBeforeDispose = notificationCount;
     viewModel.dispose();
@@ -634,11 +680,17 @@ void main() {
       );
       await expectLater(viewModel.reorderConnections(0, 1), completes);
       final saved = await viewModel.verifyAndSaveConnection(
-        config: _connection('server-1'),
-        isEditing: false,
-        rawPassword: 'secret',
-        rawPrivateKey: null,
-        confirmDisconnectCallback: (_) async => true,
+        ConnectionSaveRequest(
+          config: _connection('server-1'),
+          isEditing: false,
+          credentials: ConnectionSaveCredentials(
+            password: 'secret',
+            privateKey: null,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (_) async => true,
+          ),
+        ),
       );
       expect(saved, isFalse);
       final sessionId = await viewModel.openTerminalSession(
@@ -832,11 +884,17 @@ void main() {
       viewModel.addListener(() => notificationCount++);
 
       final save = viewModel.verifyAndSaveConnection(
-        config: _connection('stale'),
-        isEditing: false,
-        rawPassword: 'secret',
-        rawPrivateKey: null,
-        confirmDisconnectCallback: (_) async => true,
+        ConnectionSaveRequest(
+          config: _connection('stale'),
+          isEditing: false,
+          credentials: ConnectionSaveCredentials(
+            password: 'secret',
+            privateKey: null,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (_) async => true,
+          ),
+        ),
       );
       final fetch = viewModel.fetchConnections();
       await fetch;
@@ -873,11 +931,17 @@ void main() {
       viewModel.addListener(() => notificationCount++);
 
       final save = viewModel.verifyAndSaveConnection(
-        config: _connection('stale'),
-        isEditing: true,
-        rawPassword: 'secret',
-        rawPrivateKey: null,
-        confirmDisconnectCallback: (_) => confirmGate.future,
+        ConnectionSaveRequest(
+          config: _connection('stale'),
+          isEditing: true,
+          credentials: ConnectionSaveCredentials(
+            password: 'secret',
+            privateKey: null,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (_) => confirmGate.future,
+          ),
+        ),
       );
       final fetch = viewModel.fetchConnections();
       await fetch;
@@ -916,11 +980,17 @@ void main() {
       viewModel.addListener(() => notificationCount++);
 
       final save = viewModel.verifyAndSaveConnection(
-        config: _connection('stale'),
-        isEditing: true,
-        rawPassword: 'secret',
-        rawPrivateKey: null,
-        confirmDisconnectCallback: (_) async => true,
+        ConnectionSaveRequest(
+          config: _connection('stale'),
+          isEditing: true,
+          credentials: ConnectionSaveCredentials(
+            password: 'secret',
+            privateKey: null,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (_) async => true,
+          ),
+        ),
       );
       final fetch = viewModel.fetchConnections();
       await fetch;
@@ -958,11 +1028,17 @@ void main() {
       viewModel.addListener(() => notificationCount++);
 
       final save = viewModel.verifyAndSaveConnection(
-        config: _connection('stale'),
-        isEditing: false,
-        rawPassword: 'secret',
-        rawPrivateKey: null,
-        confirmDisconnectCallback: (_) async => true,
+        ConnectionSaveRequest(
+          config: _connection('stale'),
+          isEditing: false,
+          credentials: ConnectionSaveCredentials(
+            password: 'secret',
+            privateKey: null,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (_) async => true,
+          ),
+        ),
       );
       final fetch = viewModel.fetchConnections();
       await fetch;
@@ -1000,11 +1076,17 @@ void main() {
       viewModel.addListener(() => notificationCount++);
 
       final save = viewModel.verifyAndSaveConnection(
-        config: _connection('stale'),
-        isEditing: true,
-        rawPassword: 'secret',
-        rawPrivateKey: null,
-        confirmDisconnectCallback: (_) async => true,
+        ConnectionSaveRequest(
+          config: _connection('stale'),
+          isEditing: true,
+          credentials: ConnectionSaveCredentials(
+            password: 'secret',
+            privateKey: null,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (_) async => true,
+          ),
+        ),
       );
       final fetch = viewModel.fetchConnections();
       await fetch;
@@ -1042,11 +1124,17 @@ void main() {
       viewModel.addListener(() => notificationCount++);
 
       final save = viewModel.verifyAndSaveConnection(
-        config: _connection('stale'),
-        isEditing: true,
-        rawPassword: 'secret',
-        rawPrivateKey: null,
-        confirmDisconnectCallback: (_) async => true,
+        ConnectionSaveRequest(
+          config: _connection('stale'),
+          isEditing: true,
+          credentials: ConnectionSaveCredentials(
+            password: 'secret',
+            privateKey: null,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (_) async => true,
+          ),
+        ),
       );
       final fetch = viewModel.fetchConnections();
       await fetch;
@@ -1085,18 +1173,30 @@ void main() {
       viewModel.addListener(() => notificationCount++);
 
       final firstSave = viewModel.verifyAndSaveConnection(
-        config: _connection('first'),
-        isEditing: false,
-        rawPassword: 'secret',
-        rawPrivateKey: null,
-        confirmDisconnectCallback: (_) async => true,
+        ConnectionSaveRequest(
+          config: _connection('first'),
+          isEditing: false,
+          credentials: ConnectionSaveCredentials(
+            password: 'secret',
+            privateKey: null,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (_) async => true,
+          ),
+        ),
       );
       final secondSave = viewModel.verifyAndSaveConnection(
-        config: _connection('second'),
-        isEditing: false,
-        rawPassword: 'secret',
-        rawPrivateKey: null,
-        confirmDisconnectCallback: (_) async => true,
+        ConnectionSaveRequest(
+          config: _connection('second'),
+          isEditing: false,
+          credentials: ConnectionSaveCredentials(
+            password: 'secret',
+            privateKey: null,
+          ),
+          confirmation: ConnectionSaveConfirmation(
+            disconnect: (_) async => true,
+          ),
+        ),
       );
       expect(viewModel.isSaving, isTrue);
       expect(viewModel.isVerifying, isTrue);

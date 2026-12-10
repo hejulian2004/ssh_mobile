@@ -180,13 +180,16 @@ extension SftpServiceTransferDownloads on SftpService {
     if (entry.isDirectory) throw StateError('Directories cannot be downloaded');
     _assertWithinMemoryLimit(entry.size, 'download', maxBytes: maxBytes);
 
+    final cacheKey = (
+      connectionId: entry.connectionId,
+      targetFingerprint: session.targetFingerprint,
+      path: entry.path,
+    );
+    final cacheVersion = (size: entry.size, modifiedAt: entry.modifiedAt);
     if (!bypassCache) {
       final cachedBytes = await SftpFileCache.get(
-        entry.connectionId,
-        session.targetFingerprint,
-        entry.path,
-        entry.size,
-        entry.modifiedAt,
+        cacheKey,
+        cacheVersion,
         maxBytes: maxBytes,
       );
       if (cachedBytes != null) {
@@ -223,14 +226,7 @@ extension SftpServiceTransferDownloads on SftpService {
         ),
       );
 
-      await SftpFileCache.put(
-        entry.connectionId,
-        session.targetFingerprint,
-        entry.path,
-        entry.size,
-        entry.modifiedAt,
-        bytes,
-      );
+      await SftpFileCache.put(cacheKey, cacheVersion, bytes);
 
       _completeTransferTelemetry(
         transferId,
@@ -286,12 +282,15 @@ extension SftpServiceTransferDownloads on SftpService {
           ? null
           : DateTime.fromMillisecondsSinceEpoch(attrs.modifyTime! * 1000);
 
+      final cacheKey = (
+        connectionId: connectionId,
+        targetFingerprint: targetBinding.fingerprint,
+        path: absolutePath,
+      );
+      final cacheVersion = (size: attrs.size, modifiedAt: modifiedAt);
       final cachedBytes = await SftpFileCache.get(
-        connectionId,
-        targetBinding.fingerprint,
-        absolutePath,
-        attrs.size,
-        modifiedAt,
+        cacheKey,
+        cacheVersion,
         maxBytes: maxBytes,
       );
       if (cachedBytes != null) {
@@ -321,14 +320,7 @@ extension SftpServiceTransferDownloads on SftpService {
           ),
         );
 
-        await SftpFileCache.put(
-          connectionId,
-          targetBinding.fingerprint,
-          absolutePath,
-          attrs.size,
-          modifiedAt,
-          bytes,
-        );
+        await SftpFileCache.put(cacheKey, cacheVersion, bytes);
 
         _completeTransferTelemetry(
           transferId,

@@ -33,6 +33,18 @@ typedef PortProcessSnapshot = admin.PortProcessSnapshot;
 typedef ApplicationMemorySnapshot = admin.ApplicationMemorySnapshot;
 typedef ServiceStatusSnapshot = admin.ServiceStatusSnapshot;
 
+StubSystemAdminViewModel ownedAdminVm() {
+  final vm = StubSystemAdminViewModel();
+  addTearDown(vm.dispose);
+  return vm;
+}
+
+StubPerformanceMonitorViewModel ownedMonitorVm() {
+  final vm = StubPerformanceMonitorViewModel();
+  addTearDown(vm.dispose);
+  return vm;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -46,6 +58,7 @@ void main() {
     appSettings = AppSettings();
     await appSettings.init();
     settingsAdapter = AppSystemAdminSettingsAdapter(appSettings);
+    addTearDown(settingsAdapter.dispose);
 
     fakeConnections = [
       ConnectionConfig(
@@ -98,8 +111,8 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final adminVm = StubSystemAdminViewModel();
-      final monitorVm = StubPerformanceMonitorViewModel();
+      final adminVm = ownedAdminVm();
+      final monitorVm = ownedMonitorVm();
       adminVm.connections = [
         ...fakeConnections,
         ConnectionConfig(
@@ -140,6 +153,19 @@ void main() {
       expect(monitorVm.monitoringConnectionIds, {'conn_123', 'conn_456'});
       expect(adminVm.connectIfNeededCalls, 0);
       expect(monitorVm.fetchPortsCalls, isEmpty);
+
+      final cpuHeader = find
+          .ancestor(of: find.text('CPU'), matching: find.byType(InkWell))
+          .first;
+      findIcon(IconData icon) =>
+          find.descendant(of: cpuHeader, matching: find.byIcon(icon));
+      expect(findIcon(Icons.expand_less_rounded), findsOneWidget);
+      await tester.tap(find.text('CPU'));
+      await tester.pump();
+      expect(findIcon(Icons.expand_more_rounded), findsOneWidget);
+      await tester.tap(find.text('CPU'));
+      await tester.pump();
+      expect(findIcon(Icons.expand_less_rounded), findsOneWidget);
     },
   );
 
@@ -151,8 +177,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final adminVm = StubSystemAdminViewModel();
-      final monitorVm = StubPerformanceMonitorViewModel();
+      final adminVm = ownedAdminVm();
+      final monitorVm = ownedMonitorVm();
       adminVm.connections = fakeConnections;
 
       await tester.pumpWidget(
@@ -171,8 +197,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final adminVm = StubSystemAdminViewModel();
-      final monitorVm = StubPerformanceMonitorViewModel();
+      final adminVm = ownedAdminVm();
+      final monitorVm = ownedMonitorVm();
       adminVm.connections = fakeConnections;
       adminVm.selectedConnectionId = 'conn_123';
       monitorVm.isRunning = true;
@@ -201,8 +227,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final adminVm = StubSystemAdminViewModel();
-    final monitorVm = StubPerformanceMonitorViewModel();
+    final adminVm = ownedAdminVm();
+    final monitorVm = ownedMonitorVm();
     adminVm.connections = [
       ...fakeConnections,
       ConnectionConfig(
@@ -266,8 +292,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final adminVm = StubSystemAdminViewModel();
-      final monitorVm = StubPerformanceMonitorViewModel();
+      final adminVm = ownedAdminVm();
+      final monitorVm = ownedMonitorVm();
       adminVm.connections = fakeConnections;
 
       adminVm.selectConnection('conn_123');
@@ -325,8 +351,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final adminVm = StubSystemAdminViewModel();
-      final monitorVm = StubPerformanceMonitorViewModel();
+      final adminVm = ownedAdminVm();
+      final monitorVm = ownedMonitorVm();
       adminVm.connections = fakeConnections;
 
       adminVm.selectConnection('conn_123');
@@ -363,8 +389,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final adminVm = StubSystemAdminViewModel();
-      final monitorVm = StubPerformanceMonitorViewModel();
+      final adminVm = ownedAdminVm();
+      final monitorVm = ownedMonitorVm();
       adminVm.connections = fakeConnections;
 
       adminVm.selectConnection('conn_123');
@@ -408,8 +434,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final adminVm = StubSystemAdminViewModel();
-      final monitorVm = StubPerformanceMonitorViewModel();
+      final adminVm = ownedAdminVm();
+      final monitorVm = ownedMonitorVm();
       adminVm.connections = fakeConnections;
 
       // Simulate root connected
@@ -467,10 +493,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final adminVm = StubSystemAdminViewModel()
+    final adminVm = ownedAdminVm()
       ..connections = fakeConnections
       ..populateServicesOnFetch = true;
-    final monitorVm = StubPerformanceMonitorViewModel();
+    final monitorVm = ownedMonitorVm();
     adminVm.selectConnection('conn_123');
 
     await tester.pumpWidget(
@@ -513,8 +539,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final adminVm = StubSystemAdminViewModel();
-    final monitorVm = StubPerformanceMonitorViewModel();
+    final adminVm = ownedAdminVm();
+    final monitorVm = ownedMonitorVm();
     adminVm.connections = fakeConnections;
     adminVm.selectConnection('conn_123');
 
@@ -539,8 +565,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final adminVm = StubSystemAdminViewModel();
-    final monitorVm = StubPerformanceMonitorViewModel();
+    final adminVm = ownedAdminVm();
+    final monitorVm = ownedMonitorVm();
     adminVm.connections = fakeConnections;
     adminVm.populateAccountsOnFetch = true;
     adminVm.selectConnection('conn_123');
@@ -570,10 +596,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final adminVm = StubSystemAdminViewModel()
+    final adminVm = ownedAdminVm()
       ..connections = fakeConnections
       ..populateSessionsOnFetch = true;
-    final monitorVm = StubPerformanceMonitorViewModel();
+    final monitorVm = ownedMonitorVm();
     adminVm.selectConnection('conn_123');
 
     await tester.pumpWidget(
@@ -598,11 +624,11 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final adminVm = StubSystemAdminViewModel()
+    final adminVm = ownedAdminVm()
       ..connections = fakeConnections
       ..connectOnDemand = false
       ..populateAccountsOnFetch = true;
-    final monitorVm = StubPerformanceMonitorViewModel();
+    final monitorVm = ownedMonitorVm();
     adminVm.selectConnection('conn_123');
 
     await tester.pumpWidget(
@@ -630,8 +656,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final adminVm = StubSystemAdminViewModel();
-    final monitorVm = StubPerformanceMonitorViewModel();
+    final adminVm = ownedAdminVm();
+    final monitorVm = ownedMonitorVm();
     adminVm.connections = fakeConnections;
     adminVm.selectConnection('conn_123');
 
@@ -659,8 +685,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final adminVm = StubSystemAdminViewModel();
-    final monitorVm = StubPerformanceMonitorViewModel();
+    final adminVm = ownedAdminVm();
+    final monitorVm = ownedMonitorVm();
     adminVm.connections = fakeConnections;
     adminVm.selectConnection('conn_123');
 
@@ -680,8 +706,8 @@ void main() {
   testWidgets(
     'Server selection hint uses left on desktop and above on mobile',
     (WidgetTester tester) async {
-      final adminVm = StubSystemAdminViewModel();
-      final monitorVm = StubPerformanceMonitorViewModel();
+      final adminVm = ownedAdminVm();
+      final monitorVm = ownedMonitorVm();
       adminVm.connections = fakeConnections;
 
       tester.view.physicalSize = const Size(1280, 800);
@@ -714,8 +740,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final adminVm = StubSystemAdminViewModel();
-    final monitorVm = StubPerformanceMonitorViewModel();
+    final adminVm = ownedAdminVm();
+    final monitorVm = ownedMonitorVm();
     adminVm.connections = fakeConnections;
     adminVm.selectConnection('conn_123');
 
@@ -774,8 +800,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final adminVm = StubSystemAdminViewModel();
-    final monitorVm = StubPerformanceMonitorViewModel();
+    final adminVm = ownedAdminVm();
+    final monitorVm = ownedMonitorVm();
     adminVm.connections = fakeConnections;
     adminVm.selectConnection('conn_123');
     adminVm.managementConnectionId = 'conn_123';
@@ -806,8 +832,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final adminVm = StubSystemAdminViewModel();
-    final monitorVm = StubPerformanceMonitorViewModel();
+    final adminVm = ownedAdminVm();
+    final monitorVm = ownedMonitorVm();
     adminVm.connections = fakeConnections;
     adminVm.selectConnection('conn_123');
 
@@ -860,15 +886,13 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final adminVm = StubSystemAdminViewModel();
-    final monitorVm = StubPerformanceMonitorViewModel();
+    final adminVm = ownedAdminVm();
+    final monitorVm = ownedMonitorVm();
     // Tab 栏只在「已选中一台服务器」后出现，与既有 Tab 测试同一前置。
     adminVm.connections = fakeConnections;
     adminVm.selectConnection('conn_123');
     // 让会话列表停在加载态：骨架与真实列表共用同一个壳（§13 骨架同壳）。
     adminVm.loadingSessions = true;
-    addTearDown(adminVm.dispose);
-    addTearDown(monitorVm.dispose);
 
     // 这张屏的骨架微光是无限动画，IndexedStack 让它在第一帧就挂着：
     // 任何 pumpAndSettle 都不会收敛，只能有界泵帧。
@@ -955,12 +979,10 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final adminVm = StubSystemAdminViewModel();
-      final monitorVm = StubPerformanceMonitorViewModel();
+      final adminVm = ownedAdminVm();
+      final monitorVm = ownedMonitorVm();
       adminVm.connections = fakeConnections;
       adminVm.selectConnection('conn_123');
-      addTearDown(adminVm.dispose);
-      addTearDown(monitorVm.dispose);
 
       // 这张屏挂着无限动画（骨架微光 / 采样脉冲），pumpAndSettle 永不收敛。
       Future<void> settle(WidgetTester t) async {
@@ -1050,12 +1072,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final adminVm = StubSystemAdminViewModel();
-    final monitorVm = StubPerformanceMonitorViewModel();
+    final adminVm = ownedAdminVm();
+    final monitorVm = ownedMonitorVm();
     adminVm.connections = fakeConnections;
     adminVm.selectConnection('conn_123');
-    addTearDown(adminVm.dispose);
-    addTearDown(monitorVm.dispose);
 
     // 采样脉冲与骨架微光是无限动画，pumpAndSettle 永不收敛。
     Future<void> settle(WidgetTester t) async {

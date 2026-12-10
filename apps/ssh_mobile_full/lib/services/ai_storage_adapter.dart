@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:connection_core/connection_core.dart';
 import 'package:feature_ai/feature_ai.dart';
@@ -21,6 +22,7 @@ import '../services/terminal_session_metadata_store.dart';
 
 part 'ai_storage/ai_settings_ops.dart';
 part 'ai_storage/ai_skill_ops.dart';
+part 'ai_storage/app_backup_codec.dart';
 part 'ai_storage/app_backup_ops.dart';
 part 'ai_storage/protected_pref_write_ops.dart';
 part 'ai_storage/ai_storage_helpers.dart';
@@ -266,6 +268,23 @@ final class AppAiStorageAdapter extends ChangeNotifier
       (await _requireAiRepository()).loadChats();
 
   @override
+  Future<List<feature_ai.AiChatRecord>> loadAiChatSummaries() async =>
+      (await _requireAiRepository()).loadChatSummaries();
+
+  @override
+  Future<feature_ai.AiChatRecord?> loadAiChat(String id) async =>
+      (await _requireAiRepository()).loadChat(id);
+
+  @override
+  Future<Set<String>> searchAiChatHistory(
+    String query, {
+    required bool Function() isCurrent,
+  }) async => (await _requireAiRepository()).searchChatHistory(
+    query,
+    isCurrent: isCurrent,
+  );
+
+  @override
   Future<void> saveAiChat(feature_ai.AiChatRecord chat) async {
     await (await _requireAiRepository()).saveChat(chat);
     notifyStorageListeners();
@@ -376,114 +395,15 @@ final class AppAiStorageAdapter extends ChangeNotifier
   @override
   Future<void> saveAiConnectionSettings(
     feature_ai.AiConnectionSettings settings,
-  ) => saveAiConnectionSettingsLegacy(
-    baseUrl: settings.baseUrl,
-    model: settings.model,
-    helperModel: settings.helperModel,
-    auditModel: settings.auditModel,
-    modelFallbackPolicy: settings.modelFallbackPolicy,
-    contextWindowTokens: settings.contextWindowTokens,
-    timeoutSeconds: settings.timeoutSeconds,
-    deepSeekThinkingEnabled: settings.deepSeekThinkingEnabled,
-    deepSeekReasoningEffort: settings.deepSeekReasoningEffort,
-    openAiReasoningEffort: settings.openAiReasoningEffort,
-    webSearchEnabled: settings.webSearchEnabled,
-    webSearchMaxResults: settings.webSearchMaxResults,
-    webSearchEngine: settings.webSearchEngine,
-    multiAgentEnabled: settings.multiAgentEnabled,
-    multiAgentMaxAgents: settings.multiAgentMaxAgents,
-    postToolReviewEnabled: settings.postToolReviewEnabled,
-    toolCallBudget: settings.toolCallBudget,
-    agentLoopMode: settings.agentLoopMode,
-    maxImageSizeBytes: settings.maxImageSizeBytes,
-    maxFileSizeBytes: settings.maxFileSizeBytes,
-    quarkSearchEndpoint: settings.quarkSearchEndpoint,
-    useCustomPrompts: settings.useCustomPrompts,
-    customSystemPrompt: settings.customSystemPrompt,
-    customPlannerPrompt: settings.customPlannerPrompt,
-    customOperatorPrompt: settings.customOperatorPrompt,
-    customExplorePrompt: settings.customExplorePrompt,
-    customReviewerPrompt: settings.customReviewerPrompt,
-    customSummarizerPrompt: settings.customSummarizerPrompt,
-    customCoordinatorPrompt: settings.customCoordinatorPrompt,
-    apiFormat: settings.apiFormat,
+  ) => applyAiConnectionSettings(
+    feature_ai.AiConnectionSettingsUpdate.fromSettings(settings),
   );
 
   @override
-  Future<void> saveAiConnectionSettingsLegacy({
-    required String baseUrl,
-    required String model,
-    String? helperModel,
-    String? auditModel,
-    String? modelFallbackPolicy,
-    int? contextWindowTokens,
-    int? timeoutSeconds,
-    bool? deepSeekThinkingEnabled,
-    String? deepSeekReasoningEffort,
-    String? openAiReasoningEffort,
-    bool? webSearchEnabled,
-    int? webSearchMaxResults,
-    String? webSearchEngine,
-    int? multiAgentMaxAgents,
-    bool? multiAgentEnabled,
-    bool? postToolReviewEnabled,
-    int? toolCallBudget,
-    String? agentLoopMode,
-    int? maxImageSizeBytes,
-    int? maxFileSizeBytes,
-    String? apiKey,
-    String? selectedApiKeyId,
-    bool clearApiKey = false,
-    String? quarkSearchEndpoint,
-    String? quarkApiKey,
-    bool clearQuarkApiKey = false,
-    bool? useCustomPrompts,
-    String? customSystemPrompt,
-    String? customPlannerPrompt,
-    String? customOperatorPrompt,
-    String? customExplorePrompt,
-    String? customReviewerPrompt,
-    String? customSummarizerPrompt,
-    String? customCoordinatorPrompt,
-    feature_ai.LlmApiFormat? apiFormat,
-  }) => _runExclusiveAiSettingsOperation(
-    () => SettingsOps(this).saveAiConnectionSettings(
-      baseUrl: baseUrl,
-      model: model,
-      helperModel: helperModel,
-      auditModel: auditModel,
-      modelFallbackPolicy: modelFallbackPolicy,
-      contextWindowTokens: contextWindowTokens,
-      timeoutSeconds: timeoutSeconds,
-      deepSeekThinkingEnabled: deepSeekThinkingEnabled,
-      deepSeekReasoningEffort: deepSeekReasoningEffort,
-      openAiReasoningEffort: openAiReasoningEffort,
-      webSearchEnabled: webSearchEnabled,
-      webSearchMaxResults: webSearchMaxResults,
-      webSearchEngine: webSearchEngine,
-      multiAgentEnabled: multiAgentEnabled,
-      multiAgentMaxAgents: multiAgentMaxAgents,
-      postToolReviewEnabled: postToolReviewEnabled,
-      toolCallBudget: toolCallBudget,
-      agentLoopMode: agentLoopMode,
-      maxImageSizeBytes: maxImageSizeBytes,
-      maxFileSizeBytes: maxFileSizeBytes,
-      apiKey: apiKey,
-      selectedApiKeyId: selectedApiKeyId,
-      clearApiKey: clearApiKey,
-      quarkSearchEndpoint: quarkSearchEndpoint,
-      quarkApiKey: quarkApiKey,
-      clearQuarkApiKey: clearQuarkApiKey,
-      useCustomPrompts: useCustomPrompts,
-      customSystemPrompt: customSystemPrompt,
-      customPlannerPrompt: customPlannerPrompt,
-      customOperatorPrompt: customOperatorPrompt,
-      customExplorePrompt: customExplorePrompt,
-      customReviewerPrompt: customReviewerPrompt,
-      customSummarizerPrompt: customSummarizerPrompt,
-      customCoordinatorPrompt: customCoordinatorPrompt,
-      apiFormat: apiFormat,
-    ),
+  Future<void> applyAiConnectionSettings(
+    feature_ai.AiConnectionSettingsUpdate update,
+  ) => _runExclusiveAiSettingsOperation(
+    () => SettingsOps(this)._saveAiConnectionSettings(update),
   );
 
   @override
@@ -559,11 +479,24 @@ final class AppAiStorageAdapter extends ChangeNotifier
   );
 
   @override
-  Future<String> exportAppDataJson() => _exportAppDataJson();
+  Future<String> exportAppDataJson() => _exportAppData(_encodeBackupJson);
+
+  Future<Uint8List> exportAppDataBytes() => _exportAppData(_encodeBackupBytes);
 
   @override
-  Future<void> importAppDataJson(String jsonText) =>
-      _importAppDataJson(jsonText);
+  Future<void> importAppDataJson(String jsonText) => _importAppData(jsonText);
+
+  Future<void> importAppDataBytes(List<int> bytes) {
+    if (bytes.length > _maxBackupJsonChars * 3) {
+      return Future.error(StateError('Backup file is too large.'));
+    }
+    if (kIsWeb) return _importAppData(bytes);
+    return _importAppData(
+      TransferableTypedData.fromList([
+        if (bytes is Uint8List) bytes else Uint8List.fromList(bytes),
+      ]),
+    );
+  }
 
   @override
   bool get isSecretCacheEnabled => _secretCacheEnabled;

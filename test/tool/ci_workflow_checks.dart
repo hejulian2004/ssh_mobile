@@ -30,16 +30,26 @@ void _testWidgetPresentationGates(Directory root, String workflow) {
 
 void _testWidgetBridgeGates(Directory root, String workflow) {
   final core = _jobSection(workflow, 'workspace-core-quality');
-  _expect(
-    RegExp(r'--scope=android_server_widgets\b').allMatches(core).length == 3,
-    'Widget plugin must have format, analyze and Dart test gates',
+  for (final step in ['Format core packages', 'Analyze core packages']) {
+    _expect(
+      _stepSection(core, step).contains('--scope=android_server_widgets'),
+      'Widget plugin must be included in $step',
+    );
+  }
+  final regularTests = _stepSection(core, 'Test core packages');
+  final widgetTests = _stepSection(
+    core,
+    'Measure Android widget Dart coverage',
   );
   _expect(
-    _stepSection(
-      core,
-      'Measure Android widget Dart coverage',
-    ).contains('flutter test --no-pub --coverage'),
-    'Widget Dart coverage must come from its independent tests',
+    regularTests.contains('if: matrix.shard_index == 1') &&
+        !regularTests.contains('--scope=android_server_widgets') &&
+        widgetTests.contains('if: matrix.shard_index == 0') &&
+        widgetTests.contains(
+          'working-directory: packages/infrastructure/android_server_widgets',
+        ) &&
+        widgetTests.contains('flutter test --no-pub --coverage'),
+    'Widget Dart tests must run once, in the independent coverage step',
   );
   final dartCoverage = _stepSection(
     core,
@@ -458,9 +468,7 @@ void _verifyFullTestScripts(Directory root) {
     'full_test_jobs.ps1 必须运行 Front test TypeScript gate',
   );
 
-  // 全量测试的 Feature/Core/SDK 池与 CI workflow 的 shard matrix 同步拆分；
-  // 本地默认串行调度，仅在 FULL_TEST_WORKSPACE_SHARDS_PARALLEL=1 时并行，
-  // 且各 shard 的包作用域互不相交，不共享可写路径。
+  // 本地 Feature/Core/SDK 测试仍按有限的包组调度，包范围与 hosted CI 保持一致。
   _expect(
     bashJobs.contains('features_shard_scopes') &&
         bashJobs.contains('job_features_shard') &&
@@ -474,6 +482,25 @@ void _verifyFullTestScripts(Directory root) {
         powerShellJobs.contains(r'function JobFeatures([int]$Shard)'),
     'full_test_jobs.ps1 必须提供与 CI matrix 对应的 shard 参数化 job',
   );
+  final bashFeatureScopes = RegExp(
+    r'^features_shard_scopes\(\) \{.*?^\}',
+    multiLine: true,
+    dotAll: true,
+  ).firstMatch(bashJobs)?.group(0);
+  final powerShellFeatureScopes = RegExp(
+    r'^function FeaturesShardScopes[^\r\n]+',
+    multiLine: true,
+  ).firstMatch(powerShellJobs)?.group(0);
+  for (final scopes in [bashFeatureScopes, powerShellFeatureScopes]) {
+    final packages = RegExp(
+      r'\bfeature_\w+\b',
+    ).allMatches(scopes ?? '').map((match) => match.group(0)!).toList();
+    _expect(
+      packages.length == _featurePackageNames.length &&
+          packages.toSet().containsAll(_featurePackageNames),
+      'Bash 和 PowerShell 本地分片必须各包含每个 Feature 包一次',
+    );
+  }
   // 本地聚合 CI 与 CI matrix 同步拆分：bash 入口用 run_shard_group 声明每个
   // shard 组，PowerShell 调度（full_test.ps1 + full_test_runner.ps1）以显式
   // Batch 名单暴露同名分片；并行调度默认关闭，只由
@@ -486,6 +513,16 @@ void _verifyFullTestScripts(Directory root) {
   final bashConfig = File(
     '${root.path}/scripts/bash/ci/full_test_config.sh',
   ).readAsStringSync();
+  _expect(
+    bashConfig.contains('--platform-only)') &&
+        bashConfig.contains('ONLY_JOBS=bootstrap,android-build') &&
+        powerShellFullTest.contains(r'[switch]$PlatformOnly') &&
+        powerShellFullTest.contains(r"$Only = 'bootstrap,windows-build'") &&
+        powerShellScheduling.contains(
+          r"$processInfo.ArgumentList.Add('-PlatformOnly')",
+        ),
+    '平台构建模式只选择本机负责的构建和对应的依赖准备',
+  );
   for (final group in const <String, String>{
     'sdk-dart-quality': 'job_sdk_shard 2',
     'workspace-core-quality': 'job_core_shard 2',
@@ -509,5 +546,29 @@ void _verifyFullTestScripts(Directory root) {
     bashConfig.contains('FULL_TEST_WORKSPACE_SHARDS_PARALLEL') &&
         powerShellScheduling.contains('FULL_TEST_WORKSPACE_SHARDS_PARALLEL'),
     '本地 workspace shard 并行调度必须由 FULL_TEST_WORKSPACE_SHARDS_PARALLEL 显式开启',
+  );
+
+  final powerShellApp = File(
+    '${root.path}/scripts/powershell/ci/full_test_app.ps1',
+  ).readAsStringSync();
+  final powerShellRuntime = File(
+    '${root.path}/scripts/powershell/ci/full_test_runtime.ps1',
+  ).readAsStringSync();
+  _expect(
+    powerShellApp.contains(
+          r'Initialize-ShardFlutterBuild "full-test-shard-$Shard"',
+        ) &&
+        powerShellJobs.contains(
+          r'Initialize-ShardFlutterBuild "ci-ws-sdk-$Shard"',
+        ) &&
+        powerShellJobs.contains(
+          r'Initialize-ShardFlutterBuild "ci-ws-core-$Shard"',
+        ) &&
+        powerShellJobs.contains(
+          r'Initialize-ShardFlutterBuild "ci-ws-features-$Shard"',
+        ) &&
+        powerShellRuntime.contains(r'$env:APPDATA = $configRoot') &&
+        powerShellRuntime.contains("'--build-dir'"),
+    'Windows Flutter 分片必须使用独立的配置和构建目录',
   );
 }

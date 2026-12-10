@@ -11,10 +11,8 @@ void main() {
           'We want to chunk it. Sliding window is important. Let us verify.';
       final chunks = TextChunker.split(
         text: text,
-        documentId: 'doc-1',
-        documentName: 'test.txt',
-        chunkSize: 50,
-        chunkOverlap: 10,
+        source: (id: 'doc-1', name: 'test.txt'),
+        window: (size: 50, overlap: 10),
       );
 
       expect(chunks.isNotEmpty, true);
@@ -24,14 +22,58 @@ void main() {
       expect(chunks.length > 1, true);
     });
 
+    test(
+      'paragraph breaks win over later punctuation and keep exact offsets',
+      () {
+        const text = '  first line.\nsecond sentence. then tail';
+        final chunks = TextChunker.split(
+          text: text,
+          source: (id: 'doc', name: 'file.txt'),
+          window: (size: 32, overlap: 4),
+          page: (
+            number: 3,
+            metadata: const {'source': 'fixture', 'chunkIndex': 99},
+          ),
+        );
+        final first = chunks.first;
+        expect(first.text, 'first line.');
+        expect(first.charStartIndex, 0);
+        expect(first.charEndIndex, text.indexOf('\n') + 1);
+        expect(chunks[1].charStartIndex, first.charEndIndex - 4);
+        expect(first.pageNumber, 3);
+        expect(first.metadata, {'source': 'fixture', 'chunkIndex': 0});
+      },
+    );
+
+    test('rejects a zero window and a negative overlap', () {
+      expect(
+        () => TextChunker.split(
+          text: '',
+          source: (id: 'doc', name: 'file.txt'),
+          window: (size: 0, overlap: 120),
+        ),
+        throwsA(
+          isA<ArgumentError>().having((error) => error.name, 'name', 'size'),
+        ),
+      );
+      expect(
+        () => TextChunker.split(
+          text: 'fixture data',
+          source: (id: 'doc', name: 'file.txt'),
+          window: (size: 600, overlap: -1),
+        ),
+        throwsA(
+          isA<ArgumentError>().having((error) => error.name, 'name', 'overlap'),
+        ),
+      );
+    });
+
     test('Splits Chinese text correctly and respects sentence boundary', () {
       const text = '这是一个中文测试文档。它包含多句话。我们要对它进行分块。滑动窗口非常重要。让我们来测试一下它的效果吧！';
       final chunks = TextChunker.split(
         text: text,
-        documentId: 'doc-2',
-        documentName: 'chinese.txt',
-        chunkSize: 20,
-        chunkOverlap: 5,
+        source: (id: 'doc-2', name: 'chinese.txt'),
+        window: (size: 20, overlap: 5),
       );
 
       expect(chunks.isNotEmpty, true);

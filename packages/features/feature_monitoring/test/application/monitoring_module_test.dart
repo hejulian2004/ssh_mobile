@@ -165,19 +165,13 @@ final class _ControlledMonitoringSshPort implements MonitoringSshPort {
   @override
   Future<ssh_core.RemoteCommandResult> runOneShotCommand({
     required String connectionId,
-    required String command,
-    required Duration timeout,
-    ssh_core.SshHostKeyConfirmation? onUnknownHostKey,
-    MonitoringRequestPriority priority = MonitoringRequestPriority.low,
+    required MonitoringSshCommand request,
   }) => Future.error(StateError('Unbound monitoring calls are forbidden.'));
 
   @override
   Future<ssh_core.RemoteCommandResult> runOneShotCommandForBinding({
     required ssh_core.SshTargetBinding binding,
-    required String command,
-    required Duration timeout,
-    ssh_core.SshHostKeyConfirmation? onUnknownHostKey,
-    MonitoringRequestPriority priority = MonitoringRequestPriority.low,
+    required MonitoringSshCommand request,
   }) {
     final call = _ControlledMonitoringCall(binding);
     calls.add(call);

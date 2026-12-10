@@ -9,35 +9,48 @@ import 'package:feature_ai/ai_llm.dart';
 class MockHttpOverrides extends HttpOverrides {
   final List<List<int>> Function(Uri url) getResponseBytes;
 
-  MockHttpOverrides(this.getResponseBytes);
+  final void Function(String body)? onRequestBody;
+
+  MockHttpOverrides(this.getResponseBytes, {this.onRequestBody});
 
   @override
   HttpClient createHttpClient(SecurityContext? context) {
-    return MockHttpClient(getResponseBytes);
+    return MockHttpClient(getResponseBytes, onRequestBody: onRequestBody);
   }
 }
 
 class MockHttpClient implements HttpClient {
   final List<List<int>> Function(Uri url) getResponseBytes;
 
-  MockHttpClient(this.getResponseBytes);
+  final void Function(String body)? onRequestBody;
+
+  MockHttpClient(this.getResponseBytes, {this.onRequestBody});
 
   @override
   Duration? connectionTimeout;
 
   @override
   Future<HttpClientRequest> postUrl(Uri url) async {
-    return MockHttpClientRequest(getResponseBytes(url));
+    return MockHttpClientRequest(
+      getResponseBytes(url),
+      onRequestBody: onRequestBody,
+    );
   }
 
   @override
   Future<HttpClientRequest> getUrl(Uri url) async {
-    return MockHttpClientRequest(getResponseBytes(url));
+    return MockHttpClientRequest(
+      getResponseBytes(url),
+      onRequestBody: onRequestBody,
+    );
   }
 
   @override
   Future<HttpClientRequest> openUrl(String method, Uri url) async {
-    return MockHttpClientRequest(getResponseBytes(url));
+    return MockHttpClientRequest(
+      getResponseBytes(url),
+      onRequestBody: onRequestBody,
+    );
   }
 
   @override
@@ -56,19 +69,23 @@ class MockHttpClientRequest implements HttpClientRequest {
   @override
   int contentLength = 0;
 
-  MockHttpClientRequest(this.responseBytes);
+  final void Function(String body)? onRequestBody;
+  final _body = <int>[];
+
+  MockHttpClientRequest(this.responseBytes, {this.onRequestBody});
 
   @override
   void write(Object? obj) {}
 
   @override
-  void add(List<int> data) {}
+  void add(List<int> data) => _body.addAll(data);
 
   @override
-  Future<dynamic> addStream(Stream<List<int>> stream) async {}
+  Future<void> addStream(Stream<List<int>> stream) => stream.forEach(add);
 
   @override
   Future<HttpClientResponse> close() async {
+    onRequestBody?.call(utf8.decode(_body));
     return MockHttpClientResponse(responseBytes);
   }
 
@@ -197,7 +214,17 @@ void main() {
       () async {
         final responseBody = {
           'content': [
-            {'type': 'text', 'text': 'hello from anthropic'},
+            {'type': 'text', 'text': 'hello '},
+            null,
+            {'type': 'thinking', 'thinking': 'ignored'},
+            {'type': 'text', 'text': 'from anthropic'},
+            {
+              'type': 'tool_use',
+              'id': 'fixture-tool',
+              'name': 'lookup',
+              'input': {'name': 'fixture'},
+            },
+            {'type': 'tool_use', 'id': 'empty-input', 'name': 'lookup'},
           ],
           'usage': {
             'input_tokens': 20,
@@ -224,6 +251,14 @@ void main() {
           );
 
           expect(result.text, equals('hello from anthropic'));
+          expect(result.toolCalls.map((call) => call.id), [
+            'fixture-tool',
+            'empty-input',
+          ]);
+          expect(result.toolCalls.map((call) => call.argumentsJson), [
+            '{"name":"fixture"}',
+            '{}',
+          ]);
           expect(result.usage, isNotNull);
           expect(result.usage!.promptTokens, equals(20));
           expect(result.usage!.completionTokens, equals(12));
@@ -232,6 +267,95 @@ void main() {
         } finally {
           HttpOverrides.global = null;
         }
+      },
+    );
+
+    test(
+      'request keeps merged messages, raw arguments and tool result order',
+      () async {
+        late Map<String, dynamic> requestBody;
+        await HttpOverrides.runWithHttpOverrides(
+          () => provider.complete(
+            const LlmProviderRequest(
+              baseUrl: 'https://fixture.example.test',
+              apiKey: 'fixture-key',
+              model: 'fixture-model',
+              messages: [
+                {'role': 'system', 'content': 'first instruction'},
+                {'role': 'system', 'content': 'second instruction'},
+                {'role': 'user', 'content': 'first question'},
+                {'role': 'user', 'content': 'second question'},
+                {
+                  'role': 'assistant',
+                  'content': 'thinking',
+                  'tool_calls': [
+                    null,
+                    {
+                      'id': 'a',
+                      'function': {'name': 'fixture_tool', 'arguments': '[]'},
+                    },
+                    {
+                      'id': 'b',
+                      'function': {
+                        'name': 'fixture_tool',
+                        'arguments': '{"name": "fixture"}',
+                      },
+                    },
+                  ],
+                },
+                {'role': 'tool', 'tool_call_id': 'a', 'content': 'result a'},
+                {'role': 'tool', 'tool_call_id': 'b', 'content': 'result b'},
+                {'role': 'user', 'content': 'follow-up'},
+              ],
+            ),
+          ),
+          MockHttpOverrides(
+            (_) => [utf8.encode('{"content":[]}')],
+            onRequestBody: (body) =>
+                requestBody = jsonDecode(body) as Map<String, dynamic>,
+          ),
+        );
+        expect(
+          requestBody['system'],
+          'first instruction\n\nsecond instruction',
+        );
+        expect(requestBody['messages'], [
+          {'role': 'user', 'content': 'first question\n\nsecond question'},
+          {
+            'role': 'assistant',
+            'content': [
+              {'type': 'text', 'text': 'thinking'},
+              {
+                'type': 'tool_use',
+                'id': 'a',
+                'name': 'fixture_tool',
+                'input': {'raw_arguments': '[]'},
+              },
+              {
+                'type': 'tool_use',
+                'id': 'b',
+                'name': 'fixture_tool',
+                'input': {'name': 'fixture'},
+              },
+            ],
+          },
+          {
+            'role': 'user',
+            'content': [
+              {
+                'type': 'tool_result',
+                'tool_use_id': 'a',
+                'content': 'result a',
+              },
+              {
+                'type': 'tool_result',
+                'tool_use_id': 'b',
+                'content': 'result b',
+              },
+              {'type': 'text', 'text': 'follow-up'},
+            ],
+          },
+        ]);
       },
     );
 
@@ -274,6 +398,75 @@ void main() {
         HttpOverrides.global = null;
       }
     });
+
+    test('streaming retains tool fragments and updates cache usage independently', () async {
+      final events = <String>[
+        'event: message_start\n',
+        'data:   \n\n',
+        'data: {"type":"message_start","message":{"usage":{"input_tokens":10,"output_tokens":1,"cache_read_input_tokens":4,"cache_creation_input_tokens":6}}}\n\n',
+        'data: {"type":"content_block_delta","index":9,"delta":{"type":"input_json_delta","partial_json":"ignored"}}\n\n',
+        'data: {"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"tool-id","name":"fixture_tool"}}\n\n',
+        'data: {"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"{"}}\n\n',
+        'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"answer"}}\n\n',
+        'data: {"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"}"}}\n\n',
+        'data: {"type":"message_delta","usage":{"output_tokens":5,"cache_read_input_tokens":0}}\n\n',
+      ];
+      final deltas = <String>[];
+      final result = await HttpOverrides.runWithHttpOverrides(
+        () => provider.streamChat(
+          LlmProviderRequest(
+            baseUrl: 'https://fixture.example.test',
+            apiKey: 'fixture-key',
+            model: 'fixture-model',
+            messages: const [],
+            onTextDelta: deltas.add,
+          ),
+        ),
+        MockHttpOverrides((_) => events.map(utf8.encode).toList()),
+      );
+      expect(deltas, ['answer']);
+      expect(result.text, 'answer');
+      expect(result.toolCalls.single.id, 'tool-id');
+      expect(result.toolCalls.single.argumentsJson, '{}');
+      expect(result.usage?.totalTokens, 15);
+      expect(result.usage?.promptCacheHitTokens, 0);
+      expect(result.usage?.promptCacheMissTokens, 6);
+    });
+
+    test(
+      'malformed Anthropic event fails without retry after a visible delta',
+      () async {
+        final deltas = <String>[];
+        var requests = 0;
+        await HttpOverrides.runWithHttpOverrides(
+          () async {
+            await expectLater(
+              provider.streamChat(
+                LlmProviderRequest(
+                  baseUrl: 'https://fixture.example.test',
+                  apiKey: 'fixture-key',
+                  model: 'fixture-model',
+                  messages: const [],
+                  onTextDelta: deltas.add,
+                ),
+              ),
+              throwsFormatException,
+            );
+          },
+          MockHttpOverrides((_) {
+            requests++;
+            return [
+              utf8.encode(
+                'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"first"}}\n\n',
+              ),
+              utf8.encode('data: {invalid}\n\n'),
+            ];
+          }),
+        );
+        expect(deltas, ['first']);
+        expect(requests, 1);
+      },
+    );
 
     group('resolveAnthropicUrl tests', () {
       test('resolves standard endpoints correctly', () {

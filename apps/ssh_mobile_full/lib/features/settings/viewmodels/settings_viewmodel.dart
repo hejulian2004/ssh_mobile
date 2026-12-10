@@ -2,7 +2,6 @@
 // Public named parameters intentionally initialize private ViewModel fields.
 
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../../services/app_log_service.dart';
@@ -125,11 +124,11 @@ class SettingsViewModel extends ChangeNotifier {
     _lastOperationMessage = null;
     notifyListeners();
     try {
-      final jsonText = await _aiStorage.exportAppDataJson();
+      final bytes = await _aiStorage.exportAppDataBytes();
       final now = DateTime.now();
       final fileName =
           'ssh_mobile_backup_${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}.json';
-      final path = await saveFileCallback(fileName, utf8.encode(jsonText));
+      final path = await saveFileCallback(fileName, bytes);
       if (path != null) {
         _lastOperationMessage = 'success';
         return true;
@@ -160,7 +159,7 @@ class SettingsViewModel extends ChangeNotifier {
       if (bytes == null) {
         return false;
       }
-      await _aiStorage.importAppDataJson(utf8.decode(bytes));
+      await _aiStorage.importAppDataBytes(bytes);
       _lastOperationMessage = 'success';
       return true;
     } catch (e, stackTrace) {

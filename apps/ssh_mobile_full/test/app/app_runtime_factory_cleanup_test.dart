@@ -1,5 +1,10 @@
+import 'package:connection_core/connection_core.dart';
+import 'package:network_transport/network_transport.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show GlobalKey, NavigatorState;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ssh_mobile/app/screen_share_outgoing_adapter.dart';
+import 'package:ssh_mobile/services/app_log_service.dart';
 
 import 'support/app_runtime_test_support.dart';
 
@@ -13,6 +18,92 @@ void main() {
   tearDownAll(() {
     debugDefaultTargetPlatformOverride = null;
   });
+
+  test(
+    'the app runtime bridge uses current LAN trust and device identity',
+    () async {
+      final harness = await newRuntimeHarness(
+        networkRuntime: FakeNetworkRuntime(),
+        startPendingInitialization: false,
+        disposeLogger: false,
+      );
+      addTearDown(harness.close);
+      final runtime = await harness.createFuture;
+      addTearDown(runtime.dispose);
+      final entry = ScreenShareEntryCoordinator(
+        runtime: runtime,
+        navigatorKey: GlobalKey<NavigatorState>(),
+      );
+      addTearDown(entry.close);
+
+      expect(
+        entry.canShareWith(runtime.lanShareSettingsAdapter.lanDeviceId),
+        isFalse,
+      );
+      expect(entry.canShareWith('unknown-peer'), isFalse);
+      expect(entry.canReceiveScreenShareFrom('unknown-peer'), isFalse);
+    },
+  );
+
+  test(
+    'platform credentials and initializer failure leave runtime usable',
+    () async {
+      final repository = HangingConnectionRepository(
+        initializationError: StateError('fixture initialization error'),
+      );
+      final harness = await newRuntimeHarness(
+        connectionRepository: repository,
+        hostKeyRepository: FakeHostKeyRepository(),
+        usePlatformCredentials: true,
+        disposeLogger: false,
+      );
+      addTearDown(harness.close);
+      final runtime = await harness.createFuture;
+      addTearDown(runtime.dispose);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(repository.initializeCalls, greaterThanOrEqualTo(1));
+      expect(
+        (runtime.logger as AppLogService).entries.map((entry) => entry.message),
+        contains(startsWith('Connection repository initialization failed:')),
+      );
+      expect(runtime.credentialRepository, isA<SecureCredentialRepository>());
+      expect(runtime.isDisposed, isFalse);
+    },
+  );
+
+  test(
+    'LAN capabilities borrow the runtime and rejected configuration fails closed',
+    () async {
+      final network = FakeNetworkRuntime()
+        ..gateway.sendStatus = TransportOperationStatus.failure;
+      final harness = await newRuntimeHarness(
+        networkRuntime: network,
+        startPendingInitialization: false,
+        disposeLogger: false,
+      );
+      addTearDown(harness.close);
+      final runtime = await harness.createFuture;
+      addTearDown(runtime.dispose);
+      final port = runtime.lanShareModule.coordinator.networkRuntime;
+
+      expect(port.boundLocalPort, network.diagnostics.boundLocalPort);
+      expect(network.state, NetworkRuntimeState.idle);
+
+      final rejection = throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'App network runtime configuration failed: ioError',
+        ),
+      );
+      await expectLater(port.ensureRuntime(), rejection);
+      await expectLater(port.ensureWebSocketRelay(), rejection);
+      expect(network.ensureCapabilityCalls, 1);
+      expect(network.gateway.commands, hasLength(2));
+      expect(network.openRealtimeGatewayCalls, 0);
+    },
+  );
 
   test(
     'construction failure does not start lazy pending initializers',

@@ -35,6 +35,35 @@ class _ChatAttachmentPreview extends StatelessWidget {
 }
 
 class ChatAttachmentPicker {
+  static const _mimeTypesByExtension = {
+    '.bat': 'text/plain',
+    '.bmp': 'image/bmp',
+    '.css': 'text/css',
+    '.csv': 'text/csv',
+    '.dart': 'text/plain',
+    '.gif': 'image/gif',
+    '.htm': 'text/html',
+    '.html': 'text/html',
+    '.jpeg': 'image/jpeg',
+    '.jpg': 'image/jpeg',
+    '.js': 'text/javascript',
+    '.json': 'application/json',
+    '.log': 'text/plain',
+    '.md': 'text/markdown',
+    '.pdf': 'application/pdf',
+    '.png': 'image/png',
+    '.ps1': 'text/plain',
+    '.py': 'text/plain',
+    '.sh': 'text/plain',
+    '.svg': 'image/svg+xml',
+    '.txt': 'text/plain',
+    '.webp': 'image/webp',
+    '.xml': 'text/xml',
+    '.yaml': 'text/yaml',
+    '.yml': 'text/yaml',
+    '.zip': 'application/zip',
+  };
+
   static Future<void> pickImage(
     BuildContext context,
     AiStrings strings,
@@ -183,32 +212,9 @@ class ChatAttachmentPicker {
     String fileName, {
     String fallback = 'application/octet-stream',
   }) {
-    final lower = fileName.toLowerCase();
-    if (lower.endsWith('.png')) return 'image/png';
-    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
-    if (lower.endsWith('.gif')) return 'image/gif';
-    if (lower.endsWith('.webp')) return 'image/webp';
-    if (lower.endsWith('.bmp')) return 'image/bmp';
-    if (lower.endsWith('.svg')) return 'image/svg+xml';
-    if (lower.endsWith('.txt')) return 'text/plain';
-    if (lower.endsWith('.json')) return 'application/json';
-    if (lower.endsWith('.xml')) return 'text/xml';
-    if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'text/html';
-    if (lower.endsWith('.css')) return 'text/css';
-    if (lower.endsWith('.js')) return 'text/javascript';
-    if (lower.endsWith('.dart')) return 'text/plain';
-    if (lower.endsWith('.py')) return 'text/plain';
-    if (lower.endsWith('.md')) return 'text/markdown';
-    if (lower.endsWith('.csv')) return 'text/csv';
-    if (lower.endsWith('.yaml') || lower.endsWith('.yml')) return 'text/yaml';
-    if (lower.endsWith('.log')) return 'text/plain';
-    if (lower.endsWith('.sh') ||
-        lower.endsWith('.bat') ||
-        lower.endsWith('.ps1')) {
-      return 'text/plain';
-    }
-    if (lower.endsWith('.pdf')) return 'application/pdf';
-    if (lower.endsWith('.zip')) return 'application/zip';
-    return fallback;
+    final dot = fileName.lastIndexOf('.');
+    if (dot < 0) return fallback;
+    return _mimeTypesByExtension[fileName.substring(dot).toLowerCase()] ??
+        fallback;
   }
 }

@@ -1,107 +1,5 @@
 part of '../sftp_file_viewer_screen.dart';
 
-class _TextPreview extends StatefulWidget {
-  const _TextPreview({super.key, required this.text});
-
-  final String text;
-
-  @override
-  State<_TextPreview> createState() => _TextPreviewState();
-}
-
-class _TextPreviewState extends State<_TextPreview> {
-  final ScrollController _scrollController = ScrollController();
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scrollbar(
-      controller: _scrollController,
-      interactive: true,
-      child: SingleChildScrollView(
-        controller: _scrollController,
-        padding: const EdgeInsets.all(18),
-        child: SelectableText(
-          widget.text,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontFamily: 'monospace',
-            fontFamilyFallback: AppTheme.monospaceFallback,
-            fontSize: 13,
-            height: 1.45,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MarkdownPreview extends StatefulWidget {
-  const _MarkdownPreview({required this.text, required this.strings});
-
-  final String text;
-  final SftpStrings strings;
-
-  @override
-  State<_MarkdownPreview> createState() => _MarkdownPreviewState();
-}
-
-class _MarkdownPreviewState extends State<_MarkdownPreview> {
-  final ScrollController _scrollController = ScrollController();
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scrollbar(
-      key: const ValueKey('sftp-viewer-markdown'),
-      controller: _scrollController,
-      interactive: true,
-      child: SingleChildScrollView(
-        controller: _scrollController,
-        padding: const EdgeInsets.all(18),
-        child: SelectionArea(
-          child: GptMarkdown(
-            widget.text,
-            style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
-            textDirection: Directionality.of(context),
-            inlineComponents: _safeMarkdownInlineComponents,
-            imageBuilder: (context, imageUrl, width, height) {
-              return Semantics(
-                label: widget.strings.externalPreviewContentBlocked,
-                child: Tooltip(
-                  message: widget.strings.externalPreviewContentBlocked,
-                  child: const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Icon(Icons.image_not_supported_outlined),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-final List<MarkdownComponent> _safeMarkdownInlineComponents =
-    List<MarkdownComponent>.unmodifiable(
-      MarkdownComponent.inlineComponents.where(
-        (component) => component is! ATagMd,
-      ),
-    );
-
 class _ImagePreview extends StatelessWidget {
   const _ImagePreview({
     required this.bytes,
@@ -126,13 +24,18 @@ class _ImagePreview extends StatelessWidget {
         final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
         final targetSize = _boundedPixelSize(
           metadata.size,
-          maxWidth: math.min(4096, constraints.maxWidth * devicePixelRatio * 2),
-          maxHeight: math.min(
-            4096,
-            constraints.maxHeight * devicePixelRatio * 2,
+          _PixelSizeBudget(
+            maxWidth: math.min(
+              4096,
+              constraints.maxWidth * devicePixelRatio * 2,
+            ),
+            maxHeight: math.min(
+              4096,
+              constraints.maxHeight * devicePixelRatio * 2,
+            ),
+            maxPixels: _maxDecodedImagePixels,
+            allowUpscaling: false,
           ),
-          maxPixels: _maxDecodedImagePixels,
-          allowUpscaling: false,
         );
         final targetWidth = targetSize.width.round();
         final targetHeight = targetSize.height.round();

@@ -347,7 +347,7 @@ String _renderContractTypeScript(LoadedContract contract) {
   return buf.toString();
 }
 
-String _jsonQuote(String value) => jsonEncode(value) as String;
+String _jsonQuote(String value) => jsonEncode(value);
 
 String _tsStringList(List<String> values) {
   if (values.isEmpty) return '[]';

@@ -3,39 +3,41 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-class CountdownConfirmDialog extends StatefulWidget {
-  final String title;
-  final String content;
-  final int seconds;
-  final String cancelLabel;
-  final String confirmLabel;
-
-  const CountdownConfirmDialog({
-    super.key,
+/// Four labels shared by the app confirm dialogs.
+/// Countdown seconds and typed text stay on the dialog that needs them.
+final class ConfirmDialogCopy {
+  const ConfirmDialogCopy({
     required this.title,
     required this.content,
-    this.seconds = 10,
     required this.cancelLabel,
     required this.confirmLabel,
   });
 
+  final String title;
+  final String content;
+  final String cancelLabel;
+  final String confirmLabel;
+}
+
+class CountdownConfirmDialog extends StatefulWidget {
+  final ConfirmDialogCopy copy;
+  final int seconds;
+
+  const CountdownConfirmDialog({
+    super.key,
+    required this.copy,
+    this.seconds = 10,
+  });
+
   static Future<bool> show(
-    BuildContext context, {
-    required String title,
-    required String content,
+    BuildContext context,
+    ConfirmDialogCopy copy, {
     int seconds = 10,
-    required String cancelLabel,
-    required String confirmLabel,
   }) async {
     final result = await showDialog<bool>(
       context: context,
-      builder: (context) => CountdownConfirmDialog(
-        title: title,
-        content: content,
-        seconds: seconds,
-        cancelLabel: cancelLabel,
-        confirmLabel: confirmLabel,
-      ),
+      builder: (context) =>
+          CountdownConfirmDialog(copy: copy, seconds: seconds),
     );
     return result ?? false;
   }
@@ -75,21 +77,21 @@ class _CountdownConfirmDialogState extends State<CountdownConfirmDialog> {
   @override
   Widget build(BuildContext context) {
     final confirmText = _canConfirm
-        ? widget.confirmLabel
-        : '${widget.confirmLabel} ($_remainingSeconds)';
+        ? widget.copy.confirmLabel
+        : '${widget.copy.confirmLabel} ($_remainingSeconds)';
     return ShadDialog(
-      title: Text(widget.title),
+      title: Text(widget.copy.title),
       actions: [
         ShadButton.outline(
           onPressed: () => Navigator.pop(context, false),
-          child: Text(widget.cancelLabel),
+          child: Text(widget.copy.cancelLabel),
         ),
         ShadButton.destructive(
           onPressed: _canConfirm ? () => Navigator.pop(context, true) : null,
           child: Text(confirmText),
         ),
       ],
-      child: Text(widget.content),
+      child: Text(widget.copy.content),
     );
   }
 }

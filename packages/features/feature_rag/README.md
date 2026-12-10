@@ -1,4 +1,4 @@
-最新更新时间：2026-11-28
+最新更新时间：2026-12-03
 
 # feature_rag
 
@@ -13,8 +13,10 @@ RAG 运维知识库 Feature。Package 独占 `rag.db`、文档/索引元数据 R
 - 文档缓存有单文件/总大小上限、TTL 和按最近访问时间淘汰策略。
 - 文档入口同时限制源文件、PDF page/stream 数、单流压缩与解压大小、累计提取
   文本、chunk 数和 embedding 输入字符；PDF 解压使用有界输出流，拒绝压缩炸弹。
-- `RagService.close()` 等待缓存、数据库和 embedding 操作收敛后，`RagModule` 才
-  关闭 `rag.db`；Module 代次阻止 dispose 后迟到初始化重新挂载资源。
+- 原生端的 `RagService` 按需启动工作 isolate，负责文档提取、切块、索引及检索计算。
+  服务串行提交索引和缓存清单，发布已保存的文档状态。
+- `RagService.close()` 等待缓存、数据库和 embedding 操作，释放工作 isolate 后，
+  `RagModule` 才关闭 `rag.db`。Module 代次阻止迟到的初始化重新挂载资源。
 - 不读取或迁移旧 `rag_database.json`、`rag_metadata.json` 或旧 App Database。
 
 App Shell 只能依赖 `package:feature_rag/feature_rag.dart`，不得引用 Package 的
@@ -33,9 +35,8 @@ App Shell 只能依赖 `package:feature_rag/feature_rag.dart`，不得引用 Pac
 - Public API：`package:feature_rag/feature_rag.dart`，包括 `RagCapability` 和路由 metadata。
 - 依赖：`app_core`、`app_ui`、Flutter、Drift、Provider、文件/网络解析插件和缓存所需 SDK。
 - 数据库：`RagModule` 独占 `rag.db`；只保存元数据，不保存大段正文或大向量。
-  Android 上执行器留在当前 isolate（`openRagDatabaseExecutor`）：库里只有元数据级
-  小查询，向量相似度计算本来就在 UI isolate，drift_flutter 每库派生的 worker 只换来
-  冷启动多等 ~1s；文件名与存储位置不变，其它平台仍走 drift_flutter。
+  Android 上执行器留在当前 isolate（`openRagDatabaseExecutor`），沿用当前冷启动
+  执行器选择。索引 JSON 和检索计算由后台处理，其它平台仍使用 drift_flutter。
 - 生命周期与资源 Owner：Module 负责数据库、Repository、Cache Store、Service
   关闭屏障和初始化代次；Route Scope 负责 `RagViewModel`；AppRuntime 注入设置、
   日志和 API Key Port。

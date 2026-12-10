@@ -6,11 +6,16 @@ Future<String> _clientSetAlarm(
   Map<String, dynamic> arguments,
 ) async {
   final result = await provider.clientSystemToolService.setAlarm(
-    triggerAt: service._optionalString(arguments, 'triggerAt'),
-    delaySeconds: service._optionalInt(arguments, 'delaySeconds'),
-    delayMinutes: service._optionalInt(arguments, 'delayMinutes'),
-    label: service._optionalString(arguments, 'label'),
-    useSystemAlarm: service._optionalBool(arguments, 'useSystemAlarm') ?? true,
+    ClientSystemAlarmRequest(
+      schedule: ClientSystemAlarmSchedule(
+        triggerAt: service._optionalString(arguments, 'triggerAt'),
+        delaySeconds: service._optionalInt(arguments, 'delaySeconds'),
+        delayMinutes: service._optionalInt(arguments, 'delayMinutes'),
+      ),
+      label: service._optionalString(arguments, 'label'),
+      useSystemAlarm:
+          service._optionalBool(arguments, 'useSystemAlarm') ?? true,
+    ),
   );
   return jsonEncode(result);
 }

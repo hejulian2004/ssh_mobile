@@ -27,6 +27,20 @@ final _kPlaceholderRagDocuments = List.generate(
   ),
 );
 
+final class _DocumentListRequest {
+  const _DocumentListRequest({
+    required this.viewModel,
+    required this.strings,
+    required this.theme,
+    required this.documents,
+  });
+
+  final RagKnowledgeViewModel viewModel;
+  final RagScreenStrings strings;
+  final ThemeData theme;
+  final List<RagDocumentMetadata> documents;
+}
+
 class RagKnowledgeScreen extends StatefulWidget {
   const RagKnowledgeScreen({super.key});
 
@@ -213,10 +227,12 @@ class _RagKnowledgeScreenState extends State<RagKnowledgeScreen> {
         semanticsLabel: strings.loadingKnowledge,
         child: _buildDocumentList(
           context,
-          viewModel,
-          strings,
-          theme,
-          documents: _kPlaceholderRagDocuments,
+          _DocumentListRequest(
+            viewModel: viewModel,
+            strings: strings,
+            theme: theme,
+            documents: _kPlaceholderRagDocuments,
+          ),
           isSkeleton: true,
         ),
       );
@@ -288,21 +304,24 @@ class _RagKnowledgeScreenState extends State<RagKnowledgeScreen> {
 
     return _buildDocumentList(
       context,
-      viewModel,
-      strings,
-      theme,
-      documents: viewModel.documents,
+      _DocumentListRequest(
+        viewModel: viewModel,
+        strings: strings,
+        theme: theme,
+        documents: viewModel.documents,
+      ),
     );
   }
 
   Widget _buildDocumentList(
     BuildContext context,
-    RagKnowledgeViewModel viewModel,
-    RagScreenStrings strings,
-    ThemeData theme, {
-    required List<RagDocumentMetadata> documents,
+    _DocumentListRequest request, {
     bool isSkeleton = false,
   }) {
+    final viewModel = request.viewModel;
+    final strings = request.strings;
+    final theme = request.theme;
+    final documents = request.documents;
     return ListView.builder(
       physics: isSkeleton
           ? const NeverScrollableScrollPhysics()

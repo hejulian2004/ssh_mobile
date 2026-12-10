@@ -5,6 +5,7 @@ import '../../tool/check_agent_docs.dart';
 void main() {
   _testMarkdownParserBoundaries();
   _testValidFixturePasses();
+  _testNestedGitWorktreeIsExcluded();
   _testRequiredFilesAndEdges();
   _testMemoryMapRequiresRealFeatureLinks();
   _testMemoryTopology();
@@ -50,6 +51,23 @@ void _testValidFixturePasses() {
     _expect(
       report.scannedMarkdownFiles >= 25,
       'Fixture should scan maintained Markdown.',
+    );
+  });
+}
+
+void _testNestedGitWorktreeIsExcluded() {
+  _withFixture((root) {
+    final baseline = _audit(root).scannedMarkdownFiles;
+    _write(
+      root,
+      '.worktrees/older-branch/docs/old.md',
+      _englishDoc('# Older branch\n\n[Missing link](missing.md)\n'),
+    );
+    final report = _audit(root);
+    _expect(report.isValid, _issues(report));
+    _expect(
+      report.scannedMarkdownFiles == baseline,
+      'Other worktrees must not be indexed as part of this checkout.',
     );
   });
 }

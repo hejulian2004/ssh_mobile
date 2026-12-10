@@ -25,7 +25,8 @@ void _registerToolLoopCoreTests() {
     final workingMessages = <Map<String, dynamic>>[];
     final settings = await storage.loadAiConnectionSettings();
 
-    final loopResult = await controller.handleToolCalls(
+    final loopResult = await _toolLoopCalls(
+      controller,
       toolCalls: [
         StreamingToolCall(id: 'call_1', name: 'client_time', arguments: '{}'),
       ],
@@ -76,7 +77,8 @@ void _registerToolLoopCoreTests() {
     };
     final workingMessages = <Map<String, dynamic>>[];
 
-    final loopResult = await controller.handleToolCalls(
+    final loopResult = await _toolLoopCalls(
+      controller,
       toolCalls: [
         StreamingToolCall(
           id: 'call_1',
@@ -144,7 +146,8 @@ void _registerToolLoopCoreTests() {
       };
       final workingMessages = <Map<String, dynamic>>[];
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call_1',
@@ -231,7 +234,8 @@ void _registerToolLoopCoreTests() {
       final workingMessages = <Map<String, dynamic>>[];
       final settings = await storage.loadAiConnectionSettings();
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(id: 'call_4', name: 'client_time', arguments: '{}'),
         ],
@@ -287,7 +291,8 @@ void _registerToolLoopCoreTests() {
     final workingMessages = <Map<String, dynamic>>[];
     final settings = await storage.loadAiConnectionSettings();
 
-    final loopResult = await controller.handleToolCalls(
+    final loopResult = await _toolLoopCalls(
+      controller,
       toolCalls: [
         StreamingToolCall(
           id: 'call_w',
@@ -356,7 +361,8 @@ void _registerToolLoopCoreTests() {
       final workingMessages = <Map<String, dynamic>>[];
       var approvalCallbackInvoked = false;
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call_run_command_redirect',
@@ -406,7 +412,8 @@ void _registerToolLoopCoreTests() {
     final settings = await storage.loadAiConnectionSettings();
     final traces = <LlmTraceEvent>[];
 
-    final loopResult = await controller.handleToolCalls(
+    final loopResult = await _toolLoopCalls(
+      controller,
       toolCalls: [
         StreamingToolCall(
           id: 'call_appr',
@@ -489,7 +496,8 @@ void _registerToolLoopCoreTests() {
     final workingMessages = <Map<String, dynamic>>[];
     final traces = <LlmTraceEvent>[];
 
-    final loopResult = await controller.handleToolCalls(
+    final loopResult = await _toolLoopCalls(
+      controller,
       toolCalls: [
         StreamingToolCall(
           id: 'call_target_changed',
@@ -552,6 +560,11 @@ void _registerToolLoopCoreTests() {
       budget.recordAcceptedToolCall();
     }
 
+    // The next audit requires explicit human approval.
+    for (var i = 0; i < 3; i++) {
+      budget.recordAuditTriggered();
+    }
+
     final cache = <String, CachedToolResult>{};
     final ledger = <LlmToolLedgerEntry>[];
     final mockCoordinator = MockMultiAgentCoordinator();
@@ -568,11 +581,13 @@ void _registerToolLoopCoreTests() {
       toolLedger: ledger,
     );
 
+    var approvalRequests = 0;
     final workingMessages = <Map<String, dynamic>>[];
     final settings = await storage.loadAiConnectionSettings();
 
     // Tool call: should immediately trigger safety audit because usedCalls (15) >= currentLimit (15)
-    final loopResult = await controller.handleToolCalls(
+    final loopResult = await _toolLoopCalls(
+      controller,
       toolCalls: [
         StreamingToolCall(id: 'call_b', name: 'client_time', arguments: '{}'),
       ],
@@ -592,9 +607,11 @@ void _registerToolLoopCoreTests() {
       auditModel: 'audit-model',
       originalUserGoal: 'Goal',
       workingMessages: workingMessages,
-      requestToolApproval: (req) async => const AiToolApprovalDecision.rejected(
-        abort: false,
-      ), // User rejects safety audit extension
+      requestToolApproval: (request) async {
+        approvalRequests++;
+        expect(request.approvalType, 'budget_audit');
+        return const AiToolApprovalDecision.rejected(abort: false);
+      },
       onTrace: null,
       cancellationToken: null,
       settings: settings,
@@ -624,6 +641,7 @@ void _registerToolLoopCoreTests() {
       ),
     );
 
+    expect(approvalRequests, 1);
     expect(loopResult.finalOutcome, AgentFinalOutcome.budgetAuditRejected);
     expect(mockCoordinator.lastTrigger, MultiAgentTrigger.postBudgetAudit);
     expect(
@@ -645,6 +663,11 @@ void _registerToolLoopCoreTests() {
         budget.recordAcceptedToolCall();
       }
 
+      // The next audit requires explicit human approval.
+      for (var i = 0; i < 3; i++) {
+        budget.recordAuditTriggered();
+      }
+
       final cache = <String, CachedToolResult>{};
       final ledger = <LlmToolLedgerEntry>[];
       final mockCoordinator = MockMultiAgentCoordinator();
@@ -661,10 +684,12 @@ void _registerToolLoopCoreTests() {
         toolLedger: ledger,
       );
 
+      var approvalRequests = 0;
       final workingMessages = <Map<String, dynamic>>[];
       final settings = await storage.loadAiConnectionSettings();
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(id: 'call_b', name: 'client_time', arguments: '{}'),
         ],
@@ -684,8 +709,11 @@ void _registerToolLoopCoreTests() {
         auditModel: 'audit-model',
         originalUserGoal: 'Goal',
         workingMessages: workingMessages,
-        requestToolApproval: (req) async =>
-            const AiToolApprovalDecision.rejected(abort: false),
+        requestToolApproval: (request) async {
+          approvalRequests++;
+          expect(request.approvalType, 'budget_audit');
+          return const AiToolApprovalDecision.rejected(abort: false);
+        },
         onTrace: null,
         cancellationToken: null,
         settings: settings,
@@ -695,6 +723,7 @@ void _registerToolLoopCoreTests() {
         planExecutionSnapshot: null,
       );
 
+      expect(approvalRequests, 1);
       expect(loopResult.finalOutcome, AgentFinalOutcome.budgetAuditRejected);
       expect(mockCoordinator.lastTrigger, MultiAgentTrigger.postBudgetAudit);
       expect(
@@ -721,7 +750,8 @@ void _registerToolLoopCoreTests() {
       final settings = await storage.loadAiConnectionSettings();
       final traces = <LlmTraceEvent>[];
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call_hid',
@@ -807,7 +837,8 @@ void _registerToolLoopCoreTests() {
       final workingMessages = <Map<String, dynamic>>[];
       final settings = await storage.loadAiConnectionSettings();
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call_no_appr',
@@ -873,12 +904,18 @@ void _registerToolLoopCoreTests() {
       );
 
       final workingMessages = <Map<String, dynamic>>[];
-      final settings = (await storage.loadAiConnectionSettings()).copyWith(
-        multiAgentEnabled: false,
-        postToolReviewEnabled: true,
+      await storage.applyAiConnectionSettings(
+        const AiConnectionSettingsUpdate(
+          limits: AiLimitSettingsUpdate(
+            multiAgentEnabled: false,
+            postToolReviewEnabled: true,
+          ),
+        ),
       );
+      final settings = await storage.loadAiConnectionSettings();
 
-      final loopResult = await controller.handleToolCalls(
+      final loopResult = await _toolLoopCalls(
+        controller,
         toolCalls: [
           StreamingToolCall(
             id: 'call_no_appr',

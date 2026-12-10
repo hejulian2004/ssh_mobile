@@ -3,13 +3,20 @@
 # Workspace and service CI jobs. Sourced by full_test.sh; keep shared state in the aggregate.
 
 job_bootstrap() {
-  need dart flutter npm cargo go python3 || return "$SKIP_STATUS"
+  need dart flutter cargo || return "$SKIP_STATUS"
+  if ((!PLATFORM_ONLY)); then
+    need npm go python3 || return "$SKIP_STATUS"
+  fi
   step 'Install root Dart workspace dependencies' dart pub get
   step 'Install native Flutter package dependencies' run_in packages/infrastructure/ssh_mobile_network_native flutter pub get
   step 'Install Full App dependencies' run_in apps/ssh_mobile_full flutter pub get
-  step 'Install front dependencies' run_in front npm ci
+  if ((!PLATFORM_ONLY)); then
+    step 'Install front dependencies' run_in front npm ci
+  fi
   step 'Fetch locked Rust dependencies' run_in native/network_core cargo fetch --locked
-  step 'Fetch Go dependencies' run_in relay go mod download
+  if ((!PLATFORM_ONLY)); then
+    step 'Fetch Go dependencies' run_in relay go mod download
+  fi
 }
 
 job_client_backend_smoke() {
@@ -23,10 +30,10 @@ job_front() {
   step 'Typecheck front tests' run_in front npm run typecheck:tests
   step 'Lint front' run_in front npm run lint
   step 'Test front' run_in front npm run test:run
-  step 'Build front' run_in front npm run build
   if ((DOCKER_AVAILABLE)); then
     step 'Build front container' docker build -t "ssh-mobile-relay-front:full-test-$RUN_ID" "$ROOT_DIR/front"
   else
+    step 'Build front without Docker' run_in front npm run build
     echo 'ENVIRONMENT GAP: Docker daemon is unavailable; front container build was not run.'
     return "$SKIP_STATUS"
   fi
@@ -185,11 +192,17 @@ job_relay() {
 
   step 'Check Go formatting' bash -c 'files="$(gofmt -l .)"; if [[ -n "$files" ]]; then printf "%s\n" "$files"; exit 1; fi'
   step 'Test relay' run_in relay go test ./...
-  step 'Test relay with race detector' run_in relay go test -race ./...
+  local cgo
+  cgo="$(run_in relay go env CGO_ENABLED)" || return 1
+  if [[ "$cgo" == 1 ]]; then
+    step 'Test relay with race detector' run_in relay go test -race ./...
+  else
+    echo 'ENVIRONMENT GAP: CGO is disabled; Relay race tests were not run.'
+  fi
   step 'Vet relay' run_in relay go vet ./...
   step 'Scan relay vulnerabilities' run_in relay go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
 
-  if ((storage_ready == 0)); then
+  if ((storage_ready == 0)) || [[ "$cgo" != 1 ]]; then
     return "$SKIP_STATUS"
   fi
 }
@@ -228,7 +241,7 @@ melos_feature_tests() {
   fi
   local command="test_files=\$(find test -type f -name '*_test.dart'${exclusions} -print | sort);"
   command+=" timeout --signal=TERM --kill-after=20s $WORKSPACE_TEST_TIMEOUT"
-  command+=" flutter test --no-pub --no-test-assets --concurrency $MELOS_TEST_CONCURRENCY \$test_files"
+  command+=" flutter test --no-pub --concurrency $MELOS_TEST_CONCURRENCY \$test_files"
   dart run melos exec --concurrency "$MELOS_CONCURRENCY" --fail-fast "$@" -- "$command"
 }
 
@@ -253,7 +266,7 @@ features_shard_scopes() {
   case "$1" in
     0) printf '%s\n' feature_lan_share ;;
     1) printf '%s\n' feature_connection feature_mcp feature_playbook feature_webview ;;
-    2) printf '%s\n' feature_ai feature_sftp feature_system_admin ;;
+    2) printf '%s\n' feature_ai feature_sftp feature_system_admin feature_screen_share ;;
     *) printf '%s\n' feature_rag feature_monitoring feature_developer feature_terminal ;;
   esac
 }
@@ -372,11 +385,11 @@ job_lan_network_v2() {
   fi
 
   step 'Test LAN Share V2 trust/registry/pairing/route ownership' \
-    run_in packages/features/feature_lan_share flutter test --no-pub --no-test-assets "${feature_tests[@]}"
+    run_in packages/features/feature_lan_share flutter test --no-pub "${feature_tests[@]}"
   step 'Test Network SDK V2 explicit peer lifecycle' \
     run_in packages/infrastructure/network_sdk flutter test --no-pub --no-test-assets "${sdk_tests[@]}"
   step 'Test Full App Network V2 adapter' \
-    run_in apps/ssh_mobile_full flutter test --no-pub --no-test-assets "${app_tests[@]}"
+    run_in apps/ssh_mobile_full flutter test --no-pub "${app_tests[@]}"
   # Keep the real TLS listener in an ordinary Dart VM process. The boundary
   # suite above uses in-memory requests; this worker owns bindSecure and has no
   # retry/skip path that could hide a native bind stall in flutter_tester.
@@ -404,14 +417,14 @@ job_core_shard() {
   prepare_workspace_shard_flutter_config "core-$shard"
   step "Format core packages (shard $shard)" melos_exec 'dart format --output=none --set-exit-if-changed lib test' "${args[@]}"
   step "Analyze core packages (shard $shard)" melos_exec 'flutter analyze --no-fatal-infos --no-pub' "${args[@]}"
-  step "Test core packages (shard $shard)" melos_exec "flutter test --no-pub --concurrency $MELOS_TEST_CONCURRENCY" "${args[@]}"
   if ((shard == 0)); then
-    # Widget 覆盖率门禁与 CI 一样只归属 shard 0，避免重复测量同一 lcov 产物。
     step 'Measure Android widget Dart coverage' run_in packages/infrastructure/android_server_widgets \
       flutter test --no-pub --coverage
     step 'Enforce Android widget Dart per-file coverage' run_in packages/infrastructure/android_server_widgets \
       dart run ../../../apps/ssh_mobile_full/tool/check_coverage.dart \
       --minimum=90 --file=coverage/lcov.info --source-root=lib --all-sources --include=lib/src/ --details
+  else
+    step "Test core packages (shard $shard)" melos_exec "flutter test --no-pub --concurrency $MELOS_TEST_CONCURRENCY" "${args[@]}"
   fi
 }
 job_core_shard_0() { job_core_shard 0; }

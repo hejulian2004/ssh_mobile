@@ -72,10 +72,12 @@ final class AppRealtimeSessionBackend
     final gateway = await _ensureGateway();
     if (gateway is! NetworkRealtimeConsentGateway) {
       return _failure(
-        code: NetworkErrorCode.invalidArgument,
-        message: 'Native gateway does not support screen-share consent.',
-        operation: NetworkOperation.send,
-        peerId: peerId,
+        _RealtimeFailureRequest(
+          code: NetworkErrorCode.invalidArgument,
+          message: 'Native gateway does not support screen-share consent.',
+          operation: NetworkOperation.send,
+          target: _RealtimeFailureTarget(peerId: peerId),
+        ),
       );
     }
     final revision = _nextConsentRevision(consent.realtimeId);
@@ -123,11 +125,13 @@ final class AppRealtimeSessionBackend
     final gateway = await _ensureGateway();
     if (gateway is! NetworkRealtimeIncomingOfferGateway) {
       return _failure(
-        code: NetworkErrorCode.invalidArgument,
-        message:
-            'Native gateway does not support incoming screen-share offers.',
-        operation: NetworkOperation.connect,
-        peerId: offer.authenticatedPeerId,
+        _RealtimeFailureRequest(
+          code: NetworkErrorCode.invalidArgument,
+          message:
+              'Native gateway does not support incoming screen-share offers.',
+          operation: NetworkOperation.connect,
+          target: _RealtimeFailureTarget(peerId: offer.authenticatedPeerId),
+        ),
       );
     }
     final incomingGateway = gateway as NetworkRealtimeIncomingOfferGateway;
@@ -150,11 +154,13 @@ final class AppRealtimeSessionBackend
     final gateway = await _ensureGateway();
     if (gateway is! NetworkRealtimeIncomingOfferGateway) {
       return _failure(
-        code: NetworkErrorCode.invalidArgument,
-        message:
-            'Native gateway does not support incoming screen-share offers.',
-        operation: NetworkOperation.send,
-        peerId: offer.authenticatedPeerId,
+        _RealtimeFailureRequest(
+          code: NetworkErrorCode.invalidArgument,
+          message:
+              'Native gateway does not support incoming screen-share offers.',
+          operation: NetworkOperation.send,
+          target: _RealtimeFailureTarget(peerId: offer.authenticatedPeerId),
+        ),
       );
     }
     final incomingGateway = gateway as NetworkRealtimeIncomingOfferGateway;
@@ -211,10 +217,12 @@ final class AppRealtimeSessionBackend
     final gateway = await _ensureGateway();
     if (gateway is! NetworkRealtimeApplicationGateway) {
       return _failure(
-        code: NetworkErrorCode.invalidArgument,
-        message: 'Native gateway does not support application data.',
-        operation: NetworkOperation.send,
-        peerId: peerId,
+        _RealtimeFailureRequest(
+          code: NetworkErrorCode.invalidArgument,
+          message: 'Native gateway does not support application data.',
+          operation: NetworkOperation.send,
+          target: _RealtimeFailureTarget(peerId: peerId),
+        ),
       );
     }
     final applicationGateway = gateway as NetworkRealtimeApplicationGateway;
@@ -275,10 +283,12 @@ final class AppRealtimeSessionBackend
       if (!identical(current, pending) || pending.completer.isCompleted) return;
       pending.completer.complete(
         _failure(
-          code: NetworkErrorCode.timeout,
-          message: 'Native Realtime command result timed out.',
-          operation: operation,
-          peerId: peerId,
+          _RealtimeFailureRequest(
+            code: NetworkErrorCode.timeout,
+            message: 'Native Realtime command result timed out.',
+            operation: operation,
+            target: _RealtimeFailureTarget(peerId: peerId),
+          ),
         ),
       );
     });
@@ -362,33 +372,57 @@ final class AppRealtimeSessionBackend
       if (!pending.completer.isCompleted) {
         pending.completer.complete(
           _failure(
-            code: NetworkErrorCode.cancelled,
-            message: 'Realtime backend was disposed.',
-            operation: pending.operation,
-            peerId: pending.peerId,
+            _RealtimeFailureRequest(
+              code: NetworkErrorCode.cancelled,
+              message: 'Realtime backend was disposed.',
+              operation: pending.operation,
+              target: _RealtimeFailureTarget(peerId: pending.peerId),
+            ),
           ),
         );
       }
     }
   }
 
-  static SdkFailure<void> _failure({
-    required NetworkErrorCode code,
-    required String message,
-    required NetworkOperation operation,
-    String? peerId,
-    RetryDisposition retryDisposition = RetryDisposition.unspecified,
-    int retryAfterSeconds = 0,
-  }) => SdkFailure<void>(
-    NetworkError(
-      code: code,
-      message: message,
-      operation: operation,
-      peerId: peerId,
-      retryDisposition: retryDisposition,
-      retryAfterSeconds: retryAfterSeconds,
-    ),
-  );
+  static SdkFailure<void> _failure(_RealtimeFailureRequest request) {
+    final target = request.target;
+    return SdkFailure<void>(
+      NetworkError(
+        code: request.code,
+        message: request.message,
+        operation: request.operation,
+        peerId: target.peerId,
+        retryDisposition: target.retryDisposition,
+        retryAfterSeconds: target.retryAfterSeconds,
+      ),
+    );
+  }
+}
+
+final class _RealtimeFailureRequest {
+  const _RealtimeFailureRequest({
+    required this.code,
+    required this.message,
+    required this.operation,
+    this.target = const _RealtimeFailureTarget(),
+  });
+
+  final NetworkErrorCode code;
+  final String message;
+  final NetworkOperation operation;
+  final _RealtimeFailureTarget target;
+}
+
+final class _RealtimeFailureTarget {
+  const _RealtimeFailureTarget({
+    this.peerId,
+    this.retryDisposition = RetryDisposition.unspecified,
+    this.retryAfterSeconds = 0,
+  });
+
+  final String? peerId;
+  final RetryDisposition retryDisposition;
+  final int retryAfterSeconds;
 }
 
 final class _PendingRealtimeCommand {
