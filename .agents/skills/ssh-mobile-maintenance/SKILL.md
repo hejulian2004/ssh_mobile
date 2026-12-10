@@ -3,7 +3,7 @@ name: ssh-mobile-maintenance
 description: Maintain and debug SSH Mobile (Flutter/Dart, Rust SDK, Relay/Admin, React, tests, docs, and Agent guidance).
 ---
 
-> Last updated: 2026-12-07
+> Last updated: 2026-12-10
 
 # SSH Mobile Maintenance
 
@@ -83,6 +83,12 @@ not append timelines, temporary failures, test results, machine paths, or full
 ADR/Architecture copies to Memory. Every maintained Markdown change updates its
 leading date marker. `.agents/skills/` is the only Skill source; do not create a
 Claude mirror.
+
+Keep the root `README.md` and `README.zh-CN.md` concise and aligned. Cover the
+project, its main features, how to run it locally, and links to detailed docs.
+Exclude Codex sharing and setup instructions, agent collaboration notes, and
+chronological change logs or lists of individual fixes. Keep release history in
+Git or release notes.
 
 Run checks selected for the touched owner/risk, never claim an unrun check, and
 always run `git diff --check` plus final status/diff review. The commit Skill
