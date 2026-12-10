@@ -513,6 +513,16 @@ void _verifyFullTestScripts(Directory root) {
   final bashConfig = File(
     '${root.path}/scripts/bash/ci/full_test_config.sh',
   ).readAsStringSync();
+  _expect(
+    bashConfig.contains('--platform-only)') &&
+        bashConfig.contains('ONLY_JOBS=bootstrap,android-build') &&
+        powerShellFullTest.contains(r'[switch]$PlatformOnly') &&
+        powerShellFullTest.contains(r"$Only = 'bootstrap,windows-build'") &&
+        powerShellScheduling.contains(
+          r"$processInfo.ArgumentList.Add('-PlatformOnly')",
+        ),
+    '平台构建模式只选择本机负责的构建和对应的依赖准备',
+  );
   for (final group in const <String, String>{
     'sdk-dart-quality': 'job_sdk_shard 2',
     'workspace-core-quality': 'job_core_shard 2',

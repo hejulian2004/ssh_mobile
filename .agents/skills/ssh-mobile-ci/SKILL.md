@@ -3,7 +3,7 @@ name: ssh-mobile-ci
 description: SSH Mobile CI and PR gate. When the user says 发起 PR or asks to open a PR, run local aggregate CI in the background and open the PR only after it passes, then watch GitHub Actions. Also use for CI traps, format gates, and PR watcher failures.
 ---
 
-> Last updated: 2026-12-07
+> Last updated: 2026-12-10
 
 # SSH Mobile CI & PR Gatekeeper
 
@@ -82,6 +82,10 @@ When the user says 发起 PR or asks to open a PR:
 2. From the repository root, start aggregate local CI in the background and
    record the process id. Linux/WSL runs `bash scripts/bash/ci/full_test.sh`.
    Native Windows runs `scripts/powershell/ci/full_test.ps1` in PowerShell 7.
+   In a dual-checkout run, use WSL for the aggregate and run
+   `scripts/powershell/ci/full_test.ps1 -PlatformOnly` from the native Windows
+   checkout when validating the Windows desktop build. Use the same commit in
+   both checkouts.
    A repeat run may pass `--no-bootstrap` or `-NoBootstrap`. Write the log
    outside the repository and do not commit it. Do not push, and do not run
    `gh pr create`, while that process is running.

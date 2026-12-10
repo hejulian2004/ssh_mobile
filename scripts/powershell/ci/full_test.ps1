@@ -4,12 +4,19 @@ param(
   [int]$MelosTestConcurrency=0,[string]$AppTimeout='',[int]$AppShards=0,
   [switch]$WithCoverage,[switch]$NoCoverage,[switch]$WithFeatureLoopback,
   [switch]$WithClientBackendSmoke,[string]$WorkspaceTestTimeout='',
-  [switch]$NoBootstrap,[switch]$NoDocker,[string]$Only='',[switch]$VerboseOutput,
+  [switch]$NoBootstrap,[switch]$NoDocker,[string]$Only='',[switch]$PlatformOnly,[switch]$VerboseOutput,
   [string]$TempRoot='',[Parameter(DontShow)][string]$InternalJob='',
   [Parameter(DontShow)][string]$RunId='',[Parameter(DontShow)][string]$LogDir=''
 )
 . (Join-Path $PSScriptRoot '..\common\powershell_common.ps1')
 Assert-NativeWindowsPowerShell
+if ($PlatformOnly) {
+  if ($Only) {
+    [Console]::Error.WriteLine('-PlatformOnly cannot be combined with -Only.')
+    exit 64
+  }
+  $Only = 'bootstrap,windows-build'
+}
 $root=Get-RepositoryRoot
 if(-not$TempRoot){$TempRoot=if($env:FULL_TEST_TMPDIR){$env:FULL_TEST_TMPDIR}else{$env:SSH_MOBILE_WINDOWS_TEMP}}
 $temp=Initialize-NativeEnvironment $TempRoot

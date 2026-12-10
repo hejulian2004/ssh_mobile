@@ -1,6 +1,16 @@
 # Service and workspace CI jobs. Dot-sourced by full_test.ps1.
 
-function JobBootstrap{if(-not(Need @('dart','flutter','npm','cargo','go','python'))){exit $gap};Cmd dart @('pub','get');Cmd flutter @('pub','get') (Join-Path $root 'packages\infrastructure\ssh_mobile_network_native');Cmd flutter @('pub','get') (Join-Path $root 'apps\ssh_mobile_full');Cmd npm @('ci') (Join-Path $root 'front');Cmd cargo @('fetch','--locked') (Join-Path $root 'native\network_core');Cmd go @('mod','download') (Join-Path $root 'relay')}
+function JobBootstrap {
+  if (-not (Need @('dart','flutter','cargo'))) { exit $gap }
+  if (-not $PlatformOnly -and -not (Need @('npm','go','python'))) { exit $gap }
+
+  Cmd dart @('pub','get')
+  Cmd flutter @('pub','get') (Join-Path $root 'packages\infrastructure\ssh_mobile_network_native')
+  Cmd flutter @('pub','get') (Join-Path $root 'apps\ssh_mobile_full')
+  if (-not $PlatformOnly) { Cmd npm @('ci') (Join-Path $root 'front') }
+  Cmd cargo @('fetch','--locked') (Join-Path $root 'native\network_core')
+  if (-not $PlatformOnly) { Cmd go @('mod','download') (Join-Path $root 'relay') }
+}
 function JobFront {
   if (-not (Need @('npm'))) { exit $gap }
   $directory = Join-Path $root 'front'

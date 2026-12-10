@@ -11,6 +11,7 @@ function StartJob([string]$Name){
   $processInfo=[Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path);$processInfo.UseShellExecute=$false
   foreach($argument in @('-NoProfile','-File',$FullTestScriptPath,'-InternalJob',$Name,'-RunId',$RunId,'-LogDir',$LogDir,'-Jobs',"$Jobs",'-FlutterConcurrency',"$FlutterConcurrency",'-MelosConcurrency',"$MelosConcurrency",'-MelosTestConcurrency',"$MelosTestConcurrency",'-AppTimeout',$AppTimeout,'-AppShards',"$AppShards",'-WorkspaceTestTimeout',$WorkspaceTestTimeout,'-TempRoot',$temp)){$processInfo.ArgumentList.Add($argument)}
   if($coverage){$processInfo.ArgumentList.Add('-WithCoverage')}else{$processInfo.ArgumentList.Add('-NoCoverage')};if($WithFeatureLoopback){$processInfo.ArgumentList.Add('-WithFeatureLoopback')};if($NoDocker){$processInfo.ArgumentList.Add('-NoDocker')}
+  if ($PlatformOnly) { $processInfo.ArgumentList.Add('-PlatformOnly') }
   $processInfo.RedirectStandardOutput=$true;$processInfo.RedirectStandardError=$true;$process=[Diagnostics.Process]::new();$process.StartInfo=$processInfo;$process.Start()|Out-Null;$selected.Add($Name);Write-Host "[RUN ] $Name"
   @{Name=$Name;Process=$process;Started=Get-Date;Out=$process.StandardOutput.ReadToEndAsync();Err=$process.StandardError.ReadToEndAsync()}
 }
@@ -19,6 +20,7 @@ function Batch([string[]]$Names,[int]$Limit=$Jobs){$queue=[Collections.Generic.Q
 
 function Invoke-FullTest {
   Write-Host "SSH Mobile native Windows CI`nroot: $root`nlogs: $LogDir"
+  if ($PlatformOnly) { Write-Host 'Scope: Windows desktop build' }
   if(-not$NoBootstrap){Batch @('bootstrap') 1}
   Batch @('front-quality','admin-api-contract','telemetry-contract','native-network-quality','lan-network-v2-targeted','relay-quality','protocol-v2-contract','architecture-check','app-static-quality')
   if($WithClientBackendSmoke){Batch @('client-backend-smoke') 1}

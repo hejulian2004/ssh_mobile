@@ -1,4 +1,4 @@
-> 最新更新时间：2026-12-07
+> 最新更新时间：2026-12-10
 
 <p align="center">
   <img src="apps/ssh_mobile_full/assets/app_icon_1024.png" alt="SSH Mobile 图标" width="112" />
@@ -315,11 +315,14 @@ bash scripts/bash/ci/full_test.sh --no-bootstrap
 
 Agent 必须根据实际宿主选择脚本：Linux/WSL 使用 `scripts/bash/`，原生
 Windows PowerShell 7 使用 `scripts/powershell/`。同相对路径的 `.sh`/`.ps1`
-必须同步维护。Windows 聚合入口为：
+必须同步维护。使用两套工作树时，在 WSL 跑聚合 CI，在原生 Windows 工作树
+单独验证桌面构建：
 
 ```powershell
-& .\scripts\powershell\ci\full_test.ps1 -NoBootstrap
+& .\scripts\powershell\ci\full_test.ps1 -PlatformOnly
 ```
+
+需要独立运行 Windows 聚合 CI 时，省略 `-PlatformOnly`。
 
 该聚合入口不收集 Flutter 覆盖率。大型重构、新功能或发布审查需独立运行
 Owner 覆盖率门禁，每个门禁对其文档化范围执行 90% 阈值：

@@ -50,6 +50,9 @@ function JobAndroid{
   Cmd (Join-Path $root 'apps\ssh_mobile_full\android\gradlew.bat') @(':android_server_widgets:verifyWidgetCoverage','--no-daemon','--console=plain') (Join-Path $root 'apps\ssh_mobile_full\android')
   Cmd (Join-Path $root 'apps\ssh_mobile_full\android\gradlew.bat') @(':app:assembleDebugAndroidTest','--no-daemon','--console=plain') (Join-Path $root 'apps\ssh_mobile_full\android')
 }
-function JobWindows{Cmd flutter @('build','windows','--no-pub') (Join-Path $root 'apps\ssh_mobile_full')}
+function JobWindows {
+  if (-not (Need @('flutter'))) { exit $gap }
+  Cmd flutter @('build','windows','--no-pub') (Join-Path $root 'apps\ssh_mobile_full')
+}
 function JobTerminal{Cmd flutter @('build','windows','--debug','--no-pub') (Join-Path $root 'apps\ssh_mobile_terminal')}
 function JobE2E{Script (Join-Path $PSScriptRoot '..\e2e\client_backend_e2e.ps1') @{Mode='smoke';TempRoot=$temp}}

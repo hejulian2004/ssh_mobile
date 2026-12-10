@@ -3,13 +3,20 @@
 # Workspace and service CI jobs. Sourced by full_test.sh; keep shared state in the aggregate.
 
 job_bootstrap() {
-  need dart flutter npm cargo go python3 || return "$SKIP_STATUS"
+  need dart flutter cargo || return "$SKIP_STATUS"
+  if ((!PLATFORM_ONLY)); then
+    need npm go python3 || return "$SKIP_STATUS"
+  fi
   step 'Install root Dart workspace dependencies' dart pub get
   step 'Install native Flutter package dependencies' run_in packages/infrastructure/ssh_mobile_network_native flutter pub get
   step 'Install Full App dependencies' run_in apps/ssh_mobile_full flutter pub get
-  step 'Install front dependencies' run_in front npm ci
+  if ((!PLATFORM_ONLY)); then
+    step 'Install front dependencies' run_in front npm ci
+  fi
   step 'Fetch locked Rust dependencies' run_in native/network_core cargo fetch --locked
-  step 'Fetch Go dependencies' run_in relay go mod download
+  if ((!PLATFORM_ONLY)); then
+    step 'Fetch Go dependencies' run_in relay go mod download
+  fi
 }
 
 job_client_backend_smoke() {
