@@ -1032,8 +1032,6 @@ jobs:
         run: flutter pub get
       - name: Install Full App dependencies
         run: flutter pub get
-      - name: Configure isolated Flutter build directory
-        run: flutter config --build-dir "build/ci-test-shard-${{ matrix.shard_index }}"
       - name: Run Sharded Unit Tests
         run: |
           set -euo pipefail
@@ -1240,8 +1238,6 @@ jobs:
         run: flutter pub get
       - name: Install Full App dependencies
         run: flutter pub get
-      - name: Configure isolated Flutter build directory
-        run: flutter config --build-dir build/ci-test-isolated
       - name: Run isolated client test
         run: |
           set -euo pipefail

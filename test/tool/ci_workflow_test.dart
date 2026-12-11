@@ -281,6 +281,11 @@ void main() {
 
   final appIsolatedTests = _jobSection(workflow, 'app-isolated-tests');
   _expect(
+    !appUnitTests.contains('--build-dir') &&
+        !appIsolatedTests.contains('--build-dir'),
+    'Full App 测试分片必须使用默认构建目录，以便 Flutter 加载着色器资产',
+  );
+  _expect(
     appIsolatedTests.contains('isolated_name: app-shell-keyboard') &&
         appIsolatedTests.contains(
           'test/app/app_shell_keyboard_rebuild_test.dart',
