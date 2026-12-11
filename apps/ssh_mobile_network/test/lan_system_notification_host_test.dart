@@ -1,7 +1,7 @@
 import 'package:app_notifications/app_notifications.dart';
 import 'package:drift/native.dart';
 import 'package:feature_lan_share/feature_lan_share.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:network_sdk/network_sdk.dart';
 import 'package:provider/provider.dart';

@@ -1,5 +1,5 @@
 import 'package:feature_screen_share/feature_screen_share.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:realtime_media/realtime_media.dart';
 
 /// Codec policy is internal; the user selects only the capture source.

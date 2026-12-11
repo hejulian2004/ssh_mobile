@@ -9,6 +9,7 @@ environment:
 resolution: workspace
 
 dependencies:
+  material_ui: ^1.0.0
   app_core:
     path: ../../core/app_core
   app_ui:

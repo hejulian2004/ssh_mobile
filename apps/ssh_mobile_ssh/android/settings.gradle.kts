@@ -1,4 +1,20 @@
 pluginManagement {
+    val versionsFile = generateSequence(settingsDir) { it.parentFile }
+        .map { it.resolve("gradle/android-versions.properties") }
+        .first { it.isFile }
+    val versions = java.util.Properties().apply {
+        versionsFile.inputStream().use { load(it) }
+    }
+    require(gradle.gradleVersion == versions.getProperty("gradle")) {
+        "Run the repository Gradle wrapper for the version in ${versionsFile.name}."
+    }
+    plugins {
+        id("com.android.application") version versions.getProperty("agp")
+        id("com.android.library") version versions.getProperty("agp")
+        id("org.jetbrains.kotlin.android") version versions.getProperty("kotlin")
+        id("org.jetbrains.kotlin.plugin.compose") version versions.getProperty("kotlin")
+    }
+
     val flutterSdkPath =
         run {
             val properties = java.util.Properties()
@@ -19,8 +35,8 @@ pluginManagement {
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "9.1.0" apply false
-    id("org.jetbrains.kotlin.android") version "2.4.0" apply false
+    id("com.android.application") apply false
+    id("org.jetbrains.kotlin.android") apply false
 }
 
 include(":app")

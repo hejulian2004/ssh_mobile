@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:feature_ai/src/domain/ai_compat.dart';
 import 'package:feature_ai/src/skills/skill_domain_service.dart';
 import 'package:feature_ai/src/skills/skill_frontmatter.dart';

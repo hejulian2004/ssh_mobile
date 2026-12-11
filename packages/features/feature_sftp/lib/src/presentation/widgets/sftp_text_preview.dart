@@ -115,9 +115,10 @@ class _MarkdownPreviewState extends State<_MarkdownPreview> {
 
   Widget _markdown(BuildContext context, String text) => GptMarkdown(
     text,
+    html: false,
     style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.5),
     textDirection: Directionality.of(context),
-    inlineComponents: _safeMarkdownInlineComponents,
+    inlineLinkBuilder: (link) => TextSpan(text: link.label),
     imageBuilder: (context, imageUrl, width, height) {
       return Semantics(
         label: widget.strings.externalPreviewContentBlocked,
@@ -158,10 +159,3 @@ class _MarkdownPreviewState extends State<_MarkdownPreview> {
     );
   }
 }
-
-final List<MarkdownComponent> _safeMarkdownInlineComponents =
-    List<MarkdownComponent>.unmodifiable(
-      MarkdownComponent.inlineComponents.where(
-        (component) => component is! ATagMd,
-      ),
-    );

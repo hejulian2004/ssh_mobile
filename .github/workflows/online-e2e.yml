@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: '3.47.0'
+  FLUTTER_VERSION: '3.50.3'
   GO_VERSION: '1.27.4'
   RUST_TOOLCHAIN: '1.97.1'
 
@@ -45,7 +45,7 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - name: Install workspace dependencies
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Install native Dart package dependencies
         working-directory: packages/infrastructure/ssh_mobile_network_native
         run: flutter pub get

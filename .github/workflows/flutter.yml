@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: '3.47.0'
+  FLUTTER_VERSION: '3.50.3'
   NODE_VERSION: '24.19.0'
   GO_VERSION: '1.27.4'
   PROTOC_VERSION: '27.1'
@@ -371,7 +371,7 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - name: Install workspace dependencies
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Install front dependencies
         working-directory: front
         run: npm ci
@@ -508,7 +508,7 @@ jobs:
       - name: Restore native build artifacts
         uses: ./.github/actions/restore-native-linux
       - name: Install workspace dependencies
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Install native Dart package dependencies
         working-directory: packages/infrastructure/ssh_mobile_network_native
         run: flutter pub get
@@ -559,7 +559,7 @@ jobs:
       - name: Restore native build artifacts
         uses: ./.github/actions/restore-native-linux
       - name: Install workspace dependencies
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Install native Dart package dependencies
         working-directory: packages/infrastructure/ssh_mobile_network_native
         run: flutter pub get
@@ -718,7 +718,7 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - name: Install workspace dependencies
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Install native Dart package dependencies
         working-directory: packages/infrastructure/ssh_mobile_network_native
         run: flutter pub get
@@ -775,7 +775,7 @@ jobs:
       - name: Restore native build artifacts
         uses: ./.github/actions/restore-native-linux
       - name: Install workspace dependencies
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Install native Dart package dependencies
         working-directory: packages/infrastructure/ssh_mobile_network_native
         run: flutter pub get
@@ -809,7 +809,7 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - name: Install workspace dependencies
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Check agent documentation
         if: matrix.shard_index == 0
         run: dart run tool/check_agent_docs.dart
@@ -822,6 +822,9 @@ jobs:
       - name: Test CI workflow contract
         if: matrix.shard_index == 0
         run: dart run test/tool/ci_workflow_test.dart
+      - name: Verify Android toolchain version pins
+        if: matrix.shard_index == 0
+        run: dart run test/tool/android_toolchain_versions_test.dart
       - name: Test CI production configuration
         if: matrix.shard_index == 0
         run: dart run test/tool/ci_production_config_test.dart
@@ -871,7 +874,7 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - name: Install workspace dependencies
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Format core packages
         run: |
           case '${{ matrix.shard_index }}' in
@@ -940,7 +943,7 @@ jobs:
       - name: Restore native build artifacts
         uses: ./.github/actions/restore-native-linux
       - name: Install workspace dependencies
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Format feature packages
         run: dart run melos run format --scope="$FEATURE_PACKAGE"
       - name: Analyze feature packages
@@ -968,7 +971,7 @@ jobs:
           cache: true
       - name: Install dependencies
         working-directory: .
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Install native Dart package dependencies
         working-directory: packages/infrastructure/ssh_mobile_network_native
         run: flutter pub get
@@ -1023,7 +1026,7 @@ jobs:
         uses: ./.github/actions/restore-native-linux
       - name: Install dependencies
         working-directory: .
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Install native Dart package dependencies
         working-directory: packages/infrastructure/ssh_mobile_network_native
         run: flutter pub get
@@ -1231,7 +1234,7 @@ jobs:
         uses: ./.github/actions/restore-native-linux
       - name: Install dependencies
         working-directory: .
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Install native Dart package dependencies
         working-directory: packages/infrastructure/ssh_mobile_network_native
         run: flutter pub get
@@ -1365,7 +1368,7 @@ jobs:
           rustup target list --installed
       - name: Install dependencies
         working-directory: .
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Install native Dart package dependencies
         working-directory: packages/infrastructure/ssh_mobile_network_native
         run: flutter pub get
@@ -1454,7 +1457,7 @@ jobs:
         run: flutter config --enable-windows-desktop
       - name: Install dependencies
         working-directory: .
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Install Full App dependencies
         working-directory: apps/ssh_mobile_full
         run: flutter pub get
@@ -1495,7 +1498,7 @@ jobs:
         run: flutter config --enable-macos-desktop
       - name: Install dependencies
         working-directory: .
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Install Full App dependencies
         working-directory: apps/ssh_mobile_full
         run: flutter pub get
@@ -1531,7 +1534,7 @@ jobs:
           rustup target list --installed
       - name: Install dependencies
         working-directory: .
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Install Full App dependencies
         run: flutter pub get
       - name: Update CocoaPods specs

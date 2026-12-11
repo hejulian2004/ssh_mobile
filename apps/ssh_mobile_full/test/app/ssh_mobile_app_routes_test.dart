@@ -18,7 +18,7 @@ import 'package:feature_system_admin/feature_system_admin.dart'
     as feature_system_admin;
 import 'package:feature_terminal/feature_terminal.dart' as feature_terminal;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:ssh_mobile/app/app_runtime.dart';

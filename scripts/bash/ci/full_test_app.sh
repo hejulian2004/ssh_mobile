@@ -206,7 +206,7 @@ job_android() {
   need flutter || return "$SKIP_STATUS"
   local android_sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
   if [[ -n "$android_sdk" && ! -d "$android_sdk/platforms/android-36" ]]; then
-    echo "ENVIRONMENT GAP: Flutter 3.47.0 requires $android_sdk/platforms/android-36; install platforms;android-36."
+    echo "ENVIRONMENT GAP: Android builds require $android_sdk/platforms/android-36; install platforms;android-36."
     return "$SKIP_STATUS"
   fi
   step 'Build Android debug APK' run_in apps/ssh_mobile_full flutter build apk --debug --no-pub

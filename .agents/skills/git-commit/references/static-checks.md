@@ -1,4 +1,4 @@
-> Last updated: 2026-12-07
+> Last updated: 2026-12-11
 
 # Static checks
 
@@ -25,6 +25,19 @@ flutter analyze
 
 Format passes when it exits 0 with no changed files. Analyze passes when it
 exits 0 and reports no issues. Infos count.
+
+## Dart fix dry run
+
+Before staging a commit that includes Dart code, run the following from each
+owning package directory.
+
+```bash
+dart fix --dry-run
+```
+
+Require the command to exit successfully. Review suggested fixes that affect
+the files being committed and report any that remain. Apply changes only
+within the requested scope.
 
 ## Complexity
 

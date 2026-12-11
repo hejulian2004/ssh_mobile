@@ -9,6 +9,7 @@ environment:
 resolution: workspace
 
 dependencies:
+  material_ui: ^1.0.0
   app_core:
     path: ../../core/app_core
   app_ui:
@@ -18,7 +19,7 @@ dependencies:
   flutter:
     sdk: flutter
   provider: ^6.1.5+1
-  shadcn_ui: ^0.56.1
+  shadcn_ui: ^0.61.2
   uuid: ^4.6.0
 
 dev_dependencies:

@@ -1,5 +1,5 @@
 import 'package:feature_screen_share/feature_screen_share.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:realtime_media/realtime_media.dart';
 import 'package:app_ui/app_ui.dart';
 import 'realtime_media_feature_adapters.dart';

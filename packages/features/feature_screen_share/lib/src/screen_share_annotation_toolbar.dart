@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'screen_share_annotation_codec.dart';
 import 'screen_share_annotation_session.dart';

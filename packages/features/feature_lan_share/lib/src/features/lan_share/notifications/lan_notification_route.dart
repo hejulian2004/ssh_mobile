@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../lan_share_feature_scope.dart';
 import '../views/lan_chat_screen.dart';

@@ -3,7 +3,7 @@
 // 这里锁两件事：关掉开关时旧绘制一根线都不许变；打开开关时整屏落到新容器上
 // 且内容不丢。
 import 'package:app_ui/app_ui.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:feature_mcp/feature_mcp.dart';

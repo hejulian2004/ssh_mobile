@@ -1,6 +1,6 @@
 import 'package:feature_developer/feature_developer.dart';
 import 'package:feature_developer/src/presentation/developer_telemetry_card.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class TelemetryFakeDiagnostics extends ChangeNotifier

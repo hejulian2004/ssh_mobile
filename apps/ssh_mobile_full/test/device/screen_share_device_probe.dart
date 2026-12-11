@@ -7,7 +7,7 @@ import 'dart:ui' as ui;
 import 'screen_share_probe_backend.dart';
 
 import 'package:cryptography/cryptography.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:network_sdk/network_sdk.dart';
 import 'package:network_transport/network_transport.dart';

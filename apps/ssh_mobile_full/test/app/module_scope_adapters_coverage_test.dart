@@ -6,7 +6,7 @@ import 'package:feature_monitoring/feature_monitoring.dart' as monitoring;
 import 'package:feature_sftp/feature_sftp.dart' as feature_sftp;
 import 'package:feature_system_admin/feature_system_admin.dart' as admin;
 import 'package:feature_terminal/feature_terminal.dart' as feature_terminal;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:app_ui/app_ui.dart';

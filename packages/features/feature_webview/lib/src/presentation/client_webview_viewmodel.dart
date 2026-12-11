@@ -4,7 +4,7 @@
 // 由 AppRuntime 注入，语言由 Feature Port 提供，避免页面直接创建全局资源。
 
 import 'package:app_core/app_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../domain/webview_ports.dart';
 import '../services/client_webview_service.dart';

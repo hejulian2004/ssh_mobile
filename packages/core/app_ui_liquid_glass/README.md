@@ -1,4 +1,4 @@
-最新更新时间：2026-11-27
+最新更新时间：2026-12-11
 
 # app_ui_liquid_glass
 
@@ -158,6 +158,7 @@ overlay 材质自动回到近实色 —— 没有模糊的透明玻璃等于不�
 ## 依赖
 
 - `flutter`
+- `material_ui`（Flutter 官方 Material 组件）
 - `app_ui`（同 workspace 路径依赖，仅使用其公共导出）
 
 不依赖任何 Feature、`ssh_core`、网络 SDK、App Service 或第三方玻璃库。

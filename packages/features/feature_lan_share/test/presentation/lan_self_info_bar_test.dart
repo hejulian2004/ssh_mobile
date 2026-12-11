@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:feature_lan_share/feature_lan_share.dart';
 import 'package:feature_lan_share/src/features/lan_share/views/widgets/lan_share_self_info.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app_ui/app_ui.dart';
 

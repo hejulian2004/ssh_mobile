@@ -8,7 +8,7 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:app_ui/app_ui.dart';
 import 'package:feature_terminal/feature_terminal.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'terminal_app_runtime.dart';
 

@@ -5,7 +5,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:connection_core/connection_core.dart';
 import 'package:provider/provider.dart';
 import 'package:ssh_core/ssh_core.dart';

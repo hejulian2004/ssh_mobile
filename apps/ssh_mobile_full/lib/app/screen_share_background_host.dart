@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'navigation/app_route_contributions.dart';
 import 'screen_share_sessions.dart';
 

@@ -3,7 +3,7 @@
 // Scope 将 Module 自有 Service 和 App Port 注入页面，并创建只属于当前路由
 // 的 ViewModel；页面退出时只释放 ViewModel，不关闭 App Scope 的 Module。
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../application/rag_module.dart';

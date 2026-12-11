@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 import 'package:feature_lan_share/feature_lan_share.dart';
 import 'package:feature_lan_share/src/features/lan_share/views/widgets/lan_peer_device_card.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:app_ui/app_ui.dart';

@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:app_ui/app_ui.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:feature_mcp/feature_mcp.dart';

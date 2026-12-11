@@ -3,7 +3,7 @@ library;
 
 import 'package:connection_core/connection_core.dart';
 import 'package:feature_connection/feature_connection.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 

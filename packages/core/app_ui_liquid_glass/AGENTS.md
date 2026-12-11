@@ -1,4 +1,4 @@
-最新更新时间：2026-12-03
+最新更新时间：2026-12-11
 
 # app_ui_liquid_glass 维护约束
 
@@ -16,7 +16,8 @@
 ## 禁止依赖
 
 - 禁止依赖 Feature、`ssh_core`、`network_*`、`app_core`、App Service、数据库、
-  平台通道与任何第三方玻璃/模糊包。生产依赖只有 `flutter` 与 `app_ui`。
+  平台通道与任何第三方玻璃/模糊包。生产依赖只有 `flutter`、Flutter 官方的
+  `material_ui` 和 `app_ui`。
 - 只有 `apps/ssh_mobile_full` 可以依赖本包。Feature 包**不得**依赖本包：那会
   触发 `tool/check_module_dependencies.dart` 的 `businessDomainForwardDependencies`
   注册要求，并把皮肤耦合进业务域。Feature 想「变玻璃」只能继续用 app_ui 组件，

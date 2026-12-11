@@ -44,8 +44,9 @@ if ([string]::IsNullOrWhiteSpace($TempRoot)) {
   $TempRoot = Join-Path $systemDrive 'Temp\ssh-mobile'
 }
 
-$expectedFlutter = '3.47.0'
-$expectedDart = '3.13.0'
+$androidVersions = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../../../gradle/android-versions.properties') | ConvertFrom-StringData
+$expectedFlutter = $androidVersions.flutter
+$expectedDart = $androidVersions.dart
 $expectedRust = '1.97.1'
 $expectedRustToolchain = "$expectedRust-x86_64-pc-windows-msvc"
 

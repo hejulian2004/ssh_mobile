@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:android_server_widgets/android_server_widgets.dart';
 import 'package:connection_core/connection_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssh_mobile/app/monitoring_widget_navigation_host.dart';
 import 'package:ssh_mobile/app/navigation/app_route_contributions.dart';

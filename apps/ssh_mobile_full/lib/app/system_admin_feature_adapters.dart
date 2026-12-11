@@ -10,7 +10,7 @@ import 'package:app_ui/app_ui.dart';
 import 'package:connection_core/connection_core.dart' as connection_core;
 import 'package:feature_monitoring/feature_monitoring.dart' as monitoring;
 import 'package:feature_system_admin/feature_system_admin.dart' as admin;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:ssh_core/ssh_core.dart' as ssh_core;
 

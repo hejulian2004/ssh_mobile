@@ -1,7 +1,7 @@
 import 'package:connection_core/connection_core.dart' as connection_core;
 import 'package:feature_connection/feature_connection.dart'
     as feature_connection;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 

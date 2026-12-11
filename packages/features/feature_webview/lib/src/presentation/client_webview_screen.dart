@@ -1,7 +1,7 @@
 import 'package:app_ui/app_ui.dart';
 import 'package:app_core/app_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 

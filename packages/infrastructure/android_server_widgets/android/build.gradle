@@ -1,20 +1,12 @@
-group 'com.hejulian.android_server_widgets'
-version '1.0-SNAPSHOT'
-
-buildscript {
-    ext.kotlin_version = '2.3.20'
-    repositories { google(); mavenCentral() }
-    dependencies {
-        classpath 'com.android.tools.build:gradle:9.0.1'
-        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
-        classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlin_version"
-    }
+plugins {
+    id 'com.android.library'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+    id 'jacoco'
 }
 
-apply plugin: 'com.android.library'
-apply plugin: 'kotlin-android'
-apply plugin: 'org.jetbrains.kotlin.plugin.compose'
-apply plugin: 'jacoco'
+group 'com.hejulian.android_server_widgets'
+version '1.0-SNAPSHOT'
 
 android {
     namespace 'com.hejulian.android_server_widgets'

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 在横向空间不足时提供可选文本和横向滚动查看能力。
 class OverflowScrollText extends StatefulWidget {

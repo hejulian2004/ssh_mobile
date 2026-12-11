@@ -1,6 +1,6 @@
 // 高风险操作的精确文本确认对话框。
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'confirm_dialog_copy.dart';

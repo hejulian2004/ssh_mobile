@@ -2,7 +2,7 @@
 // Public named parameters intentionally initialize private ViewModel fields.
 
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../services/app_log_service.dart';
 import '../../../services/app_settings.dart';

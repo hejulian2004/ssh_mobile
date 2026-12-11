@@ -1,4 +1,4 @@
-> Last updated: 2026-12-07
+> Last updated: 2026-12-11
 
 # Validation Matrix
 
@@ -12,8 +12,9 @@ shared boundary. Run only commands actually available on the host.
   `scripts/powershell/**/*.ps1` in PowerShell 7. Never cross-launch toolchains.
 - Keep OS-specific PATH, `PUB_CACHE`, `.dart_tool`, Cargo/Rustup caches, build
   artifacts, and temporary directories separate. Windows coverage clears WSL
-  `TMPDIR` and uses native TEMP/TMP. Windows pins are Flutter 3.47.0/Dart 3.13.0
-  and Rust 1.97.1 MSVC; configure with
+  `TMPDIR` and uses native TEMP/TMP. Use the
+  [Flutter and Dart pins](../../../../gradle/android-versions.properties) and
+  Rust 1.97.1 MSVC; configure with
   [`configure_windows_toolchain.ps1`](../../../../scripts/powershell/platform/configure_windows_toolchain.ps1)
   and an explicit `-FlutterRoot` (only `-PersistUserPath` changes user PATH).
 - `INSTALL_FAILED_USER_RESTRICTED` after a successful Android build means device

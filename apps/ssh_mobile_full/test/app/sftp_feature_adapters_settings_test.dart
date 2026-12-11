@@ -1,6 +1,6 @@
 import 'package:connection_core/connection_core.dart';
 import 'package:feature_sftp/feature_sftp.dart' as feature_sftp;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:ssh_core/ssh_core.dart' as ssh_core;

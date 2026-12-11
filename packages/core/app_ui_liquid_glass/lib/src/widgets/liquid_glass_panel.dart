@@ -1,7 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:app_ui/app_ui.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../liquid_glass_spec.dart';
 import '../liquid_glass_theme.dart';

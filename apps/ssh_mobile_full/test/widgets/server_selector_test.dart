@@ -1,5 +1,5 @@
 import 'package:connection_core/connection_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssh_mobile/widgets/server_selector.dart';
 

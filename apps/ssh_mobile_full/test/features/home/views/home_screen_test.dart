@@ -7,7 +7,7 @@ import 'package:feature_ai/feature_ai.dart' as feature_ai;
 import 'package:feature_connection/feature_connection.dart'
     as feature_connection;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 // `AndroidOptions`/`WindowsOptions`/`LinuxOptions`/`WebOptions` 在
 // flutter_secure_storage 与 file_picker 里重名；本测试只用前者的 mock 存储，

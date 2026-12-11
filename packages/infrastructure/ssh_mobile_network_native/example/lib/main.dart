@@ -1,7 +1,7 @@
 /// 演示 v1 原生网络 package 的 ABI 冒烟检查。
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssh_mobile_network_native/ssh_mobile_network_native.dart';
 
 /// 启动原生网络 package 示例应用。

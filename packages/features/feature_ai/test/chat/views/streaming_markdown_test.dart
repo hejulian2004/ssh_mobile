@@ -2,7 +2,7 @@ import 'package:app_core/app_core.dart';
 import 'package:feature_ai/ai_chat.dart' show MessageBubble;
 import 'package:feature_ai/feature_ai.dart';
 import 'package:feature_playbook/feature_playbook.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:provider/provider.dart';
