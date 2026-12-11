@@ -6,7 +6,7 @@ import 'dart:async';
 
 import 'package:feature_connection/feature_connection.dart';
 import 'package:feature_terminal/feature_terminal.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'ssh_app_runtime.dart';

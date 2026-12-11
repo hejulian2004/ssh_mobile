@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:provider/provider.dart';
@@ -676,9 +676,10 @@ class _LanMarkdownPreview extends StatelessWidget {
       child: SelectionArea(
         child: GptMarkdown(
           text,
+          html: false,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.5),
           textDirection: Directionality.of(context),
-          inlineComponents: _safeMarkdownInlineComponents,
+          inlineLinkBuilder: (link) => TextSpan(text: link.label),
           imageBuilder: (context, imageUrl, width, height) {
             return Semantics(
               label: strings.externalPreviewContentBlocked,
@@ -696,13 +697,6 @@ class _LanMarkdownPreview extends StatelessWidget {
     );
   }
 }
-
-final List<MarkdownComponent> _safeMarkdownInlineComponents =
-    List<MarkdownComponent>.unmodifiable(
-      MarkdownComponent.inlineComponents.where(
-        (component) => component is! ATagMd,
-      ),
-    );
 
 class _LanImagePreview extends StatelessWidget {
   const _LanImagePreview({

@@ -279,14 +279,14 @@ scope_args() {
 }
 
 prepare_workspace_shard_flutter_config() {
-  # App 分片同款做法：每个 shard 用独立的 Flutter config 与 build 目录，
-  # 并行调度时不与其它 shard 争用 flutter config 写入或 build/ 产物；
-  # 默认串行调度下也只是无害的一层额外隔离。
+  # Flutter 3.50 loads test assets from build/unit_test_assets even when a
+  # custom build directory is set. The shard config stays isolated and each
+  # package writes its own build directory.
   local tag="$1"
   local config_root="$LOG_DIR/flutter-config-$tag"
   mkdir -p "$config_root"
   XDG_CONFIG_HOME="$config_root" env "${FLUTTER_LOCAL_TEST_ENV[@]}" \
-    flutter config --build-dir "build/ci-ws-$tag" >/dev/null
+    flutter config --build-dir build >/dev/null
   export XDG_CONFIG_HOME="$config_root"
 }
 

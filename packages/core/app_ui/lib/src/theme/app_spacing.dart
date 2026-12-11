@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 统一的 Spacing Token 契约，消除魔法数字与布局漂移。
 @immutable

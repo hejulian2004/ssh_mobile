@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// iOS 的**连续曲率**（continuous corners，俗称 squircle）边框。
 ///

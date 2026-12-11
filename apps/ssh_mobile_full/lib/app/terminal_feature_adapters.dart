@@ -8,7 +8,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:feature_terminal/feature_terminal.dart' as feature_terminal;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:ssh_core/ssh_core.dart';
 

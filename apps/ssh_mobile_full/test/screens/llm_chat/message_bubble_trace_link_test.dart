@@ -1,6 +1,6 @@
 import 'package:feature_playbook/feature_playbook.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app_core/app_core.dart' as app_core;
 import 'package:feature_playbook/feature_playbook.dart' as feature_playbook;

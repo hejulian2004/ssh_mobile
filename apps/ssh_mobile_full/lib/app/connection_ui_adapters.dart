@@ -2,7 +2,7 @@
 
 import 'package:connection_core/connection_core.dart' as connection_core;
 import 'package:feature_connection/feature_connection.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/services/ssh_host_key_policy.dart';
 import '../services/app_log_service.dart';

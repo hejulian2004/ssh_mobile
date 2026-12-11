@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:android_server_widgets/android_server_widgets.dart';
 import 'package:connection_core/connection_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'navigation/app_route_contributions.dart';
 

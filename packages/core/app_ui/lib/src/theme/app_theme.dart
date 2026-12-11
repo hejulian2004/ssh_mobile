@@ -3,8 +3,8 @@
 // 本文件保留 AppTheme 的稳定公共 API；主题构建仍由应用统一选择，
 // app_ui 不保存运行时状态，也不创建任何外部资源。
 // ignore: unnecessary_import
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:animations/animations.dart';
 
 part 'app_surface_style.dart';

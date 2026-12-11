@@ -3,7 +3,7 @@
 // Module 和所有 App/Capability Port 由 App Shell 注入；本 Scope 只创建
 // Route ViewModel，并在离开页面时解除它对 Service/Connection 的监听。
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../application/system_admin_module.dart';

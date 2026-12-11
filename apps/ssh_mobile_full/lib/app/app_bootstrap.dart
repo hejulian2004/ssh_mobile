@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../utils/startup_instrumentation.dart';
 import '../services/telemetry/app_crash_telemetry_bridge.dart';

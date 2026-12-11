@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:feature_connection/feature_connection.dart';
 import 'package:feature_monitoring/feature_monitoring.dart' as monitoring;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:network_sdk/network_sdk.dart';
 import 'package:provider/provider.dart';

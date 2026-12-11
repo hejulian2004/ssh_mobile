@@ -1,5 +1,5 @@
 import 'package:ai_agent_core/ai_agent_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Minimal single-button toggle allowing the user to switch between local and
 /// cloud Agent execution.

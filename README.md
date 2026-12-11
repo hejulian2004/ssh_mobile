@@ -1,4 +1,4 @@
-> Last updated: 2026-12-10
+> Last updated: 2026-12-11
 
 <p align="center">
   <img src="apps/ssh_mobile_full/assets/app_icon_1024.png" alt="SSH Mobile icon" width="112" />
@@ -32,15 +32,15 @@ For long-running shell sessions, use tmux on the remote server so work can conti
 
 ## Run locally
 
-Install the Flutter and Rust versions pinned in the [CI workflow](.github/workflows/flutter.yml) and [Rust toolchain file](native/network_core/rust-toolchain.toml), along with the target platform's build tools.
+Install the versions pinned in the [Flutter and Android toolchain file](gradle/android-versions.properties) and [Rust toolchain file](native/network_core/rust-toolchain.toml), along with the target platform's build tools.
 
 ```bash
 git clone https://github.com/hejulian2004/ssh_mobile.git
 cd ssh_mobile
-dart pub get
+dart pub get --enforce-lockfile
 cd apps/ssh_mobile_full
 flutter devices
-flutter run -d <device-id>
+flutter run --no-pub -d <device-id>
 ```
 
 Add a server profile in the app to use SSH, SFTP, or monitoring. Configure a model provider to use AI features.
@@ -48,6 +48,7 @@ Add a server profile in the app to use SSH, SFTP, or monitoring. Configure a mod
 ## Documentation
 
 - [Full App](apps/ssh_mobile_full/README.md) and [build scripts](scripts/README.md)
+- [Android toolchain and plugin versions](docs/ANDROID_TOOLCHAIN_VERSIONS.md)
 - [Relay deployment](relay/README.md) and [admin console](front/README.md)
 - [Module architecture](docs/architecture/MODULE_DEPENDENCY.md) and [screen sharing](docs/architecture/WEBRTC_SCREEN_SHARING_ARCHITECTURE.md)
 - [Coverage policy](docs/COVERAGE_POLICY.md) and [release checklist](docs/RELEASE_CHECKLIST.md)

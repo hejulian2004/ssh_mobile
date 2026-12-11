@@ -10,6 +10,7 @@ environment:
 resolution: workspace
 
 dependencies:
+  material_ui: ^1.0.0
   app_diagnostics:
     path: ../../packages/infrastructure/app_diagnostics
   flutter:

@@ -8,7 +8,7 @@
 import 'package:feature_developer/feature_developer.dart' as feature_developer;
 import 'package:feature_lan_share/feature_lan_share.dart' as feature_lan_share;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssh_mobile/app/app_runtime.dart';
 import 'package:ssh_mobile/app/lan_system_notification_host.dart';

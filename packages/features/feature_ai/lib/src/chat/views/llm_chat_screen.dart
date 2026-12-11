@@ -7,8 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:feature_playbook/feature_playbook.dart';
 import 'package:app_core/app_core.dart' as app_core;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 

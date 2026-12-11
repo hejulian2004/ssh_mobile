@@ -1,7 +1,7 @@
 import 'package:connection_core/connection_core.dart';
 import 'package:network_transport/network_transport.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show GlobalKey, NavigatorState;
+import 'package:material_ui/material_ui.dart' show GlobalKey, NavigatorState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssh_mobile/app/screen_share_outgoing_adapter.dart';
 import 'package:ssh_mobile/services/app_log_service.dart';

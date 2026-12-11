@@ -4,7 +4,7 @@ import 'package:feature_lan_share/src/domain/lan_page_outcome.dart';
 import 'package:feature_lan_share/src/domain/lan_share_ports.dart';
 import 'package:feature_lan_share/src/features/lan_share/notifications/lan_system_notification.dart';
 import 'package:feature_lan_share/src/features/lan_share/views/network_incoming_transfer_host.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 

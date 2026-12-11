@@ -1,6 +1,6 @@
 import 'package:ai_agent_core/ai_agent_core.dart';
 import 'package:feature_ai/ai_chat.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

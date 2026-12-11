@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:feature_ai/ai_chat.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
@@ -53,7 +53,9 @@ void main() {
     final button = find.byKey(const ValueKey('chat-jump-to-bottom'));
     expect(button, findsOneWidget);
     expect(tester.getSize(button), const Size.square(48));
-    expect(find.byTooltip('Jump to latest message'), findsOneWidget);
+    final tooltip = find.ancestor(of: button, matching: find.byType(Tooltip));
+    expect(tooltip, findsOneWidget);
+    expect(tester.widget<Tooltip>(tooltip).message, 'Jump to latest message');
     expect(
       tester.getSemantics(button),
       matchesSemantics(

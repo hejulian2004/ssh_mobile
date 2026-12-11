@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:feature_sftp/feature_sftp.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:provider/provider.dart';
@@ -145,16 +145,11 @@ final sample = '[fenced](https://code.example/fenced)';
     expect(find.byKey(const ValueKey('sftp-viewer-markdown')), findsOneWidget);
     expect(find.byIcon(Icons.image_not_supported_outlined), findsOneWidget);
     expect(find.byType(Image), findsNothing);
-    expect(find.textContaining('Runbook'), findsWidgets);
+    expect(find.textContaining('Runbook', findRichText: true), findsWidgets);
     final markdownWidget = tester.widget<GptMarkdown>(find.byType(GptMarkdown));
     expect(markdownWidget.data, markdown);
-    expect(markdownWidget.inlineComponents, isNotNull);
-    expect(
-      markdownWidget.inlineComponents!.map(
-        (component) => component.runtimeType.toString(),
-      ),
-      isNot(contains('ATagMd')),
-    );
+    expect(markdownWidget.html, isFalse);
+    expect(markdownWidget.onLinkTap, isNull);
     expect(
       find.byWidgetPredicate(
         (widget) => widget.runtimeType.toString() == 'LinkButton',

@@ -2,7 +2,7 @@
 //
 // 未知主机默认拒绝。对话框只展示非敏感指纹，不接收或回显密码。
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssh_core/ssh_core.dart';
 
 /// 没有页面绑定时保持失败关闭的 Host Key 提示入口。

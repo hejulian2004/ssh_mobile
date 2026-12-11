@@ -2,7 +2,7 @@
 //
 // 组件只接收 Connection 公共模型和回调，不读取 Storage 或创建连接。
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:connection_core/connection_core.dart';
 import 'package:app_ui/app_ui.dart';
 

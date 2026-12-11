@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:provider/provider.dart';
@@ -246,13 +246,8 @@ void main() {
       final markdownWidget = tester.widget<GptMarkdown>(
         find.byType(GptMarkdown),
       );
-      expect(markdownWidget.inlineComponents, isNotNull);
-      expect(
-        markdownWidget.inlineComponents!.map(
-          (component) => component.runtimeType.toString(),
-        ),
-        isNot(contains('ATagMd')),
-      );
+      expect(markdownWidget.html, isFalse);
+      expect(markdownWidget.onLinkTap, isNull);
       expect(
         find.byWidgetPredicate(
           (widget) => widget.runtimeType.toString() == 'LinkButton',

@@ -6,7 +6,7 @@
 // 不改这张屏上任何构件的存在性与数量。
 import 'package:app_ui/app_ui.dart';
 import 'package:feature_lan_share/feature_lan_share.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 

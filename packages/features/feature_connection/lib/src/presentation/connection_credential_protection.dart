@@ -1,5 +1,5 @@
 import 'package:connection_core/connection_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../application/connection_credential_editor.dart';
 import 'connection_protection_strings.dart';

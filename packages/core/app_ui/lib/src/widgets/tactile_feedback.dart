@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 为跨 Feature 的可点击内容提供统一的按压缩放反馈。
 class TactileFeedback extends StatefulWidget {

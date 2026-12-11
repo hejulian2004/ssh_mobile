@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:feature_lan_share/feature_lan_share.dart';
 import 'package:feature_lan_share/src/features/lan_share/views/widgets/lan_outgoing_file_status.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

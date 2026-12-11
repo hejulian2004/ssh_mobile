@@ -34,7 +34,11 @@ class _AssistantMarkdownBodyState extends State<_AssistantMarkdownBody> {
           ? '\n\n*📋 Operational plan steps generated below. Please select a target server first, then execute step-by-step:*'
           : '\n\n*📋 规划的运维步骤已在下方可视化生成，请先选择目标服务器后点击运行：*',
     );
-    return GptMarkdown(display.isEmpty ? '...' : display, style: style);
+    return GptMarkdown(
+      display.isEmpty ? '...' : display,
+      style: style,
+      html: false,
+    );
   }
 
   Widget _body(BuildContext context, String value, {required bool streaming}) {

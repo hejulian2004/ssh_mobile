@@ -1,4 +1,4 @@
-最新更新时间：2026-12-02
+最新更新时间：2026-12-11
 
 # app_ui
 
@@ -84,7 +84,7 @@
 - 职责：提供共享主题、Design System 令牌、响应式指标和无业务状态的公共 Workspace Widget。
 - 不负责：Feature 页面、业务模型、数据库、SSH、网络或 App Service。
 - Public API：`package:app_ui/app_ui.dart`；外部不得引用 `lib/src/`。
-- 依赖：Flutter、`animations` 和 `shadcn_ui`。
+- 依赖：Flutter、`material_ui`、`cupertino_ui`、`animations` 和 `shadcn_ui`。
 - 数据库：不拥有数据库。
 - 生命周期与资源 Owner：Widget State 拥有自身 Controller/AnimationController，
   并在 `dispose()` 中释放；Package 不持有后台资源。

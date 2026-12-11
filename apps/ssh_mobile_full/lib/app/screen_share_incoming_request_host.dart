@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:feature_lan_share/feature_lan_share.dart' as lan;
 import 'package:feature_screen_share/feature_screen_share.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:network_sdk/network_sdk.dart';
 import 'package:realtime_media/realtime_media.dart';
 

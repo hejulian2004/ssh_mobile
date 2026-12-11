@@ -10,6 +10,7 @@ environment:
 resolution: workspace
 
 dependencies:
+  material_ui: ^1.0.0
   app_diagnostics:
     path: ../../packages/infrastructure/app_diagnostics
   flutter:
@@ -26,7 +27,7 @@ dependencies:
   feature_terminal:
     path: ../../packages/features/feature_terminal
   provider: ^6.1.5+1
-  shadcn_ui: ^0.56.1
+  shadcn_ui: ^0.61.2
   ssh_core:
     path: ../../packages/infrastructure/ssh_core
 

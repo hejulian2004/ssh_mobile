@@ -8,6 +8,7 @@ environment:
   flutter: '>=3.44.0'
 
 dependencies:
+  material_ui: ^1.0.0
   flutter:
     sdk: flutter
   ai_agent_core:
@@ -26,7 +27,7 @@ dependencies:
   drift_flutter: ^0.3.1
   file_picker: ^13.4.1
   flutter_animate: ^4.5.2
-  gpt_markdown: ^1.1.8
+  gpt_markdown: ^1.4.1
   http: ^1.6.0
   provider: ^6.1.5+1
   uuid: ^4.6.0

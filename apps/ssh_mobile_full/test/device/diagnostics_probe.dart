@@ -1,6 +1,6 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_diagnostics/app_diagnostics.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssh_mobile_network_native/ssh_mobile_network_native.dart';
 
 // Device-only public fixture: no business databases, secure storage or network.

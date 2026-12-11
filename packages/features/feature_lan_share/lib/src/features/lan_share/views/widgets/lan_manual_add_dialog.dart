@@ -1,6 +1,6 @@
 // LAN Control Protocol V2 手动连接目标设备对话框。
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 手动添加对话框的说明文案。
 final class LanManualAddCopy {

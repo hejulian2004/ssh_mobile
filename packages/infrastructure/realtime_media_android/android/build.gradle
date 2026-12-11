@@ -1,20 +1,10 @@
-group 'com.hejulian.realtime_media_android'
-version '1.0-SNAPSHOT'
-
-buildscript {
-    ext.kotlin_version = '2.3.20'
-    repositories {
-        google()
-        mavenCentral()
-    }
-    dependencies {
-        classpath "com.android.tools.build:gradle:9.0.1"
-        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
-    }
+plugins {
+    id 'com.android.library'
+    id 'org.jetbrains.kotlin.android'
 }
 
-apply plugin: 'com.android.library'
-apply plugin: 'kotlin-android'
+group 'com.hejulian.realtime_media_android'
+version '1.0-SNAPSHOT'
 
 android {
     namespace 'com.hejulian.realtime_media_android'

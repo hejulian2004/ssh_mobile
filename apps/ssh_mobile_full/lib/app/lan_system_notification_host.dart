@@ -1,6 +1,6 @@
 import 'package:app_notifications/app_notifications.dart';
 import 'package:feature_lan_share/feature_lan_share.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 /// Connects LAN events to the full app's system notification center.

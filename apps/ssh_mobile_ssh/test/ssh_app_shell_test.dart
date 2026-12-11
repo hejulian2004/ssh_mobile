@@ -6,7 +6,7 @@ import 'package:connection_core/connection_core.dart';
 import 'package:drift/native.dart';
 import 'package:feature_connection/feature_connection.dart';
 import 'package:feature_terminal/feature_terminal.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssh_core/ssh_core.dart';
 import 'package:ssh_mobile_ssh/app/ssh_app.dart';

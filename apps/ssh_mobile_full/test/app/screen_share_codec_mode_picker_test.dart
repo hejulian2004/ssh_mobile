@@ -1,5 +1,5 @@
 import 'package:feature_screen_share/feature_screen_share.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realtime_media/realtime_media.dart';
 import 'package:ssh_mobile/app/screen_share_codec_mode_picker.dart';
