@@ -13,7 +13,7 @@ permissions:
 
 env:
   FLUTTER_VERSION: '3.50.3'
-  GO_VERSION: '1.27.4'
+  GO_VERSION: '1.27.5'
   RUST_TOOLCHAIN: '1.97.1'
 
 concurrency:

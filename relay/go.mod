@@ -2,7 +2,7 @@ module github.com/ssh-mobile/relay
 
 go 1.26.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/go-sql-driver/mysql v1.9.3
