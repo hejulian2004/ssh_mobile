@@ -36,6 +36,18 @@ class _SettingsPanel extends StatelessWidget {
         settings: settings,
       ),
       _FeatureSettingsSection(strings: strings),
+      if (!kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.iOS ||
+              defaultTargetPlatform == TargetPlatform.macOS))
+        ListTile(
+          leading: const Icon(Icons.folder_outlined),
+          title: Text(AppleDocumentsPage.title(strings)),
+          onTap: () => Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => AppleDocumentsPage(strings: strings),
+            ),
+          ),
+        ),
       _BackupSettingsSection(
         strings: strings,
         onExport: onExport,

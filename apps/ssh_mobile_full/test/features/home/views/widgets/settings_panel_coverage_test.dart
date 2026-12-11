@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -112,6 +113,35 @@ void main() {
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('Appearance'), findsOneWidget);
   }
+
+  testWidgets('Apple settings open the independent Files page', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await pumpHome(tester);
+    await openSettings(tester);
+    final files = find.widgetWithText(ListTile, 'Files');
+    await tester.scrollUntilVisible(
+      files,
+      220,
+      scrollable: find
+          .ancestor(
+            of: find.text('Appearance'),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(files);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Open file…'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
 
   testWidgets(
     'settings panel drives appearance, security, backup, and developer state',

@@ -1,4 +1,4 @@
-最新更新时间：2026-10-29
+最新更新时间：2026-12-11
 
 # ssh_mobile_full 维护约束
 
@@ -32,6 +32,13 @@
   owned resources on Activity teardown, settle accepted channel calls, and
   discard late cache results. A failed or aborted write never reports success.
   Do not log document URIs, names, bytes, local paths, or provider exceptions.
+- Apple document pick, preview, and save use the `ssh_mobile/apple_documents`
+  channel (`AppleDocuments.swift` and `AppleDocumentStorage.swift`) owned by the
+  Full App Shell (`AppleDocumentsPage`). Native code issues opaque document IDs,
+  coordinates reads into an app-private temporary directory in bounded chunks,
+  rejects invalid filenames and non-regular files, releases grants and staged
+  copies on replace/close/failure, and clears abandoned staging on next launch.
+  Channel errors return stable codes without paths, names, or provider details.
 - `MonitoringWidgetAdapter` is an Android-only App Scope borrower of the public
   MonitoringService and Connection directory stream. Keep its single-flight,
   coalesced writes and native writer-session/sequence protection. No new Timer,
