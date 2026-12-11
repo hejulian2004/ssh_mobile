@@ -2,10 +2,10 @@
 
 function Need([string[]]$Names){foreach($name in $Names){if(-not(Get-Command $name -ErrorAction SilentlyContinue)){Write-Host "ENVIRONMENT GAP: required command unavailable: $name";return $false}};$true}
 function Cmd([string]$Command,[string[]]$Arguments,[string]$Directory=$root,[hashtable]$Environment=@{}){Invoke-CommandChecked $Command $Arguments $Directory $Environment}
-function Initialize-ShardFlutterBuild([string]$Name) {
+function Initialize-ShardFlutterBuild([string]$Name, [string]$BuildDirectory = "build/$Name") {
   $configRoot = Join-Path $LogDir "flutter-config-$Name"
   New-Item -ItemType Directory -Path $configRoot -Force | Out-Null
-  Cmd flutter @('config','--build-dir',"build/$Name") $root @{ APPDATA = $configRoot } | Out-Null
+  Cmd flutter @('config','--build-dir',$BuildDirectory) $root @{ APPDATA = $configRoot } | Out-Null
   $env:APPDATA = $configRoot
 }
 function Script([string]$Path,[hashtable]$Parameters=@{}){

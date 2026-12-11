@@ -47,7 +47,8 @@ function CoreShardScopes([int]$Shard){if($Shard-eq0){@('android_server_widgets')
 function FeaturesShardScopes([int]$Shard){switch($Shard){0{@('feature_lan_share')}1{@('feature_connection','feature_mcp','feature_playbook','feature_webview')}2{@('feature_ai','feature_sftp','feature_system_admin','feature_screen_share')}default{@('feature_rag','feature_monitoring','feature_developer','feature_terminal')}}}
 function JobSdk([int]$Shard) {
   if (-not (Need @('dart','flutter'))) { exit $gap }
-  Initialize-ShardFlutterBuild "ci-ws-sdk-$Shard"
+  # Flutter 3.50 loads test assets from build/unit_test_assets.
+  Initialize-ShardFlutterBuild "ci-ws-sdk-$Shard" -BuildDirectory 'build'
   $scopes = SdkShardScopes $Shard
   Melos 'dart format --output=none --set-exit-if-changed lib test' $scopes
   Melos 'flutter analyze --no-fatal-infos --no-pub' $scopes
@@ -184,7 +185,7 @@ function JobProtocol{if(-not(Need @('cargo','go','python','protoc','buf','dart',
 function JobArchitecture{if(-not(Need @('dart'))){exit $gap};foreach($file in @('tool/check_agent_docs.dart','test/tool/agent_docs_check_test.dart','test/tool/ci_workflow_test.dart','test/tool/ci_production_config_test.dart','tool/check_file_sizes.dart','tool/check_telemetry_contract_generated.dart','test/tool/telemetry_contract_codegen_test.dart','tool/architecture_check.dart','tool/check_module_dependencies.dart','tool/check_resource_owners.dart','tool/compatibility_check.dart','tool/duplicate_implementation_check.dart')){Cmd dart @('run',$file)};Cmd dart @('test','test/tool/agent_logs_cli_test.dart','test/tool/agent_log_store_test.dart','test/tool/agent_log_launcher_test.dart','test/tool/android_log_collector_test.dart')}
 function JobAppStatic{if(-not(Need @('dart','flutter','git'))){exit $gap};$directory=Join-Path $root 'apps\ssh_mobile_full';Cmd dart @('run','tool/generate_app_icons.dart') $directory;Cmd git @('diff','--exit-code','--','assets','android','ios','macos','web','windows/runner/resources/app_icon.ico') $directory;Cmd dart @('format','--output=none','--set-exit-if-changed','lib','test','tool') $directory;Cmd dart @('run','build_runner','clean') $directory;Cmd dart @('run','build_runner','build') $directory;Cmd git @('diff','--exit-code','--','lib/data/database/app_database.g.dart') $directory;Assert-AppSecurityIdentifiers;Cmd flutter @('analyze','--no-fatal-infos') $directory}
 function JobCore([int]$Shard){
-  Initialize-ShardFlutterBuild "ci-ws-core-$Shard"
+  Initialize-ShardFlutterBuild "ci-ws-core-$Shard" -BuildDirectory 'build'
   $scopes=CoreShardScopes $Shard
   Melos 'dart format --output=none --set-exit-if-changed lib test' $scopes
   Melos 'flutter analyze --no-fatal-infos --no-pub' $scopes
@@ -197,7 +198,7 @@ function JobCore([int]$Shard){
   }
 }
 function JobFeatures([int]$Shard){
-  Initialize-ShardFlutterBuild "ci-ws-features-$Shard"
+  Initialize-ShardFlutterBuild "ci-ws-features-$Shard" -BuildDirectory 'build'
   $scopes=FeaturesShardScopes $Shard
   Melos 'dart format --output=none --set-exit-if-changed lib test' $scopes;Melos 'flutter analyze --no-fatal-infos --no-pub' $scopes
   $ordinaryScopes=@($scopes|Where-Object{$_-ne'feature_mcp'});Melos "flutter test --no-pub --concurrency $MelosTestConcurrency" $ordinaryScopes
