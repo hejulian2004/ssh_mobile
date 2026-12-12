@@ -127,9 +127,12 @@ final class AppCloudAgentService implements CloudAgentSession {
       keyPair: key,
     );
     final url = gatewayBaseUri.resolve('/v3/agent/ws').replace(scheme: 'wss');
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
     try {
       return await WebSocket.connect(
         url.toString(),
+        customClient: client,
         headers: {
           'Authorization': 'Bearer $token',
           'X-Device-Id': base64Url.encode(bundle.ed25519PublicKey),
@@ -142,6 +145,8 @@ final class AppCloudAgentService implements CloudAgentSession {
       );
     } on WebSocketException {
       throw StateError('Cloud connection failed');
+    } finally {
+      client.close();
     }
   }
 
