@@ -29,6 +29,54 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('opens previews and editors from a route-scoped directory', (
+    tester,
+  ) async {
+    final fixture = await _SftpScreenFixture.create();
+    addTearDown(fixture.dispose);
+    await tester.pumpWidget(fixture.host(routeScoped: true));
+    await tester.pumpAndSettle();
+
+    final file = find.byKey(
+      const ValueKey('sftp-entry-server-1:/srv/notes.md'),
+    );
+    await tester.tap(file);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+    final preview = find.byKey(const ValueKey('sftp-viewer-content'));
+    final loading = find.byKey(const ValueKey('sftp-viewer-loading'));
+    for (
+      var attempt = 0;
+      attempt < 80 && loading.evaluate().isNotEmpty;
+      attempt++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+    }
+    expect(loading, findsNothing);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(preview, findsOneWidget);
+    expect(find.byKey(const ValueKey('sftp-viewer-load-error')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('sftp-viewer-back')));
+    await tester.pumpAndSettle();
+    await tester.longPress(file);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('sftp-editor-save')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('sftp-editor-back')));
+    await tester.pumpAndSettle();
+    expect(file, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('the interface switch puts the SFTP list on one content face', (
     tester,
   ) async {
@@ -324,7 +372,18 @@ final class _SftpScreenFixture {
     );
   }
 
-  Widget host({ThemeData? theme}) => MultiProvider(
+  Widget host({ThemeData? theme, bool routeScoped = false}) {
+    const screen = Scaffold(body: SftpScreen());
+    final app = MaterialApp(
+      theme: theme,
+      // 切换界面体系必须在同一帧生效，否则断言会读到动画中间态的主题。
+      themeAnimationDuration: Duration.zero,
+      home: routeScoped ? _scope(screen) : screen,
+    );
+    return routeScoped ? app : _scope(app);
+  }
+
+  Widget _scope(Widget child) => MultiProvider(
     providers: [
       ChangeNotifierProvider<SftpViewModel>.value(value: viewModel),
       ListenableProvider<SftpSettingsPort>.value(value: settings),
@@ -334,12 +393,7 @@ final class _SftpScreenFixture {
         value: const _FakeSftpHostKeyConfirmation(),
       ),
     ],
-    child: MaterialApp(
-      theme: theme,
-      // 切换界面体系必须在同一帧生效，否则断言会读到动画中间态的主题。
-      themeAnimationDuration: Duration.zero,
-      home: const Scaffold(body: SftpScreen()),
-    ),
+    child: child,
   );
 
   Future<void> dispose() async {

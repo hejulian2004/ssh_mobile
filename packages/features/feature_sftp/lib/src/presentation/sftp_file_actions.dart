@@ -109,9 +109,16 @@ extension _SftpFilePaneActions on _FilePane {
   }
 
   Future<void> _viewFile(BuildContext context, SftpEntry entry) async {
-    await Navigator.push(
+    await _pushFilePage<void>(context, SftpFileViewerScreen(entry: entry));
+  }
+
+  Future<T?> _pushFilePage<T>(BuildContext context, Widget page) {
+    final settings = context.read<SftpSettingsPort>();
+    final sftp = context.read<SftpViewModel>();
+    final logger = context.read<SftpLoggerPort?>();
+    return Navigator.push<T>(
       context,
-      PageRouteBuilder(
+      PageRouteBuilder<T>(
         transitionDuration: const Duration(milliseconds: 300),
         reverseTransitionDuration: const Duration(milliseconds: 200),
         pageBuilder: (context, animation, secondaryAnimation) =>
@@ -119,7 +126,14 @@ extension _SftpFilePaneActions on _FilePane {
               animation: animation,
               secondaryAnimation: secondaryAnimation,
               transitionType: SharedAxisTransitionType.scaled,
-              child: SftpFileViewerScreen(entry: entry),
+              child: MultiProvider(
+                providers: [
+                  ListenableProvider<SftpSettingsPort>.value(value: settings),
+                  ChangeNotifierProvider<SftpViewModel>.value(value: sftp),
+                  Provider<SftpLoggerPort?>.value(value: logger),
+                ],
+                child: page,
+              ),
             ),
       ),
     );
@@ -292,20 +306,7 @@ extension _SftpFilePaneActions on _FilePane {
   }
 
   Future<void> _editFile(BuildContext context, SftpEntry entry) async {
-    await Navigator.push<bool>(
-      context,
-      PageRouteBuilder<bool>(
-        transitionDuration: const Duration(milliseconds: 300),
-        reverseTransitionDuration: const Duration(milliseconds: 200),
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            SharedAxisTransition(
-              animation: animation,
-              secondaryAnimation: secondaryAnimation,
-              transitionType: SharedAxisTransitionType.scaled,
-              child: SftpEditorScreen(entry: entry),
-            ),
-      ),
-    );
+    await _pushFilePage<bool>(context, SftpEditorScreen(entry: entry));
   }
 
   Future<void> _uploadSystemDocument(
