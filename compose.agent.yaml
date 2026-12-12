@@ -1,0 +1,20 @@
+# Optional overlay. Run the orchestrator on a separate, private compute node.
+services:
+  agent-gateway:
+    build:
+      context: ./relay
+      dockerfile: Dockerfile.agent-gateway
+    restart: unless-stopped
+    environment:
+      AGENT_GATEWAY_ADDR: ":8091"
+      AGENT_TOKEN_SECRET: ${AGENT_TOKEN_SECRET:?set an independent signing key}
+      AGENT_INTERNAL_TOKEN: ${AGENT_INTERNAL_TOKEN:?set the admin management token}
+      AGENT_MYSQL_DSN: ${AGENT_MYSQL_DSN:?set the dedicated agent_control DSN}
+      ORCHESTRATOR_URL: ${ORCHESTRATOR_URL:?set the private HTTPS compute node URL}
+      ORCHESTRATOR_INTERNAL_TOKEN: ${ORCHESTRATOR_INTERNAL_TOKEN:?set the compute node token}
+    networks:
+      - relay_internal
+  admin-api:
+    environment:
+      ADMIN_AGENT_GATEWAY_URL: http://agent-gateway:8091
+      AGENT_INTERNAL_TOKEN: ${AGENT_INTERNAL_TOKEN:?set the admin management token}

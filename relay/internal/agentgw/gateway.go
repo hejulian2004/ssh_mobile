@@ -80,6 +80,7 @@ func (g *Gateway) Handler() http.Handler {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
+	mux.HandleFunc("GET /v3/agent/ws", g.handleWS)
 	mux.HandleFunc("/v3/agent/auth/register", g.handleRegister)
 	mux.HandleFunc("/v3/agent/auth/login", g.handleLogin)
 	mux.HandleFunc("/v3/agent/devices/bind", g.handleBindDevice)
@@ -128,7 +129,7 @@ func (g *Gateway) handleRegister(w http.ResponseWriter, r *http.Request) {
 		CreatedAt:     g.now(),
 	}
 	if err := g.store.CreateAccount(r.Context(), acct); err != nil {
-		http.Error(w, err.Error(), http.StatusConflict)
+		http.Error(w, "account unavailable", http.StatusConflict)
 		return
 	}
 	tok, exp := IssueAccessToken(g.tokenSecret, acct.ID, g.now())
@@ -195,7 +196,7 @@ func (g *Gateway) handleBindDevice(w http.ResponseWriter, r *http.Request) {
 		BoundAt:    now,
 		LastSeenAt: now,
 	}); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "storage unavailable", http.StatusInternalServerError)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"bound": true, "device_id": req.DeviceID})
@@ -217,6 +218,7 @@ func (g *Gateway) handleEnsureSandbox(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "sandbox unavailable: "+err.Error(), http.StatusServiceUnavailable)
 		return
 	}
+	info.Endpoint = ""
 	writeJSON(w, http.StatusOK, info)
 }
 
@@ -278,20 +280,30 @@ func (g *Gateway) requireInternal(next http.HandlerFunc) http.HandlerFunc {
 func (g *Gateway) handleAdminListAccounts(w http.ResponseWriter, r *http.Request) {
 	accounts, err := g.store.ListAccounts(r.Context())
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "storage unavailable", http.StatusInternalServerError)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"accounts": accounts})
 }
 
 func (g *Gateway) handleAdminListSandboxes(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"sandboxes": g.sandboxes.List()})
+	items := g.sandboxes.List()
+	if items == nil {
+		http.Error(w, "orchestrator unavailable", 503)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sandboxes": items})
 }
 
 func (g *Gateway) handleAdminRetention(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, http.StatusOK, g.sandboxes.GetRetentionPolicy())
+		policy := g.sandboxes.GetRetentionPolicy()
+		if policy.AutoDeleteAfterDays < 0 {
+			http.Error(w, "orchestrator unavailable", 503)
+			return
+		}
+		writeJSON(w, http.StatusOK, policy)
 	case http.MethodPost:
 		var req sandbox.RetentionPolicy
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -302,13 +314,22 @@ func (g *Gateway) handleAdminRetention(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		writeJSON(w, http.StatusOK, g.sandboxes.GetRetentionPolicy())
+		policy := g.sandboxes.GetRetentionPolicy()
+		if policy.AutoDeleteAfterDays < 0 {
+			http.Error(w, "orchestrator unavailable", 503)
+			return
+		}
+		writeJSON(w, http.StatusOK, policy)
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
 }
 
 func (g *Gateway) handleAdminAccountAction(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
 	trimmed := strings.TrimPrefix(r.URL.Path, "/internal/agent/v1/accounts/")
 	parts := strings.Split(trimmed, "/")
 	if len(parts) != 2 {

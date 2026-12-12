@@ -98,6 +98,26 @@ extension _ChatGeneration on _LlmChatScreenBodyState {
     if (viewModel.sending) return;
     final targetChatId = viewModel.activeChatId;
 
+    if (viewModel.activeChat?.cloudExecution == true && targetChatId != null) {
+      if (viewModel.pendingAttachments.isNotEmpty ||
+          viewModel.activeChat!.planMode ||
+          approvedPlanRef != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(strings.cloudTextOnly)));
+        return;
+      }
+      final signedIn = await viewModel.cloudSession?.hasSession() ?? false;
+      if (!context.mounted || viewModel.activeChatId != targetChatId) return;
+      if (!signedIn || !viewModel.cloudConsent) {
+        if (!await switchAgent(context, viewModel, targetChatId, true, strings))
+          return;
+      }
+      if (!context.mounted ||
+          viewModel.activeChatId != targetChatId ||
+          viewModel.activeChat?.cloudExecution != true)
+        return;
+    }
     final result = await viewModel.sendText(
       text: text,
       approvedPlanRef: approvedPlanRef,

@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'package:uuid/uuid.dart';
 import 'dart:convert';
+import '../../domain/cloud_agent_port.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:feature_playbook/feature_playbook.dart';
@@ -340,6 +342,37 @@ class AiChatViewModel extends ChangeNotifier {
         AiChatTokenEstimator(messageMapper: resolvedMessageMapper);
   }
 
+  CloudAgentSession? get cloudSession => _runtimeFactory.cloudSession;
+  bool get cloudConsent =>
+      _runtimeFactory.consentedChats.contains(_activeChatId);
+  void invalidateCloudConsent() => _runtimeFactory.consentedChats.clear();
+  Future<void> switchExecution(String id, bool cloud) async {
+    final chat = activeChat;
+    if (chat == null ||
+        chat.id != id ||
+        _closing ||
+        cloud && cloudSession == null ||
+        !_tryBeginChatStateWrite())
+      return;
+    try {
+      final updated = chat.copyWith(
+        cloudExecution: cloud,
+        contextStart: cloudConsent && chat.cloudExecution == cloud
+            ? chat.contextStart
+            : chat.messages.length,
+        clearApprovedPlan: true,
+        planMode: false,
+      );
+      await _storageService.saveAiChat(updated);
+      if (_closing) return;
+      if (cloud) _runtimeFactory.consentedChats.add(id);
+      _replaceChat(updated, activate: false);
+      notify();
+    } finally {
+      _endChatStateWrite();
+    }
+  }
+
   // Getters
   List<AiChatRecord> get chats => _chats;
   List<AiChatRecord> get savedHistoryChats => _savedHistoryChats;
@@ -421,7 +454,12 @@ class AiChatViewModel extends ChangeNotifier {
         const AiToolApprovalDecision.rejected(),
       );
     }
-    _activeCancellationToken?.cancel();
+    final pending = _chatById(_activeGenerationChatId ?? '')?.pendingCloudRun;
+    if (pending != null && cloudSession != null) {
+      cloudSession!.detach(pending);
+    } else {
+      _activeCancellationToken?.cancel();
+    }
     while (_generationOperations.isNotEmpty) {
       await Future.wait<void>(List.of(_generationOperations));
     }

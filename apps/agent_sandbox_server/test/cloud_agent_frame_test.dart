@@ -12,6 +12,7 @@ void main() {
         payload: {'model': 'gpt-5', 'chatId': 'c-1'},
       );
       final bytes = CloudAgentFrameCodec.encode(clientFrame.toJson());
+      expect(bytes[4], 8); // field 1, varint
       final decoded = CloudAgentClientFrame.fromJson(
         CloudAgentFrameCodec.decode(bytes),
       );
@@ -30,6 +31,7 @@ void main() {
       final sDecoded = CloudAgentServerFrame.fromJson(
         CloudAgentFrameCodec.decode(
           CloudAgentFrameCodec.encode(serverFrame.toJson()),
+          server: true,
         ),
       );
       expect(sDecoded.seq, 3);

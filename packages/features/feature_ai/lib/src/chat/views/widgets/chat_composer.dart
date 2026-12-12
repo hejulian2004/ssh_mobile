@@ -306,6 +306,62 @@ class _ChatComposerState extends State<_ChatComposer> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (viewModel.cloudSession != null || activeChat.cloudExecution)
+          Selector<AiChatViewModel, (bool, bool)>(
+            selector: (_, vm) =>
+                (vm.activeChat?.cloudExecution ?? false, vm.cloudConsent),
+            builder: (context, selection, _) {
+              final cloud = selection.$1;
+              return Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  AgentExecutionTargetToggle(
+                    target: cloud
+                        ? AgentExecutionTarget.cloud
+                        : AgentExecutionTarget.local,
+                    localLabel: strings.localAgent,
+                    cloudLabel: strings.cloudAgent,
+                    enabled:
+                        !snapshot.sending && !snapshot.planApprovalInFlight,
+                    onChanged: (next) => switchAgent(
+                      context,
+                      viewModel,
+                      activeChat.id,
+                      next == AgentExecutionTarget.cloud,
+                      strings,
+                    ),
+                  ),
+                  if (cloud)
+                    Text(
+                      strings.cloudBoundary,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  if (cloud &&
+                      viewModel.activeChat?.pendingCloudRun != null &&
+                      !snapshot.sending)
+                    TextButton(
+                      onPressed: viewModel.resumeCloudTurn,
+                      child: Text(strings.retryCloud),
+                    ),
+                  if (cloud && viewModel.cloudSession != null)
+                    TextButton(
+                      onPressed: snapshot.sending
+                          ? null
+                          : () => switchAgent(
+                              context,
+                              viewModel,
+                              activeChat.id,
+                              true,
+                              strings,
+                              login: true,
+                            ),
+                      child: Text(strings.cloudLogin),
+                    ),
+                ],
+              );
+            },
+          ),
         _buildPlanBanner(
           context: context,
           snapshot: snapshot,

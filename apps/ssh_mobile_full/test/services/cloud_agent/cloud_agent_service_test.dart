@@ -3,6 +3,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ssh_mobile/services/cloud_agent/cloud_agent_service.dart';
 
 void main() {
+  test('rejects cleartext gateway before reading credentials', () {
+    expect(
+      () => AppCloudAgentService(
+        gatewayBaseUri: Uri.parse('http://example.test'),
+        readAccessToken: () async => null,
+      ),
+      throwsArgumentError,
+    );
+  });
   test(
     'AppCloudAgentService exposes fail-closed transport boundaries',
     () async {

@@ -1,6 +1,15 @@
-最新更新时间：2026-12-11
+最新更新时间：2026-12-12
 
 # ssh_mobile_full
+
+## 云端 Agent（集成测试）
+
+完整客户端构建时传入 `--dart-define=AGENT_GATEWAY_URL=https://agent.example.com`，
+地址应替换为独立网关的 HTTPS 源。省略该参数时新会话只显示本地能力。
+模型设置使用 OpenAI Chat Completions，服务地址必须与计算节点配置一致。
+聊天输入区点击「本地」后登录或注册并确认共享范围。可随时在任务结束后切回本地。
+App 持有设备身份、账号令牌和 WebSocket 生命周期，关闭页面仅断开云端订阅。
+部署与限制见 [Sandbox 服务说明](../agent_sandbox_server/README.md)。
 
 在「设置 → 外观」启用液态玻璃后，iOS 26 及以上使用 UIKit `UIGlassEffect`
 绘制首页底栏或宽屏侧栏，macOS 26 及以上使用 AppKit `NSGlassEffectView`

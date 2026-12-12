@@ -15,8 +15,14 @@ final class ClientToolBridge {
   final Future<AiToolApprovalDecision> Function(AiToolApprovalRequest request)
   _requestToolApproval;
   final ToolSecretPolicy _secretPolicy;
+  final Set<String>? allowedTools;
+  final String? connectionId;
+  final bool Function()? isCurrent;
 
   const ClientToolBridge({
+    this.allowedTools,
+    this.connectionId,
+    this.isCurrent,
     required AiToolService toolService,
     required Future<AiToolApprovalDecision> Function(
       AiToolApprovalRequest request,
@@ -44,6 +50,23 @@ final class ClientToolBridge {
         );
       }
       args = decoded;
+      if (allowedTools != null) {
+        final keys = switch (request.toolName) {
+          'sftp_read_text' => const {'path'},
+          'sftp_write_text' => const {'path', 'content'},
+          'run_command' => const {'command'},
+          _ => const <String>{},
+        };
+        if (keys.isEmpty ||
+            !allowedTools!.contains(request.toolName) ||
+            connectionId == null ||
+            isCurrent?.call() != true ||
+            args.length != keys.length ||
+            keys.any((k) => args[k] is! String)) {
+          throw const FormatException();
+        }
+        args = Map.unmodifiable({...args, 'connectionId': connectionId});
+      }
     } catch (_) {
       return CloudAgentToolCallbackResponse(
         runId: request.runId,
@@ -64,7 +87,7 @@ final class ClientToolBridge {
         final isCurrent = await _toolService.isApprovalTargetCurrent(
           approvalRequest,
         );
-        if (!isCurrent) {
+        if (!isCurrent || this.isCurrent?.call() == false) {
           return CloudAgentToolCallbackResponse(
             runId: request.runId,
             callId: request.callId,
@@ -76,14 +99,14 @@ final class ClientToolBridge {
           );
         }
         final decision = await _requestToolApproval(approvalRequest);
-        if (!decision.approved) {
+        if (!decision.approved || this.isCurrent?.call() == false) {
           return CloudAgentToolCallbackResponse(
             runId: request.runId,
             callId: request.callId,
             ok: false,
             redactedOutput: '',
             errorCode: 'APPROVAL_DENIED',
-            errorMessage: decision.feedback ?? 'User denied tool execution.',
+            errorMessage: 'User denied tool execution.',
           );
         }
         final rawOutput = await _toolService.executeApproved(
@@ -98,6 +121,30 @@ final class ClientToolBridge {
         );
       }
 
+      if (allowedTools != null) {
+        if (request.toolName != 'run_command' || isCurrent?.call() != true)
+          throw StateError('Missing approval');
+        final config = _toolService.storageService.getConnection(connectionId!);
+        final command = args['command'] as String;
+        final review = _toolService.reviewCommand(
+          command,
+          platform: config?.serverPlatform,
+        );
+        if (config == null || review.blocked || review.requiresApproval)
+          throw StateError('Command blocked');
+        final decision = await _requestToolApproval(
+          AiToolApprovalRequest(
+            toolName: request.toolName,
+            connectionId: connectionId!,
+            connectionName: config.name,
+            command: _secretPolicy.redactText(command),
+            approvalType: 'remote_read',
+            reason: 'Cloud Agent',
+          ),
+        );
+        if (!decision.approved || isCurrent?.call() != true)
+          throw StateError('Approval denied');
+      }
       final rawOutput = await _toolService.execute(request.toolName, args);
       return CloudAgentToolCallbackResponse(
         runId: request.runId,
@@ -112,7 +159,7 @@ final class ClientToolBridge {
         ok: false,
         redactedOutput: '',
         errorCode: 'TOOL_EXECUTION_ERROR',
-        errorMessage: _secretPolicy.redactText(error.toString()),
+        errorMessage: 'Tool execution failed.',
       );
     }
   }

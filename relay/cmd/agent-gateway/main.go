@@ -10,25 +10,7 @@ import (
 	"time"
 
 	"github.com/ssh-mobile/relay/internal/agentgw"
-	"github.com/ssh-mobile/relay/internal/sandbox"
 )
-
-type noopDriver struct{}
-
-func (noopDriver) Ensure(_ context.Context, spec sandbox.SandboxSpec) (sandbox.SandboxInfo, error) {
-	return sandbox.SandboxInfo{
-		SandboxID:  "sb-" + spec.AccountID,
-		AccountID:  spec.AccountID,
-		State:      sandbox.StateRunning,
-		Endpoint:   os.Getenv("ORCHESTRATOR_SANDBOX_ENDPOINT"),
-		EgressMode: spec.EgressMode,
-	}, nil
-}
-func (noopDriver) Stop(_ context.Context, _ string) error            { return nil }
-func (noopDriver) Destroy(_ context.Context, _ string, _ bool) error { return nil }
-func (noopDriver) Status(_ context.Context, _ string) (sandbox.SandboxInfo, bool, error) {
-	return sandbox.SandboxInfo{}, false, nil
-}
 
 func main() {
 	addr := envOr("AGENT_GATEWAY_ADDR", ":8091")
@@ -46,8 +28,23 @@ func main() {
 		log.Fatal("AGENT_MYSQL_DSN is required (no silent in-memory fallback)")
 	}
 
-	store := agentgw.NewMemoryStore()
-	orch := sandbox.NewOrchestrator(noopDriver{}, envOr("SANDBOX_IMAGE", "ssh-mobile/agent-sandbox:latest"), "agent_egress_net")
+	var store agentgw.Store
+	if dsn := os.Getenv("AGENT_MYSQL_DSN"); dsn != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		db, err := agentgw.OpenMySQL(ctx, dsn)
+		cancel()
+		if err != nil {
+			log.Fatal("cannot initialize agent_control")
+		}
+		defer db.Close()
+		store = db
+	} else {
+		store = agentgw.NewMemoryStore()
+	}
+	orch, err := agentgw.NewComputeNode(envOr("ORCHESTRATOR_URL", "http://127.0.0.1:8092"), os.Getenv("ORCHESTRATOR_INTERNAL_TOKEN"))
+	if err != nil {
+		log.Fatal("invalid orchestrator configuration")
+	}
 	gw := agentgw.NewGateway(store, orch, []byte(secret), internalToken)
 
 	srv := &http.Server{

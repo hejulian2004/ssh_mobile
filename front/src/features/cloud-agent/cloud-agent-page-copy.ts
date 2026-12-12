@@ -1,4 +1,5 @@
 export const pageCopy = {
+  confirmDestroy: (id: string) => `永久删除账号 ${id} 的沙箱和工作卷？所有工作区文件将丢失，此操作无法撤销。`,
   aria_label_云端_Agent_沙箱运维: "云端 Agent 沙箱运维",
   h1_云端_Agent_沙箱: "云端 Agent 沙箱",
   p_管理每账号独立_gVisor_Sandbox_状态: "管理每账号独立 gVisor Sandbox 状态、自动删除策略、出网策略与强停/销毁。",

@@ -38,7 +38,9 @@ function renderPage() {
 
 describe('CloudAgentPage', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     vi.clearAllMocks();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     vi.mocked(cloudAgentApi.listAccounts).mockResolvedValue({
       accounts: [
         {
@@ -71,6 +73,15 @@ describe('CloudAgentPage', () => {
     vi.mocked(cloudAgentApi.stopSandbox).mockResolvedValue({ status: 'stopped' });
     vi.mocked(cloudAgentApi.destroySandbox).mockResolvedValue({ status: 'destroyed' });
     vi.mocked(cloudAgentApi.updatePolicy).mockResolvedValue({ updated: true });
+  });
+
+  it('cancels permanent volume deletion before dispatch', async () => {
+    vi.mocked(window.confirm).mockReturnValue(false);
+    renderPage();
+    await screen.findByText('alice@example.com');
+    fireEvent.click(screen.getByRole('button', { name: '销毁卷' }));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('acct-1'));
+    expect(cloudAgentApi.destroySandbox).not.toHaveBeenCalled();
   });
 
   it.each(['', '-1', '3651'])('rejects an invalid retention duration (%s)', async (days) => {

@@ -22,6 +22,76 @@ extension AiChatGenerationActions on AiChatViewModel {
     }
   }
 
+  Future<void> resumeCloudTurn() async {
+    final chat = activeChat;
+    final id = chat?.pendingCloudRun;
+    final session = cloudSession;
+    if (chat == null ||
+        id == null ||
+        session == null ||
+        _closing ||
+        _sending ||
+        _chatMutationLocked)
+      return;
+    final barrier = Completer<void>();
+    _generationOperations.add(barrier.future);
+    _sending = true;
+    _activeGenerationChatId = chat.id;
+    final token = LlmCancellationToken();
+    _activeCancellationToken = token;
+    token.onCancel(() => unawaited(session.cancelRun(id)));
+    final at = chat.messages.last.createdAt;
+    _beginStreamingAssistant(
+      chatId: chat.id,
+      assistantCreatedAt: at,
+      status: '',
+    );
+    notify();
+    try {
+      final text = StringBuffer();
+      await for (final event in session.resumeRun(
+        runId: id,
+        chatId: chat.id,
+        lastSeq: 0,
+      )) {
+        if (_generationCannotPublish(chat.id)) return;
+        if (event is CloudAgentTextMessage) {
+          text.write(event.chunk);
+          _updateStreamingAssistant(text.toString());
+        }
+        if (event is CloudAgentCompletedMessage) {
+          final translator = AiChatStatusTranslator(_appSettings.language);
+          final success = event.finalOutcome == 'success';
+          final result = success
+              ? text.toString()
+              : translator.translateStatus(AgentStatusString.stopped);
+          final updated = chat.copyWith(
+            messages: [
+              ...chat.messages.take(chat.messages.length - 1),
+              chat.messages.last.copyWith(text: result, contextText: result),
+            ],
+            updatedAt: DateTime.now(),
+          );
+          await _storageService.saveAiChat(updated);
+          if (!_generationCannotPublish(chat.id))
+            _replaceChat(updated, activate: false);
+          return;
+        }
+      }
+    } catch (_) {
+      // Keep the pending record available for retry after sign-in or reconnect.
+      AppLogService.instance.warning('Cloud run resume unavailable');
+    } finally {
+      _clearStreamingAssistant(chatId: chat.id, assistantCreatedAt: at);
+      _activeCancellationToken = null;
+      _activeGenerationChatId = null;
+      _sending = false;
+      _generationOperations.remove(barrier.future);
+      barrier.complete();
+      notify();
+    }
+  }
+
   // LLM流输出核心实现
   Future<void> _generateAssistantResponse({
     required String chatId,
@@ -30,6 +100,7 @@ extension AiChatGenerationActions on AiChatViewModel {
     required String model,
     required List<AiChatMessageRecord> requestMessages,
     required String userRequest,
+    bool freshInput = false,
     required List<String> memorySources,
     required int ragHits,
     required Set<String> selectedConnectionIds,
@@ -85,6 +156,7 @@ extension AiChatGenerationActions on AiChatViewModel {
             initialChat: initialChat,
             model: model,
             userRequest: userRequest,
+            freshInput: freshInput,
           ),
           scope: AiChatGenerationScope(
             memorySources: memorySources,
@@ -94,7 +166,11 @@ extension AiChatGenerationActions on AiChatViewModel {
           ),
           transport: AiChatGenerationTransport(
             requestMessagesJson: _messagesForRequest(
-              requestMessages,
+              requestMessages
+                  .skip(
+                    initialChat.contextStart.clamp(0, requestMessages.length),
+                  )
+                  .toList(),
               placeholder: assistantMessage,
             ),
             connectionTargets: connectionTargets,

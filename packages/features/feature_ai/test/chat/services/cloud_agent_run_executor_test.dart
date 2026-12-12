@@ -97,6 +97,32 @@ AgentRunRequest _cloudRequest() => AgentRunRequest(
 
 void main() {
   test(
+    'cloud callback cannot choose a different target or bypass a hidden tool',
+    () async {
+      final bridge = ClientToolBridge(
+        toolService: _FakeToolService(),
+        allowedTools: const {'sftp_read_text'},
+        connectionId: 'selected',
+        isCurrent: () => true,
+        requestToolApproval: (_) async =>
+            throw StateError('unexpected approval'),
+      );
+      for (final name in ['sftp_read_text', 'run_command']) {
+        final result = await bridge.handleCallback(
+          CloudAgentToolCallbackRequest(
+            runId: 'r',
+            callId: 'c',
+            toolName: name,
+            argumentsJson: '{"connectionId":"other","path":"test"}',
+          ),
+        );
+        expect(result.ok, isFalse);
+        expect(result.errorCode, 'INVALID_ARGUMENTS');
+      }
+    },
+  );
+
+  test(
     'CloudAgentRunExecutor streams events and bridges SSH tool callbacks with redaction',
     () async {
       final port = _FakeCloudPort();
