@@ -28,6 +28,35 @@ void main() {
 
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
+  for (final missing in [true, false]) {
+    testWidgets(
+      'unavailable Finder bridge displays a bounded error (missing=$missing)',
+      (tester) async {
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (missing) throw MissingPluginException();
+          throw PlatformException(
+            code: 'UNAVAILABLE',
+            message: 'internal detail',
+          );
+        });
+        const strings = AppStrings(AppLanguage.en);
+        expect(MacosFinderPage.menuTitle(strings), 'Show in Finder…');
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MacosFinderPage(
+              config: config(),
+              strings: strings,
+              credentialRepository: _FakeCredentialRepository(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Finder integration is unavailable.'), findsOneWidget);
+        expect(find.textContaining('internal detail'), findsNothing);
+      },
+    );
+  }
+
   testWidgets('adds, opens, refreshes, and removes a Finder location', (
     tester,
   ) async {

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:connection_core/connection_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -116,6 +118,154 @@ void main() {
       expect(calls.map((c) => c.method), ['open', 'send', 'close']);
       final openArgs = calls.first.arguments as Map<Object?, Object?>;
       expect(openArgs['mode'], 'direct_physical');
+    },
+  );
+
+  for (final event in ['closed', 'error', 'dispose']) {
+    test('macOS socket settles on $event', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      late MockStreamHandlerEventSink events;
+      final calls = <String>[];
+      messenger.setMockStreamHandler(
+        eventChannel,
+        MockStreamHandler.inline(onListen: (_, sink) => events = sink),
+      );
+      messenger.setMockMethodCallHandler(methodChannel, (call) async {
+        calls.add(call.method);
+        return call.method == 'open' ? 'socket' : null;
+      });
+      final service = SshOutboundNetworkService();
+      addTearDown(service.dispose);
+      final socket = await service.connectSocket(
+        config(),
+        timeout: const Duration(seconds: 2),
+        globalMode: SshOutboundNetworkMode.directPhysical,
+      );
+      final error = isA<SocketException>();
+      final done = expectLater(
+        socket.done,
+        event == 'error' ? throwsA(error) : completes,
+      );
+      final incoming = expectLater(
+        socket.stream,
+        event == 'error'
+            ? emitsInOrder([emitsError(error), emitsDone])
+            : emitsDone,
+      );
+      if (event == 'dispose') {
+        await service.dispose();
+      } else {
+        events.success({'id': 'socket', 'event': event});
+      }
+      await done;
+      await incoming;
+      await service.dispose();
+      expect(calls, event == 'dispose' ? ['open', 'destroy'] : ['open']);
+    });
+  }
+
+  test(
+    'missing interface fails closed without falling back to system routing',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final service = SshOutboundNetworkService();
+      addTearDown(service.dispose);
+      await expectLater(
+        service.connectSocket(
+          config(
+            mode: SshOutboundNetworkMode.specificInterface,
+            interfaceName: 'nonexistent-test-interface',
+          ),
+          timeout: const Duration(seconds: 1),
+          globalMode: SshOutboundNetworkMode.system,
+        ),
+        throwsA(
+          isA<SocketException>().having(
+            (e) => e.message,
+            'reason',
+            contains('unavailable'),
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'desktop direct connection keeps the selected local source and transfers bytes',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final service = SshOutboundNetworkService();
+      addTearDown(service.dispose);
+      final interfaces = await service.listPhysicalInterfaces();
+      expect(
+        interfaces.every(
+          (i) => !SshOutboundNetworkService.isVirtualInterfaceName(i.name),
+        ),
+        isTrue,
+      );
+      if (interfaces.isEmpty) {
+        await expectLater(
+          service.connectSocket(
+            config(),
+            timeout: const Duration(seconds: 3),
+            globalMode: SshOutboundNetworkMode.directPhysical,
+          ),
+          throwsA(
+            isA<SocketException>().having(
+              (e) => e.message,
+              'reason',
+              contains('No active physical'),
+            ),
+          ),
+        );
+        return;
+      }
+      final iface = interfaces.first;
+      final address = iface.addresses.firstWhere(
+        (a) => InternetAddress(a).type == InternetAddressType.IPv4,
+        orElse: () => iface.addresses.first,
+      );
+      final loopback = InternetAddress.loopbackIPv4;
+      final server = await ServerSocket.bind(loopback, 0);
+      addTearDown(server.close);
+      final accepted = server.first;
+      final client = await Socket.connect(loopback, server.port);
+      addTearDown(client.destroy);
+      final peer = await accepted;
+      addTearDown(peer.destroy);
+      // Check the requested source at the socket boundary. Keep all I/O on loopback.
+      InternetAddress? selected;
+      final socket = await IOOverrides.runZoned(
+        () => service.connectSocket(
+          ConnectionConfig(
+            id: 'local',
+            name: 'Local',
+            host: loopback.address,
+            port: server.port,
+            username: 'test',
+          ),
+          timeout: const Duration(seconds: 3),
+          globalMode: SshOutboundNetworkMode.specificInterface,
+          globalInterfaceName: iface.name,
+        ),
+        socketConnect:
+            (host, port, {sourceAddress, sourcePort = 0, timeout}) async {
+              expect(host, loopback.address);
+              expect(port, server.port);
+              selected = sourceAddress as InternetAddress;
+              return client;
+            },
+      );
+      expect(selected?.address, address);
+      addTearDown(socket.destroy);
+      socket.sink.add([1]);
+      await socket.flush();
+      expect(await peer.first, [1]);
+      peer.add([2]);
+      await peer.flush();
+      expect(await socket.stream.first, [2]);
+      await socket.close();
+      await socket.done;
     },
   );
 

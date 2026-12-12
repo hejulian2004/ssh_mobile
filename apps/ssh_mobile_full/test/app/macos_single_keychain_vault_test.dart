@@ -19,6 +19,39 @@ void main() {
     }
   });
 
+  test(
+    'bulk reads are snapshots and deletion persists across reopen',
+    () async {
+      MacosSingleKeychainVaultPlatform open() =>
+          MacosSingleKeychainVaultPlatform(
+            delegate: delegate,
+            supportDirectoryProvider: () async =>
+                Directory('${tempDir.path}/nested'),
+          );
+      final vault = open();
+      await vault.write(key: 'first', value: 'one', options: {});
+      await vault.write(key: 'second', value: 'two', options: {});
+      final snapshot = await vault.readAll(options: {});
+      expect(snapshot, {'first': 'one', 'second': 'two'});
+      snapshot.clear();
+      expect(await vault.containsKey(key: 'first', options: {}), isTrue);
+      await vault.deleteAll(options: {});
+      await vault.deleteAll(options: {});
+      expect(await open().readAll(options: {}), isEmpty);
+      expect(delegate.deleteCount, 0);
+    },
+  );
+
+  test('invalid master key cannot be silently replaced', () async {
+    delegate.store[MacosSingleKeychainVaultPlatform.masterKeyAccount] = 'AQ==';
+    final vault = MacosSingleKeychainVaultPlatform(
+      delegate: delegate,
+      supportDirectoryProvider: () async => tempDir,
+    );
+    await expectLater(vault.readAll(options: {}), throwsStateError);
+    expect(delegate.writeCount, 0);
+  });
+
   test('stores many keys behind one single Keychain master key access', () async {
     final vault1 = MacosSingleKeychainVaultPlatform(
       delegate: delegate,
