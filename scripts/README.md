@@ -1,4 +1,4 @@
-> Last updated: 2026-12-10
+> Last updated: 2026-12-11
 
 # Repository scripts
 
@@ -56,6 +56,24 @@ still run on each consumer.
 `e2e/online_e2e.sh` and `e2e/online_e2e.ps1` are an explicit external-deployment
 gate. They are manual-only and never start Compose or join the routine CI
 aggregate.
+
+## Page and navigation smoke tests
+
+Run the Full App page and navigation smoke tests from the repository root
+after installing the workspace dependencies.
+
+```sh
+dart run tool/page_smoke.dart --list
+dart run tool/page_smoke.dart
+```
+
+The runner discovers widget test files in the Full App and client Feature
+packages. It runs each package with the host Flutter SDK, reports failed
+packages and exits with a failure status if any suite fails. The named-route
+tests exercise the App Shell, and Feature tests exercise interactions such as
+opening SFTP previews and editors from the file browser. Coverage follows the
+existing widget tests. System file pickers, signed apps, live services, native
+crashes and other device-only behavior need separate validation.
 
 ## Local development diagnostics
 
