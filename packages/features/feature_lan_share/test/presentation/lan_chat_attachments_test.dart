@@ -82,7 +82,7 @@ void main() {
   testWidgets(
     'authentication failure uses the existing E2E rejection message',
     (tester) async {
-      final harness = _Harness()
+      final harness = _Harness(english: false)
         ..viewModel.error = const NetworkError(
           code: NetworkErrorCode.authenticationFailed,
           message: 'Denied',
@@ -91,7 +91,7 @@ void main() {
       addTearDown(harness.dispose);
       await harness.pump(tester);
       await harness.choose(tester, Icons.photo_library_rounded);
-      expect(find.text('对方不支持端对端加密，已拒绝发送'), findsOneWidget);
+      expect(find.text('对方不支持端到端加密，已拒绝发送。'), findsOneWidget);
     },
   );
 
@@ -188,7 +188,7 @@ void main() {
       () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(SystemChannels.platform, null),
     );
-    final harness = _Harness()
+    final harness = _Harness(english: false)
       ..viewModel.error = const NetworkError(
         code: NetworkErrorCode.authenticationFailed,
         message: 'Denied',
@@ -197,7 +197,7 @@ void main() {
     addTearDown(harness.dispose);
     await harness.pump(tester);
     await harness.choose(tester, Icons.content_paste_rounded);
-    expect(find.text('对方不支持端对端加密，已拒绝发送'), findsOneWidget);
+    expect(find.text('对方不支持端到端加密，已拒绝发送。'), findsOneWidget);
   });
 }
 
