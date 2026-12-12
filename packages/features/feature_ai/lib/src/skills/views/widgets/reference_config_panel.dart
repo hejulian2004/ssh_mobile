@@ -113,9 +113,9 @@ class _ReferenceConfigPanelState extends State<ReferenceConfigPanel> {
                                 )
                               : null,
                           trailing: IconButton(
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.remove_circle_outline,
-                              color: Colors.redAccent,
+                              color: Theme.of(context).colorScheme.error,
                               size: 20,
                             ),
                             onPressed: () => viewModel.removeReference(index),

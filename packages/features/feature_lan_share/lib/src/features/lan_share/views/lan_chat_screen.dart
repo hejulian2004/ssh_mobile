@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../../domain/lan_device_strings.dart';
 import '../../../domain/lan_share_ports.dart';
 import '../../../services/lan_share/lan_share_models.dart';
 import 'package:app_ui/app_ui.dart';
@@ -123,7 +124,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
       return null;
     }
     return IconButton(
-      tooltip: strings.isEnglish ? 'Share screen' : '共享屏幕',
+      tooltip: strings.lanShareScreen,
       icon: const Icon(Icons.screen_share_outlined),
       onPressed: () => _startScreenShare(context, port),
     );
@@ -139,7 +140,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
       if (!context.mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('$error')));
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
     }
   }
 
@@ -147,16 +148,22 @@ class _LanChatScreenState extends State<LanChatScreen> {
     BuildContext context,
     LanShareStrings strings,
   ) {
+    final colors = Theme.of(context).colorScheme;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
           children: [
-            const Icon(Icons.lock_open_rounded, color: Colors.white, size: 18),
+            Icon(Icons.lock_open_rounded, color: colors.onError, size: 18),
             const SizedBox(width: 8),
-            const Expanded(child: Text('对方不支持端对端加密，已拒绝发送')),
+            Expanded(
+              child: Text(
+                strings.lanDeviceEncryptionRequired,
+                style: TextStyle(color: colors.onError),
+              ),
+            ),
           ],
         ),
-        backgroundColor: Colors.red.shade700,
+        backgroundColor: colors.error,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -235,10 +242,10 @@ class _LanChatScreenState extends State<LanChatScreen> {
                 const SizedBox(height: 2),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.shield_rounded,
                       size: 12,
-                      color: Color(0xFF29B6F6),
+                      color: AppStatusColors.of(context).info,
                     ),
                     const SizedBox(width: 3),
                     Flexible(
@@ -499,7 +506,9 @@ class _LanChatScreenState extends State<LanChatScreen> {
           color: Theme.of(context).cardColor,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
+              color: Theme.of(
+                context,
+              ).colorScheme.scrim.withValues(alpha: 0.05),
               blurRadius: 4,
               offset: const Offset(0, -2),
             ),
@@ -911,7 +920,11 @@ class _LanChatScreenState extends State<LanChatScreen> {
         );
       case LanTransferStatus.failed:
       case LanTransferStatus.cancelled:
-        return const Icon(Icons.error_rounded, size: 10, color: Colors.red);
+        return Icon(
+          Icons.error_rounded,
+          size: 10,
+          color: Theme.of(context).colorScheme.error,
+        );
       default:
         return const SizedBox.shrink();
     }
@@ -1046,10 +1059,10 @@ class _LanChatConversationSkeleton extends StatelessWidget {
                       const SizedBox(height: 2),
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.shield_rounded,
                             size: 12,
-                            color: Color(0xFF29B6F6),
+                            color: AppStatusColors.of(context).info,
                           ),
                           const SizedBox(width: 3),
                           Text(
@@ -1168,7 +1181,7 @@ class _LanChatConversationSkeleton extends StatelessWidget {
                         ),
                         child: const Text(
                           'Received, thank you! Sending you the updated configuration file.',
-                          style: TextStyle(color: Colors.white),
+                          style: TextStyle(color: AppMediaColors.foreground),
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -1237,7 +1250,9 @@ class _LanChatConversationSkeleton extends StatelessWidget {
               color: Theme.of(context).cardColor,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.scrim.withValues(alpha: 0.05),
                   blurRadius: 4,
                   offset: const Offset(0, -2),
                 ),

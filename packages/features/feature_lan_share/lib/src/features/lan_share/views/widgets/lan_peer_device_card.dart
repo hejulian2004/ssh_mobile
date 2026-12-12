@@ -194,6 +194,7 @@ Future<bool> confirmLanPeerUnpair(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(strings.lanDeviceUnpairTitle),
+        // ui-consistency: allow raw-ui-copy: Dynamic peer name and already localized confirmation.
         content: Text('${peer.displayAlias}\n\n${strings.lanDeviceUnpairHint}'),
         actions: [
           TextButton(

@@ -29,6 +29,7 @@ final class NetworkTransportAppState extends State<NetworkTransportApp>
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   Future<void>? _shutdownFuture;
   bool _shuttingDown = false;
+  late Locale _locale;
 
   NetworkTransportAppRuntime get _runtime => widget.runtime;
 
@@ -36,6 +37,25 @@ final class NetworkTransportAppState extends State<NetworkTransportApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _locale = resolveAppLocale(
+      WidgetsBinding.instance.platformDispatcher.locales,
+    );
+    _syncLanguage();
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (_shuttingDown) return;
+    final next = resolveAppLocale(locales);
+    if (next == _locale) return;
+    setState(() => _locale = next);
+    _syncLanguage();
+  }
+
+  void _syncLanguage() {
+    _runtime.settings.setLanguage(
+      _locale.languageCode == 'en' ? LanShareLanguage.en : LanShareLanguage.zh,
+    );
   }
 
   /// 幂等释放 Runtime，并让退出调用方等待屏障。
@@ -95,6 +115,9 @@ final class NetworkTransportAppState extends State<NetworkTransportApp>
       child: MaterialApp(
         navigatorKey: _navigatorKey,
         title: runtime.settings.strings.lanShare,
+        locale: _locale,
+        supportedLocales: appSupportedLocales,
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightThemeFor(),
         darkTheme: AppTheme.darkThemeFor(),

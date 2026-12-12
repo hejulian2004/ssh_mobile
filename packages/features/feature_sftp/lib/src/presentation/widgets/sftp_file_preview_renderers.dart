@@ -295,6 +295,7 @@ class _ZoomableImageSurfaceState extends State<_ZoomableImageSurface> {
                       ),
                       _ZoomButton(
                         key: const ValueKey('sftp-viewer-zoom-reset'),
+                        // ui-consistency: allow raw-ui-copy: Already localized accessibility hint and zoom value.
                         tooltip: '${widget.strings.resetZoom} · $zoomValue',
                         icon: Icons.fit_screen_rounded,
                         onPressed: _resetZoom,

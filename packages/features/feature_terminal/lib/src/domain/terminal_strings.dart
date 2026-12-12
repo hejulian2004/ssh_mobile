@@ -18,6 +18,9 @@ final class TerminalStrings {
 
   String _text(String zh, String en) => isEnglish ? en : zh;
 
+  String get shortcutLabelExample => _text('例如：LS', 'e.g. LS');
+  String get shortcutCommandExample => _text('例如：ls -la', 'e.g. ls -la');
+
   String get connected => _text('已连接', 'Connected');
   String get connecting => _text('连接中', 'Connecting');
   String get disconnected => _text('已断开', 'Disconnected');

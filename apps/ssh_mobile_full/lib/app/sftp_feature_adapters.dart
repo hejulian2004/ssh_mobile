@@ -682,8 +682,14 @@ final class _AppSftpModuleScopeState extends State<AppSftpModuleScope> {
       future: _activation,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return const Scaffold(
-            body: Center(child: Text('SFTP module failed to initialize.')),
+          return Scaffold(
+            body: Center(
+              child: Text(
+                AppStrings.forLocale(
+                  Localizations.localeOf(context),
+                ).sftpInitializationFailed,
+              ),
+            ),
           );
         }
         if (snapshot.connectionState != ConnectionState.done) {

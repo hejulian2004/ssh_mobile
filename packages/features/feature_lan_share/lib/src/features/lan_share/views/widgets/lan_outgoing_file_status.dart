@@ -90,6 +90,7 @@ Future<void> retryOutgoingLanFile(
   final failure = result.failure!;
   ScaffoldMessenger.of(target.context).showSnackBar(
     SnackBar(
+      // ui-consistency: allow raw-ui-copy: Already localized notice joined to runtime failure detail.
       content: Text('${target.strings.lanShareFailed}: ${failure.message}'),
     ),
   );

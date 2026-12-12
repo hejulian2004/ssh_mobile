@@ -4,6 +4,37 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets(
+    'the picker localizes instructions and a source without dimensions',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          supportedLocales: const [Locale('en'), Locale('zh')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: Scaffold(
+            body: ScreenShareSourcePicker(
+              options: const [
+                ScreenShareSourceOption(
+                  opaqueId: 'route-token-window',
+                  kind: ScreenShareSourceKind.window,
+                  label: 'Terminal',
+                  width: 0,
+                  height: 0,
+                ),
+              ],
+              onSelected: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('选择要共享的内容'), findsOneWidget);
+      expect(find.text('仅共享所选的屏幕或窗口。'), findsOneWidget);
+      expect(find.text('共享来源'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'renders bounded source metadata and returns the selected token',
     (tester) async {
       const display = ScreenShareSourceOption(

@@ -301,7 +301,9 @@ class _MonitorTabState extends State<_MonitorTab>
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) {
           return AlertDialog(
-            title: Text('${_monitorText(strings, 'Custom', '自定义')} $title'),
+            title: Text(
+              SystemAdminActionCopy.of(context).customDuration(title),
+            ),
             content: Row(
               children: [
                 Expanded(

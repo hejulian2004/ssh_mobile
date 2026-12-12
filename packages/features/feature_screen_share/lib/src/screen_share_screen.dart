@@ -19,6 +19,7 @@ final class ScreenShareConsentView extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: controller,
     builder: (context, _) {
+      final strings = _ScreenShareStrings.of(context);
       final snapshot = controller.snapshot;
       if (snapshot.state == ScreenShareOperationState.incomingPending &&
           showIncomingActions) {
@@ -32,12 +33,12 @@ final class ScreenShareConsentView extends StatelessWidget {
               children: <Widget>[
                 FilledButton(
                   onPressed: controller.acceptIncoming,
-                  child: const Text('Accept screen share'),
+                  child: Text(strings.accept),
                 ),
                 const SizedBox(width: 8),
                 OutlinedButton(
                   onPressed: controller.rejectIncoming,
-                  child: const Text('Reject'),
+                  child: Text(strings.reject),
                 ),
               ],
             ),
@@ -47,7 +48,7 @@ final class ScreenShareConsentView extends StatelessWidget {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(_label(snapshot.state)),
+          Text(strings.status(snapshot.state)),
           if (snapshot.role == ScreenShareRole.sender) ...[
             const SizedBox(height: 8),
             Text(screenShareMarkConsent(context, drawing: false)),
@@ -74,56 +75,88 @@ final class ScreenShareSourcePicker extends StatelessWidget {
   final ValueChanged<ScreenShareSourceOption> onSelected;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: ListView(
-      shrinkWrap: true,
-      children: <Widget>[
-        const ListTile(
-          title: Text('Choose what to share'),
-          subtitle: Text('Only the selected display or window is shared.'),
-        ),
-        for (final option in options)
+  Widget build(BuildContext context) {
+    final strings = _ScreenShareStrings.of(context);
+    return SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        children: <Widget>[
           ListTile(
-            leading: Icon(
-              option.kind == ScreenShareSourceKind.display
-                  ? Icons.desktop_windows_outlined
-                  : Icons.web_asset_outlined,
-            ),
-            title: Text(option.label),
-            subtitle: Text(_sourceDimensions(option)),
-            onTap: () => onSelected(option),
+            title: Text(strings.chooseSource),
+            subtitle: Text(strings.sourceScope),
           ),
-      ],
-    ),
-  );
-}
-
-String _sourceDimensions(ScreenShareSourceOption option) {
-  if (option.width == 0 || option.height == 0) return 'Screen source';
-  return '${option.width} × ${option.height}';
-}
-
-/// Consent copy for marks. Drawing is allowed; tapping for the other person is not.
-String screenShareMarkConsent(BuildContext context, {required bool drawing}) {
-  final chinese = Localizations.localeOf(context).languageCode == 'zh';
-  if (drawing) {
-    return chinese
-        ? '你可以在对方屏幕上画标记，不能代替对方点击。'
-        : 'You can draw marks on their screen. You cannot tap for them.';
+          for (final option in options)
+            ListTile(
+              leading: Icon(
+                option.kind == ScreenShareSourceKind.display
+                    ? Icons.desktop_windows_outlined
+                    : Icons.web_asset_outlined,
+              ),
+              title: Text(option.label),
+              subtitle: Text(strings.sourceDimensions(option)),
+              onTap: () => onSelected(option),
+            ),
+        ],
+      ),
+    );
   }
-  return chinese
-      ? '对方可以在屏幕上画标记，不能代替你点击。'
-      : 'The other person can draw marks on your screen. They cannot tap for you.';
 }
 
-String _label(ScreenShareOperationState state) => switch (state) {
-  ScreenShareOperationState.idle => 'Screen sharing idle',
-  ScreenShareOperationState.outgoingPending => 'Waiting for acceptance',
-  ScreenShareOperationState.incomingPending => 'Incoming screen-share request',
-  ScreenShareOperationState.accepted => 'Screen share accepted',
-  ScreenShareOperationState.active => 'Screen sharing active',
-  ScreenShareOperationState.rejected => 'Screen-share request rejected',
-  ScreenShareOperationState.cancelled => 'Screen sharing cancelled',
-  ScreenShareOperationState.expired => 'Screen-share request expired',
-  ScreenShareOperationState.failed => 'Screen sharing failed',
-};
+/// Consent copy for marks.
+String screenShareMarkConsent(BuildContext context, {required bool drawing}) =>
+    _ScreenShareStrings.of(context).markConsent(drawing: drawing);
+
+final class _ScreenShareStrings {
+  const _ScreenShareStrings(this.english);
+
+  factory _ScreenShareStrings.of(BuildContext context) =>
+      _ScreenShareStrings(Localizations.localeOf(context).languageCode != 'zh');
+
+  final bool english;
+
+  String get accept => english ? 'Accept screen share' : '接受屏幕共享';
+  String get reject => english ? 'Reject' : '拒绝';
+  String get chooseSource => english ? 'Choose what to share' : '选择要共享的内容';
+  String get sourceScope => english
+      ? 'Only the selected display or window is shared.'
+      : '仅共享所选的屏幕或窗口。';
+
+  String sourceDimensions(ScreenShareSourceOption option) {
+    if (option.width == 0 || option.height == 0) {
+      return english ? 'Screen source' : '共享来源';
+    }
+    return '${option.width} × ${option.height}';
+  }
+
+  String markConsent({required bool drawing}) {
+    if (drawing) {
+      return english
+          ? 'You can draw marks on their screen. You cannot tap for them.'
+          : '你可以在对方屏幕上画标记，不能代替对方点击。';
+    }
+    return english
+        ? 'The other person can draw marks on your screen. They cannot tap for you.'
+        : '对方可以在屏幕上画标记，不能代替你点击。';
+  }
+
+  String status(ScreenShareOperationState state) => switch (state) {
+    ScreenShareOperationState.idle =>
+      english ? 'Screen sharing idle' : '屏幕共享未开始',
+    ScreenShareOperationState.outgoingPending =>
+      english ? 'Waiting for acceptance' : '等待对方接受',
+    ScreenShareOperationState.incomingPending =>
+      english ? 'Incoming screen-share request' : '收到屏幕共享请求',
+    ScreenShareOperationState.accepted =>
+      english ? 'Screen share accepted' : '已接受屏幕共享',
+    ScreenShareOperationState.active =>
+      english ? 'Screen sharing active' : '正在共享屏幕',
+    ScreenShareOperationState.rejected =>
+      english ? 'Screen-share request rejected' : '屏幕共享请求已拒绝',
+    ScreenShareOperationState.cancelled =>
+      english ? 'Screen sharing cancelled' : '屏幕共享已取消',
+    ScreenShareOperationState.expired =>
+      english ? 'Screen-share request expired' : '屏幕共享请求已过期',
+    ScreenShareOperationState.failed =>
+      english ? 'Screen sharing failed' : '屏幕共享失败',
+  };
+}

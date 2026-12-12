@@ -77,7 +77,9 @@ class _MonitorConfigPanelV2 extends StatelessWidget {
     final isSampling = monitor.isSampling;
     final selectedCount = monitor.selectedConnectionIds.length;
     final monitoringCount = monitor.monitoringConnectionIds.length;
-    final statusColor = isRunning ? Colors.green.shade600 : colorScheme.outline;
+    final statusColor = isRunning
+        ? AppStatusColors.of(context).success
+        : colorScheme.outline;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -102,7 +104,9 @@ class _MonitorConfigPanelV2 extends StatelessWidget {
             style: TextStyle(
               fontWeight: FontWeight.w800,
               fontSize: 13,
-              color: isRunning ? Colors.green.shade700 : colorScheme.onSurface,
+              color: isRunning
+                  ? AppStatusColors.of(context).success
+                  : colorScheme.onSurface,
             ),
           ),
           const SizedBox(width: 8),
@@ -185,8 +189,8 @@ class _MonitorConfigPanelV2 extends StatelessWidget {
             FilledButton.icon(
               key: const ValueKey('monitor-start'),
               style: FilledButton.styleFrom(
-                backgroundColor: Colors.green.shade600,
-                foregroundColor: Colors.white,
+                backgroundColor: colorScheme.primary,
+                foregroundColor: colorScheme.onPrimary,
               ),
               onPressed: selectedCount == 0 ? null : onStartMonitoring,
               icon: const Icon(Icons.play_arrow_rounded, size: 18),
@@ -212,7 +216,9 @@ class _MonitorConfigPanelV2 extends StatelessWidget {
     final isSampling = monitor.isSampling;
     final selectedCount = monitor.selectedConnectionIds.length;
     final monitoringCount = monitor.monitoringConnectionIds.length;
-    final statusColor = isRunning ? Colors.green.shade600 : colorScheme.outline;
+    final statusColor = isRunning
+        ? AppStatusColors.of(context).success
+        : colorScheme.outline;
 
     return Column(
       children: [
@@ -245,7 +251,7 @@ class _MonitorConfigPanelV2 extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                         fontSize: 13,
                         color: isRunning
-                            ? Colors.green.shade700
+                            ? AppStatusColors.of(context).success
                             : colorScheme.onSurface,
                       ),
                     ),
@@ -304,8 +310,8 @@ class _MonitorConfigPanelV2 extends StatelessWidget {
                 IconButton.filled(
                   key: const ValueKey('monitor-start'),
                   style: IconButton.styleFrom(
-                    backgroundColor: Colors.green.shade600,
-                    foregroundColor: Colors.white,
+                    backgroundColor: colorScheme.primary,
+                    foregroundColor: colorScheme.onPrimary,
                   ),
                   onPressed: selectedCount == 0 ? null : onStartMonitoring,
                   icon: const Icon(Icons.play_arrow_rounded),

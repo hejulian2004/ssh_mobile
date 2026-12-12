@@ -15,17 +15,25 @@ final class NetworkLanSettings extends ChangeNotifier
   /// Creates settings that read and write [secrets].
   NetworkLanSettings({
     required this.secrets,
-    this.language = LanShareLanguage.zh,
-  }) : strings = NetworkLanStrings(language);
+    this._language = LanShareLanguage.zh,
+  });
 
   /// Secret store that persists device identity and the relay origin.
   final NetworkSecretStore secrets;
 
-  @override
-  final LanShareLanguage language;
+  LanShareLanguage _language;
 
   @override
-  final NetworkLanStrings strings;
+  LanShareLanguage get language => _language;
+
+  @override
+  NetworkLanStrings get strings => NetworkLanStrings(_language);
+
+  void setLanguage(LanShareLanguage value) {
+    if (_language == value) return;
+    _language = value;
+    notifyListeners();
+  }
 
   String _deviceId = '';
   String _alias = '';

@@ -36,8 +36,8 @@ Future<void> showRagAliyunSettingsDialog({
                   controller: controller,
                   obscureText: isObscured,
                   decoration: InputDecoration(
-                    labelText: 'Aliyun DashScope API Key',
-                    hintText: 'apiKey (e.g. sk-...)',
+                    labelText: strings.aliyunApiKey,
+                    hintText: strings.aliyunApiKeyExample,
                     suffixIcon: IconButton(
                       icon: Icon(
                         isObscured ? Icons.visibility : Icons.visibility_off,

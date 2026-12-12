@@ -831,6 +831,12 @@ jobs:
       - name: Check Dart file sizes and test roots
         if: matrix.shard_index == 1
         run: dart run tool/check_file_sizes.dart
+      - name: Check Flutter UI consistency baseline
+        if: matrix.shard_index == 1
+        run: |
+          dart run test/tool/ui_consistency_check_test.dart
+          dart run tool/check_ui_consistency.dart --strict-values
+          dart run tool/check_ui_consistency.dart --check-baseline
       - name: Check telemetry contract generated
         if: matrix.shard_index == 1
         run: dart run tool/check_telemetry_contract_generated.dart

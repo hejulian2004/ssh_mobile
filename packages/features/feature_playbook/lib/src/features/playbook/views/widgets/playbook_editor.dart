@@ -24,7 +24,7 @@ extension _PlaybookScreenPlaybookEditor on _PlaybookScreenState {
               controller: viewModel.nameController,
               decoration: InputDecoration(
                 labelText: strings.name,
-                hintText: 'e.g. Deploy Web Service',
+                hintText: strings.nameExample,
                 border: const OutlineInputBorder(),
               ),
               validator: (v) =>
@@ -35,7 +35,7 @@ extension _PlaybookScreenPlaybookEditor on _PlaybookScreenState {
               controller: viewModel.descriptionController,
               decoration: InputDecoration(
                 labelText: strings.description,
-                hintText: 'Describe what this playbook does...',
+                hintText: strings.descriptionHint,
                 border: const OutlineInputBorder(),
               ),
               minLines: 2,
@@ -110,9 +110,9 @@ extension _PlaybookScreenPlaybookEditor on _PlaybookScreenState {
                           const Spacer(),
                           if (viewModel.stepControllers.length > 1)
                             IconButton(
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.delete_outline,
-                                color: Colors.red,
+                                color: Theme.of(context).colorScheme.error,
                                 size: 20,
                               ),
                               padding: EdgeInsets.zero,
@@ -130,7 +130,7 @@ extension _PlaybookScreenPlaybookEditor on _PlaybookScreenState {
                         controller: controllers['name'],
                         decoration: InputDecoration(
                           labelText: strings.stepName,
-                          hintText: 'e.g. Check system status',
+                          hintText: strings.stepNameExample,
                           isDense: true,
                         ),
                         validator: (v) => v == null || v.trim().isEmpty
@@ -142,7 +142,7 @@ extension _PlaybookScreenPlaybookEditor on _PlaybookScreenState {
                         controller: controllers['command'],
                         decoration: InputDecoration(
                           labelText: strings.stepCommand,
-                          hintText: 'e.g. systemctl status nginx',
+                          hintText: strings.commandExample,
                           isDense: true,
                         ),
                         validator: (v) => v == null || v.trim().isEmpty
@@ -164,7 +164,7 @@ extension _PlaybookScreenPlaybookEditor on _PlaybookScreenState {
                         controller: controllers['description'],
                         decoration: InputDecoration(
                           labelText: strings.stepDesc,
-                          hintText: 'What does this step do?',
+                          hintText: strings.stepDescriptionHint,
                           isDense: true,
                         ),
                       ),
@@ -173,7 +173,7 @@ extension _PlaybookScreenPlaybookEditor on _PlaybookScreenState {
                         controller: controllers['expectedOutcomeRegex'],
                         decoration: InputDecoration(
                           labelText: strings.expectedRegex,
-                          hintText: 'e.g. active \\(running\\)',
+                          hintText: strings.regexExample,
                           isDense: true,
                         ),
                       ),

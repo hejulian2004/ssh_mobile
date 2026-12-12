@@ -1,3 +1,5 @@
+import { uiCopy } from '../components/ui-copy';
+import { shellCopy } from './shell-copy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
@@ -20,25 +22,25 @@ import { BrandMark, IconButton } from '../components/ui';
 import { useToast } from '../components/toast';
 
 const navItems = [
-  { to: '/overview', label: 'Overview', chinese: '运行概览', icon: LayoutDashboard },
-  { to: '/devices', label: 'Devices', chinese: '设备管理', icon: Server },
-  { to: '/access', label: 'Access', chinese: '注册授权', icon: KeyRound },
-  { to: '/cloud-agent', label: 'Cloud Agent', chinese: '云端沙箱', icon: RadioTower },
-  { to: '/telemetry', label: 'Telemetry', chinese: '埋点概览', icon: Activity },
-  { to: '/telemetry/events', label: 'Events', chinese: '事件检索', icon: Layers },
-  { to: '/telemetry/diagnostics', label: 'Diagnostics', chinese: '诊断日志', icon: Terminal },
-  { to: '/telemetry/settings', label: 'Settings', chinese: '埋点策略', icon: Sliders },
+  { to: '/overview', ...shellCopy.routes.overview, icon: LayoutDashboard },
+  { to: '/devices', ...shellCopy.routes.devices, icon: Server },
+  { to: '/access', ...shellCopy.routes.access, icon: KeyRound },
+  { to: '/cloud-agent', ...shellCopy.routes.cloudAgent, icon: RadioTower },
+  { to: '/telemetry', ...shellCopy.routes.telemetry, icon: Activity },
+  { to: '/telemetry/events', ...shellCopy.routes.events, icon: Layers },
+  { to: '/telemetry/diagnostics', ...shellCopy.routes.diagnostics, icon: Terminal },
+  { to: '/telemetry/settings', ...shellCopy.routes.settings, icon: Sliders },
 ];
 
 const pageNames: Record<string, string> = {
-  '/overview': '运行概览',
-  '/devices': '设备管理',
-  '/access': '注册授权',
-  '/cloud-agent': '云端 Agent 沙箱',
-  '/telemetry': '数据埋点概览',
-  '/telemetry/events': '事件浏览器',
-  '/telemetry/diagnostics': '诊断日志',
-  '/telemetry/settings': '埋点与策略设置',
+  '/overview': shellCopy.routes.overview.heading,
+  '/devices': shellCopy.routes.devices.heading,
+  '/access': shellCopy.routes.access.heading,
+  '/cloud-agent': shellCopy.routes.cloudAgent.heading,
+  '/telemetry': shellCopy.routes.telemetry.heading,
+  '/telemetry/events': shellCopy.routes.events.heading,
+  '/telemetry/diagnostics': shellCopy.routes.diagnostics.heading,
+  '/telemetry/settings': shellCopy.routes.settings.heading,
 };
 
 const NAV_FOCUSABLE_SELECTOR = [
@@ -70,7 +72,7 @@ export function AppShell({ username }: { username: string }) {
         username: '',
       });
     },
-    onError: () => toast.push('退出登录失败，请重试。', 'error'),
+    onError: () => toast.push(shellCopy.logoutFailed, 'error'),
   });
 
   const closeNav = useCallback(() => {
@@ -140,24 +142,24 @@ export function AppShell({ username }: { username: string }) {
         id="primary-navigation"
         ref={sidebarRef}
         className={`sidebar${navOpen ? ' sidebar--open' : ''}`}
-        aria-label="Relay 导航"
+        aria-label={shellCopy.navigation}
         tabIndex={-1}
       >
         <div className="sidebar__head">
           <NavLink to="/overview" className="brand-lockup" onClick={closeNav}>
             <BrandMark />
             <span>
-              <strong>SSH Mobile</strong>
-              <small>RELAY CONTROL</small>
+              <strong>{shellCopy.productName}</strong>
+              <small>{shellCopy.productSubtitle}</small>
             </span>
           </NavLink>
-          <IconButton ref={closeNavButtonRef} label="关闭导航" onClick={closeNav} className="mobile-only">
+          <IconButton ref={closeNavButtonRef} label={shellCopy.closeNavigation} onClick={closeNav} className="mobile-only">
             <X size={18} />
           </IconButton>
         </div>
 
-        <div className="sidebar__section-label">Control plane</div>
-        <nav className="sidebar__nav" aria-label="主导航">
+        <div className="sidebar__section-label">{shellCopy.controlPlane}</div>
+        <nav className="sidebar__nav" aria-label={shellCopy.primaryNavigation}>
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -182,18 +184,18 @@ export function AppShell({ username }: { username: string }) {
           <div className="memory-note">
             <span className="memory-note__icon"><RadioTower size={15} /></span>
             <div>
-              <strong>Relay state</strong>
-              <span>持久化方式由部署配置决定</span>
+              <strong>{shellCopy.relayState}</strong>
+              <span>{shellCopy.persistenceDescription}</span>
             </div>
           </div>
           <div className="account-row">
             <span className="account-avatar" aria-hidden="true">{username.slice(0, 1).toUpperCase()}</span>
             <div className="account-row__identity">
               <strong>{username}</strong>
-              <span>Administrator</span>
+              <span>{shellCopy.administrator}</span>
             </div>
             <IconButton
-              label="退出登录"
+              label={shellCopy.signOut}
               onClick={() => logoutMutation.mutate()}
               disabled={logoutMutation.isPending}
             >
@@ -208,7 +210,7 @@ export function AppShell({ username }: { username: string }) {
           <div className="topbar__left">
             <IconButton
               ref={openNavButtonRef}
-              label="打开导航"
+              label={shellCopy.openNavigation}
               onClick={() => setNavOpen(true)}
               className="mobile-only"
               aria-expanded={navOpen}
@@ -217,13 +219,13 @@ export function AppShell({ username }: { username: string }) {
               <Menu size={20} />
             </IconButton>
             <div>
-              <span className="topbar__eyebrow">SSH MOBILE / RELAY</span>
-              <strong>{pageNames[location.pathname] ?? 'Relay 控制台'}</strong>
+              <span className="topbar__eyebrow">{uiCopy.consoleBrand}</span>
+              <strong>{pageNames[location.pathname] ?? shellCopy.heading}</strong>
             </div>
           </div>
           <div className="topbar__status">
             <span className="status-dot" aria-hidden="true" />
-            <span>SESSION ACTIVE</span>
+            <span>{shellCopy.sessionActive}</span>
           </div>
         </header>
         <div className="content-scroll">

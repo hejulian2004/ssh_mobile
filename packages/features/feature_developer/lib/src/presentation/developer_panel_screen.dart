@@ -45,7 +45,7 @@ class _DeveloperPanelScreenState extends State<DeveloperPanelScreen> {
       value: _vm,
       child: Scaffold(
         appBar: AppPageAppBar(
-          title: const Text('Developer Panel'),
+          title: Text(_developerPanelTitle(Localizations.localeOf(context))),
           centerTitle: false,
         ),
         body: DeveloperPanelContent(vm: _vm),
@@ -93,3 +93,6 @@ class DeveloperPanelContent extends StatelessWidget {
     );
   }
 }
+
+String _developerPanelTitle(Locale locale) =>
+    locale.languageCode == 'zh' ? '开发者面板' : 'Developer Panel';

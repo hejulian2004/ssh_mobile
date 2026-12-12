@@ -1,3 +1,4 @@
+import { filterCopy } from './telemetry-filter-copy';
 import type { FormEvent, ReactNode } from 'react';
 import { Search } from 'lucide-react';
 import { Button } from '../../../components/ui';
@@ -44,14 +45,14 @@ export function TelemetryFilterPanel({
   const effectiveShowEventName = showEventName ?? isEvents;
   const effectiveShowTimeRange = showTimeRange ?? isEvents;
   const effectivePlaceholder = featurePlaceholder ?? (isEvents
-    ? '按模块搜索 (如 terminal, ssh)...'
-    : '按模块搜索 (如 sftp, ssh)...');
+    ? filterCopy.eventFeaturePlaceholder
+    : filterCopy.diagnosticFeaturePlaceholder);
 
   return (
     <form className="filter-panel" onSubmit={onSearch}>
       <div className="filter-panel__tier">
         {effectiveShowTimeRange ? (
-          <div className="filter-group" role="group" aria-label="时间区间筛选">
+          <div className="filter-group" role="group" aria-label={filterCopy.timeRange}>
             {(['1h', '24h', '7d', '30d', 'all'] as const).map((tr) => (
               <button
                 key={tr}
@@ -60,7 +61,7 @@ export function TelemetryFilterPanel({
                 onClick={() => onChange((prev) => ({ ...prev, timeRange: tr }))}
                 aria-pressed={filter.timeRange === tr}
               >
-                {tr === 'all' ? '全部' : tr}
+                {tr === 'all' ? filterCopy.allRanges : tr}
               </button>
             ))}
           </div>
@@ -73,9 +74,9 @@ export function TelemetryFilterPanel({
             ...prev,
             severity: (e.target.value || undefined) as Severity | undefined,
           }))}
-          aria-label="日志与事件级别"
+          aria-label={filterCopy.severity}
         >
-          <option value="">{effectiveShowPlatform ? '全部级别 (Severity)' : '全部日志级别'}</option>
+          <option value="">{effectiveShowPlatform ? filterCopy.allSeverities : filterCopy.allLogLevels}</option>
           {SEVERITY_OPTIONS.map((s) => (
             <option key={s.value} value={s.value}>{s.label}</option>
           ))}
@@ -89,9 +90,9 @@ export function TelemetryFilterPanel({
               ...prev,
               platform: (e.target.value || undefined) as Platform | undefined,
             }))}
-            aria-label="操作系统平台"
+            aria-label={filterCopy.platform}
           >
-            <option value="">全部平台 (Platform)</option>
+            <option value="">{filterCopy.allPlatforms}</option>
             {PLATFORM_OPTIONS.map((p) => (
               <option key={p.value} value={p.value}>{p.label}</option>
             ))}
@@ -103,11 +104,11 @@ export function TelemetryFilterPanel({
         {effectiveShowEventName ? (
           <input
             type="text"
-            placeholder="按事件名搜索..."
+            placeholder={filterCopy.eventPlaceholder}
             className="form-control"
             value={filter.eventName ?? ''}
             onChange={(e) => onChange((prev) => ({ ...prev, eventName: e.target.value }))}
-            aria-label="事件名称"
+            aria-label={filterCopy.eventName}
           />
         ) : null}
 
@@ -117,53 +118,53 @@ export function TelemetryFilterPanel({
           className="form-control"
           value={filter.feature ?? ''}
           onChange={(e) => onChange((prev) => ({ ...prev, feature: e.target.value }))}
-          aria-label="功能模块"
+          aria-label={filterCopy.feature}
         />
 
         <input
           type="text"
-          placeholder="按设备 ID (deviceId)..."
+          placeholder={filterCopy.devicePlaceholder}
           className="form-control"
           value={filter.deviceId ?? ''}
           onChange={(e) => onChange((prev) => ({ ...prev, deviceId: e.target.value }))}
-          aria-label="设备 ID"
+          aria-label={filterCopy.deviceId}
         />
 
         <input
           type="text"
-          placeholder="按追踪 ID (traceId)..."
+          placeholder={filterCopy.tracePlaceholder}
           className="form-control"
           value={filter.traceId ?? ''}
           onChange={(e) => onChange((prev) => ({ ...prev, traceId: e.target.value }))}
-          aria-label="追踪 ID"
+          aria-label={filterCopy.traceId}
         />
 
         <input
           type="text"
-          placeholder="按错误码 (errorCode)..."
+          placeholder={filterCopy.errorPlaceholder}
           className="form-control"
           value={filter.errorCode ?? ''}
           onChange={(e) => onChange((prev) => ({ ...prev, errorCode: e.target.value }))}
-          aria-label="错误码"
+          aria-label={filterCopy.errorCode}
         />
 
         <input
           type="text"
-          placeholder="按发布渠道 (releaseChannel)..."
+          placeholder={filterCopy.releasePlaceholder}
           className="form-control"
           value={filter.releaseChannel ?? ''}
           onChange={(e) => onChange((prev) => ({ ...prev, releaseChannel: e.target.value }))}
-          aria-label="发布渠道"
+          aria-label={filterCopy.releaseChannel}
         />
       </div>
 
       <div className="filter-panel__actions">
         <Button type="button" variant="quiet" onClick={onReset}>
-          重置
+          {filterCopy.reset}
         </Button>
         <Button type="submit" variant="primary">
           <Search size={15} aria-hidden="true" />
-          查询
+          {filterCopy.submit}
         </Button>
       </div>
     </form>

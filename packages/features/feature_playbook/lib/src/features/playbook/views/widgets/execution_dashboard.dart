@@ -182,7 +182,7 @@ extension _PlaybookScreenExecutionDashboard on _PlaybookScreenState {
 
     switch (step.status) {
       case StepStatus.success:
-        statusColor = Colors.green;
+        statusColor = AppStatusColors.of(context).success;
         statusIcon = Icons.check_circle_rounded;
         break;
       case StepStatus.failed:
@@ -412,7 +412,7 @@ extension _PlaybookScreenExecutionDashboard on _PlaybookScreenState {
                     Text(
                       step.stdout!,
                       style: const TextStyle(
-                        color: Colors.white70,
+                        color: AppMediaColors.foregroundMuted,
                         fontFamily: 'monospace',
                         fontFamilyFallback: [
                           'Consolas',
@@ -511,7 +511,8 @@ extension _PlaybookScreenExecutionDashboard on _PlaybookScreenState {
                 } else if (isRunning) {
                   return FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: Colors.orangeAccent.shade700,
+                      backgroundColor: AppStatusColors.of(context).warning,
+                      foregroundColor: colorScheme.onSurface,
                     ),
                     icon: const Icon(Icons.pause_rounded),
                     label: Text(strings.pause),

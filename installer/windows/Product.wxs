@@ -15,7 +15,7 @@
       Platform="x64"
       Description="$(var.ProductName)" />
 
-    <MajorUpgrade DowngradeErrorMessage="A newer version of $(var.ProductName) is already installed." />
+    <MajorUpgrade DowngradeErrorMessage="!(loc.NewerVersionInstalled)" />
     <MediaTemplate EmbedCab="yes" />
 
     <Directory Id="TARGETDIR" Name="SourceDir">
@@ -60,7 +60,7 @@
         <fire:FirewallException
           Id="LanShareFirewallRule"
           Name="SSH Mobile LAN Share"
-          Description="Allow SSH Mobile LAN sharing from the local subnet"
+          Description="!(loc.LanShareFirewallDescription)"
           Program="[INSTALLFOLDER]ssh_mobile.exe"
           Scope="localSubnet"
           Profile="all" />

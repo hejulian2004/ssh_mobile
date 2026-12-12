@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:app_core/app_core.dart' show AppLanguage;
 import 'package:app_ui/app_ui.dart';
 import 'package:feature_terminal/feature_terminal.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,6 +30,7 @@ final class TerminalOnlyAppState extends State<TerminalOnlyApp>
     with WidgetsBindingObserver {
   Future<void>? _shutdownFuture;
   bool _shuttingDown = false;
+  late Locale _locale;
 
   TerminalAppRuntime get _runtime => widget.runtime;
 
@@ -36,6 +38,25 @@ final class TerminalOnlyAppState extends State<TerminalOnlyApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _locale = resolveAppLocale(
+      WidgetsBinding.instance.platformDispatcher.locales,
+    );
+    _syncLanguage();
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (_shuttingDown) return;
+    final next = resolveAppLocale(locales);
+    if (next == _locale) return;
+    setState(() => _locale = next);
+    _syncLanguage();
+  }
+
+  void _syncLanguage() {
+    _runtime.settings.setLanguage(
+      _locale.languageCode == 'en' ? AppLanguage.en : AppLanguage.zh,
+    );
   }
 
   /// Idempotently releases the Runtime and lets exit callers await the barrier.
@@ -84,7 +105,10 @@ final class TerminalOnlyAppState extends State<TerminalOnlyApp>
     if (_shuttingDown) return const SizedBox.shrink();
     final runtime = _runtime;
     return MaterialApp(
-      title: 'SSH Mobile Terminal',
+      title: _TerminalShellStrings.title,
+      locale: _locale,
+      supportedLocales: appSupportedLocales,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightThemeFor(),
       darkTheme: AppTheme.darkThemeFor(),
@@ -126,17 +150,25 @@ final class _TerminalUnavailablePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('SSH Mobile Terminal')),
-      body: const Center(
+      appBar: AppBar(title: const Text(_TerminalShellStrings.title)),
+      body: Center(
         child: Padding(
-          padding: EdgeInsets.all(AppTheme.pagePadding),
+          padding: const EdgeInsets.all(AppTheme.pagePadding),
           child: Text(
-            'This Terminal-only build validates the modular dependency slice. '
-            'The Full App provides the live SSH connection implementation.',
+            _TerminalShellStrings.unavailable(Localizations.localeOf(context)),
             textAlign: TextAlign.center,
           ),
         ),
       ),
     );
   }
+}
+
+abstract final class _TerminalShellStrings {
+  static const title = 'SSH Mobile Terminal';
+
+  static String unavailable(Locale locale) => locale.languageCode == 'en'
+      ? 'This Terminal-only build validates the modular dependency slice. '
+            'The Full App provides the live SSH connection implementation.'
+      : '此终端版本用于验证模块依赖。完整应用提供实际的 SSH 连接功能。';
 }

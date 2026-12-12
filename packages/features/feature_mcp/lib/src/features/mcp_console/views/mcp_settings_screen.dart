@@ -82,6 +82,7 @@ class _McpSettingsScreenState extends State<McpSettingsScreen> {
                       onChanged: vm.setEnabled,
                     ),
                     const SizedBox(height: 10),
+                    // ui-consistency: allow raw-ui-copy: Already localized label and runtime hostname.
                     Text('${strings.mcpHost}: ${vm.settings.host}'),
                     const SizedBox(height: 10),
                     TextField(
@@ -118,7 +119,7 @@ class _McpSettingsScreenState extends State<McpSettingsScreen> {
                         _portMessage!,
                         style: TextStyle(
                           color: _portMessage == strings.mcpPortAvailable
-                              ? Colors.green
+                              ? AppStatusColors.of(context).success
                               : Theme.of(context).colorScheme.error,
                         ),
                       ),
@@ -151,6 +152,7 @@ class _McpSettingsScreenState extends State<McpSettingsScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
+                    // ui-consistency: allow raw-ui-copy: Already localized label and masked token display.
                     Text('${strings.mcpServerToken}: ${vm.maskedToken}'),
                   ],
                 ),

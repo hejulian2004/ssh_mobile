@@ -27,3 +27,4 @@ export 'src/widgets/destructive_confirm_dialog.dart';
 export 'src/widgets/overflow_scroll_text.dart';
 export 'src/widgets/tactile_feedback.dart';
 export 'package:skeletonizer/skeletonizer.dart' show Bone;
+export 'src/localization/app_locale.dart';

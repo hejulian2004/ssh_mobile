@@ -166,9 +166,9 @@ class _SessionsTabState extends State<_SessionsTab>
         await widget.viewModel.killActiveSession(session.tty);
       } catch (e) {
         if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(SystemAdminActionCopy.of(context).failed(e))),
+        );
       }
     }
   }

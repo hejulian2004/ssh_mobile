@@ -40,6 +40,10 @@ class RagScreenStrings {
   String get errorTooLarge => isEn
       ? 'File is larger than the knowledge base limit (16 MB)'
       : '文件超过知识库上限（16 MB）';
+  String get aliyunApiKey => isEn ? 'Aliyun DashScope API Key' : '阿里云百炼 API 密钥';
+  String get aliyunApiKeyExample =>
+      isEn ? 'apiKey (e.g. sk-...)' : 'API 密钥（例如 sk-…）';
+
   String get aliyunSettings =>
       isEn ? 'Aliyun DashScope Settings' : '阿里云 DashScope 设置';
   String get aliyunHint => isEn

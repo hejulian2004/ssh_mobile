@@ -337,6 +337,7 @@ extension _HomeScreenNavigation on _HomeScreenState {
   }
 
   Widget _buildAiLabel(BuildContext context, bool isSelected) {
+    // ui-consistency: allow raw-ui-copy: Conventional navigation abbreviation in both locales.
     return const Text('AI');
   }
 

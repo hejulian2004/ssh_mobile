@@ -18,6 +18,12 @@ final class TerminalOnlySettings extends ChangeNotifier
   @override
   Object language = AppLanguage.zh;
 
+  void setLanguage(AppLanguage value) {
+    if (language == value) return;
+    language = value;
+    notifyListeners();
+  }
+
   @override
   bool isDarkMode = false;
 

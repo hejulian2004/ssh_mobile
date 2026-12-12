@@ -151,3 +151,14 @@ class ExtendedColors extends ThemeExtension<ExtendedColors> {
     );
   }
 }
+
+/// Fixed contrast for chrome drawn over user-provided media or a live camera.
+abstract final class AppMediaColors {
+  static const canvas = Colors.black;
+  static const foreground = Colors.white;
+  static const foregroundMuted = Colors.white70;
+  static const foregroundDim = Colors.white60;
+  static const overlay = Colors.black54;
+  static const lightOverlay = Colors.black45;
+  static const highlight = Colors.yellow;
+}

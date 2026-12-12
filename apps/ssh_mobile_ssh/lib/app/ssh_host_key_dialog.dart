@@ -5,6 +5,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:ssh_core/ssh_core.dart';
 
+import 'ssh_shell_strings.dart';
+
 /// 没有页面绑定时保持失败关闭的 Host Key 提示入口。
 final class SshHostKeyPromptGateway {
   /// 当前页面提供的确认回调。
@@ -19,30 +21,37 @@ final class SshHostKeyPromptGateway {
 }
 
 /// 展示一次 Host Key 信任确认。关闭对话框或拒绝都返回 false。
-Future<bool> showSshHostKeyDialog({
-  required BuildContext context,
-  required String name,
-  required String host,
-  required int port,
-  required String username,
-  required String algorithm,
-  required String fingerprint,
-}) async {
+Future<bool> showSshHostKeyDialog(
+  BuildContext context,
+  SshHostKeyPromptRequest request,
+) async {
+  final SshHostKeyPromptRequest(
+    :connectionName,
+    :host,
+    :port,
+    :username,
+    :algorithm,
+    :fingerprint,
+  ) = request;
   final accepted = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
     builder: (context) {
+      final strings = SshShellStrings.of(context);
       return AlertDialog(
-        title: const Text('信任主机密钥'),
-        content: Text('$name\n$username@$host:$port\n$algorithm\n$fingerprint'),
+        title: Text(strings.trustHostKey),
+        // ui-consistency: allow raw-ui-copy: Runtime SSH host-key values and technical punctuation only.
+        content: Text(
+          '$connectionName\n$username@$host:$port\n$algorithm\n$fingerprint',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('拒绝'),
+            child: Text(strings.reject),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('信任'),
+            child: Text(strings.trust),
           ),
         ],
       );

@@ -632,12 +632,12 @@ class _RelayStatusBanner extends StatelessWidget {
     final (label, color, icon) = switch (status.linkState) {
       LanRelayLinkState.connected => (
         strings.connected,
-        Colors.green,
+        AppStatusColors.of(context).success,
         Icons.cloud_done_outlined,
       ),
       LanRelayLinkState.connecting => (
         strings.lanRelayConnecting,
-        Colors.orange,
+        AppStatusColors.of(context).warning,
         Icons.sync_rounded,
       ),
       LanRelayLinkState.failed => (
@@ -697,7 +697,9 @@ class _PermissionTile extends StatelessWidget {
         granted
             ? Icons.check_circle_outline_rounded
             : Icons.warning_amber_rounded,
-        color: granted ? Colors.green : Colors.orange,
+        color: granted
+            ? AppStatusColors.of(context).success
+            : AppStatusColors.of(context).warning,
       ),
       title: Text(title),
       subtitle: Text(granted ? strings.connected : strings.unknown),

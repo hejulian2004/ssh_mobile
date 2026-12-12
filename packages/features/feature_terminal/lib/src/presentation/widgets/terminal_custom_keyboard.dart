@@ -552,6 +552,7 @@ class _TerminalCustomKeyboardState extends State<TerminalCustomKeyboard> {
         key: key,
         style: _keycapStyle(context, active: active),
         onPressed: onPressed,
+        // ui-consistency: allow raw-ui-copy: Existing keyboard key label and its runtime modifier suffix.
         child: FittedBox(child: Text('$label$suffix')),
       ),
     );

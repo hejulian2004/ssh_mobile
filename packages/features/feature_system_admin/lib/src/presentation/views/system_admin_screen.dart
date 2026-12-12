@@ -1,7 +1,10 @@
+import 'monitor_series_palette.dart';
 // System Admin 页面主 Shell。
 //
 // 主页面组织七个管理 Tab 和按需激活逻辑；各 Tab 通过 part 文件保持
 // 原有 UI 行为，同时统一读取 Package 内的 Port/Route ViewModel。
+
+import 'system_admin_action_copy.dart';
 
 import 'dart:async';
 import 'dart:math';
@@ -684,9 +687,13 @@ class _RootRequiredTabWrapper extends StatelessWidget {
                       size: 36,
                       iconSize: 18,
                     ),
-                    title: const Text('Verifying root & sudo privileges'),
-                    subtitle: const Text(
-                      'Checking execution permissions on remote host...',
+                    title: Text(
+                      SystemAdminActionCopy.of(context).verifyPrivileges,
+                    ),
+                    subtitle: Text(
+                      SystemAdminActionCopy.of(
+                        context,
+                      ).checkingRemotePermissions,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -966,20 +973,6 @@ String _healthLabel(SystemAdminStrings strings, ServerHealthLevel level) {
     ServerHealthLevel.critical => en ? 'Critical' : '危险',
     ServerHealthLevel.unknown => en ? 'No samples' : '暂无采样',
   };
-}
-
-Color _monitorSeriesColor(int index) {
-  const palette = [
-    Colors.blue,
-    Colors.teal,
-    Colors.deepOrange,
-    Colors.indigo,
-    Colors.pink,
-    Colors.green,
-    Colors.cyan,
-    Colors.brown,
-  ];
-  return palette[index % palette.length];
 }
 
 class _SystemAdminShellSnapshot {

@@ -85,12 +85,6 @@ const fileSizeExemptions = <String, FileSizeExemption>{
     reviewedOn: '2026-09-02',
     expiresOn: '2027-03-31',
   ),
-  'apps/ssh_mobile_full/lib/services/app_strings.dart': FileSizeExemption(
-    owner: 'module-maintainer',
-    reason: 'Existing localization catalog; split by feature when edited.',
-    reviewedOn: '2026-09-02',
-    expiresOn: '2027-03-31',
-  ),
   'apps/ssh_mobile_full/lib/services/background_service.dart':
       FileSizeExemption(
         owner: 'module-maintainer',

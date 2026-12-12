@@ -333,7 +333,13 @@ final class _AppTerminalModuleScopeState extends State<AppTerminalModuleScope> {
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return Scaffold(
-            body: Center(child: Text('Terminal module failed to initialize.')),
+            body: Center(
+              child: Text(
+                AppStrings.forLocale(
+                  Localizations.localeOf(context),
+                ).terminalInitializationFailed,
+              ),
+            ),
           );
         }
         if (snapshot.connectionState != ConnectionState.done ||
@@ -446,7 +452,7 @@ class _TerminalModuleScopeSkeleton extends StatelessWidget {
               Expanded(
                 child: Container(
                   width: double.infinity,
-                  color: Colors.black,
+                  color: AppMediaColors.canvas,
                   padding: const EdgeInsets.all(14),
                   child: const Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -454,7 +460,7 @@ class _TerminalModuleScopeSkeleton extends StatelessWidget {
                       Text(
                         'Connecting to production-host.internal:22...',
                         style: TextStyle(
-                          color: Colors.white70,
+                          color: AppMediaColors.foregroundMuted,
                           fontFamily: 'monospace',
                           fontSize: 12,
                         ),
@@ -463,7 +469,7 @@ class _TerminalModuleScopeSkeleton extends StatelessWidget {
                       Text(
                         'Linux prod-node-01 6.8.0-generic #42-Ubuntu SMP x86_64',
                         style: TextStyle(
-                          color: Colors.white70,
+                          color: AppMediaColors.foregroundMuted,
                           fontFamily: 'monospace',
                           fontSize: 12,
                         ),
@@ -472,7 +478,7 @@ class _TerminalModuleScopeSkeleton extends StatelessWidget {
                       Text(
                         'admin@prod-node-01:~\$ systemctl status worker-pool',
                         style: TextStyle(
-                          color: Colors.greenAccent,
+                          color: AppTheme.terminalGreen,
                           fontFamily: 'monospace',
                           fontSize: 12,
                         ),
@@ -481,7 +487,7 @@ class _TerminalModuleScopeSkeleton extends StatelessWidget {
                       Text(
                         '● worker-pool.service - Background Task Dispatcher',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: AppMediaColors.foreground,
                           fontFamily: 'monospace',
                           fontSize: 12,
                         ),
@@ -490,7 +496,7 @@ class _TerminalModuleScopeSkeleton extends StatelessWidget {
                       Text(
                         '     Loaded: loaded (/lib/systemd/system/worker-pool.service; enabled)',
                         style: TextStyle(
-                          color: Colors.white60,
+                          color: AppMediaColors.foregroundDim,
                           fontFamily: 'monospace',
                           fontSize: 12,
                         ),
@@ -499,7 +505,7 @@ class _TerminalModuleScopeSkeleton extends StatelessWidget {
                       Text(
                         '     Active: active (running) since Tue 2026-09-01 08:30:12 UTC',
                         style: TextStyle(
-                          color: Colors.greenAccent,
+                          color: AppTheme.terminalGreen,
                           fontFamily: 'monospace',
                           fontSize: 12,
                         ),
@@ -508,7 +514,7 @@ class _TerminalModuleScopeSkeleton extends StatelessWidget {
                       Text(
                         'admin@prod-node-01:~\$ █',
                         style: TextStyle(
-                          color: Colors.greenAccent,
+                          color: AppTheme.terminalGreen,
                           fontFamily: 'monospace',
                           fontSize: 12,
                         ),
@@ -532,10 +538,10 @@ class _TerminalModuleScopeSkeleton extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    _buildAccessoryKey('ESC'),
-                    _buildAccessoryKey('TAB'),
-                    _buildAccessoryKey('CTRL'),
-                    _buildAccessoryKey('ALT'),
+                    _buildAccessoryKey(context, 'ESC'),
+                    _buildAccessoryKey(context, 'TAB'),
+                    _buildAccessoryKey(context, 'CTRL'),
+                    _buildAccessoryKey(context, 'ALT'),
                     const Spacer(),
                     const Icon(Icons.keyboard_arrow_up_rounded, size: 20),
                     const SizedBox(width: 8),
@@ -550,12 +556,12 @@ class _TerminalModuleScopeSkeleton extends StatelessWidget {
     );
   }
 
-  Widget _buildAccessoryKey(String label) {
+  Widget _buildAccessoryKey(BuildContext context, String label) {
     return Container(
       margin: const EdgeInsets.only(right: 6),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.black26,
+        color: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.26),
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(

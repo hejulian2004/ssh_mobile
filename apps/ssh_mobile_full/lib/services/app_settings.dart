@@ -17,6 +17,10 @@ import 'app_log_service.dart';
 export 'package:app_core/app_core.dart' show AppLanguage;
 
 part 'app_strings.dart';
+part 'app_terminal_strings.dart';
+part 'feature_settings_strings.dart';
+part 'files_and_administration_strings.dart';
+part 'network_transfer_strings.dart';
 
 /// App 视觉风格：默认的液态玻璃主视觉，或可切换的标准设计体系（无障碍/低端机兜底）。
 ///

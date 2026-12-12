@@ -24,6 +24,12 @@ final class SshOnlySettings extends ChangeNotifier
   @override
   Object language = AppLanguage.zh;
 
+  void setLanguage(AppLanguage value) {
+    if (language == value) return;
+    language = value;
+    notifyListeners();
+  }
+
   @override
   bool isDarkMode = false;
 
@@ -345,13 +351,16 @@ final class SshConnectionUiAdapter implements ConnectionUiAdapter {
     ConnectionHostKeyPrompt prompt,
   ) {
     return showSshHostKeyDialog(
-      context: context,
-      name: prompt.connectionName,
-      host: prompt.host,
-      port: prompt.port,
-      username: prompt.username,
-      algorithm: prompt.algorithm,
-      fingerprint: prompt.fingerprint,
+      context,
+      SshHostKeyPromptRequest(
+        connectionId: prompt.connectionId,
+        connectionName: prompt.connectionName,
+        host: prompt.host,
+        port: prompt.port,
+        username: prompt.username,
+        algorithm: prompt.algorithm,
+        fingerprint: prompt.fingerprint,
+      ),
     );
   }
 

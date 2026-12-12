@@ -104,6 +104,7 @@ class _RagKnowledgeScreenState extends State<RagKnowledgeScreen> {
       messenger.showSnackBar(SnackBar(content: Text(strings.successAdded)));
     } catch (e) {
       messenger.showSnackBar(
+        // ui-consistency: allow raw-ui-copy: Already localized label and runtime failure detail.
         SnackBar(content: Text('${strings.errorAdd}: $e')),
       );
     }
@@ -144,6 +145,7 @@ class _RagKnowledgeScreenState extends State<RagKnowledgeScreen> {
         await viewModel.deleteDocument(doc.id);
       } catch (e) {
         messenger.showSnackBar(
+          // ui-consistency: allow raw-ui-copy: Already localized label and runtime failure detail.
           SnackBar(content: Text('${strings.deleteFailed}: $e')),
         );
       }
@@ -179,7 +181,7 @@ class _RagKnowledgeScreenState extends State<RagKnowledgeScreen> {
           _buildBody(context, viewModel, strings, theme),
           if (viewModel.isProcessing)
             Container(
-              color: Colors.black.withValues(alpha: 0.3),
+              color: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.3),
               child: Center(
                 child: Card(
                   child: Padding(

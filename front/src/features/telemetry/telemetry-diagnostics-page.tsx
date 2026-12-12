@@ -1,3 +1,4 @@
+import { pageCopy } from './telemetry-diagnostics-page-copy';
 import { useState, type FormEvent } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { ApiRequestError } from '../../api/errors';
@@ -83,9 +84,9 @@ export function TelemetryDiagnosticsPage() {
     return (
       <div className="page">
         <PageHeader
-          eyebrow="Telemetry / Diagnostics"
-          title="诊断日志"
-          description="查看全端异常捕获、故障追踪与近实时调试诊断日志。"
+          eyebrow={pageCopy.eyebrow_Telemetry_Diagnostic}
+          title={pageCopy.title_诊断日志}
+          description={pageCopy.description_查看全端异常捕获_故障追踪与近实时调试}
         />
         <ErrorState description={errorMsg} onRetry={() => void diagQuery.refetch()} />
       </div>
@@ -103,9 +104,9 @@ export function TelemetryDiagnosticsPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Telemetry / Diagnostics"
-        title="诊断日志"
-        description="全端异常报错堆栈、链路诊断日志与故障分析（每 5 秒轮询更新）。"
+        eyebrow={pageCopy.eyebrow_Telemetry_Diagnostic}
+        title={pageCopy.title_诊断日志}
+        description={pageCopy.description_全端异常报错堆栈_链路诊断日志与故障分_每_5}
         action={(
           <div className="dashboard-toolbar">
             <Badge tone={usingRedisCache ? 'online' : 'neutral'} dot>
@@ -116,15 +117,13 @@ export function TelemetryDiagnosticsPage() {
               onClick={() => void diagQuery.refetch()}
               loading={diagQuery.isFetching}
             >
-              <RefreshCw size={15} aria-hidden="true" />
-              刷新
-            </Button>
+              <RefreshCw size={15} aria-hidden="true" />{pageCopy.Button_刷新}</Button>
           </div>
         )}
       />
 
       <div className="snapshot-meta">
-        <Badge tone="neutral">每 5 秒自动轮询更新</Badge>
+        <Badge tone="neutral">{pageCopy.Badge_每_5_秒自动轮询更新}</Badge>
         <span>
           {usingRedisCache
             ? '从 Redis 诊断热缓存读取最近诊断记录'
@@ -132,7 +131,7 @@ export function TelemetryDiagnosticsPage() {
         </span>
       </div>
 
-      <section className="panel" aria-label="诊断日志筛选">
+      <section className="panel" aria-label={pageCopy.aria_label_诊断日志筛选}>
         <TelemetryFilterPanel
           filter={filterDraft}
           onChange={setFilterDraft}
@@ -142,21 +141,19 @@ export function TelemetryDiagnosticsPage() {
         />
       </section>
 
-      <section className="panel dashboard-section" aria-label="诊断日志列表">
+      <section className="panel dashboard-section" aria-label={pageCopy.aria_label_诊断日志列表}>
         <div className="section-heading">
           <div>
-            <p className="eyebrow">Diagnostic Stream</p>
-            <h2>诊断日志条目</h2>
+            <p className="eyebrow">{pageCopy.p_Diagnostic_Stream}</p>
+            <h2>{pageCopy.h2_诊断日志条目}</h2>
           </div>
-          <span className="section-heading__note">
-            第 {page} 页 / 共 {totalPages} 页 (共 {total} 条)
-          </span>
+          <span className="section-heading__note">{pageCopy.span_第}{page}{pageCopy.span_页_共}{totalPages}{pageCopy.span_页_共_2}{total}{pageCopy.span_条}</span>
         </div>
 
         {items.length === 0 ? (
           <EmptyState
-            title="未检索到诊断日志"
-            description="当前筛选条件下没有异常或诊断日志，说明系统运行平稳或无上报记录。"
+            title={pageCopy.title_未检索到诊断日志}
+            description={pageCopy.description_当前筛选条件下没有异_说明系统运行平稳或无}
           />
         ) : (
           <div className="record-list">
@@ -187,9 +184,9 @@ function DiagnosticsSkeleton() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Telemetry / Diagnostics"
-        title="诊断日志"
-        description="正在读取全端诊断日志..."
+        eyebrow={pageCopy.eyebrow_Telemetry_Diagnostic}
+        title={pageCopy.title_诊断日志}
+        description={pageCopy.description_正在读取全端诊断日志}
       />
       <section className="panel">
         <Skeleton className="skeleton-heading" />

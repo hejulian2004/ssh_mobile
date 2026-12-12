@@ -1,3 +1,4 @@
+import { pageCopy } from './cloud-agent-page-copy';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -105,21 +106,19 @@ export function CloudAgentPage() {
   const sandboxByAccount = new Map(sandboxes.map((s) => [s.account_id, s]));
 
   return (
-    <section className="page-stack" aria-label="云端 Agent 沙箱运维">
+    <section className="page-stack" aria-label={pageCopy.aria_label_云端_Agent_沙箱运维}>
       <header className="page-header">
         <div>
-          <h1>云端 Agent 沙箱</h1>
-          <p>管理每账号独立 gVisor Sandbox 状态、自动删除策略、出网策略与强停/销毁。</p>
+          <h1>{pageCopy.h1_云端_Agent_沙箱}</h1>
+          <p>{pageCopy.p_管理每账号独立_gVisor_Sandbox_状态}</p>
         </div>
       </header>
 
-      <div className="panel" aria-label="Sandbox 自动删除策略">
-        <h2>Sandbox 自动删除策略</h2>
-        <p>
-          当前策略：
-          {currentDays === 0 ? '默认不自动删除' : `闲置 ${currentDays} 天后自动删除`}
+      <div className="panel" aria-label={pageCopy.aria_label_Sandbox_自动删除策略}>
+        <h2>{pageCopy.aria_label_Sandbox_自动删除策略}</h2>
+        <p>{pageCopy.p_当前策略}{currentDays === 0 ? '默认不自动删除' : `闲置 ${currentDays} 天后自动删除`}
         </p>
-        <label htmlFor="sandbox-auto-delete-days">自动删除天数（0 = 不自动删除）</label>
+        <label htmlFor="sandbox-auto-delete-days">{pageCopy.label_自动删除天数_0_不自动删除}</label>
         <input
           id="sandbox-auto-delete-days"
           type="number"
@@ -128,28 +127,26 @@ export function CloudAgentPage() {
           value={inputValue}
           onChange={(e) => setDraftDays(e.target.value)}
         />
-        <button type="button" onClick={handleSaveRetention}>
-          保存删除策略
-        </button>
+        <button type="button" onClick={handleSaveRetention}>{pageCopy.button_保存删除策略}</button>
       </div>
 
       {accountsQuery.isPending ? (
-        <p>正在加载云端 Agent 账号与沙箱状态…</p>
+        <p>{pageCopy.p_正在加载云端_Agent_账号与沙箱状态}</p>
       ) : accountsQuery.isError ? (
-        <p role="alert">加载云端 Agent 数据失败，请确认 agent-gateway 已启用。</p>
+        <p role="alert">{pageCopy.p_加载云端_Agent_数据失败_请确认}</p>
       ) : accounts.length === 0 ? (
-        <p>当前暂无已注册的云端 Agent 账号。</p>
+        <p>{pageCopy.p_当前暂无已注册的云端_Agent_账号}</p>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>账号</th>
-                <th>并发配额</th>
-                <th>出网模式</th>
-                <th>Sandbox 状态</th>
-                <th>活跃 Run</th>
-                <th>运维操作</th>
+                <th>{pageCopy.th_账号}</th>
+                <th>{pageCopy.th_并发配额}</th>
+                <th>{pageCopy.th_出网模式}</th>
+                <th>{pageCopy.th_Sandbox_状态}</th>
+                <th>{pageCopy.th_活跃_Run}</th>
+                <th>{pageCopy.th_运维操作}</th>
               </tr>
             </thead>
             <tbody>
@@ -173,21 +170,16 @@ export function CloudAgentPage() {
                         onClick={() =>
                           policyMutation.mutate({ account, egressMode: nextMode })
                         }
-                      >
-                        切换为 {nextMode}
+                      >{pageCopy.button_切换为}{nextMode}
                       </button>
                       <button
                         type="button"
                         onClick={() => stopMutation.mutate(account.account_id)}
-                      >
-                        强制停止
-                      </button>
+                      >{pageCopy.button_强制停止}</button>
                       <button
                         type="button"
                         onClick={() => destroyMutation.mutate(account.account_id)}
-                      >
-                        销毁卷
-                      </button>
+                      >{pageCopy.button_销毁卷}</button>
                     </td>
                   </tr>
                 );

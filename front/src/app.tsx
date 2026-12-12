@@ -1,3 +1,4 @@
+import { pageCopy } from './app-copy';
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, Route, Routes } from 'react-router-dom';
@@ -53,7 +54,7 @@ function AuthGate() {
   }, [authQuery.refetch, queryClient]);
 
   if (authQuery.isPending) {
-    return <LoadingScreen label="正在检查 Relay 会话" />;
+    return <LoadingScreen label={pageCopy.label_正在检查_Relay_会话} />;
   }
 
   if (authQuery.data?.authenticated) {

@@ -20,6 +20,23 @@ function renderLogin(onAuthenticated = vi.fn()) {
 }
 
 describe('LoginPage', () => {
+  it.each([
+    [401, '管理员账号或密码不正确。'],
+    [403, 'Fixture service message'],
+  ])('shows a visible login error for HTTP %s', async (status, message) => {
+    const user = userEvent.setup();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      error: { code: 'fixture_error', message: 'Fixture service message' },
+    }), { status, headers: { 'Content-Type': 'application/json' } })));
+    const { onAuthenticated } = renderLogin();
+    expect(screen.getByRole('button', { name: /进入 Relay 控制台/ })).toBeDisabled();
+    await user.type(screen.getByLabelText('管理员账号'), 'fixture-admin');
+    await user.type(screen.getByLabelText('管理员密码'), 'fixture-password');
+    await user.click(screen.getByRole('button', { name: /进入 Relay 控制台/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(onAuthenticated).not.toHaveBeenCalled();
+  });
+
   it('submits credentials without exposing them in the page URL', async () => {
     const user = userEvent.setup();
     const onAuthenticated = vi.fn();

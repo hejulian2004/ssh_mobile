@@ -65,11 +65,9 @@ final class _AiWebViewUnavailableScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(
-        child: Text('WebView capability is not available in this context.'),
-      ),
-    );
+    final locale = Localizations.localeOf(context).languageCode;
+    final strings = AiStrings(locale == 'zh' ? AppLanguage.zh : AppLanguage.en);
+    return Scaffold(body: Center(child: Text(strings.webViewUnavailable)));
   }
 }
 

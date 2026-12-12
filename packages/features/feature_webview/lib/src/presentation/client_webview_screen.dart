@@ -230,18 +230,21 @@ class _WebAddressBar extends StatelessWidget {
                   ],
                 ),
                 itemBuilder: (context) => [
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'baidu',
-                    child: Text('百度 (Baidu)'),
+                    child: Text(strings.searchEngineName('baidu')),
                   ),
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'google',
-                    child: Text('谷歌 (Google)'),
+                    child: Text(strings.searchEngineName('google')),
                   ),
-                  const PopupMenuItem(value: 'bing', child: Text('必应 (Bing)')),
-                  const PopupMenuItem(
+                  PopupMenuItem(
+                    value: 'bing',
+                    child: Text(strings.searchEngineName('bing')),
+                  ),
+                  PopupMenuItem(
                     value: 'duckduckgo',
-                    child: Text('DuckDuckGo'),
+                    child: Text(strings.searchEngineName('duckduckgo')),
                   ),
                 ],
               ),
@@ -372,6 +375,12 @@ class _WebViewStrings {
   String get back => _en ? 'Back' : '后退';
   String get forward => _en ? 'Forward' : '前进';
   String get refresh => _en ? 'Refresh' : '刷新';
+  String searchEngineName(String engine) => switch (engine) {
+    'baidu' => _en ? 'Baidu' : '百度 (Baidu)',
+    'google' => _en ? 'Google' : '谷歌 (Google)',
+    'bing' => _en ? 'Bing' : '必应 (Bing)',
+    _ => 'DuckDuckGo',
+  };
   String get searchEngine => _en ? 'Search Engine' : '搜索引擎';
   String get aiBrowsing => _en ? 'AI is browsing' : 'AI 正在浏览';
   String get interruptAiBrowsing => _en ? 'Interrupt' : '打断';

@@ -73,7 +73,7 @@ class _MonitorOverviewPanel extends StatelessWidget {
                   _HealthBadge(
                     strings: strings,
                     connection: connections[i],
-                    seriesColor: _monitorSeriesColor(i),
+                    seriesColor: monitorSeriesColor(i),
                     health: monitor.healthFor(connections[i].id),
                     alert: alertsById[connections[i].id],
                   ),
@@ -87,7 +87,7 @@ class _MonitorOverviewPanel extends StatelessWidget {
               for (var i = 0; i < connections.length; i++)
                 _DiskUsageServerBlock(
                   connection: connections[i],
-                  color: _monitorSeriesColor(i),
+                  color: monitorSeriesColor(i),
                   disks: monitor.diskUsageFor(connections[i].id),
                 ),
             ],

@@ -243,6 +243,8 @@ if ($LASTEXITCODE -ne 0) {
 $lightArguments = @(
   '-nologo',
   '-ext', $firewallExtension,
+  '-cultures:en-us',
+  '-loc', (Join-Path (Split-Path -Parent $productWxs) 'Product.en-US.wxl'),
   '-out', $msiPath,
   (Join-Path $objDir "Product.wixobj"),
   (Join-Path $objDir "AppFiles.wixobj")

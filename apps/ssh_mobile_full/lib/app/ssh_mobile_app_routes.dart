@@ -42,6 +42,9 @@ extension _SshMobileAppRoutes on _SshMobileAppState {
         .select<AppSettings, AppVisualSettingsSnapshot>(
           (settings) => settings.visualSettings,
         );
+    final language = context.select<AppSettings, AppLanguage>(
+      (settings) => settings.language,
+    );
     return ScrollConfiguration(
       behavior: const ShadScrollBehavior(),
       child: ShadTheme(
@@ -50,7 +53,10 @@ extension _SshMobileAppRoutes on _SshMobileAppState {
           child: ShadMouseCursorProvider(
             child: MaterialApp(
               navigatorKey: _navigatorKey,
-              title: 'SSH Mobile',
+              title: AppStrings(language).appTitle,
+              locale: Locale(language.name),
+              supportedLocales: appSupportedLocales,
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
               debugShowCheckedModeBanner: false,
               theme: _SshMobileAppThemes.lightThemeFor(visualSettings),
               darkTheme: _SshMobileAppThemes.darkThemeFor(visualSettings),

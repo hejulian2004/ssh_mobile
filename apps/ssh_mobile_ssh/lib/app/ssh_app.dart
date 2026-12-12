@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:app_core/app_core.dart' show AppLanguage;
 import 'package:app_ui/app_ui.dart';
 import 'package:feature_connection/feature_connection.dart';
 import 'package:feature_terminal/feature_terminal.dart';
@@ -13,8 +14,10 @@ import 'package:provider/provider.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:ssh_core/ssh_core.dart';
 
+import 'ssh_app_ports.dart' show SshOnlySettings;
 import 'ssh_app_runtime.dart';
 import 'ssh_home_screen.dart';
+import 'ssh_shell_strings.dart';
 import 'ssh_host_key_dialog.dart';
 
 /// SSH-only App 根 Widget 和 Runtime 生命周期 Owner。
@@ -34,6 +37,7 @@ final class SshOnlyAppState extends State<SshOnlyApp>
     with WidgetsBindingObserver {
   Future<void>? _shutdownFuture;
   bool _shuttingDown = false;
+  late Locale _locale;
 
   SshOnlyAppRuntime get _runtime => widget.runtime;
 
@@ -41,7 +45,26 @@ final class SshOnlyAppState extends State<SshOnlyApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _locale = resolveAppLocale(
+      WidgetsBinding.instance.platformDispatcher.locales,
+    );
+    _syncLanguage();
     _runtime.hostKeyPrompts.prompt = _confirmHostKey;
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (_shuttingDown) return;
+    final next = resolveAppLocale(locales);
+    if (next == _locale) return;
+    setState(() => _locale = next);
+    _syncLanguage();
+  }
+
+  void _syncLanguage() {
+    _runtime.settings.setLanguage(
+      _locale.languageCode == 'en' ? AppLanguage.en : AppLanguage.zh,
+    );
   }
 
   /// 幂等释放 Runtime，并让退出调用方等待屏障。
@@ -88,15 +111,7 @@ final class SshOnlyAppState extends State<SshOnlyApp>
   Future<bool> _confirmHostKey(SshHostKeyPromptRequest request) {
     final context = _runtime.navigatorKey.currentContext;
     if (context == null) return Future<bool>.value(false);
-    return showSshHostKeyDialog(
-      context: context,
-      name: request.connectionName,
-      host: request.host,
-      port: request.port,
-      username: request.username,
-      algorithm: request.algorithm,
-      fingerprint: request.fingerprint,
-    );
+    return showSshHostKeyDialog(context, request);
   }
 
   @override
@@ -120,7 +135,10 @@ final class SshOnlyAppState extends State<SshOnlyApp>
   Widget _materialApp(SshOnlyAppRuntime runtime, {required bool dark}) {
     return MaterialApp(
       navigatorKey: runtime.navigatorKey,
-      title: 'SSH',
+      title: SshShellStrings.title,
+      locale: _locale,
+      supportedLocales: appSupportedLocales,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightThemeFor(),
       darkTheme: AppTheme.darkThemeFor(),
@@ -128,7 +146,9 @@ final class SshOnlyAppState extends State<SshOnlyApp>
       home: const SshHomeScreen(),
       onGenerateRoute: _route,
       onUnknownRoute: (settings) => MaterialPageRoute<void>(
-        builder: (_) => const Scaffold(body: Center(child: Text('页面不存在'))),
+        builder: (context) => Scaffold(
+          body: Center(child: Text(SshShellStrings.of(context).pageNotFound)),
+        ),
       ),
       builder: (context, child) {
         return ShadAppBuilder(
@@ -142,6 +162,18 @@ final class SshOnlyAppState extends State<SshOnlyApp>
             child: MultiProvider(
               providers: [
                 Provider<SshOnlyAppRuntime>.value(value: runtime),
+                ChangeNotifierProvider<SshOnlySettings>.value(
+                  value: runtime.settings,
+                ),
+                ChangeNotifierProxyProvider<SshOnlySettings, ConnectionStrings>(
+                  create: (_) => ConnectionStrings(),
+                  update: (_, settings, strings) => strings!
+                    ..setLanguage(
+                      settings.language == AppLanguage.en
+                          ? ConnectionLanguage.english
+                          : ConnectionLanguage.chinese,
+                    ),
+                ),
                 ChangeNotifierProvider<ConnectionViewModel>.value(
                   value: runtime.connectionViewModel,
                 ),

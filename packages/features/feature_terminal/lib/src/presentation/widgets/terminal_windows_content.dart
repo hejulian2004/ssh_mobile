@@ -489,7 +489,7 @@ extension _TerminalWindowsContent on _TerminalWindowsPageState {
                             height: 20,
                             decoration: BoxDecoration(
                               color: session.isConnected
-                                  ? Colors.green.shade600
+                                  ? colorScheme.primary
                                   : colorScheme.error,
                               shape: BoxShape.circle,
                             ),
@@ -497,7 +497,9 @@ extension _TerminalWindowsContent on _TerminalWindowsPageState {
                               session.isConnected
                                   ? Icons.check_rounded
                                   : Icons.close_rounded,
-                              color: Colors.white,
+                              color: session.isConnected
+                                  ? colorScheme.onPrimary
+                                  : colorScheme.onError,
                               size: 13,
                             ),
                           ),

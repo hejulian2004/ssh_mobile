@@ -227,7 +227,7 @@ class _MetricChart extends StatelessWidget {
     return oldest ?? DateTime.now();
   }
 
-  Color _serverColor(int index) => _monitorSeriesColor(index);
+  Color _serverColor(int index) => monitorSeriesColor(index);
 }
 
 class _ChartSeriesCacheKey {

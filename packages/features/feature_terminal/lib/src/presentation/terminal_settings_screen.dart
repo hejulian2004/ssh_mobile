@@ -66,15 +66,19 @@ class _TerminalSettingsScreenState extends State<TerminalSettingsScreen> {
                     ),
                     const DropdownMenuItem(
                       value: 'monokai',
+                      // ui-consistency: allow raw-ui-copy: Canonical terminal palette name.
                       child: Text('Monokai'),
                     ),
+                    // ui-consistency: allow raw-ui-copy: Canonical terminal palette name.
                     const DropdownMenuItem(value: 'nord', child: Text('Nord')),
                     const DropdownMenuItem(
                       value: 'gruvbox',
+                      // ui-consistency: allow raw-ui-copy: Canonical terminal palette name.
                       child: Text('Gruvbox'),
                     ),
                     const DropdownMenuItem(
                       value: 'solarized',
+                      // ui-consistency: allow raw-ui-copy: Canonical terminal palette name.
                       child: Text('Solarized Dark'),
                     ),
                   ],

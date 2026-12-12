@@ -166,10 +166,10 @@ extension _PlaybookScreenPlaybooksList on _PlaybookScreenState {
                               onTap:
                                   () {}, // Prevent tap bubble to parent InkWell
                               child: IconButton(
-                                icon: const Icon(
+                                icon: Icon(
                                   Icons.delete_outline_rounded,
                                   size: 18,
-                                  color: Colors.red,
+                                  color: Theme.of(context).colorScheme.error,
                                 ),
                                 visualDensity: VisualDensity.compact,
                                 padding: EdgeInsets.zero,
@@ -210,7 +210,9 @@ extension _PlaybookScreenPlaybooksList on _PlaybookScreenState {
             child: Text(strings.cancel),
           ),
           TextButton(
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(ctx).colorScheme.error,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(strings.delete),
           ),

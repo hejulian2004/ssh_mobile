@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:network_sdk/network_sdk.dart';
 import 'package:realtime_media/realtime_media.dart';
 
+import '../services/app_settings.dart' show AppStrings;
 import 'app_runtime.dart';
 import 'navigation/app_route_contributions.dart';
 import 'screen_share_peer_arbitration.dart';
@@ -165,45 +166,48 @@ final class _AppScreenShareIncomingRequestHostState
   Widget _buildRequestCard(
     BuildContext context,
     RealtimeIncomingSessionOffer offer,
-  ) => Positioned(
-    left: 16,
-    right: 16,
-    bottom: 16,
-    child: Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            const Text(
-              'Incoming screen-share request',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 8),
-            Text('Peer ${offer.authenticatedPeerId} wants to share a screen.'),
-            const SizedBox(height: 8),
-            Text(screenShareMarkConsent(context, drawing: true)),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: <Widget>[
-                TextButton(
-                  onPressed: _busy ? null : () => _reject(offer),
-                  child: const Text('Reject'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: _busy ? null : () => _accept(offer),
-                  child: const Text('Accept'),
-                ),
-              ],
-            ),
-          ],
+  ) {
+    final strings = AppStrings.forLocale(Localizations.localeOf(context));
+    return Positioned(
+      left: 16,
+      right: 16,
+      bottom: 16,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                strings.incomingScreenShare,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 8),
+              Text(strings.screenShareOffer(offer.authenticatedPeerId)),
+              const SizedBox(height: 8),
+              Text(screenShareMarkConsent(context, drawing: true)),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: <Widget>[
+                  TextButton(
+                    onPressed: _busy ? null : () => _reject(offer),
+                    child: Text(strings.rejectScreenShare),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: _busy ? null : () => _accept(offer),
+                    child: Text(strings.acceptScreenShare),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Future<void> _reject(RealtimeIncomingSessionOffer offer) async {
     if (!_beginResolving(offer)) return;

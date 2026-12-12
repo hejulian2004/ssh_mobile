@@ -665,7 +665,7 @@ extension _LanShareDialogActions on _LanShareScreenState {
                 if (onCopy != null)
                   IconButton(
                     icon: const Icon(Icons.copy_rounded, size: 16),
-                    tooltip: '复制 IP',
+                    tooltip: _copyIpLabel(Localizations.localeOf(context)),
                     onPressed: onCopy,
                   ),
                 if (isSelected) ...[
@@ -839,14 +839,14 @@ class _WebShareDialogContentState extends State<WebShareDialogContent> {
                 data: widget.vm.webShareUrl!,
                 version: QrVersions.auto,
                 size: 200.0,
-                backgroundColor: Colors.white,
+                backgroundColor: AppMediaColors.foreground,
               ),
               const SizedBox(height: 12),
               SelectableText(
                 widget.vm.webShareUrl!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.bold,
-                  color: Colors.blue,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
               ),
             ],
@@ -901,3 +901,6 @@ class _WebShareDialogContentState extends State<WebShareDialogContent> {
     );
   }
 }
+
+String _copyIpLabel(Locale locale) =>
+    locale.languageCode == 'zh' ? '复制 IP' : 'Copy IP';

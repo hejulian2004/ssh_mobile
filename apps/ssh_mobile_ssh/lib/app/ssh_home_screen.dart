@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'ssh_app_runtime.dart';
+import 'ssh_shell_strings.dart';
 
 /// 已保存 SSH 连接的首页。
 final class SshHomeScreen extends StatefulWidget {
@@ -43,18 +44,24 @@ class _SshHomeScreenState extends State<SshHomeScreen> {
   Widget build(BuildContext context) {
     final viewModel = context.watch<ConnectionViewModel>();
     final connections = viewModel.connections;
+    final strings = SshShellStrings.of(context);
+    final connectionStrings = context.watch<ConnectionStrings>();
     return Scaffold(
-      appBar: AppBar(title: const Text('SSH')),
+      appBar: AppBar(title: const Text(SshShellStrings.title)),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openEditor(ConnectionRouteNames.add),
         icon: const Icon(Icons.add),
-        label: const Text('添加连接'),
+        label: Text(connectionStrings.addConnection),
       ),
       body: !_loaded
           ? const Center(child: CircularProgressIndicator())
           : connections.isEmpty
           ? Center(
-              child: Text(viewModel.errorMessage == null ? '还没有连接' : '无法读取连接'),
+              child: Text(
+                viewModel.errorMessage == null
+                    ? strings.empty
+                    : strings.loadFailed,
+              ),
             )
           : ListView.separated(
               itemCount: connections.length,
@@ -68,7 +75,7 @@ class _SshHomeScreenState extends State<SshHomeScreen> {
                   ),
                   onTap: () => _connect(connection),
                   trailing: IconButton(
-                    tooltip: '编辑',
+                    tooltip: strings.edit,
                     onPressed: () => _openEditor(
                       ConnectionRouteNames.edit,
                       arguments: connection.id,
@@ -99,7 +106,8 @@ class _SshHomeScreenState extends State<SshHomeScreen> {
     if (!mounted) return;
     if (sessionId == null) {
       final message =
-          runtime.terminalCapability.errorMessage ?? 'SSH connection failed.';
+          runtime.terminalCapability.errorMessage ??
+          SshShellStrings.of(context).connectionFailed;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(message)));

@@ -301,13 +301,13 @@ class _LanShareScreenState extends State<LanShareScreen>
                   alignment: Alignment.center,
                   child: AppSectionCard(
                     title: strings.lanShareDragDropHint,
-                    child: const Column(
+                    child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           Icons.cloud_upload_rounded,
                           size: 64,
-                          color: Colors.blue,
+                          color: AppStatusColors.of(context).info,
                         ),
                       ],
                     ),

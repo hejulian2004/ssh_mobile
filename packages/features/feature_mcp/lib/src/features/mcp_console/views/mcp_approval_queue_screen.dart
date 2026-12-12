@@ -39,7 +39,7 @@ class McpApprovalQueueScreen extends StatelessWidget {
                       ),
                     ),
                     Chip(
-                      label: Text('${approvals.length}'),
+                      label: Text(approvals.length.toString()),
                       avatar: const Icon(Icons.pending_actions_rounded),
                     ),
                   ],
@@ -107,7 +107,10 @@ class _ApprovalCard extends StatelessWidget {
       title: request.toolName,
       subtitle: _statusLabel(processing),
       trailing: request.destructive
-          ? const Icon(Icons.warning_amber_rounded, color: Colors.red)
+          ? Icon(
+              Icons.warning_amber_rounded,
+              color: Theme.of(context).colorScheme.error,
+            )
           : const Icon(Icons.security_rounded),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

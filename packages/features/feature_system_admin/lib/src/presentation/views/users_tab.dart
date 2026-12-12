@@ -315,9 +315,9 @@ class _UserDetailActionsState extends State<_UserDetailActions> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _loadingSudo = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(SystemAdminActionCopy.of(context).failed(e))),
+      );
     }
   }
 
@@ -411,9 +411,9 @@ class _UserDetailActionsState extends State<_UserDetailActions> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(SystemAdminActionCopy.of(context).failed(e))),
+      );
     }
   }
 
@@ -482,6 +482,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      // ui-consistency: allow raw-ui-copy: Already localized title and runtime username.
       title: Text('${widget.strings.changePasswordTitle} (${widget.username})'),
       content: TextField(
         controller: _controller,
@@ -521,9 +522,9 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(SystemAdminActionCopy.of(context).failed(e))),
+      );
     }
   }
 }
@@ -647,7 +648,9 @@ class _HomeDirectoryExplorerDialogState
               dense: true,
               leading: Icon(
                 entry.isDirectory ? Icons.folder : Icons.insert_drive_file,
-                color: entry.isDirectory ? Colors.amber : colorScheme.primary,
+                color: entry.isDirectory
+                    ? colorScheme.tertiary
+                    : colorScheme.primary,
               ),
               title: Text(
                 entry.name,
@@ -667,7 +670,10 @@ class _HomeDirectoryExplorerDialogState
           children: [
             Icon(Icons.error_outline, color: colorScheme.error, size: 48),
             const SizedBox(height: 12),
-            Text('Error listing files:\n$_error', textAlign: TextAlign.center),
+            Text(
+              SystemAdminActionCopy.of(context).fileListError(_error),
+              textAlign: TextAlign.center,
+            ),
           ],
         ),
       );
@@ -693,7 +699,9 @@ class _HomeDirectoryExplorerDialogState
           dense: true,
           leading: Icon(
             entry.isDirectory ? Icons.folder : Icons.insert_drive_file,
-            color: entry.isDirectory ? Colors.amber : colorScheme.primary,
+            color: entry.isDirectory
+                ? colorScheme.tertiary
+                : colorScheme.primary,
           ),
           title: Text(
             entry.name,
@@ -721,9 +729,13 @@ class _HomeDirectoryExplorerDialogState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Size: ${entry.sizeLabel}'),
+            Text(SystemAdminActionCopy.of(context).fileSize(entry.sizeLabel)),
             if (entry.modifiedLabel != null)
-              Text('Last Modified: ${entry.modifiedLabel}'),
+              Text(
+                SystemAdminActionCopy.of(
+                  context,
+                ).lastModified(entry.modifiedLabel!),
+              ),
             const SizedBox(height: 16),
             const Text(
               'Files can be full-edited, downloaded, or renamed from the SFTP tab.',
@@ -796,6 +808,7 @@ class _UserProcessesDialogState extends State<_UserProcessesDialog> {
     final totalMemoryMB = _loading ? 128.0 : _totalMemoryMB;
 
     return AlertDialog(
+      // ui-consistency: allow raw-ui-copy: Already localized title and runtime username.
       title: Text('${widget.strings.usageStats} (${widget.username})'),
       content: SizedBox(
         width: double.maxFinite,
@@ -1010,9 +1023,9 @@ class _CreateUserDialogState extends State<_CreateUserDialog> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(SystemAdminActionCopy.of(context).failed(e))),
+      );
     }
   }
 }

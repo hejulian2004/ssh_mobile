@@ -1,3 +1,4 @@
+import { uiCopy } from './ui-copy';
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import {
   AlertTriangle,
@@ -133,7 +134,7 @@ export function SignalRail({
   nodes: Array<{ label: string; value: number | string; tone?: 'teal' | 'amber' | 'coral' }>;
 }) {
   return (
-    <div className="signal-rail" aria-label="Relay 连接链路">
+    <div className="signal-rail" aria-label={uiCopy.signalRail}>
       {nodes.map((node, index) => (
         <div className="signal-rail__step" key={node.label}>
           <div className={`signal-rail__node signal-rail__node--${node.tone ?? 'teal'}`}>
@@ -163,8 +164,8 @@ export function Skeleton({ className = '' }: { className?: string }) {
 }
 
 export function ErrorState({
-  title = 'Relay 数据暂时不可用',
-  description = '检查服务状态后重试。',
+  title = uiCopy.unavailable,
+  description = uiCopy.checkService,
   onRetry,
 }: {
   title?: string;
@@ -180,7 +181,7 @@ export function ErrorState({
       </div>
       <Button variant="outline" onClick={onRetry}>
         <RefreshCw size={15} aria-hidden="true" />
-        重试
+        {uiCopy.retry}
       </Button>
     </section>
   );
@@ -228,13 +229,13 @@ export function InlineNotice({
 
 export function ConnectionBadge({ online, available = true }: { online: boolean; available?: boolean }) {
   if (!available) {
-    // presence 查询失败：在线状态是"未知"，不能当作"离线"。
-    return <Badge tone="neutral" dot>未知</Badge>;
+    // presence 查询失败：在线状态是{uiCopy.unknown}，不能当作{uiCopy.offline}。
+    return <Badge tone="neutral" dot>{uiCopy.unknown}</Badge>;
   }
   return online ? (
-    <Badge tone="online" dot><Wifi size={13} aria-hidden="true" />在线</Badge>
+    <Badge tone="online" dot><Wifi size={13} aria-hidden="true" />{uiCopy.online}</Badge>
   ) : (
-    <Badge tone="offline" dot><X size={13} aria-hidden="true" />离线</Badge>
+    <Badge tone="offline" dot><X size={13} aria-hidden="true" />{uiCopy.offline}</Badge>
   );
 }
 
@@ -251,24 +252,24 @@ export function Pagination({
 }) {
   if (totalPages <= 1) return null;
   return (
-    <nav className="pagination-bar" aria-label="分页导航" aria-live="polite">
+    <nav className="pagination-bar" aria-label={uiCopy.pagination} aria-live="polite">
       <Button
         variant="quiet"
         disabled={page <= 1 || disabled}
         onClick={() => onPageChange(page - 1)}
       >
         <ChevronLeft size={16} aria-hidden="true" />
-        上一页
+        {uiCopy.previousPage}
       </Button>
       <span className="pagination-info">
-        第 {page} / {totalPages} 页
+        {uiCopy.pageCount(page, totalPages)}
       </span>
       <Button
         variant="quiet"
         disabled={page >= totalPages || disabled}
         onClick={() => onPageChange(page + 1)}
       >
-        下一页
+        {uiCopy.nextPage}
         <ChevronRight size={16} aria-hidden="true" />
       </Button>
     </nav>

@@ -299,7 +299,10 @@ class _SecuritySettingsSection extends StatelessWidget {
                   for (final minutes in secretSnapshot.cacheOptions)
                     DropdownMenuItem(
                       value: minutes,
-                      child: Text('${minutes}m', maxLines: 1),
+                      child: Text(
+                        strings.credentialCacheMinutes(minutes),
+                        maxLines: 1,
+                      ),
                     ),
                 ],
                 onChanged: secretSnapshot.cacheEnabled

@@ -197,6 +197,7 @@ class _SshOutboundNetworkPageState extends State<SshOutboundNetworkPage> {
                 controller: _interfaceController,
                 decoration: InputDecoration(
                   labelText: _text('Interface name', '网卡名称'),
+                  // ui-consistency: allow raw-ui-copy: Example interface identifier preserved literally.
                   hintText: 'en0',
                 ),
               ),

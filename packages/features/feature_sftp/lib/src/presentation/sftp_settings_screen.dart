@@ -173,6 +173,7 @@ class _LimitEditDialogState extends State<_LimitEditDialog> {
             controller: _controller,
             autofocus: true,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            // ui-consistency: allow raw-ui-copy: Standard megabyte unit symbol.
             decoration: const InputDecoration(labelText: 'MB'),
           ),
           if (_error != null) ...[

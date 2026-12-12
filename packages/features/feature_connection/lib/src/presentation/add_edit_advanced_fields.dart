@@ -16,12 +16,14 @@ extension _AddEditAdvancedFields on _AddEditScreenState {
             segments: [
               const ButtonSegment(
                 value: TerminalLaunchMode.ssh,
+                // ui-consistency: allow raw-ui-copy: Canonical protocol name.
                 label: Text('SSH', maxLines: 1),
                 icon: Icon(Icons.terminal, size: 18),
               ),
               if (supportsTmux)
                 const ButtonSegment(
                   value: TerminalLaunchMode.tmux,
+                  // ui-consistency: allow raw-ui-copy: Canonical protocol and executable names.
                   label: Text('SSH + tmux', maxLines: 1),
                   icon: Icon(Icons.tab_rounded, size: 18),
                 ),
@@ -38,8 +40,7 @@ extension _AddEditAdvancedFields on _AddEditScreenState {
               : _launchMode == TerminalLaunchMode.tmux
               ? strings.tmuxModeDescription
               : strings.sshModeDescription,
-          style: TextStyle(
-            fontSize: 12,
+          style: context.typography.metadata.copyWith(
             color: Theme.of(
               context,
             ).colorScheme.onSurface.withValues(alpha: 0.62),
@@ -56,7 +57,9 @@ extension _AddEditAdvancedFields on _AddEditScreenState {
       children: [
         Text(
           strings.serverSystem,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          style: context.typography.bodyMedium.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
         ),
         const SizedBox(height: 8),
         SingleChildScrollView(
@@ -66,11 +69,13 @@ extension _AddEditAdvancedFields on _AddEditScreenState {
             segments: const [
               ButtonSegment(
                 value: ServerPlatform.linux,
+                // ui-consistency: allow raw-ui-copy: Canonical operating-system name.
                 label: Text('Linux', maxLines: 1),
                 icon: Icon(Icons.dns_outlined, size: 18),
               ),
               ButtonSegment(
                 value: ServerPlatform.windows,
+                // ui-consistency: allow raw-ui-copy: Canonical operating-system name.
                 label: Text('Windows', maxLines: 1),
                 icon: Icon(Icons.desktop_windows_outlined, size: 18),
               ),
@@ -91,8 +96,7 @@ extension _AddEditAdvancedFields on _AddEditScreenState {
           isWindows
               ? strings.windowsMonitoringDescription
               : strings.linuxMonitoringDescription,
-          style: TextStyle(
-            fontSize: 12,
+          style: context.typography.metadata.copyWith(
             color: Theme.of(
               context,
             ).colorScheme.onSurface.withValues(alpha: 0.62),
@@ -137,7 +141,7 @@ extension _AddEditAdvancedFields on _AddEditScreenState {
         title: Text(strings.keepAliveTitle),
         subtitle: Text(
           strings.keepAliveSubtitle,
-          style: const TextStyle(fontSize: 12),
+          style: context.typography.metadata,
         ),
         value: _keepAlive,
         onChanged: (value) => _updateState(() => _keepAlive = value),

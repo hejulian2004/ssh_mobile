@@ -182,7 +182,7 @@ final class _AppBootstrapLoadingScreen extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       home: Scaffold(
         key: ValueKey<String>('app-bootstrap-loading'),
-        backgroundColor: Colors.white,
+        backgroundColor: StartupBranding.background,
         body: StartupBranding(),
       ),
     );
@@ -199,11 +199,11 @@ final class _AppBootstrapFailureScreen extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       home: Scaffold(
         key: ValueKey<String>('app-bootstrap-failed'),
-        backgroundColor: Colors.white,
+        backgroundColor: StartupBranding.background,
         body: Center(
           child: Icon(
             Icons.error_outline_rounded,
-            color: Color(0xFFB42318),
+            color: StartupBranding.failure,
             size: 32,
           ),
         ),

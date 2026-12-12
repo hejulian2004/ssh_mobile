@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 /// UI 一致性违规条目。
@@ -56,6 +57,20 @@ final class UiConsistencyRule {
 
 /// 默认启用的 Design System 违规模式规则集。
 final List<UiConsistencyRule> standardUiConsistencyRules = [
+  UiConsistencyRule(
+    id: 'raw-ui-copy',
+    pattern: RegExp(
+      r'''\b(?:(?:Text|Text\.rich|TextSpan)\s*\(\s*|(?:tooltip|labelText|hintText|semanticsLabel|helperText|errorText)\s*:\s*)['"][^'"]*[A-Za-z\u3400-\u9fff]''',
+    ),
+    suggestion: 'Use the owning App or Feature localization catalog',
+  ),
+  UiConsistencyRule(
+    id: 'raw-ui-color',
+    pattern: RegExp(
+      r'\b(?:Color\s*\(\s*0x[0-9a-fA-F]+|Colors\.(?!transparent\b)\w+)',
+    ),
+    suggestion: 'Use ColorScheme or the applicable app_ui semantic color',
+  ),
   UiConsistencyRule(
     id: 'disallowed-alert-dialog',
     pattern: RegExp(r'\bAlertDialog\s*\('),
@@ -119,31 +134,7 @@ UiConsistencyReport runUiConsistencyCheck({
       }
 
       scannedCount++;
-      final lines = file.readAsLinesSync();
-      for (var i = 0; i < lines.length; i++) {
-        final lineText = lines[i];
-        final trimmed = lineText.trim();
-        if (trimmed.startsWith('//') || trimmed.startsWith('/*')) continue;
-
-        final prevLine = i > 0 ? lines[i - 1] : '';
-        if (_hasIgnoreComment(lineText) || _hasIgnoreComment(prevLine)) {
-          continue;
-        }
-
-        for (final rule in rules) {
-          if (rule.pattern.allMatches(lineText).isNotEmpty) {
-            violations.add(
-              UiConsistencyViolation(
-                file: relativePath,
-                line: i + 1,
-                snippet: trimmed,
-                rule: rule.id,
-                suggestion: rule.suggestion,
-              ),
-            );
-          }
-        }
-      }
+      violations.addAll(_scanUiFile(file, relativePath, rules));
     }
   }
 
@@ -159,7 +150,52 @@ UiConsistencyReport runUiConsistencyCheck({
   );
 }
 
-bool _hasIgnoreComment(String line) {
+Iterable<UiConsistencyViolation> _scanUiFile(
+  File file,
+  String relativePath,
+  List<UiConsistencyRule> rules,
+) sync* {
+  final lines = file.readAsLinesSync();
+  for (var i = 0; i < lines.length; i++) {
+    final lineText = lines[i];
+    final trimmed = lineText.trim();
+    if (trimmed.startsWith('//') || trimmed.startsWith('/*')) continue;
+
+    final prevLine = i > 0 ? lines[i - 1] : '';
+    for (final rule in rules) {
+      if (_hasIgnoreComment(lineText, rule.id) ||
+          _hasIgnoreComment(prevLine, rule.id)) {
+        continue;
+      }
+      // ANSI, media overlays, and charts own fixed color palettes.
+      if (rule.id == 'raw-ui-color' &&
+          (relativePath ==
+                  'packages/features/feature_terminal/lib/src/presentation/terminal_palette.dart' ||
+              relativePath ==
+                  'packages/features/feature_screen_share/lib/src/screen_share_annotation_palette.dart' ||
+              relativePath ==
+                  'packages/features/feature_system_admin/lib/src/presentation/views/monitor_series_palette.dart')) {
+        continue;
+      }
+
+      if (rule.pattern.allMatches(lineText).isNotEmpty) {
+        yield UiConsistencyViolation(
+          file: relativePath,
+          line: i + 1,
+          snippet: trimmed,
+          rule: rule.id,
+          suggestion: rule.suggestion,
+        );
+      }
+    }
+  }
+}
+
+final _uiRuleException = RegExp(r'ui-consistency: allow ([a-z][a-z-]*): \S');
+
+bool _hasIgnoreComment(String line, String rule) {
+  final scoped = _uiRuleException.firstMatch(line);
+  if (scoped != null) return scoped.group(1) == rule;
   return line.contains('ui-consistency: allow') ||
       line.contains('ignore: ui_consistency');
 }
@@ -226,12 +262,54 @@ String _join(String parent, String child) =>
 
 String _basename(String path) => path.split(RegExp(r'[\\/]')).last;
 
+/// Groups outstanding findings by owner file and rule for the incremental gate.
+Map<String, int> uiFindingCounts(UiConsistencyReport report) {
+  final counts = <String, int>{};
+  for (final violation in report.violations) {
+    final key = '${violation.file}:${violation.rule}';
+    counts.update(key, (count) => count + 1, ifAbsent: () => 1);
+  }
+  return counts;
+}
+
 void main(List<String> args) {
-  final reportOnly = args.contains('--report-only');
+  final strict = args.contains('--strict') && !args.contains('--report-only');
   final report = runUiConsistencyCheck(repositoryRoot: Directory.current);
+  if (args.contains('--strict-values')) {
+    final findings = report.violations.where(
+      (finding) =>
+          finding.rule == 'raw-ui-color' || finding.rule == 'raw-ui-copy',
+    );
+    for (final finding in findings) {
+      stderr.writeln(finding);
+    }
+    if (findings.isEmpty) {
+      stdout.writeln('Strict UI color and copy checks passed.');
+    } else {
+      exitCode = 1;
+    }
+    return;
+  }
+  if (args.contains('--check-baseline')) {
+    final source = File('tool/ui_consistency_baseline.json').readAsStringSync();
+    final baseline = (jsonDecode(source) as Map<String, dynamic>)
+        .cast<String, int>();
+    final counts = uiFindingCounts(report);
+    final keys = {...baseline.keys, ...counts.keys}.toList()..sort();
+    for (final key in keys) {
+      final actual = counts[key] ?? 0;
+      final expected = baseline[key] ?? 0;
+      if (actual != expected) {
+        stderr.writeln('$key: found $actual, recorded $expected');
+        exitCode = 1;
+      }
+    }
+    if (exitCode == 0) stdout.writeln('UI consistency baseline matches.');
+    return;
+  }
   writeUiConsistencyReport(report);
 
-  if (!reportOnly && report.hasViolations) {
-    exitCode = 0; // Informational audit or gate as needed
+  if (strict && report.hasViolations) {
+    exitCode = 1;
   }
 }

@@ -696,7 +696,7 @@ class TerminalShortcutPanel extends StatelessWidget {
               TextField(
                 decoration: InputDecoration(
                   labelText: strings.label,
-                  hintText: 'e.g. LS',
+                  hintText: strings.shortcutLabelExample,
                 ),
                 textInputAction: TextInputAction.next,
                 onChanged: (value) => label = value,
@@ -705,7 +705,7 @@ class TerminalShortcutPanel extends StatelessWidget {
               TextField(
                 decoration: InputDecoration(
                   labelText: strings.command,
-                  hintText: 'e.g. ls -la',
+                  hintText: strings.shortcutCommandExample,
                   alignLabelWithHint: true,
                 ),
                 keyboardType: TextInputType.multiline,

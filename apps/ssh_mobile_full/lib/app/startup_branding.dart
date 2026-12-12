@@ -7,6 +7,18 @@ import 'package:flutter_svg/flutter_svg.dart';
 class StartupBranding extends StatelessWidget {
   const StartupBranding({super.key});
 
+  static const productName = 'SSH Mobile';
+  // ui-consistency: allow — matches the operating-system splash before themes load.
+  static const background = Colors.white;
+  // ui-consistency: allow — startup artwork colors match the native launch assets.
+  static const _wordmark = Color(0xFF1E293B);
+  // ui-consistency: allow — startup artwork colors match the native launch assets.
+  static const _progress = Color(0xFF2563EB);
+  // ui-consistency: allow — startup artwork colors match the native launch assets.
+  static const _progressTrack = Color(0xFFEFF6FF);
+  // ui-consistency: allow — bootstrap can report a failure before theme settings exist.
+  static const failure = Color(0xFFB42318);
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -37,10 +49,10 @@ class StartupBranding extends StatelessWidget {
                     ),
                     const SizedBox(height: 20),
                     const Text(
-                      'SSH Mobile',
+                      productName,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: Color(0xFF1E293B),
+                        color: _wordmark,
                         fontSize: 22,
                         fontWeight: FontWeight.w600,
                         letterSpacing: -.4,
@@ -50,8 +62,8 @@ class StartupBranding extends StatelessWidget {
                     const SizedBox.square(
                       dimension: 28,
                       child: CircularProgressIndicator(
-                        color: Color(0xFF2563EB),
-                        backgroundColor: Color(0xFFEFF6FF),
+                        color: _progress,
+                        backgroundColor: _progressTrack,
                         strokeWidth: 2.5,
                       ),
                     ),

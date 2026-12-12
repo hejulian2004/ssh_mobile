@@ -220,8 +220,18 @@ describe('AuthGate', () => {
     const brandLink = screen.getByRole('link', { name: /SSH Mobile/ });
     brandLink.focus();
     await user.keyboard('{Shift>}{Tab}{/Shift}');
-    expect(screen.getByRole('button', { name: '退出登录' })).toHaveFocus();
-
+    const logout = screen.getByRole('button', { name: '退出登录' });
+    expect(logout).toHaveFocus();
+    await user.keyboard('{Tab}');
+    expect(brandLink).toHaveFocus();
+    await user.keyboard('{Tab}');
+    expect(closeButton).toHaveFocus();
+    closeButton.blur();
+    await user.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(logout).toHaveFocus();
+    closeButton.blur();
+    await user.keyboard('{Tab}');
+    expect(brandLink).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(openButton).toHaveAttribute('aria-expanded', 'false');
     expect(document.querySelector('.content-shell')).not.toHaveAttribute('inert');

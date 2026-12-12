@@ -3,6 +3,7 @@ part of 'add_edit_screen.dart';
 extension _AddEditActions on _AddEditScreenState {
   Widget _stickyActionBar(ConnectionStrings strings, _EditPageMetrics metrics) {
     final colorScheme = Theme.of(context).colorScheme;
+    final labelTypography = context.typography.sectionTitle;
     final isSaving = metrics.isSaving;
     final isVerifying = context.select<ConnectionViewModel, bool>(
       (vm) => vm.isVerifying,
@@ -53,17 +54,17 @@ extension _AddEditActions on _AddEditScreenState {
                   ),
                   onPressed: canSave ? _save : null,
                   icon: isSaving
-                      ? const AppLoadingIndicator(
+                      ? AppLoadingIndicator(
                           size: 18,
                           strokeWidth: 2,
-                          color: Colors.white,
+                          color: colorScheme.onPrimary,
                         )
                       : const Icon(Icons.verified_outlined, size: 20),
                   label: Text(
                     label,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                    style: TextStyle(
+                      fontSize: labelTypography.fontSize,
+                      fontWeight: labelTypography.fontWeight,
                     ),
                   ),
                 ),

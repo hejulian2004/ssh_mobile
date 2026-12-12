@@ -1,4 +1,4 @@
-> Last updated: 2026-08-31
+> Last updated: 2026-12-12
 
 # Front Workspace Agent Constraints
 
@@ -60,6 +60,8 @@ API Adapters
 
 - **Design Language**: Control plane aesthetic with IBM Plex Sans / IBM Plex Mono typography, canvas/paper surfaces, restrained teal interactive accents, subtle borders, and semantic tones (`online`, `warning`, `danger`, `neutral`).
 - **Styling Policy**: Static presentation rules belong in `src/styles.css`; dynamic data-driven values (e.g. calculated trend percentage widths) stay in component inline styles or CSS custom properties.
+- **UI Copy**: Keep visible labels, hints, accessibility names, and presentation error messages in typed copy modules owned by their feature or shared component. Use a formatter for sentences with dynamic data. Keep server messages and machine-readable values at their existing boundaries.
+- **Design Tokens**: Reuse the semantic CSS custom properties in `src/style-tokens.css` for repeated colors and visual values. Preserve existing component states and breakpoint values during extraction.
 - **Form Controls**: Use dedicated form primitives (`.form-control`, `.form-select`, `.form-field`, `.form-check`). Never reuse `.button` or `.button--quiet` classes as inputs or selects.
 - **Component Distribution**:
   - `src/components/ui.tsx`: Generic, cross-feature Admin primitives (`Button`, `Badge`, `PageHeader`, `MetricTile`, `EmptyState`, `ErrorState`, `Pagination`, `CodeBlock`).

@@ -480,12 +480,14 @@ class _ServicesTabState extends State<_ServicesTab>
                     : services.isEmpty
                     ? ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        children: const [
-                          SizedBox(height: 60),
+                        children: [
+                          const SizedBox(height: 60),
                           AppEmptyState(
                             icon: Icons.miscellaneous_services_outlined,
-                            title: 'No services found.',
-                            message: 'No matching services found.',
+                            title: SystemAdminActionCopy.of(context).noServices,
+                            message: SystemAdminActionCopy.of(
+                              context,
+                            ).noMatchingServices,
                             compact: true,
                           ),
                         ],
@@ -602,9 +604,13 @@ class _ServicesTabState extends State<_ServicesTab>
                   _snapshotSearchController.text.isNotEmpty
               ? ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  children: const [
-                    SizedBox(height: 100),
-                    Center(child: Text('No matching services found.')),
+                  children: [
+                    const SizedBox(height: 100),
+                    Center(
+                      child: Text(
+                        SystemAdminActionCopy.of(context).noMatchingServices,
+                      ),
+                    ),
                   ],
                 )
               : _ServerSnapshotTab<ServiceStatusSnapshot>(
@@ -641,7 +647,9 @@ class _ServicesTabState extends State<_ServicesTab>
         context: context,
         builder: (context) => AlertDialog(
           title: Text(strings.actionConfirm),
-          content: Text('Are you sure you want to $action service "$name"?'),
+          content: Text(
+            SystemAdminActionCopy.of(context).confirmService(action, name),
+          ),
           actions: [
             TextButton(
               child: Text(strings.cancel),
@@ -662,9 +670,11 @@ class _ServicesTabState extends State<_ServicesTab>
       await widget.viewModel.manageSystemdService(name, action);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Action failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(SystemAdminActionCopy.of(context).serviceFailed(e)),
+        ),
+      );
     }
   }
 }

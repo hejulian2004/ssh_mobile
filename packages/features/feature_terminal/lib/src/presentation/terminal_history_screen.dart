@@ -599,7 +599,7 @@ class _HistoryItem extends StatelessWidget {
 
     if (theme.brightness == Brightness.light &&
         (state == 'connected' || state == 'connecting')) {
-      return Color.lerp(base, Colors.black, 0.24)!;
+      return Color.lerp(base, colors.scrim, 0.24)!;
     }
     return base;
   }

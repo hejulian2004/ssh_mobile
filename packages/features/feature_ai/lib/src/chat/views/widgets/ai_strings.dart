@@ -245,6 +245,11 @@ class AiStrings {
   String get auditModelHint => _en
       ? 'Used for tool-safety audits. Leave blank to reuse main model.'
       : '用于工具预算审计和安全检查。留空时回退到主模型。';
+  String get contextWindow => _en ? 'Context window' : '上下文窗口';
+  String get webViewUnavailable => _en
+      ? 'WebView capability is not available in this context.'
+      : '此处无法使用网页视图。';
+
   String get modelFallbackPolicy => _en ? 'Secondary model policy' : '副模型策略';
   String modelFallbackPolicyLabel(String value) {
     switch (AgentModelFallbackPolicy.normalize(value)) {
