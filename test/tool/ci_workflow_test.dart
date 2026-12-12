@@ -24,6 +24,15 @@ void main() {
   _expect(workflowYaml is YamlMap, 'Flutter workflow 必须是合法 YAML');
   _expect(loadYaml(onlineWorkflow) is YamlMap, 'Online workflow 必须是合法 YAML');
 
+  final windows = workflow
+      .split('  windows-build:')
+      .last
+      .split('subosito/flutter-action@')
+      .first;
+  _expect(
+    windows.contains('choco install unzip'),
+    'Windows 安装 Flutter 前需要 unzip',
+  );
   _testChangeScopePolicy(workflow);
   _testNativeBuildArtifacts(workflow);
   _testActionsArePinned(workflow, workflowName: 'flutter.yml');
