@@ -3,6 +3,7 @@
 library;
 
 export 'src/agent/agent_model_profile.dart';
+export 'src/cloud/cloud_agent_frame.dart';
 export 'src/execution/agent_execution_contract.dart';
 export 'src/llm/llm_api_format.dart';
 export 'src/llm/llm_provider_adapter.dart';

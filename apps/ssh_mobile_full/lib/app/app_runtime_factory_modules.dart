@@ -218,6 +218,9 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
       }),
     );
     aiChatRuntimeFactory = feature_ai.AiChatRuntimeFactory(
+      cloudSession: AppCloudAgentService.configured(
+        runtimeNetworkIdentityService,
+      ),
       storageService: aiStorageAdapter,
       sshService: aiSshAdapter,
       sftpService: aiSftpAdapter,

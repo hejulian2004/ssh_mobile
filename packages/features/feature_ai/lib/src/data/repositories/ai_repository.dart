@@ -225,6 +225,8 @@ final class DriftAiRepository implements AiRepository {
       model: drift.Value(chat.model),
       createdAt: drift.Value(_toDbMillis(chat.createdAt)),
       updatedAt: drift.Value(_toDbMillis(chat.updatedAt)),
+      cloudExecution: drift.Value(chat.cloudExecution),
+      contextStart: drift.Value(chat.contextStart),
       planMode: drift.Value(chat.planMode),
       approvedPlanAssistantCreatedAt: drift.Value(
         chat.approvedPlan == null
@@ -308,6 +310,8 @@ final class DriftAiRepository implements AiRepository {
       messages: messages,
       createdAt: _fromDbMillis(row.createdAt),
       updatedAt: _fromDbMillis(row.updatedAt),
+      cloudExecution: row.cloudExecution,
+      contextStart: row.contextStart,
       planMode: row.planMode,
       approvedPlan: assistantAt == null || approvedAt == null
           ? null

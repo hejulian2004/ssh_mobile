@@ -57,6 +57,33 @@ class $AiChatsTable extends AiChats with TableInfo<$AiChatsTable, AiChat> {
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _cloudExecutionMeta = const VerificationMeta(
+    'cloudExecution',
+  );
+  @override
+  late final GeneratedColumn<bool> cloudExecution = GeneratedColumn<bool>(
+    'cloud_execution',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("cloud_execution" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _contextStartMeta = const VerificationMeta(
+    'contextStart',
+  );
+  @override
+  late final GeneratedColumn<int> contextStart = GeneratedColumn<int>(
+    'context_start',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _planModeMeta = const VerificationMeta(
     'planMode',
   );
@@ -100,6 +127,8 @@ class $AiChatsTable extends AiChats with TableInfo<$AiChatsTable, AiChat> {
     model,
     createdAt,
     updatedAt,
+    cloudExecution,
+    contextStart,
     planMode,
     approvedPlanAssistantCreatedAt,
     approvedPlanApprovedAt,
@@ -152,6 +181,24 @@ class $AiChatsTable extends AiChats with TableInfo<$AiChatsTable, AiChat> {
       );
     } else if (isInserting) {
       context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('cloud_execution')) {
+      context.handle(
+        _cloudExecutionMeta,
+        cloudExecution.isAcceptableOrUnknown(
+          data['cloud_execution']!,
+          _cloudExecutionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('context_start')) {
+      context.handle(
+        _contextStartMeta,
+        contextStart.isAcceptableOrUnknown(
+          data['context_start']!,
+          _contextStartMeta,
+        ),
+      );
     }
     if (data.containsKey('plan_mode')) {
       context.handle(
@@ -206,6 +253,14 @@ class $AiChatsTable extends AiChats with TableInfo<$AiChatsTable, AiChat> {
         DriftSqlType.int,
         data['${effectivePrefix}updated_at'],
       )!,
+      cloudExecution: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}cloud_execution'],
+      )!,
+      contextStart: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}context_start'],
+      )!,
       planMode: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}plan_mode'],
@@ -233,6 +288,8 @@ class AiChat extends DataClass implements Insertable<AiChat> {
   final String model;
   final int createdAt;
   final int updatedAt;
+  final bool cloudExecution;
+  final int contextStart;
   final bool planMode;
   final int? approvedPlanAssistantCreatedAt;
   final int? approvedPlanApprovedAt;
@@ -242,6 +299,8 @@ class AiChat extends DataClass implements Insertable<AiChat> {
     required this.model,
     required this.createdAt,
     required this.updatedAt,
+    required this.cloudExecution,
+    required this.contextStart,
     required this.planMode,
     this.approvedPlanAssistantCreatedAt,
     this.approvedPlanApprovedAt,
@@ -254,6 +313,8 @@ class AiChat extends DataClass implements Insertable<AiChat> {
     map['model'] = Variable<String>(model);
     map['created_at'] = Variable<int>(createdAt);
     map['updated_at'] = Variable<int>(updatedAt);
+    map['cloud_execution'] = Variable<bool>(cloudExecution);
+    map['context_start'] = Variable<int>(contextStart);
     map['plan_mode'] = Variable<bool>(planMode);
     if (!nullToAbsent || approvedPlanAssistantCreatedAt != null) {
       map['approved_plan_assistant_created_at'] = Variable<int>(
@@ -273,6 +334,8 @@ class AiChat extends DataClass implements Insertable<AiChat> {
       model: Value(model),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
+      cloudExecution: Value(cloudExecution),
+      contextStart: Value(contextStart),
       planMode: Value(planMode),
       approvedPlanAssistantCreatedAt:
           approvedPlanAssistantCreatedAt == null && nullToAbsent
@@ -295,6 +358,8 @@ class AiChat extends DataClass implements Insertable<AiChat> {
       model: serializer.fromJson<String>(json['model']),
       createdAt: serializer.fromJson<int>(json['createdAt']),
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
+      cloudExecution: serializer.fromJson<bool>(json['cloudExecution']),
+      contextStart: serializer.fromJson<int>(json['contextStart']),
       planMode: serializer.fromJson<bool>(json['planMode']),
       approvedPlanAssistantCreatedAt: serializer.fromJson<int?>(
         json['approvedPlanAssistantCreatedAt'],
@@ -313,6 +378,8 @@ class AiChat extends DataClass implements Insertable<AiChat> {
       'model': serializer.toJson<String>(model),
       'createdAt': serializer.toJson<int>(createdAt),
       'updatedAt': serializer.toJson<int>(updatedAt),
+      'cloudExecution': serializer.toJson<bool>(cloudExecution),
+      'contextStart': serializer.toJson<int>(contextStart),
       'planMode': serializer.toJson<bool>(planMode),
       'approvedPlanAssistantCreatedAt': serializer.toJson<int?>(
         approvedPlanAssistantCreatedAt,
@@ -327,6 +394,8 @@ class AiChat extends DataClass implements Insertable<AiChat> {
     String? model,
     int? createdAt,
     int? updatedAt,
+    bool? cloudExecution,
+    int? contextStart,
     bool? planMode,
     Value<int?> approvedPlanAssistantCreatedAt = const Value.absent(),
     Value<int?> approvedPlanApprovedAt = const Value.absent(),
@@ -336,6 +405,8 @@ class AiChat extends DataClass implements Insertable<AiChat> {
     model: model ?? this.model,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
+    cloudExecution: cloudExecution ?? this.cloudExecution,
+    contextStart: contextStart ?? this.contextStart,
     planMode: planMode ?? this.planMode,
     approvedPlanAssistantCreatedAt: approvedPlanAssistantCreatedAt.present
         ? approvedPlanAssistantCreatedAt.value
@@ -351,6 +422,12 @@ class AiChat extends DataClass implements Insertable<AiChat> {
       model: data.model.present ? data.model.value : this.model,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      cloudExecution: data.cloudExecution.present
+          ? data.cloudExecution.value
+          : this.cloudExecution,
+      contextStart: data.contextStart.present
+          ? data.contextStart.value
+          : this.contextStart,
       planMode: data.planMode.present ? data.planMode.value : this.planMode,
       approvedPlanAssistantCreatedAt:
           data.approvedPlanAssistantCreatedAt.present
@@ -370,6 +447,8 @@ class AiChat extends DataClass implements Insertable<AiChat> {
           ..write('model: $model, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
+          ..write('cloudExecution: $cloudExecution, ')
+          ..write('contextStart: $contextStart, ')
           ..write('planMode: $planMode, ')
           ..write(
             'approvedPlanAssistantCreatedAt: $approvedPlanAssistantCreatedAt, ',
@@ -386,6 +465,8 @@ class AiChat extends DataClass implements Insertable<AiChat> {
     model,
     createdAt,
     updatedAt,
+    cloudExecution,
+    contextStart,
     planMode,
     approvedPlanAssistantCreatedAt,
     approvedPlanApprovedAt,
@@ -399,6 +480,8 @@ class AiChat extends DataClass implements Insertable<AiChat> {
           other.model == this.model &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
+          other.cloudExecution == this.cloudExecution &&
+          other.contextStart == this.contextStart &&
           other.planMode == this.planMode &&
           other.approvedPlanAssistantCreatedAt ==
               this.approvedPlanAssistantCreatedAt &&
@@ -411,6 +494,8 @@ class AiChatsCompanion extends UpdateCompanion<AiChat> {
   final Value<String> model;
   final Value<int> createdAt;
   final Value<int> updatedAt;
+  final Value<bool> cloudExecution;
+  final Value<int> contextStart;
   final Value<bool> planMode;
   final Value<int?> approvedPlanAssistantCreatedAt;
   final Value<int?> approvedPlanApprovedAt;
@@ -421,6 +506,8 @@ class AiChatsCompanion extends UpdateCompanion<AiChat> {
     this.model = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.cloudExecution = const Value.absent(),
+    this.contextStart = const Value.absent(),
     this.planMode = const Value.absent(),
     this.approvedPlanAssistantCreatedAt = const Value.absent(),
     this.approvedPlanApprovedAt = const Value.absent(),
@@ -432,6 +519,8 @@ class AiChatsCompanion extends UpdateCompanion<AiChat> {
     required String model,
     required int createdAt,
     required int updatedAt,
+    this.cloudExecution = const Value.absent(),
+    this.contextStart = const Value.absent(),
     this.planMode = const Value.absent(),
     this.approvedPlanAssistantCreatedAt = const Value.absent(),
     this.approvedPlanApprovedAt = const Value.absent(),
@@ -447,6 +536,8 @@ class AiChatsCompanion extends UpdateCompanion<AiChat> {
     Expression<String>? model,
     Expression<int>? createdAt,
     Expression<int>? updatedAt,
+    Expression<bool>? cloudExecution,
+    Expression<int>? contextStart,
     Expression<bool>? planMode,
     Expression<int>? approvedPlanAssistantCreatedAt,
     Expression<int>? approvedPlanApprovedAt,
@@ -458,6 +549,8 @@ class AiChatsCompanion extends UpdateCompanion<AiChat> {
       if (model != null) 'model': model,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
+      if (cloudExecution != null) 'cloud_execution': cloudExecution,
+      if (contextStart != null) 'context_start': contextStart,
       if (planMode != null) 'plan_mode': planMode,
       if (approvedPlanAssistantCreatedAt != null)
         'approved_plan_assistant_created_at': approvedPlanAssistantCreatedAt,
@@ -473,6 +566,8 @@ class AiChatsCompanion extends UpdateCompanion<AiChat> {
     Value<String>? model,
     Value<int>? createdAt,
     Value<int>? updatedAt,
+    Value<bool>? cloudExecution,
+    Value<int>? contextStart,
     Value<bool>? planMode,
     Value<int?>? approvedPlanAssistantCreatedAt,
     Value<int?>? approvedPlanApprovedAt,
@@ -484,6 +579,8 @@ class AiChatsCompanion extends UpdateCompanion<AiChat> {
       model: model ?? this.model,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      cloudExecution: cloudExecution ?? this.cloudExecution,
+      contextStart: contextStart ?? this.contextStart,
       planMode: planMode ?? this.planMode,
       approvedPlanAssistantCreatedAt:
           approvedPlanAssistantCreatedAt ?? this.approvedPlanAssistantCreatedAt,
@@ -510,6 +607,12 @@ class AiChatsCompanion extends UpdateCompanion<AiChat> {
     }
     if (updatedAt.present) {
       map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (cloudExecution.present) {
+      map['cloud_execution'] = Variable<bool>(cloudExecution.value);
+    }
+    if (contextStart.present) {
+      map['context_start'] = Variable<int>(contextStart.value);
     }
     if (planMode.present) {
       map['plan_mode'] = Variable<bool>(planMode.value);
@@ -538,6 +641,8 @@ class AiChatsCompanion extends UpdateCompanion<AiChat> {
           ..write('model: $model, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
+          ..write('cloudExecution: $cloudExecution, ')
+          ..write('contextStart: $contextStart, ')
           ..write('planMode: $planMode, ')
           ..write(
             'approvedPlanAssistantCreatedAt: $approvedPlanAssistantCreatedAt, ',
@@ -3547,6 +3652,8 @@ typedef $$AiChatsTableCreateCompanionBuilder =
       required String model,
       required int createdAt,
       required int updatedAt,
+      Value<bool> cloudExecution,
+      Value<int> contextStart,
       Value<bool> planMode,
       Value<int?> approvedPlanAssistantCreatedAt,
       Value<int?> approvedPlanApprovedAt,
@@ -3559,6 +3666,8 @@ typedef $$AiChatsTableUpdateCompanionBuilder =
       Value<String> model,
       Value<int> createdAt,
       Value<int> updatedAt,
+      Value<bool> cloudExecution,
+      Value<int> contextStart,
       Value<bool> planMode,
       Value<int?> approvedPlanAssistantCreatedAt,
       Value<int?> approvedPlanApprovedAt,
@@ -3619,6 +3728,16 @@ class $$AiChatsTableFilterComposer
 
   ColumnFilters<int> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get cloudExecution => $composableBuilder(
+    column: $table.cloudExecution,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get contextStart => $composableBuilder(
+    column: $table.contextStart,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3697,6 +3816,16 @@ class $$AiChatsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get cloudExecution => $composableBuilder(
+    column: $table.cloudExecution,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get contextStart => $composableBuilder(
+    column: $table.contextStart,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get planMode => $composableBuilder(
     column: $table.planMode,
     builder: (column) => ColumnOrderings(column),
@@ -3736,6 +3865,16 @@ class $$AiChatsTableAnnotationComposer
 
   GeneratedColumn<int> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get cloudExecution => $composableBuilder(
+    column: $table.cloudExecution,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get contextStart => $composableBuilder(
+    column: $table.contextStart,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<bool> get planMode =>
       $composableBuilder(column: $table.planMode, builder: (column) => column);
@@ -3809,6 +3948,8 @@ class $$AiChatsTableTableManager
                 Value<String> model = const Value.absent(),
                 Value<int> createdAt = const Value.absent(),
                 Value<int> updatedAt = const Value.absent(),
+                Value<bool> cloudExecution = const Value.absent(),
+                Value<int> contextStart = const Value.absent(),
                 Value<bool> planMode = const Value.absent(),
                 Value<int?> approvedPlanAssistantCreatedAt =
                     const Value.absent(),
@@ -3820,6 +3961,8 @@ class $$AiChatsTableTableManager
                 model: model,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
+                cloudExecution: cloudExecution,
+                contextStart: contextStart,
                 planMode: planMode,
                 approvedPlanAssistantCreatedAt: approvedPlanAssistantCreatedAt,
                 approvedPlanApprovedAt: approvedPlanApprovedAt,
@@ -3832,6 +3975,8 @@ class $$AiChatsTableTableManager
                 required String model,
                 required int createdAt,
                 required int updatedAt,
+                Value<bool> cloudExecution = const Value.absent(),
+                Value<int> contextStart = const Value.absent(),
                 Value<bool> planMode = const Value.absent(),
                 Value<int?> approvedPlanAssistantCreatedAt =
                     const Value.absent(),
@@ -3843,6 +3988,8 @@ class $$AiChatsTableTableManager
                 model: model,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
+                cloudExecution: cloudExecution,
+                contextStart: contextStart,
                 planMode: planMode,
                 approvedPlanAssistantCreatedAt: approvedPlanAssistantCreatedAt,
                 approvedPlanApprovedAt: approvedPlanApprovedAt,

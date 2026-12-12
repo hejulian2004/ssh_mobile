@@ -166,6 +166,14 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc(RouteEnrollmentToken, adminAuth(s.tokenHandler))
 	mux.HandleFunc(RouteRotateToken, adminAuthStateChange(s.rotateTokenHandler))
 
+	for _, path := range []string{"accounts", "sandboxes", "retention"} {
+		mux.HandleFunc("GET "+agentPrefix+path, adminAuth(s.agentHandler))
+	}
+	mux.HandleFunc("POST "+agentPrefix+"retention", adminAuthStateChange(s.agentHandler))
+	for _, action := range []string{"policy", "stop", "destroy"} {
+		mux.HandleFunc("POST "+agentPrefix+"accounts/{account}/"+action, adminAuthStateChange(s.agentHandler))
+	}
+
 	// Telemetry Endpoints
 	if s.telemetryHandler != nil {
 		s.telemetryHandler.RegisterPublicRoutes(mux)

@@ -34,6 +34,14 @@ void main() {
           reason: '${file.path} must not depend on $forbidden',
         );
       }
+      // protoc owns the layout of the generated V1 bindings. All dependency
+      // constraints above still apply to these files.
+      if (content.startsWith('// This is a generated file - do not edit.') &&
+          RegExp(
+            r'/cloud_agent\.pb(enum|json)?\.dart$',
+          ).hasMatch(file.uri.path)) {
+        continue;
+      }
       final lineCount = content.split('\n').length;
       expect(
         lineCount,

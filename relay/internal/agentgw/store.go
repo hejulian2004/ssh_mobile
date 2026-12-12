@@ -76,6 +76,11 @@ CREATE TABLE IF NOT EXISTS agent_bound_devices (
   last_seen_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (account_id, device_id)
 );
+CREATE TABLE IF NOT EXISTS agent_nonces (
+ digest BINARY(32) PRIMARY KEY,
+ expires_at DATETIME(6) NOT NULL,
+ INDEX expiry(expires_at)
+);
 `
 
 // MemoryStore is a concurrency-safe in-memory Store for unit tests.

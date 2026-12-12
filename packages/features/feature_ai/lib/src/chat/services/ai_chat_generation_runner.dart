@@ -1,4 +1,7 @@
 import 'package:uuid/uuid.dart';
+import 'package:ai_agent_core/ai_agent_core.dart' as core;
+import 'client_tool_bridge.dart';
+import 'cloud_agent_run_executor.dart';
 
 import 'package:feature_ai/src/domain/ai_compat.dart';
 import 'llm_chat_service.dart';
@@ -60,12 +63,14 @@ final class AiChatGenerationIdentity {
     required this.initialChat,
     required this.model,
     required this.userRequest,
+    this.freshInput = false,
   });
 
   final String chatId;
   final AiChatRecord initialChat;
   final String model;
   final String userRequest;
+  final bool freshInput;
 }
 
 final class AiChatGenerationScope {
@@ -130,6 +135,107 @@ class AiChatGenerationRunner {
 
   AiChatGenerationRunner({required this._runtimeFactory});
 
+  Future<AiChatRunResult> _runCloud(
+    AiChatGenerationRequest input,
+    String id,
+  ) async {
+    final session = _runtimeFactory.cloudSession;
+    final snapshot = input.transport.runtimeConnectionSnapshot;
+    final text = StringBuffer();
+    final identity = input.identity;
+    try {
+      if (session == null ||
+          snapshot == null ||
+          !_runtimeFactory.consentedChats.contains(identity.chatId) ||
+          !identity.freshInput) {
+        throw StateError(
+          'Cloud execution requires consent and a new text message',
+        );
+      }
+      final service = _runtimeFactory.createToolService(chatId: identity.chatId)
+        ..bindRuntimeConnectionSnapshot(snapshot)
+        ..bindConnectionTargets(input.transport.connectionTargets);
+      final targets = input.transport.connectionTargets;
+      final target =
+          targets.length == 1 && input.scope.selectedConnectionIds.length == 1
+          ? targets.values.single
+          : null;
+      final allowed = <String>{};
+      if (input.scope.allowedTools == null ||
+          input.scope.allowedTools!.contains('sandbox_list'))
+        allowed.add('sandbox_list');
+      if (target != null &&
+          target.hostKeyFingerprint != null &&
+          input.scope.selectedConnectionIds.contains(target.id)) {
+        for (final tool in await service.tools()) {
+          if (const {
+                'run_command',
+                'sftp_read_text',
+                'sftp_write_text',
+              }.contains(tool.name) &&
+              input.scope.allowedTools?.contains(tool.name) == true)
+            allowed.add(tool.name);
+        }
+      }
+      final executor = CloudAgentRunExecutor(
+        cloudPort: session,
+        loadRuntimeSnapshot: () async => snapshot,
+        toolBridge: ClientToolBridge(
+          toolService: service,
+          allowedTools: allowed,
+          connectionId: target?.id,
+          isCurrent: () =>
+              !input.delivery.cancellationToken.isCancelled &&
+              target != null &&
+              target.matches(service.storageService.getConnection(target.id)),
+          requestToolApproval: input.delivery.requestToolApproval,
+        ),
+      );
+      final request = core.AgentRunRequest(
+        runId: id,
+        chatId: identity.chatId,
+        target: core.AgentExecutionTarget.cloud,
+        model: identity.model,
+        userRequest: identity.userRequest,
+        messagesJson: identity.initialChat.cloudHistory,
+        allowedTools: allowed,
+      );
+      final control = core.AgentRunControl(
+        cancellationToken: input.delivery.cancellationToken,
+      );
+      await for (final event in executor.run(request, control)) {
+        if (event is core.AgentTextChunkEvent) {
+          text.write(event.chunk);
+          input.delivery.onTextChunk(event.chunk);
+        }
+        if (event is core.AgentRunCompletedEvent) {
+          if (event.finalOutcome == 'cancelled')
+            return AiChatRunCancelled(
+              runId: id,
+              partialAnswer: text.toString(),
+              finalOutcome: 'cancelled',
+            );
+          if (event.finalOutcome != 'success')
+            throw StateError('Cloud execution failed');
+          return AiChatRunSuccess(
+            runId: id,
+            answer: event.answer,
+            runStats: null,
+            finalOutcome: 'success',
+          );
+        }
+      }
+      throw StateError('Cloud stream interrupted');
+    } catch (e) {
+      return AiChatRunFailed(
+        runId: id,
+        error: e,
+        partialAnswer: text.toString(),
+        finalOutcome: 'failed',
+      );
+    }
+  }
+
   Future<AiChatRunResult> run(AiChatGenerationRequest request) async {
     final chatId = request.identity.chatId;
     final initialChat = request.identity.initialChat;
@@ -149,6 +255,9 @@ class AiChatGenerationRunner {
     final runtimeConnectionSnapshot =
         request.transport.runtimeConnectionSnapshot;
     final runId = 'run-${const Uuid().v4()}';
+    if (initialChat.cloudExecution) {
+      return _runCloud(request, initialChat.pendingCloudRun ?? 'cloud-$runId');
+    }
     final traceRecorder = AgentTraceRecorder(
       repository:
           _runtimeFactory.traceRepository ??
