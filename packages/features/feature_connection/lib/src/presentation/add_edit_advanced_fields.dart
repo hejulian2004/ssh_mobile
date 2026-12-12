@@ -144,4 +144,86 @@ extension _AddEditAdvancedFields on _AddEditScreenState {
       ),
     );
   }
+
+  Widget _buildOutboundNetworkSelector(ConnectionStrings strings) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          strings.outboundNetwork,
+          style: AppTypography.of(context).sectionTitle,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SegmentedButton<SshOutboundNetworkMode>(
+            key: const ValueKey('connection-outbound-network-mode'),
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(
+                value: SshOutboundNetworkMode.followGlobal,
+                label: Text(strings.outboundFollowGlobal, maxLines: 1),
+              ),
+              ButtonSegment(
+                value: SshOutboundNetworkMode.system,
+                label: Text(strings.outboundSystem, maxLines: 1),
+              ),
+              ButtonSegment(
+                value: SshOutboundNetworkMode.directPhysical,
+                label: Text(strings.outboundDirectPhysical, maxLines: 1),
+              ),
+              ButtonSegment(
+                value: SshOutboundNetworkMode.specificInterface,
+                label: Text(strings.outboundSpecificInterface, maxLines: 1),
+              ),
+            ],
+            selected: {_outboundNetworkMode},
+            onSelectionChanged: (set) =>
+                _updateState(() => _outboundNetworkMode = set.first),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          strings.outboundNetworkHint,
+          style: AppTypography.of(context).metadata,
+        ),
+        if (_outboundNetworkMode ==
+            SshOutboundNetworkMode.specificInterface) ...[
+          const SizedBox(height: AppSpacing.sm),
+          if (_availableInterfaces.isNotEmpty)
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                for (final iface in _availableInterfaces)
+                  ChoiceChip(
+                    label: Text(iface.label),
+                    selected:
+                        _outboundInterfaceController.text.trim() == iface.name,
+                    onSelected: (_) => _updateState(
+                      () => _outboundInterfaceController.text = iface.name,
+                    ),
+                  ),
+              ],
+            ),
+          const SizedBox(height: AppSpacing.xs),
+          ShadInputFormField(
+            id: 'outboundInterfaceName',
+            controller: _outboundInterfaceController,
+            label: Text(strings.outboundInterfaceName),
+            placeholder: Text(strings.outboundInterfacePlaceholder),
+            validator: (value) {
+              if (_outboundNetworkMode !=
+                  SshOutboundNetworkMode.specificInterface) {
+                return null;
+              }
+              return value.trim().isEmpty
+                  ? strings.outboundInterfaceRequired
+                  : null;
+            },
+          ),
+        ],
+      ],
+    );
+  }
 }

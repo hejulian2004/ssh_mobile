@@ -32,6 +32,15 @@ final class SshClientAuthOptions {
 /// 连接返回 null，工厂会回退到原始 TCP Socket（保持既有任意主机 SSH 可用）。
 typedef SshPeerIdResolver = String? Function(ConnectionConfig config);
 
+/// 可选的自定义 TCP [SSHSocket] 连接器。
+///
+/// 允许 App Shell 按连接或全局策略绑定物理网卡绕过本机 TUN/VPN 代理。
+typedef SshTcpSocketConnector =
+    Future<SSHSocket> Function(
+      ConnectionConfig config, {
+      required Duration timeout,
+    });
+
 /// 通过 Core Repository 创建已认证 SSH Client。
 class SshClientFactory {
   /// 创建 Client 工厂。
@@ -45,6 +54,7 @@ class SshClientFactory {
     required this.logger,
     this.nativeStreamConnector,
     this.peerIdResolver,
+    this.tcpSocketConnector,
   });
 
   final CredentialRepository credentialRepository;
@@ -56,6 +66,9 @@ class SshClientFactory {
 
   /// 可选的对端绑定解析器；仅在 [nativeStreamConnector] 非空时使用。
   final SshPeerIdResolver? peerIdResolver;
+
+  /// 可选的自定义 TCP 连接器；null 时回退到标准 `SSHSocket.connect`。
+  final SshTcpSocketConnector? tcpSocketConnector;
 
   static final RegExp _passwordPromptPattern = RegExp(
     r'password|passwd|passphrase|pass phrase|密码|口令|密碼|passwort|'
@@ -200,6 +213,17 @@ class SshClientFactory {
     }
   }
 
+  Future<SSHSocket> _openTcpSocket(
+    ConnectionConfig config, {
+    required Duration timeout,
+  }) {
+    final custom = tcpSocketConnector;
+    if (custom != null) {
+      return custom(config, timeout: timeout);
+    }
+    return SSHSocket.connect(config.host, config.port, timeout: timeout);
+  }
+
   /// 打开 SSH Socket：native ReliableStream 优先，原始 TCP 回退。
   Future<SSHSocket> _openSocket(
     ConnectionConfig config, {
@@ -209,7 +233,7 @@ class SshClientFactory {
   }) async {
     final connector = nativeStreamConnector;
     if (connector == null) {
-      return SSHSocket.connect(config.host, config.port, timeout: timeout);
+      return _openTcpSocket(config, timeout: timeout);
     }
     final resolvedPeerId = peerId ?? peerIdResolver?.call(config);
     if (resolvedPeerId == null || resolvedPeerId.trim().isEmpty) {
@@ -218,7 +242,7 @@ class SshClientFactory {
         'SSH connection has no peer binding; falling back to TCP socket',
         details: 'connection=${config.name} host=${config.host}:${config.port}',
       );
-      return SSHSocket.connect(config.host, config.port, timeout: timeout);
+      return _openTcpSocket(config, timeout: timeout);
     }
     _log(
       LogLevel.info,

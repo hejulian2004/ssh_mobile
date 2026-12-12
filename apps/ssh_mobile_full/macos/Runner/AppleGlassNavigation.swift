@@ -31,30 +31,30 @@ private final class AppleGlassNavigationView: NSGlassEffectView {
   private static let symbols = ["server.rack", "folder", "sparkles", "waveform.path.ecg", "antenna.radiowaves.left.and.right"]
   private let channel: FlutterMethodChannel
   private let stack = NSStackView()
-  private var tabs: [NSButton] = []
-  private let settings = NSButton()
+  private var tabs: [GlassNavButton] = []
+  private let settings = GlassNavButton()
+  private var currentSelected = 0
+
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+    true
+  }
 
   init(arguments: Any?, channel: FlutterMethodChannel) {
     self.channel = channel
     super.init(frame: .zero)
     cornerRadius = 20
-#if compiler(>=6.4)
-    if #available(macOS 27.0, *) {
-      effectIsInteractive = true
-    }
-#endif
 
-    let content = NSView()
+    let content = NSView(frame: bounds)
+    content.autoresizingMask = [.width, .height]
     contentView = content
-    content.translatesAutoresizingMaskIntoConstraints = false
     stack.translatesAutoresizingMaskIntoConstraints = false
     content.addSubview(stack)
     stack.orientation = .vertical
     stack.distribution = .fill
-    stack.spacing = 4
+    stack.spacing = 6
 
     for index in Self.symbols.indices {
-      let button = NSButton()
+      let button = GlassNavButton()
       button.target = self
       button.action = #selector(selectTab(_:))
       button.tag = index
@@ -70,19 +70,16 @@ private final class AppleGlassNavigationView: NSGlassEffectView {
     stack.addArrangedSubview(spacer)
     settings.target = self
     settings.action = #selector(openSettings)
+    settings.setButtonType(.momentaryPushIn)
     settings.heightAnchor.constraint(equalToConstant: 36).isActive = true
     stack.addArrangedSubview(settings)
     settings.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 
     NSLayoutConstraint.activate([
-      content.leadingAnchor.constraint(equalTo: leadingAnchor),
-      content.trailingAnchor.constraint(equalTo: trailingAnchor),
-      content.topAnchor.constraint(equalTo: topAnchor),
-      content.bottomAnchor.constraint(equalTo: bottomAnchor),
       stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 6),
       stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -6),
-      stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 8),
-      stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -8),
+      stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 10),
+      stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -10),
     ])
 
     update(arguments as? [String: Any] ?? [:])
@@ -103,11 +100,32 @@ private final class AppleGlassNavigationView: NSGlassEffectView {
   }
 
   @objc private func selectTab(_ sender: NSButton) {
-    channel.invokeMethod("select", arguments: sender.tag)
+    currentSelected = sender.tag
+    DispatchQueue.main.async { [channel] in
+      channel.invokeMethod("select", arguments: sender.tag)
+    }
   }
 
   @objc private func openSettings() {
-    channel.invokeMethod("settings", arguments: nil)
+    DispatchQueue.main.async { [channel] in
+      channel.invokeMethod("settings", arguments: nil)
+    }
+  }
+
+  override func mouseUp(with event: NSEvent) {
+    let point = convert(event.locationInWindow, from: nil)
+    for button in tabs {
+      let frameInSelf = convert(button.bounds, from: button)
+      if frameInSelf.contains(point) {
+        selectTab(button)
+        return
+      }
+    }
+    if convert(settings.bounds, from: settings).contains(point) {
+      openSettings()
+      return
+    }
+    super.mouseUp(with: event)
   }
 
   private func update(_ config: [String: Any]) {
@@ -136,6 +154,13 @@ private final class AppleGlassNavigationView: NSGlassEffectView {
     button.toolTip = label
     button.setAccessibilityLabel(label)
     button.setAccessibilitySelected(selected)
+  }
+}
+
+@available(macOS 26.0, *)
+private final class GlassNavButton: NSButton {
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+    true
   }
 }
 #endif

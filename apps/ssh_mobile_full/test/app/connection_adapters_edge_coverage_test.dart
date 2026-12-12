@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dartssh2/dartssh2.dart' show SSHAuthFailError;
 import 'package:feature_connection/feature_connection.dart';
 import 'package:feature_monitoring/feature_monitoring.dart' as monitoring;
 import 'package:material_ui/material_ui.dart';
@@ -235,6 +236,29 @@ void main() {
     );
     expect(failing.closed, isTrue);
   });
+
+  test(
+    'verification reports authentication rejection without SSH error details',
+    () async {
+      final storage = TestStorageAdapter();
+      addTearDown(storage.dispose);
+      final adapter = AppConnectionVerificationAdapter(
+        credentialRepository: storage.credentialRepository,
+        hostKeyRepository: storage.hostKeyRepository,
+        logger: AppLogService.instance,
+        connector: (_, _, _) async => throw SSHAuthFailError('fixture detail'),
+      );
+
+      await expectLater(
+        adapter.verify(
+          _connection('verify-1'),
+          password: null,
+          privateKey: null,
+        ),
+        throwsA(isA<ConnectionAuthenticationRejected>()),
+      );
+    },
+  );
 
   testWidgets('UI adapter maps host-key prompts and logs both save contexts', (
     tester,

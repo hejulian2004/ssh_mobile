@@ -5,6 +5,7 @@
 
 import 'package:app_core/app_core.dart';
 import 'package:connection_core/connection_core.dart';
+import 'package:dartssh2/dartssh2.dart' show SSHAuthFailError;
 import 'package:feature_connection/feature_connection.dart';
 import 'package:feature_terminal/feature_terminal.dart';
 import 'package:material_ui/material_ui.dart';
@@ -247,32 +248,39 @@ final class SshOnlyVerificationPort implements ConnectionVerificationPort {
     required String? privateKey,
     ConnectionHostKeyConfirmation? onUnknownHostKey,
   }) async {
-    final session = await _openConnection(
-      config,
-      onUnknownHostKey: onUnknownHostKey == null
-          ? null
-          : (request) => onUnknownHostKey(
-              ConnectionHostKeyPrompt(
-                connectionId: request.connectionId,
-                connectionName: request.connectionName,
-                host: request.host,
-                port: request.port,
-                username: request.username,
-                algorithm: request.algorithm,
-                fingerprint: request.fingerprint,
-              ),
-            ),
-      persistHostKeyTrust: false,
-      credentials: SshCredentials(password: password, privateKey: privateKey),
-    );
     try {
-      return ConnectionVerificationResult(
-        algorithm: config.hostKeyAlgorithm,
-        fingerprint: config.hostKeyFingerprint,
-        trustedAt: config.hostKeyTrustedAt,
+      final session = await _openConnection(
+        config,
+        onUnknownHostKey: onUnknownHostKey == null
+            ? null
+            : (request) => onUnknownHostKey(
+                ConnectionHostKeyPrompt(
+                  connectionId: request.connectionId,
+                  connectionName: request.connectionName,
+                  host: request.host,
+                  port: request.port,
+                  username: request.username,
+                  algorithm: request.algorithm,
+                  fingerprint: request.fingerprint,
+                ),
+              ),
+        persistHostKeyTrust: false,
+        credentials: SshCredentials(password: password, privateKey: privateKey),
       );
-    } finally {
-      await session.close();
+      try {
+        return ConnectionVerificationResult(
+          algorithm: config.hostKeyAlgorithm,
+          fingerprint: config.hostKeyFingerprint,
+          trustedAt: config.hostKeyTrustedAt,
+        );
+      } finally {
+        await session.close();
+      }
+    } on SSHAuthFailError catch (_, stackTrace) {
+      Error.throwWithStackTrace(
+        const ConnectionAuthenticationRejected(),
+        stackTrace,
+      );
     }
   }
 }

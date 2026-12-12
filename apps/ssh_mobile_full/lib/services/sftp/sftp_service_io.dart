@@ -94,6 +94,7 @@ class SftpService extends ChangeNotifier implements SftpClientAdapter {
     SftpPathHistoryStore? pathHistoryStore,
     ssh_core.SshNativeStreamConnector? nativeStreamConnector,
     this._peerIdResolver,
+    ssh_core.SshTcpSocketConnector? tcpSocketConnector,
     SshClientFactory? clientFactory,
     this.telemetryClient,
     Duration telemetryFailureTimeout = _defaultTelemetryFailureTimeout,
@@ -109,6 +110,7 @@ class SftpService extends ChangeNotifier implements SftpClientAdapter {
              logger: AppLogService.instance,
              nativeStreamConnector: nativeStreamConnector,
              peerIdResolver: _peerIdResolver,
+             tcpSocketConnector: tcpSocketConnector,
            );
 
   @visibleForTesting

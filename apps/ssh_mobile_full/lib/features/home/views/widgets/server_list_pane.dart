@@ -389,6 +389,19 @@ class _ServerListPaneState extends State<ServerListPane> {
           ),
         );
         break;
+      case 'finder':
+        final strings = AppStrings(context.read<AppSettings>().language);
+        final credentials = context.read<CredentialRepository>();
+        Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => MacosFinderPage(
+              config: conn,
+              strings: strings,
+              credentialRepository: credentials,
+            ),
+          ),
+        );
+        break;
       case 'delete':
         _confirmDelete(context, conn);
         break;

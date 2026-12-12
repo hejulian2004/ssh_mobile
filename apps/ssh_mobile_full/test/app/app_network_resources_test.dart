@@ -31,7 +31,7 @@ void main() {
         expect(native.openRealtimeGatewayCalls, 0);
         expect(
           await const FlutterSecureStorage().read(
-            key: 'network_quic_ed25519_seed_v1',
+            key: 'network_identity_bundle_v2',
           ),
           isNull,
         );
@@ -42,7 +42,7 @@ void main() {
         expect(native.openRealtimeGatewayCalls, 1);
         expect(
           await const FlutterSecureStorage().read(
-            key: 'network_quic_ed25519_seed_v1',
+            key: 'network_identity_bundle_v2',
           ),
           isNotNull,
         );

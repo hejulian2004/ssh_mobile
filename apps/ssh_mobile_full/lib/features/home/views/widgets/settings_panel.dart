@@ -48,6 +48,26 @@ class _SettingsPanel extends StatelessWidget {
             ),
           ),
         ),
+      if (SshOutboundNetworkService.isDesktopSupported)
+        ListTile(
+          leading: const Icon(Icons.lan_outlined),
+          title: Text(SshOutboundNetworkPage.title(strings)),
+          subtitle: Text(
+            SshOutboundNetworkPage.summary(
+              context.watch<AppSettings>(),
+              strings,
+            ),
+          ),
+          onTap: () => Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => SshOutboundNetworkPage(
+                settings: context.read<AppSettings>(),
+                strings: strings,
+                service: context.read<AppRuntime>().sshOutboundNetworkService,
+              ),
+            ),
+          ),
+        ),
       _BackupSettingsSection(
         strings: strings,
         onExport: onExport,

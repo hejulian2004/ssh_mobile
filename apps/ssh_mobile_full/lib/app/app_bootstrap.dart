@@ -7,6 +7,7 @@ import '../utils/startup_instrumentation.dart';
 import '../services/telemetry/app_crash_telemetry_bridge.dart';
 import 'app_runtime.dart';
 import 'app_runtime_factory.dart';
+import 'macos_single_keychain_vault.dart';
 import 'ssh_mobile_app.dart';
 import 'startup_branding.dart';
 
@@ -29,6 +30,7 @@ final class AppBootstrap {
     await runZonedGuarded(
       () async {
         WidgetsFlutterBinding.ensureInitialized();
+        MacosSingleKeychainVaultPlatform.installIfNeeded();
         StartupInstrumentation.instance.recordMainStart();
 
         final createRuntime = runtimeFactory ?? AppRuntimeFactory.create;

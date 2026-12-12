@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:connection_core/connection_core.dart'
+    show SshOutboundNetworkMode;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -92,6 +95,8 @@ class AppSettings extends ChangeNotifier {
   static const _colorPaletteKey = 'color_palette';
   static const _visualStyleKey = 'visual_style';
   static const _uiStyleKey = 'ui_style';
+  static const _sshOutboundNetworkModeKey = 'ssh_outbound_network_mode';
+  static const _sshOutboundInterfaceNameKey = 'ssh_outbound_interface_name';
   static const _terminalThemeIdKey = 'terminal_theme_id';
   static const _terminalFontFamilyKey = 'terminal_font_family';
   static const _serverListLayoutModeKey = 'server_list_layout_mode';
@@ -136,6 +141,9 @@ class AppSettings extends ChangeNotifier {
   AppColorPalette _colorPalette = AppColorPalette.monochrome;
   AppVisualStyle _visualStyle = AppVisualStyle.liquidGlass;
   AppUiStyle _uiStyle = AppUiStyle.legacy;
+  SshOutboundNetworkMode _sshOutboundNetworkMode =
+      SshOutboundNetworkMode.system;
+  String? _sshOutboundInterfaceName;
   String _terminalThemeId = 'default';
   String _terminalFontFamily = '';
   String _serverListLayoutMode = 'list';
@@ -200,6 +208,8 @@ class AppSettings extends ChangeNotifier {
   bool get oledDark => _oledDark;
   AppColorPalette get colorPalette => _colorPalette;
   AppVisualStyle get visualStyle => _visualStyle;
+  SshOutboundNetworkMode get sshOutboundNetworkMode => _sshOutboundNetworkMode;
+  String? get sshOutboundInterfaceName => _sshOutboundInterfaceName;
 
   AppUiStyle get uiStyle => _uiStyle;
   String get terminalThemeId => _terminalThemeId;
@@ -351,6 +361,17 @@ class AppSettings extends ChangeNotifier {
     _terminalThemeId = prefs.getString(_terminalThemeIdKey) ?? 'default';
     _terminalFontFamily = prefs.getString(_terminalFontFamilyKey) ?? '';
     _serverListLayoutMode = prefs.getString(_serverListLayoutModeKey) ?? 'list';
+    _sshOutboundNetworkMode = SshOutboundNetworkMode.fromName(
+      prefs.getString(_sshOutboundNetworkModeKey),
+      fallback: SshOutboundNetworkMode.system,
+    );
+    if (_sshOutboundNetworkMode == SshOutboundNetworkMode.followGlobal) {
+      _sshOutboundNetworkMode = SshOutboundNetworkMode.system;
+    }
+    final rawIface = prefs.getString(_sshOutboundInterfaceNameKey)?.trim();
+    _sshOutboundInterfaceName = (rawIface == null || rawIface.isEmpty)
+        ? null
+        : rawIface;
   }
 
   void _applyStoredRelayEndpoint(SharedPreferences prefs) {
@@ -423,29 +444,41 @@ class AppSettings extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
 
     if (_lanDeviceId.isEmpty) {
-      String secureId = '';
-      try {
-        secureId = await _secureStorage.read(key: _lanDeviceIdKey) ?? '';
-      } catch (_) {}
-
       final prefsId = prefs.getString(_lanDeviceIdKey) ?? '';
-
-      if (secureId.isNotEmpty) {
-        _lanDeviceId = secureId;
-        if (prefsId != secureId) {
-          await prefs.setString(_lanDeviceIdKey, secureId);
-        }
-      } else if (prefsId.isNotEmpty) {
+      // macOS Legacy Keychain 每次读取独立项都可能弹出系统密码框；
+      // lan_device_id 是非敏感设备 UUID，已有 SharedPreferences 值时直接复用。
+      if (!kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.macOS &&
+          prefsId.isNotEmpty) {
         _lanDeviceId = prefsId;
-        try {
-          await _secureStorage.write(key: _lanDeviceIdKey, value: prefsId);
-        } catch (_) {}
       } else {
-        _lanDeviceId = const Uuid().v4();
-        await prefs.setString(_lanDeviceIdKey, _lanDeviceId);
+        String secureId = '';
         try {
-          await _secureStorage.write(key: _lanDeviceIdKey, value: _lanDeviceId);
+          secureId = await _secureStorage.read(key: _lanDeviceIdKey) ?? '';
         } catch (_) {}
+
+        if (secureId.isNotEmpty) {
+          _lanDeviceId = secureId;
+          if (prefsId != secureId) {
+            await prefs.setString(_lanDeviceIdKey, secureId);
+          }
+        } else if (prefsId.isNotEmpty) {
+          _lanDeviceId = prefsId;
+          try {
+            await _secureStorage.write(key: _lanDeviceIdKey, value: prefsId);
+          } catch (_) {}
+        } else {
+          _lanDeviceId = const Uuid().v4();
+          await prefs.setString(_lanDeviceIdKey, _lanDeviceId);
+          if (kIsWeb || defaultTargetPlatform != TargetPlatform.macOS) {
+            try {
+              await _secureStorage.write(
+                key: _lanDeviceIdKey,
+                value: _lanDeviceId,
+              );
+            } catch (_) {}
+          }
+        }
       }
     }
 
@@ -832,6 +865,36 @@ class AppSettings extends ChangeNotifier {
       'UI system setting updated',
       details: 'uiStyle=${style.name}',
     );
+  }
+
+  Future<void> setSshOutboundNetwork({
+    required SshOutboundNetworkMode mode,
+    String? interfaceName,
+  }) async {
+    final normalizedMode = mode == SshOutboundNetworkMode.followGlobal
+        ? SshOutboundNetworkMode.system
+        : mode;
+    final trimmed = interfaceName?.trim();
+    final normalizedIface =
+        normalizedMode == SshOutboundNetworkMode.specificInterface &&
+            trimmed != null &&
+            trimmed.isNotEmpty
+        ? trimmed
+        : null;
+    if (_sshOutboundNetworkMode == normalizedMode &&
+        _sshOutboundInterfaceName == normalizedIface) {
+      return;
+    }
+    _sshOutboundNetworkMode = normalizedMode;
+    _sshOutboundInterfaceName = normalizedIface;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_sshOutboundNetworkModeKey, normalizedMode.name);
+    if (normalizedIface == null) {
+      await prefs.remove(_sshOutboundInterfaceNameKey);
+    } else {
+      await prefs.setString(_sshOutboundInterfaceNameKey, normalizedIface);
+    }
   }
 
   Future<void> setTerminalThemeId(String id) async {

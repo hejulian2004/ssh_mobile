@@ -453,6 +453,13 @@ extension _AddEditFormFields on _AddEditScreenState {
         ],
         const SizedBox(height: 12),
         _buildKeepAliveSwitch(strings),
+        if (!kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.macOS ||
+                defaultTargetPlatform == TargetPlatform.windows ||
+                defaultTargetPlatform == TargetPlatform.linux)) ...[
+          const SizedBox(height: AppSpacing.md),
+          _buildOutboundNetworkSelector(strings),
+        ],
       ],
     );
   }

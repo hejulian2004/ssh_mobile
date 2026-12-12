@@ -43,6 +43,7 @@ final class _AppRuntimeFactoryContext {
   late final ShortcutCommandService shortcutCommandService;
 
   late final AppSshNativeStreamConnector sshNativeStreamConnector;
+  late final SshOutboundNetworkService sshOutboundNetworkService;
   late final SshService sshService;
   late final AppTerminalSshSessionManager terminalSshManager;
 

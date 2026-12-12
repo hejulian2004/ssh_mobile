@@ -24,6 +24,7 @@ import 'rag_feature_adapters.dart';
 import 'webview_feature_adapters.dart';
 import 'developer_feature_adapters.dart';
 import 'realtime_media_feature_adapters.dart';
+import 'ssh_outbound_network.dart';
 import '../services/app_bootstrap_coordinator.dart';
 import '../services/app_log_service.dart';
 import '../services/app_settings.dart';
@@ -60,6 +61,7 @@ final class AppRuntime implements Disposable {
     required this.sshSessionManager,
     required this.sshService,
     this.sshNativeStreamConnector,
+    SshOutboundNetworkService? sshOutboundNetworkService,
     required this.sftpService,
     required this.monitoringModule,
     required this.monitoringService,
@@ -99,7 +101,9 @@ final class AppRuntime implements Disposable {
     Future<void> Function()? awaitPendingInitialization,
     this.lifecycleObserver,
     this.disposeLogger = true,
-  }) : _awaitPendingInitialization =
+  }) : sshOutboundNetworkService =
+           sshOutboundNetworkService ?? SshOutboundNetworkService(),
+       _awaitPendingInitialization =
            awaitPendingInitialization ?? _completedFuture;
 
   /// App Scope 唯一的日志实现；当前由 AppLogService 适配 Core Contract。
@@ -157,6 +161,9 @@ final class AppRuntime implements Disposable {
 
   /// App Scope 的 native SSH ReliableStream 连接器；null 表示未启用 native 传输。
   final SshNativeStreamConnector? sshNativeStreamConnector;
+
+  /// App Scope 的 SSH 出站直连与指定物理网卡服务。
+  final SshOutboundNetworkService sshOutboundNetworkService;
 
   final SftpService sftpService;
 

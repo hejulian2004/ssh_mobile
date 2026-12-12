@@ -32,8 +32,10 @@ class NetworkIdentityService {
             mOptions: MacOsOptions(usesDataProtectionKeychain: false),
           );
 
-  static const _identitySeedKey = 'network_quic_ed25519_seed_v1';
-  static const _x25519SeedKey = 'network_x25519_seed_v1';
+  /// 合并后的单条安全存储键名，减少 macOS Keychain 多次访问弹窗与启动 I/O。
+  static const bundleStorageKey = 'network_identity_bundle_v2';
+  static const _legacyIdentitySeedKey = 'network_quic_ed25519_seed_v1';
+  static const _legacyX25519SeedKey = 'network_x25519_seed_v1';
   final FlutterSecureStorage _secureStorage;
   NetworkIdentityBundle? _cached;
   Future<NetworkIdentityBundle>? _loadFuture;
@@ -62,28 +64,67 @@ class NetworkIdentityService {
   }
 
   Future<NetworkIdentityBundle> _loadAndCreate() async {
-    // Secure storage remains on the platform isolate; key derivation does not.
-    // Join them before deriving or persisting keys, retaining single-flight
-    // identity creation and settling both reads before a failure is retried.
-    final storedSeeds = await Future.wait<String?>([
-      _secureStorage.read(key: _identitySeedKey),
-      _secureStorage.read(key: _x25519SeedKey),
-    ]);
-    final material = await Isolate.run(() => _deriveIdentity(storedSeeds));
-    if (storedSeeds[0] == null) {
-      await _secureStorage.write(
-        key: _identitySeedKey,
-        value: base64UrlEncode(material.ed25519PrivateSeed).replaceAll('=', ''),
-      );
+    // 优先只读取单条合并后的 bundle 键，避免在 macOS Legacy Keychain 上触发多次密码弹窗。
+    final storedBundle = await _secureStorage.read(key: bundleStorageKey);
+    if (storedBundle != null) {
+      final seeds = _decodeBundle(storedBundle);
+      final material = await Isolate.run(() => _deriveIdentity(seeds));
+      _cached = material;
+      return material;
     }
-    if (storedSeeds[1] == null) {
-      await _secureStorage.write(
-        key: _x25519SeedKey,
-        value: base64UrlEncode(material.x25519PrivateSeed).replaceAll('=', ''),
-      );
+
+    // 兼容迁移旧版双键存储；迁移写入单键后清理旧键。
+    final legacySeeds = await Future.wait<String?>([
+      _secureStorage.read(key: _legacyIdentitySeedKey),
+      _secureStorage.read(key: _legacyX25519SeedKey),
+    ]);
+    final material = await Isolate.run(() => _deriveIdentity(legacySeeds));
+    await _secureStorage.write(
+      key: bundleStorageKey,
+      value: _encodeBundle(
+        ed25519Seed: material.ed25519PrivateSeed,
+        x25519Seed: material.x25519PrivateSeed,
+      ),
+    );
+    if (legacySeeds[0] != null) {
+      try {
+        await _secureStorage.delete(key: _legacyIdentitySeedKey);
+      } catch (_) {}
+    }
+    if (legacySeeds[1] != null) {
+      try {
+        await _secureStorage.delete(key: _legacyX25519SeedKey);
+      } catch (_) {}
     }
     _cached = material;
     return material;
+  }
+
+  static String _encodeBundle({
+    required Uint8List ed25519Seed,
+    required Uint8List x25519Seed,
+  }) {
+    return jsonEncode(<String, String>{
+      'ed25519': base64UrlEncode(ed25519Seed).replaceAll('=', ''),
+      'x25519': base64UrlEncode(x25519Seed).replaceAll('=', ''),
+    });
+  }
+
+  static List<String?> _decodeBundle(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) {
+        throw StateError('Stored Network identity bundle is invalid.');
+      }
+      final ed = decoded['ed25519'];
+      final x = decoded['x25519'];
+      if (ed is! String || x is! String || ed.isEmpty || x.isEmpty) {
+        throw StateError('Stored Network identity bundle is invalid.');
+      }
+      return <String?>[ed, x];
+    } on FormatException {
+      throw StateError('Stored Network identity bundle is invalid.');
+    }
   }
 
   static Future<NetworkIdentityBundle> _deriveIdentity(

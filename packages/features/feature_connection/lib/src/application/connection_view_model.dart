@@ -289,6 +289,8 @@ class ConnectionViewModel extends ChangeNotifier {
       jumpPort: config.jumpPort,
       jumpUsername: config.jumpUsername,
       group: config.group,
+      outboundNetworkMode: config.outboundNetworkMode,
+      outboundInterfaceName: config.outboundInterfaceName,
     );
   }
 }

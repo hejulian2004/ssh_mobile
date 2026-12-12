@@ -58,6 +58,24 @@ abstract interface class ConnectionVerificationPort {
   });
 }
 
+/// 服务器拒绝了本次 SSH 认证。保留稳定类型，不携带服务端或凭据文本。
+final class ConnectionAuthenticationRejected implements Exception {
+  const ConnectionAuthenticationRejected();
+}
+
+/// 可供连接级出站策略选择的物理网卡摘要。
+final class ConnectionOutboundInterface {
+  const ConnectionOutboundInterface({required this.name, required this.label});
+
+  final String name;
+  final String label;
+}
+
+/// 可选的物理网卡查询 Port，由 App Shell 注入给连接编辑页。
+abstract interface class ConnectionOutboundNetworkPort {
+  Future<List<ConnectionOutboundInterface>> listPhysicalInterfaces();
+}
+
 /// 由 App Scope 注入的连接运行时能力。
 ///
 /// 这些操作可能触发 SSH/SFTP/监控连接和磁盘缓存清理，Feature 只拥有

@@ -238,6 +238,8 @@ final class DriftConnectionRepository
       jumpPort: Value(config.jumpPort),
       jumpUsername: Value(config.jumpUsername),
       group: Value(config.group),
+      outboundNetworkMode: Value(config.outboundNetworkMode.name),
+      outboundInterfaceName: Value(config.outboundInterfaceName),
       createdAt: Value(config.createdAt.toUtc().millisecondsSinceEpoch),
       updatedAt: Value(config.updatedAt.toUtc().millisecondsSinceEpoch),
       sortOrder: Value(sortOrder),
@@ -266,6 +268,10 @@ final class DriftConnectionRepository
       jumpPort: row.jumpPort,
       jumpUsername: row.jumpUsername,
       group: row.group,
+      outboundNetworkMode: SshOutboundNetworkMode.fromName(
+        row.outboundNetworkMode,
+      ),
+      outboundInterfaceName: row.outboundInterfaceName,
       createdAt: _fromMillis(row.createdAt) ?? DateTime.now(),
       updatedAt: _fromMillis(row.updatedAt) ?? DateTime.now(),
     );

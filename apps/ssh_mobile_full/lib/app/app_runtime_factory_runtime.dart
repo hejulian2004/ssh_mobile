@@ -30,6 +30,7 @@ extension _AppRuntimeFactoryRuntime on _AppRuntimeFactoryContext {
       sshSessionManager: terminalSshManager,
       sshService: sshService,
       sshNativeStreamConnector: sshNativeStreamConnector,
+      sshOutboundNetworkService: sshOutboundNetworkService,
       sftpService: sftpService,
       monitoringModule: monitoringModule,
       monitoringService: monitoringService,

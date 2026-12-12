@@ -430,6 +430,17 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
                   ],
                 ),
               ),
+              if (MacosFinderService.isSupportedPlatform)
+                PopupMenuItem(
+                  value: 'finder',
+                  child: Row(
+                    children: [
+                      Icon(Icons.folder_shared_outlined, size: 18 * scale),
+                      SizedBox(width: 8 * scale),
+                      Text(MacosFinderPage.menuTitle(widget.strings)),
+                    ],
+                  ),
+                ),
               PopupMenuItem(
                 value: 'delete',
                 child: Row(

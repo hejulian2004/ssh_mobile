@@ -64,6 +64,7 @@ class SshService extends ChangeNotifier
   final AppSettings? _appSettings;
   final ssh_core.SshNativeStreamConnector? _nativeStreamConnector;
   final ssh_core.SshPeerIdResolver? _peerIdResolver;
+  final ssh_core.SshTcpSocketConnector? _tcpSocketConnector;
   final SshClientFactory? _clientFactoryOverride;
   final Duration Function(int attempt)? _reconnectDelayOverride;
   final Timer Function(Duration, void Function(Timer))? _timerFactoryOverride;
@@ -75,6 +76,7 @@ class SshService extends ChangeNotifier
         logger: AppLogService.instance,
         nativeStreamConnector: _nativeStreamConnector,
         peerIdResolver: _peerIdResolver,
+        tcpSocketConnector: _tcpSocketConnector,
       );
   final FlutterBackgroundService _backgroundService =
       FlutterBackgroundService();
@@ -135,6 +137,7 @@ class SshService extends ChangeNotifier
     AppSettings? appSettings,
     ssh_core.SshNativeStreamConnector? nativeStreamConnector,
     ssh_core.SshPeerIdResolver? peerIdResolver,
+    ssh_core.SshTcpSocketConnector? tcpSocketConnector,
     @visibleForTesting SshClientFactory? clientFactory,
     @visibleForTesting Duration Function(int attempt)? reconnectDelay,
     @visibleForTesting
@@ -147,6 +150,7 @@ class SshService extends ChangeNotifier
        _appSettings = appSettings,
        _nativeStreamConnector = nativeStreamConnector,
        _peerIdResolver = peerIdResolver,
+       _tcpSocketConnector = tcpSocketConnector,
        _clientFactoryOverride = clientFactory,
        _reconnectDelayOverride = reconnectDelay,
        _timerFactoryOverride = timerFactory {

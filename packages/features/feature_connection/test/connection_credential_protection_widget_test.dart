@@ -12,6 +12,82 @@ import 'fakes/protected_credentials_fakes.dart';
 
 void main() {
   testWidgets(
+    'verify and save shows rejection and confirms a successful retry',
+    (tester) async {
+      final repository = ConnectionRepositoryFake()
+        ..current!.authMethod = AuthMethod.password;
+      final credentials = ProtectedCredentialFake()..protected = false;
+      final verification = ConnectionVerificationFake()
+        ..beforeVerify = () async =>
+            throw const ConnectionAuthenticationRejected();
+      final vm = ConnectionViewModel(
+        connectionRepository: repository,
+        credentialRepository: credentials,
+        hostKeyRepository: repository,
+        runtimePort: ConnectionRuntimeFake(),
+        verificationPort: verification,
+      );
+      addTearDown(vm.dispose);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<ConnectionViewModel>.value(value: vm),
+            ChangeNotifierProvider<ConnectionStrings>(
+              create: (_) =>
+                  ConnectionStrings(language: ConnectionLanguage.english),
+            ),
+          ],
+          child: ShadTheme(
+            data: ShadThemeData(brightness: Brightness.light),
+            child: MaterialApp(
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) {
+                    return TextButton(
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              const AddEditScreen(editId: 'server-1'),
+                        ),
+                      ),
+                      child: const Text('Edit fixture'),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Edit fixture'));
+      await tester.pumpAndSettle();
+      final save = find.byKey(const ValueKey('connection-save-button'));
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('SSH authentication failed'), findsOneWidget);
+      expect(find.byType(AddEditScreen), findsOneWidget);
+      expect(credentials.plainWrites, 0);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      final pending = Completer<void>();
+      verification.beforeVerify = () => pending.future;
+      await tester.tap(save);
+      await tester.pump();
+      expect(find.text('Verifying SSH…'), findsOneWidget);
+      pending.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('SSH verified and connection saved.'), findsOneWidget);
+      expect(find.byType(AddEditScreen), findsNothing);
+      expect(credentials.plainWrites, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
     'edit page keeps protected secrets hidden until one explicit unlock',
     (tester) async {
       final credentials = ProtectedCredentialFake();

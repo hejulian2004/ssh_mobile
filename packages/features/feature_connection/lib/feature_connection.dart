@@ -12,6 +12,7 @@ export 'package:connection_core/connection_core.dart'
         ConnectionConfig,
         ConnectionProfile,
         ServerPlatform,
+        SshOutboundNetworkMode,
         TerminalLaunchMode;
 export 'src/application/connection_ports.dart';
 export 'src/application/connection_credential_editor.dart';

@@ -29,6 +29,20 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
       sshNativeStreamConnector.closeAll,
       priority: _CleanupPriority.ssh,
     );
+    sshOutboundNetworkService = SshOutboundNetworkService();
+    cleanup.add(
+      sshOutboundNetworkService.dispose,
+      priority: _CleanupPriority.ssh,
+    );
+    Future<SSHSocket> connectOutboundTcp(
+      connection_core.ConnectionConfig config, {
+      required Duration timeout,
+    }) => sshOutboundNetworkService.connectSocket(
+      config,
+      timeout: timeout,
+      globalMode: appSettings.sshOutboundNetworkMode,
+      globalInterfaceName: appSettings.sshOutboundInterfaceName,
+    );
     sshService = SshService(
       connectionRepository: runtimeConnectionRepository,
       credentialRepository: runtimeCredentialRepository,
@@ -37,6 +51,7 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
       appSettings: appSettings,
       nativeStreamConnector: sshNativeStreamConnector,
       peerIdResolver: _resolvePeerIdForConfig,
+      tcpSocketConnector: connectOutboundTcp,
     );
     terminalSshManager = AppTerminalSshSessionManager(sshService);
     cleanup.add(terminalSshManager.close, priority: _CleanupPriority.ssh);
@@ -116,6 +131,13 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
       hostKeyRepository: runtimeHostKeyRepository,
       nativeStreamConnector: sshNativeStreamConnector,
       peerIdResolver: _resolvePeerIdForConfig,
+      tcpSocketConnector: (config, {required timeout}) =>
+          sshOutboundNetworkService.connectSocket(
+            config,
+            timeout: timeout,
+            globalMode: appSettings.sshOutboundNetworkMode,
+            globalInterfaceName: appSettings.sshOutboundInterfaceName,
+          ),
     );
     cleanup.add(sftpService.dispose, priority: _CleanupPriority.sftp);
 

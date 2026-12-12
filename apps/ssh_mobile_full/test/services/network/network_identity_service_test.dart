@@ -81,27 +81,62 @@ void main() {
       final original = await NetworkIdentityService().loadOrCreate();
       final restored = await NetworkIdentityService().loadOrCreate();
 
-      expect(values, hasLength(2));
+      expect(values, hasLength(1));
+      expect(values.keys.single, NetworkIdentityService.bundleStorageKey);
       expect(restored.ed25519PublicKey, original.ed25519PublicKey);
       expect(restored.x25519PublicKey, original.x25519PublicKey);
     },
   );
 
   test(
-    'both identity reads start before either secure-store read finishes',
+    'restoring an existing bundle performs only one secure-store read',
     () async {
-      final barrier = Completer<void>();
-      final storage = _MemorySecureStorage()..readBarrier = barrier;
-      final service = NetworkIdentityService(secureStorage: storage);
-      final identity = service.loadOrCreate();
-      try {
-        await Future<void>.delayed(Duration.zero);
-        expect(storage.readCount, 2);
-        expect(storage.writeCount, 0);
-      } finally {
-        barrier.complete();
-        await identity;
-      }
+      final storage = _MemorySecureStorage();
+      final original = await NetworkIdentityService(
+        secureStorage: storage,
+      ).loadOrCreate();
+      final readsAfterCreate = storage.readCount;
+      final writesAfterCreate = storage.writeCount;
+
+      final restored = await NetworkIdentityService(
+        secureStorage: storage,
+      ).loadOrCreate();
+
+      expect(restored.ed25519PublicKey, original.ed25519PublicKey);
+      expect(restored.x25519PublicKey, original.x25519PublicKey);
+      expect(storage.readCount - readsAfterCreate, 1);
+      expect(storage.writeCount, writesAfterCreate);
+    },
+  );
+
+  test(
+    'migrates legacy dual-key seeds into one combined bundle entry',
+    () async {
+      final legacyEd = List<int>.generate(32, (i) => i + 1);
+      final legacyX = List<int>.generate(32, (i) => i + 41);
+      final storage = _MemorySecureStorage()
+        ..values['network_quic_ed25519_seed_v1'] = base64UrlEncode(legacyEd)
+        ..values['network_x25519_seed_v1'] = base64UrlEncode(legacyX);
+
+      final migrated = await NetworkIdentityService(
+        secureStorage: storage,
+      ).loadOrCreate();
+      final reloaded = await NetworkIdentityService(
+        secureStorage: storage,
+      ).loadOrCreate();
+
+      expect(migrated.ed25519PrivateSeed, legacyEd);
+      expect(reloaded.ed25519PublicKey, migrated.ed25519PublicKey);
+      expect(reloaded.x25519PublicKey, migrated.x25519PublicKey);
+      expect(
+        storage.values.containsKey(NetworkIdentityService.bundleStorageKey),
+        isTrue,
+      );
+      expect(
+        storage.values.containsKey('network_quic_ed25519_seed_v1'),
+        isFalse,
+      );
+      expect(storage.values.containsKey('network_x25519_seed_v1'), isFalse);
     },
   );
 
@@ -123,8 +158,7 @@ void main() {
       expect(identities[0].ed25519PublicKey, hasLength(32));
       expect(identities[0].x25519PrivateSeed, hasLength(32));
       expect(identities[0].x25519PublicKey, hasLength(32));
-      expect(storage.readCount, 2);
-      expect(storage.writeCount, 2);
+      expect(storage.writeCount, 1);
     },
   );
 
@@ -142,7 +176,7 @@ void main() {
     expect(restored.ed25519PublicKey, original.ed25519PublicKey);
     expect(restored.x25519PrivateSeed, original.x25519PrivateSeed);
     expect(restored.x25519PublicKey, original.x25519PublicKey);
-    expect(storage.writeCount, 2);
+    expect(storage.writeCount, 1);
   });
 
   test(

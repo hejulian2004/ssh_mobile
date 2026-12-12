@@ -1,0 +1,162 @@
+import 'dart:io';
+
+import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ssh_mobile/app/macos_single_keychain_vault.dart';
+
+void main() {
+  late Directory tempDir;
+  late _CountingSecureStorageDelegate delegate;
+
+  setUp(() async {
+    tempDir = await Directory.systemTemp.createTemp('macos-vault-test-');
+    delegate = _CountingSecureStorageDelegate();
+  });
+
+  tearDown(() async {
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  test('stores many keys behind one single Keychain master key access', () async {
+    final vault1 = MacosSingleKeychainVaultPlatform(
+      delegate: delegate,
+      supportDirectoryProvider: () async => tempDir,
+    );
+
+    await vault1.write(key: 'lan_tls_cert_pem', value: 'cert-1', options: {});
+    await vault1.write(
+      key: 'lan_tls_private_key_pem',
+      value: 'key-1',
+      options: {},
+    );
+    await vault1.write(
+      key: 'network_identity_bundle_v2',
+      value: 'net-1',
+      options: {},
+    );
+    await vault1.write(
+      key: 'connection.v2.password.srv-1',
+      value: 'pw-1',
+      options: {},
+    );
+
+    // Even after 4 writes, the delegate Keychain was read once and written once
+    // (only for the single master key).
+    expect(delegate.readCount, 1);
+    expect(delegate.writeCount, 1);
+    expect(
+      delegate.store.keys.single,
+      MacosSingleKeychainVaultPlatform.masterKeyAccount,
+    );
+
+    // A fresh process (new vault instance) unlocks all 4 keys with ONLY 1 Keychain read.
+    final vault2 = MacosSingleKeychainVaultPlatform(
+      delegate: delegate,
+      supportDirectoryProvider: () async => tempDir,
+    );
+    expect(await vault2.read(key: 'lan_tls_cert_pem', options: {}), 'cert-1');
+    expect(
+      await vault2.read(key: 'lan_tls_private_key_pem', options: {}),
+      'key-1',
+    );
+    expect(
+      await vault2.read(key: 'network_identity_bundle_v2', options: {}),
+      'net-1',
+    );
+    expect(
+      await vault2.read(key: 'connection.v2.password.srv-1', options: {}),
+      'pw-1',
+    );
+    expect(delegate.readCount, 2); // 1 from vault1 + 1 from vault2
+    expect(delegate.writeCount, 1);
+
+    // Deleting a non-existent or existing key never touches Keychain delete.
+    await vault2.delete(key: 'non_existent', options: {});
+    await vault2.delete(key: 'lan_tls_cert_pem', options: {});
+    expect(
+      await vault2.containsKey(key: 'lan_tls_cert_pem', options: {}),
+      isFalse,
+    );
+    expect(delegate.deleteCount, 0);
+  });
+
+  test('fails closed when encrypted vault file is tampered', () async {
+    final vault1 = MacosSingleKeychainVaultPlatform(
+      delegate: delegate,
+      supportDirectoryProvider: () async => tempDir,
+    );
+    await vault1.write(key: 'secret', value: 'value', options: {});
+
+    final file = File('${tempDir.path}/secure_vault.enc');
+    final bytes = await file.readAsBytes();
+    bytes[bytes.length - 1] ^= 0xff;
+    await file.writeAsBytes(bytes, flush: true);
+
+    final vault2 = MacosSingleKeychainVaultPlatform(
+      delegate: delegate,
+      supportDirectoryProvider: () async => tempDir,
+    );
+    await expectLater(
+      vault2.read(key: 'secret', options: {}),
+      throwsA(anything),
+    );
+  });
+}
+
+final class _CountingSecureStorageDelegate
+    extends FlutterSecureStoragePlatform {
+  final Map<String, String> store = {};
+  int readCount = 0;
+  int writeCount = 0;
+  int deleteCount = 0;
+
+  @override
+  Future<bool> containsKey({
+    required String key,
+    required Map<String, String> options,
+  }) async => store.containsKey(key);
+
+  @override
+  Future<void> delete({
+    required String key,
+    required Map<String, String> options,
+  }) async {
+    deleteCount++;
+    store.remove(key);
+  }
+
+  @override
+  Future<void> deleteAll({required Map<String, String> options}) async {
+    deleteCount++;
+    store.clear();
+  }
+
+  @override
+  Future<String?> read({
+    required String key,
+    required Map<String, String> options,
+  }) async {
+    readCount++;
+    return store[key];
+  }
+
+  @override
+  Future<Map<String, String>> readAll({
+    required Map<String, String> options,
+  }) async {
+    readCount++;
+    return Map<String, String>.from(store);
+  }
+
+  @override
+  Future<void> write({
+    required String key,
+    required String value,
+    required Map<String, String> options,
+  }) async {
+    writeCount++;
+    store[key] = value;
+  }
+}

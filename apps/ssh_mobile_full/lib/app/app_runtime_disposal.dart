@@ -182,6 +182,10 @@ extension _AppRuntimeDisposal on AppRuntime {
 
     // SSH Manager 统一关闭共享 Session Pool、Runtime 和旧 API 兼容资源。
     await attempt.run('ssh.close', sshSessionManager.close);
+    await attempt.run(
+      'ssh-outbound.dispose',
+      sshOutboundNetworkService.dispose,
+    );
     await attempt.run('ssh.assert-released', _assertSshReleased);
     await attempt.run(
       'telemetry-trace-registry.dispose',

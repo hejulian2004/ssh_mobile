@@ -42,6 +42,8 @@ class ConnectionProfile {
   int? jumpPort;
   String? jumpUsername;
   String? group;
+  SshOutboundNetworkMode outboundNetworkMode;
+  String? outboundInterfaceName;
 
   /// 创建一个只包含非敏感连接结构的模型。
   ConnectionProfile({
@@ -67,6 +69,8 @@ class ConnectionProfile {
     this.jumpPort,
     this.jumpUsername,
     this.group,
+    this.outboundNetworkMode = SshOutboundNetworkMode.followGlobal,
+    this.outboundInterfaceName,
   }) : id = requireCanonicalConnectionId(id),
        createdAt = createdAt ?? DateTime.now(),
        updatedAt = updatedAt ?? DateTime.now();
@@ -96,6 +100,8 @@ class ConnectionProfile {
       'jumpPort': jumpPort,
       'jumpUsername': jumpUsername,
       'group': group,
+      'outboundNetworkMode': outboundNetworkMode.name,
+      'outboundInterfaceName': outboundInterfaceName,
     };
   }
 
@@ -141,6 +147,10 @@ class ConnectionProfile {
       jumpPort: (json['jumpPort'] as num?)?.toInt(),
       jumpUsername: json['jumpUsername'] as String?,
       group: json['group'] as String?,
+      outboundNetworkMode: SshOutboundNetworkMode.fromName(
+        json['outboundNetworkMode'] as String?,
+      ),
+      outboundInterfaceName: json['outboundInterfaceName'] as String?,
     );
   }
 
@@ -166,6 +176,8 @@ class ConnectionProfile {
     int? jumpPort,
     String? jumpUsername,
     String? group,
+    SshOutboundNetworkMode? outboundNetworkMode,
+    String? outboundInterfaceName,
   }) {
     final nextPlatform = serverPlatform ?? this.serverPlatform;
     final nextLaunchMode = launchMode ?? this.launchMode;
@@ -206,6 +218,9 @@ class ConnectionProfile {
       jumpPort: jumpPort ?? this.jumpPort,
       jumpUsername: jumpUsername ?? this.jumpUsername,
       group: group ?? this.group,
+      outboundNetworkMode: outboundNetworkMode ?? this.outboundNetworkMode,
+      outboundInterfaceName:
+          outboundInterfaceName ?? this.outboundInterfaceName,
     );
   }
 }
@@ -245,6 +260,8 @@ class ConnectionConfig extends ConnectionProfile {
     super.jumpPort,
     super.jumpUsername,
     super.group,
+    super.outboundNetworkMode,
+    super.outboundInterfaceName,
   });
 
   /// 从非敏感 JSON 恢复配置；凭据字段始终保持为空。
@@ -273,6 +290,8 @@ class ConnectionConfig extends ConnectionProfile {
       jumpPort: profile.jumpPort,
       jumpUsername: profile.jumpUsername,
       group: profile.group,
+      outboundNetworkMode: profile.outboundNetworkMode,
+      outboundInterfaceName: profile.outboundInterfaceName,
     );
   }
 
@@ -301,6 +320,8 @@ class ConnectionConfig extends ConnectionProfile {
     int? jumpPort,
     String? jumpUsername,
     String? group,
+    SshOutboundNetworkMode? outboundNetworkMode,
+    String? outboundInterfaceName,
   }) {
     final nextPlatform = serverPlatform ?? this.serverPlatform;
     final nextLaunchMode = launchMode ?? this.launchMode;
@@ -343,6 +364,9 @@ class ConnectionConfig extends ConnectionProfile {
       jumpPort: jumpPort ?? this.jumpPort,
       jumpUsername: jumpUsername ?? this.jumpUsername,
       group: group ?? this.group,
+      outboundNetworkMode: outboundNetworkMode ?? this.outboundNetworkMode,
+      outboundInterfaceName:
+          outboundInterfaceName ?? this.outboundInterfaceName,
     );
   }
 }

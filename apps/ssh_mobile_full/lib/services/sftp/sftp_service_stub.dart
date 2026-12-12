@@ -24,6 +24,7 @@ class SftpService extends ChangeNotifier implements SftpClientAdapter {
     SftpPathHistoryStore? pathHistoryStore,
     dynamic nativeStreamConnector,
     dynamic peerIdResolver,
+    dynamic tcpSocketConnector,
     this.telemetryClient,
     Duration telemetryFailureTimeout = _defaultTelemetryFailureTimeout,
   });

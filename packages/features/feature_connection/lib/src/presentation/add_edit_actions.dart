@@ -4,6 +4,12 @@ extension _AddEditActions on _AddEditScreenState {
   Widget _stickyActionBar(ConnectionStrings strings, _EditPageMetrics metrics) {
     final colorScheme = Theme.of(context).colorScheme;
     final isSaving = metrics.isSaving;
+    final isVerifying = context.select<ConnectionViewModel, bool>(
+      (vm) => vm.isVerifying,
+    );
+    final label = isSaving
+        ? (isVerifying && !kIsWeb ? strings.verifyingSsh : strings.saving)
+        : strings.verifyAndSave;
     final canSave =
         !isSaving &&
         !_isLoadingSecrets &&
@@ -54,7 +60,7 @@ extension _AddEditActions on _AddEditScreenState {
                         )
                       : const Icon(Icons.verified_outlined, size: 20),
                   label: Text(
-                    isSaving ? strings.saving : strings.verifyAndSave,
+                    label,
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
@@ -105,7 +111,17 @@ extension _AddEditActions on _AddEditScreenState {
       );
 
       if (success && mounted) {
+        final strings =
+            context.read<ConnectionStrings?>() ?? ConnectionStrings();
+        final messenger = ScaffoldMessenger.maybeOf(context);
         Navigator.pop(context, config.id);
+        messenger?.showSnackBar(
+          SnackBar(
+            content: Text(
+              kIsWeb ? strings.connectionSaved : strings.verifiedAndSaved,
+            ),
+          ),
+        );
       }
     } catch (e, stackTrace) {
       uiAdapter?.logSaveFailure(
@@ -148,6 +164,11 @@ extension _AddEditActions on _AddEditScreenState {
       jumpHost: _optionalFormText(_jumpHostController.text),
       jumpPort: int.tryParse(_jumpPortController.text.trim()),
       jumpUsername: _optionalFormText(_jumpUsernameController.text),
+      outboundNetworkMode: _outboundNetworkMode,
+      outboundInterfaceName:
+          _outboundNetworkMode == SshOutboundNetworkMode.specificInterface
+          ? _optionalFormText(_outboundInterfaceController.text)
+          : null,
     );
   }
 
@@ -155,16 +176,19 @@ extension _AddEditActions on _AddEditScreenState {
       value.isEmpty ? null : value.trim();
 
   Future<void> _showSaveError(Object error) async {
-    final strings = _strings(context);
-    final guidance = strings.saveFailedGuidance;
+    final strings = context.read<ConnectionStrings?>() ?? ConnectionStrings();
+    final authenticationRejected = error is ConnectionAuthenticationRejected;
+    final title = authenticationRejected
+        ? strings.sshAuthenticationFailed
+        : strings.save;
+    final message = authenticationRejected
+        ? strings.sshAuthenticationFailedGuidance
+        : '${strings.saveFailed(error)}\n\n${strings.saveFailedGuidance}';
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(strings.save),
-        content: Text(
-          '${strings.saveFailed(error)}\n\n'
-          '$guidance',
-        ),
+        title: Text(title),
+        content: Text(message),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -176,7 +200,7 @@ extension _AddEditActions on _AddEditScreenState {
   }
 
   Future<bool> _confirmDisconnectActiveWindows(int windowCount) async {
-    final strings = _strings(context);
+    final strings = context.read<ConnectionStrings?>() ?? ConnectionStrings();
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(

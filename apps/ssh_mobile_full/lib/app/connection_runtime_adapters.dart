@@ -10,6 +10,7 @@ import '../core/services/ssh_host_key_policy.dart';
 import '../services/sftp_service.dart';
 import '../services/ssh_service.dart';
 import '../services/app_log_service.dart';
+import 'macos_finder_service.dart';
 
 /// 旧 App Scope SSH/SFTP/监控服务到 Feature Runtime Port 的适配器。
 final class AppConnectionRuntimeAdapter implements ConnectionRuntimePort {
@@ -41,6 +42,7 @@ final class AppConnectionRuntimeAdapter implements ConnectionRuntimePort {
 
   @override
   Future<void> disconnectSessionsForConnection(String connectionId) async {
+    await const MacosFinderService().revokeServerQuietly(connectionId);
     final ssh = _sshService;
     if (ssh == null) return;
     await ssh.ensureInitialized();
@@ -49,6 +51,7 @@ final class AppConnectionRuntimeAdapter implements ConnectionRuntimePort {
 
   @override
   Future<void> cleanupConnectionResources(String connectionId) async {
+    await const MacosFinderService().revokeServerQuietly(connectionId);
     final ssh = _sshService;
     if (ssh != null) {
       await ssh.ensureInitialized();
@@ -115,10 +118,12 @@ final class AppConnectionVerificationAdapter
     required connection_core.HostKeyRepository hostKeyRepository,
     required AppLogService logger,
     AppConnectionVerificationConnector? connector,
+    ssh_core.SshTcpSocketConnector? tcpSocketConnector,
   }) : _factory = ssh_core.SshClientFactory(
          credentialRepository: credentialRepository,
          hostKeyRepository: hostKeyRepository,
          logger: logger,
+         tcpSocketConnector: tcpSocketConnector,
        ),
        _connector = connector;
 
@@ -140,25 +145,36 @@ final class AppConnectionVerificationAdapter
       password: password,
       privateKey: privateKey,
     );
-    final injectedConnector = _connector;
-    final AppConnectionVerificationClient client;
-    if (injectedConnector != null) {
-      client = await injectedConnector(config, credentials, legacyConfirmation);
-    } else {
-      final sshClient = await _factory.connectClient(
-        config,
-        timeout: const Duration(seconds: 12),
-        credentials: credentials,
-        onUnknownHostKey: legacyConfirmation,
-        // 验证只返回候选信任；Feature 在配置、Host Key、凭据的统一提交阶段持久化。
-        persistHostKeyTrust: false,
-      );
-      client = _DartConnectionVerificationClient(sshClient);
-    }
     try {
-      await client.ping().timeout(const Duration(seconds: 8));
-    } finally {
-      client.close();
+      final injectedConnector = _connector;
+      final AppConnectionVerificationClient client;
+      if (injectedConnector != null) {
+        client = await injectedConnector(
+          config,
+          credentials,
+          legacyConfirmation,
+        );
+      } else {
+        final sshClient = await _factory.connectClient(
+          config,
+          timeout: const Duration(seconds: 12),
+          credentials: credentials,
+          onUnknownHostKey: legacyConfirmation,
+          // 验证只返回候选信任；Feature 在统一提交阶段持久化。
+          persistHostKeyTrust: false,
+        );
+        client = _DartConnectionVerificationClient(sshClient);
+      }
+      try {
+        await client.ping().timeout(const Duration(seconds: 8));
+      } finally {
+        client.close();
+      }
+    } on SSHAuthFailError catch (_, stackTrace) {
+      Error.throwWithStackTrace(
+        const ConnectionAuthenticationRejected(),
+        stackTrace,
+      );
     }
     return ConnectionVerificationResult(
       algorithm: config.hostKeyAlgorithm,
