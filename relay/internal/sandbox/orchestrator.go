@@ -164,6 +164,20 @@ func (o *Orchestrator) TouchActivity(accountID string, activeRuns int) {
 
 // ReapIdle stops running Sandboxes with zero active runs idle longer than ttl.
 func (o *Orchestrator) ReapIdle(ctx context.Context, idleTTL time.Duration) (int, error) {
+	if _, ok := o.driver.(*DockerDriver); ok {
+		for _, record := range o.List() {
+			if record.State != StateRunning {
+				continue
+			}
+			info, exists, err := o.driver.Status(ctx, record.AccountID)
+			if err != nil || !exists {
+				return 0, errors.New("activity unknown; skipping idle cleanup")
+			}
+			if info.ActiveRuns > 0 || record.ActiveRuns > 0 {
+				o.TouchActivity(record.AccountID, info.ActiveRuns)
+			}
+		}
+	}
 	cutoff := o.now().Add(-idleTTL)
 	var toStop []string
 
@@ -272,6 +286,14 @@ func (o *Orchestrator) Handler(internalToken string) http.Handler {
 			return
 		}
 		accountID, action := parts[0], parts[1]
+		if action == "ws" && r.Method == http.MethodGet {
+			if d, ok := o.driver.(*DockerDriver); ok {
+				d.Proxy(w, r, accountID)
+				return
+			}
+			http.Error(w, "unavailable", 503)
+			return
+		}
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return

@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'package:ai_agent_core/ai_agent_core.dart' show AgentExecutionTarget;
+import 'widgets/agent_execution_target_toggle.dart';
+import 'widgets/cloud_session_dialog.dart';
 import 'dart:convert';
 
 // ignore_for_file: unused_element

@@ -40,6 +40,8 @@ class AiChatRecord {
   final List<AiChatMessageRecord> messages;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final bool cloudExecution;
+  final int contextStart;
   final bool planMode;
   final AiApprovedPlanRef? approvedPlan;
 
@@ -50,15 +52,49 @@ class AiChatRecord {
     required this.messages,
     required this.createdAt,
     required this.updatedAt,
+    this.cloudExecution = false,
+    this.contextStart = 0,
     this.planMode = false,
     this.approvedPlan,
   });
+
+  String? get pendingCloudRun {
+    if (!cloudExecution || messages.isEmpty) return null;
+    final last = messages.last;
+    if (last.role != 'assistant' ||
+        last.text.isNotEmpty ||
+        last.agentRunId?.startsWith('cloud-run-') != true)
+      return null;
+    return last.agentRunId;
+  }
+
+  /// Only complete cloud turns after the most recent switch, never local
+  /// summaries, retrieval context, tools, or attachment metadata.
+  List<Map<String, dynamic>> get cloudHistory {
+    final result = <Map<String, dynamic>>[];
+    if (!cloudExecution || contextStart < 0) return result;
+    for (var i = contextStart; i + 1 < messages.length; i++) {
+      final user = messages[i];
+      final reply = messages[i + 1];
+      if (user.role != 'user' ||
+          user.attachments.isNotEmpty ||
+          reply.role != 'assistant' ||
+          reply.agentRunId?.startsWith('cloud-') != true ||
+          reply.text.isEmpty)
+        continue;
+      result.add({'role': 'user', 'content': user.text});
+      result.add({'role': 'assistant', 'content': reply.text});
+    }
+    return result;
+  }
 
   AiChatRecord copyWith({
     String? title,
     String? model,
     List<AiChatMessageRecord>? messages,
     DateTime? updatedAt,
+    bool? cloudExecution,
+    int? contextStart,
     bool? planMode,
     AiApprovedPlanRef? approvedPlan,
     bool clearApprovedPlan = false,
@@ -70,6 +106,8 @@ class AiChatRecord {
       messages: messages ?? this.messages,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      cloudExecution: cloudExecution ?? this.cloudExecution,
+      contextStart: contextStart ?? this.contextStart,
       planMode: planMode ?? this.planMode,
       approvedPlan: clearApprovedPlan
           ? null
@@ -85,6 +123,8 @@ class AiChatRecord {
       'messages': messages.map((item) => item.toJson()).toList(),
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
+      'cloudExecution': cloudExecution,
+      'contextStart': contextStart,
       'planMode': planMode,
       if (approvedPlan != null) 'approvedPlan': approvedPlan!.toJson(),
     };
@@ -107,6 +147,8 @@ class AiChatRecord {
       updatedAt:
           DateTime.tryParse(json['updatedAt'] as String? ?? '') ??
           DateTime.now(),
+      cloudExecution: json['cloudExecution'] as bool? ?? false,
+      contextStart: json['contextStart'] as int? ?? 0,
       planMode: json['planMode'] as bool? ?? false,
       approvedPlan: json['approvedPlan'] is Map<String, dynamic>
           ? AiApprovedPlanRef.fromJson(

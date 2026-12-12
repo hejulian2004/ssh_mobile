@@ -1,6 +1,17 @@
-最新更新时间：2026-12-06
+最新更新时间：2026-12-12
 
 # feature_ai
+
+## 云端执行
+
+`AiChatRuntimeFactory.cloudSession` 由 App 注入。聊天页只借用运行流。切换环境时
+在 `ai.db` 的会话记录中保存 `cloudExecution` 和 `contextStart`，版本 1 升级至 2
+后原有会话仍在本地执行。云端只发送当前文本和分界之后已有云端回复的文本对，
+排除本地检索、附件、摘要和工具记录。重新登录后重新确认共享范围。
+
+单个已绑定主机指纹的目标可显式启用 `run_command`、`sftp_read_text` 和
+`sftp_write_text`。目标由本地快照决定，工具调用须经客户端审批。重新打开会话时
+从首帧恢复待完成任务，缺少原始授权的回调会失败。
 
 AI chat、Agent、Skills、LLM provider/runtime 和工具编排 Feature。Package 独占
 `ai.db`，并通过 App Shell 注入远程命令、文件传输、监控、Playbook、RAG、MCP

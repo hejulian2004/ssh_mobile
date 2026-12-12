@@ -1,8 +1,22 @@
-最新更新时间：2026-12-03
+最新更新时间：2026-12-12
 
 # ai_agent_core
 
-纯 Dart 的 AI Agent 核心包，由 Flutter 客户端（`packages/features/feature_ai`）与云端 Sandbox Server（`apps/agent_sandbox_server`，规划中）共享。遵循 [ADR-038](../../../docs/adr/ADR-038-cloud-agent-execution.md)。
+## Cloud Agent V1
+
+公共入口导出 `CloudAgentFrameCodec` 和帧类型。网络使用长度前缀和
+[Protobuf 定义](../../../protocol/proto/cloud_agent/v1/cloud_agent.proto)。
+服务器帧解码传入 `server: true`，事件日志仍使用 JSON。修改协议输入后，
+在仓库根目录安装好 protoc、protoc-gen-dart 和 protoc-gen-go 并重新生成两端绑定。
+
+```sh
+protoc -I protocol/proto/cloud_agent/v1 \
+  --dart_out=packages/core/ai_agent_core/lib/src/cloud \
+  --go_out=paths=source_relative:relay/internal/agentgw/v1 \
+  protocol/proto/cloud_agent/v1/cloud_agent.proto
+```
+
+纯 Dart 的 AI Agent 核心包，由 Flutter 客户端（`packages/features/feature_ai`）与云端 Sandbox Server（`apps/agent_sandbox_server`）共享。遵循 [ADR-038](../../../docs/adr/ADR-038-cloud-agent-execution.md)。
 
 ## 职责
 

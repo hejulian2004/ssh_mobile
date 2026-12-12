@@ -6,31 +6,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/ssh-mobile/relay/internal/sandbox"
 )
-
-type stubRuntimeDriver struct{}
-
-func (stubRuntimeDriver) Ensure(_ context.Context, spec sandbox.SandboxSpec) (sandbox.SandboxInfo, error) {
-	return sandbox.SandboxInfo{
-		SandboxID:  "sb-" + spec.AccountID,
-		AccountID:  spec.AccountID,
-		State:      sandbox.StateRunning,
-		Endpoint:   os.Getenv("SANDBOX_DEFAULT_ENDPOINT"),
-		EgressMode: spec.EgressMode,
-	}, nil
-}
-
-func (stubRuntimeDriver) Stop(_ context.Context, _ string) error { return nil }
-
-func (stubRuntimeDriver) Destroy(_ context.Context, _ string, _ bool) error { return nil }
-
-func (stubRuntimeDriver) Status(_ context.Context, _ string) (sandbox.SandboxInfo, bool, error) {
-	return sandbox.SandboxInfo{}, false, nil
-}
 
 func main() {
 	addr := envOr("ORCHESTRATOR_ADDR", "127.0.0.1:8092")
@@ -41,7 +22,11 @@ func main() {
 		log.Fatal("ORCHESTRATOR_INTERNAL_TOKEN is required (fail closed)")
 	}
 
-	orch := sandbox.NewOrchestrator(stubRuntimeDriver{}, image, network)
+	capMB, err := strconv.Atoi(envOr("SANDBOX_MEMORY_MB", "0"))
+	if err != nil {
+		log.Fatal("invalid SANDBOX_MEMORY_MB")
+	}
+	orch := sandbox.NewOrchestrator(&sandbox.DockerDriver{MemoryMB: capMB, HostProvider: os.Getenv("SANDBOX_HOST_PROVIDER") == "true", Provider: os.Getenv("SANDBOX_PROVIDER_BASE_URL")}, image, network)
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           orch.Handler(token),
@@ -61,6 +46,7 @@ func main() {
 			case <-ticker.C:
 				if _, err := orch.ReapIdle(ctx, sandbox.DefaultIdleStopAfter); err != nil {
 					log.Printf("reap idle error: %v", err)
+					continue
 				}
 				if _, err := orch.PurgeExpired(ctx); err != nil {
 					log.Printf("purge expired error: %v", err)

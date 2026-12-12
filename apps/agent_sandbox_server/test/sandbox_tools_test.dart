@@ -18,6 +18,12 @@ void main() {
     }
   });
 
+  test('the agent event store is private', () async {
+    await Directory('${tempDir.path}/.agent').create();
+    expect((await tools.listDirectory('.agent')).ok, isFalse);
+    expect((await tools.listDirectory()).output, isNot(contains('.agent')));
+  });
+
   test(
     'reads, writes, and lists files inside workspace while rejecting escapes',
     () async {

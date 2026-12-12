@@ -38,6 +38,7 @@ final class CloudAgentRunExecutor implements AgentRunExecutor {
       try {
         control.cancellationToken.throwIfCancelled();
         final snapshot = await _loadRuntimeSnapshot();
+        control.cancellationToken.throwIfCancelled();
         final stream = _cloudPort.startRun(
           CloudAgentRunStartParams(
             request: request,

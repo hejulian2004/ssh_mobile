@@ -184,7 +184,12 @@ export function CloudAgentPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => destroyMutation.mutate(account.account_id)}
+                        disabled={destroyMutation.isPending}
+                        onClick={() => {
+                          if (window.confirm(`永久删除账号 ${account.account_id} 的沙箱和工作卷？所有工作区文件将丢失，此操作无法撤销。`)) {
+                            destroyMutation.mutate(account.account_id);
+                          }
+                        }}
                       >
                         销毁卷
                       </button>

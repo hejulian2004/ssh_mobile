@@ -157,3 +157,15 @@ abstract interface class CloudAgentPort {
 
   Future<void> cancelRun(String runId, {String reason = ''});
 }
+
+abstract interface class CloudAgentSession implements CloudAgentPort {
+  String get host;
+  Future<bool> hasSession();
+  Future<void> authenticate(
+    String email,
+    String password, {
+    required bool register,
+  });
+  void detach(String runId);
+  void dispose();
+}
