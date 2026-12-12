@@ -18,6 +18,8 @@ dependencies:
   flutter:
     sdk: flutter
 
+  ai_agent_core:
+    path: ../../packages/core/ai_agent_core
   app_core:
     path: ../../packages/core/app_core
   app_ui:

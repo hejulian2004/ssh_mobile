@@ -178,7 +178,12 @@ export function CloudAgentPage() {
                       >{pageCopy.button_强制停止}</button>
                       <button
                         type="button"
-                        onClick={() => destroyMutation.mutate(account.account_id)}
+                        disabled={destroyMutation.isPending}
+                        onClick={() => {
+                          if (window.confirm(pageCopy.confirmDestroy(account.account_id))) {
+                            destroyMutation.mutate(account.account_id);
+                          }
+                        }}
                       >{pageCopy.button_销毁卷}</button>
                     </td>
                   </tr>

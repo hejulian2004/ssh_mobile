@@ -309,6 +309,7 @@ final class AppRuntime implements Disposable {
     if (inFlight != null) return inFlight;
 
     _disposed = true;
+    aiChatRuntimeFactory.cloudSession?.dispose();
     final future = _disposeResources();
     _disposeFuture = future;
     return future;

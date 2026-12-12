@@ -6,6 +6,9 @@ class AiChats extends Table {
   TextColumn get model => text()();
   IntColumn get createdAt => integer()();
   IntColumn get updatedAt => integer()();
+  BoolColumn get cloudExecution =>
+      boolean().withDefault(const Constant(false))();
+  IntColumn get contextStart => integer().withDefault(const Constant(0))();
   BoolColumn get planMode => boolean().withDefault(const Constant(false))();
   IntColumn get approvedPlanAssistantCreatedAt => integer().nullable()();
   IntColumn get approvedPlanApprovedAt => integer().nullable()();

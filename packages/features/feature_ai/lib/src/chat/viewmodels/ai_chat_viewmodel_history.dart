@@ -135,6 +135,7 @@ extension AiChatHistoryActions on AiChatViewModel {
         _unloadedHistoryIds.remove(id);
         _replaceChat(chat, sort: false, activate: false);
         _activeChatId = id;
+        unawaited(resumeCloudTurn());
         _triggerScroll();
       } catch (error, stackTrace) {
         AppLogService.instance.error(
@@ -151,6 +152,7 @@ extension AiChatHistoryActions on AiChatViewModel {
       return;
     }
     _activeChatId = id;
+    unawaited(resumeCloudTurn());
     notify();
     _triggerScroll();
   }

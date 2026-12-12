@@ -70,6 +70,11 @@ final class SandboxToolExecutor {
     if (!inside) {
       throw ArgumentError('Path escapes workspace boundary: $rawPath');
     }
+    if (p
+        .split(p.relative(candidate, from: workspaceRoot))
+        .contains('.agent')) {
+      throw ArgumentError('Reserved workspace path.');
+    }
     final secretReason = secretPolicy.suspiciousPathReason(candidate);
     if (secretReason != null) {
       throw ArgumentError(secretReason);
@@ -139,7 +144,8 @@ final class SandboxToolExecutor {
       final entries = <String>[];
       await for (final entity in dir.list(followLinks: false)) {
         final rel = p.relative(entity.path, from: workspaceRoot);
-        if (secretPolicy.isSuspiciousPath(rel)) continue;
+        if (rel == '.agent' || secretPolicy.isSuspiciousPath(rel)) continue;
+        if (entries.length >= 256) break;
         final kind = entity is Directory ? 'dir' : 'file';
         entries.add('$kind:$rel');
       }

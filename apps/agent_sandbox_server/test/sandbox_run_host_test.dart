@@ -30,6 +30,8 @@ void main() {
               required model,
               required apiKey,
               required userRequest,
+              required history,
+              required allowedTools,
               required sandboxTools,
               required clientToolProxy,
               required cancellationToken,
@@ -38,7 +40,8 @@ void main() {
             }) async {
               expect(apiKey, secretKey);
               emitTrace('llm', 'Request', 'Using $secretKey for $model');
-              emitText('Answer with accidental $secretKey echo');
+              emitText(secretKey.substring(0, 5));
+              emitText('${secretKey.substring(5)} echo');
               return 'Answer with accidental $secretKey echo';
             },
       );
@@ -54,6 +57,10 @@ void main() {
         onFrame: liveFrames.add,
       );
 
+      expect(
+        liveFrames.firstWhere((f) => f.kind == 'text_delta').payload['chunk'],
+        '${ToolSecretPolicy.redacted} echo',
+      );
       expect(liveFrames.length, greaterThanOrEqualTo(4));
       expect(liveFrames.map((f) => f.seq).toList(), [1, 2, 3, 4, 5]);
 
@@ -85,6 +92,8 @@ void main() {
               required model,
               required apiKey,
               required userRequest,
+              required history,
+              required allowedTools,
               required sandboxTools,
               required clientToolProxy,
               required cancellationToken,
@@ -138,6 +147,8 @@ void main() {
               required model,
               required apiKey,
               required userRequest,
+              required history,
+              required allowedTools,
               required sandboxTools,
               required clientToolProxy,
               required cancellationToken,
@@ -169,14 +180,63 @@ void main() {
       final replayed = await restartedHost.resumeRun('run-key-1', lastSeq: 0);
       expect(replayed.last.payload['state'], AgentRunState.awaitingKey.value);
 
-      // ProvideKey on active run completes execution.
-      final resumed = await host1.provideKey(
+      final restored = <CloudAgentServerFrame>[];
+      await restartedHost.resumeRun(
         'run-key-1',
-        'sk-new-ephemeral-12345678',
+        lastSeq: replayed.last.seq,
+        onFrame: restored.add,
       );
-      expect(resumed, isTrue);
-      expect(frames.last.kind, 'run_completed');
-      expect(frames.last.payload['finalOutcome'], 'success');
+      expect(
+        await restartedHost.provideKey('run-key-1', 'replacement'),
+        isTrue,
+      );
+      expect(restored.last.kind, 'run_completed');
+      expect(restored.first.seq, replayed.last.seq + 1);
+      expect(await restartedHost.provideKey('run-key-1', 'duplicate'), isFalse);
+      expect(
+        (await restartedHost.resumeRun(
+          'run-key-1',
+          lastSeq: restored.last.seq,
+        )),
+        isEmpty,
+      );
     },
   );
+
+  test('ProvideKey on active run completes execution once', () async {
+    final host1 = SandboxRunHost(
+      workspaceRoot: tempDir.path,
+      turnRunner:
+          ({
+            required runId,
+            required model,
+            required apiKey,
+            required userRequest,
+            required history,
+            required allowedTools,
+            required sandboxTools,
+            required clientToolProxy,
+            required cancellationToken,
+            required emitText,
+            required emitTrace,
+          }) async => 'ok',
+    );
+    final frames = <CloudAgentServerFrame>[];
+    await host1.startRun(
+      runId: 'run-key-1',
+      chatId: 'c',
+      model: 'm',
+      apiKey: '',
+      userRequest: 'hi',
+      isClientConnected: () => true,
+      onFrame: frames.add,
+    );
+    final resumed = await host1.provideKey(
+      'run-key-1',
+      'sk-new-ephemeral-12345678',
+    );
+    expect(resumed, isTrue);
+    expect(frames.last.kind, 'run_completed');
+    expect(frames.last.payload['finalOutcome'], 'success');
+  });
 }

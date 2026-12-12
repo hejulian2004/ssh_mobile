@@ -10,7 +10,11 @@ import 'llm_chat_service.dart';
 import 'package:feature_ai/src/chat/operational_memory_retriever.dart';
 import 'package:feature_ai/src/skills/skill_index_service.dart';
 
+import '../../domain/cloud_agent_port.dart';
+
 class AiChatRuntimeFactory {
+  final CloudAgentSession? cloudSession;
+  final Set<String> consentedChats = {};
   final AiStoragePort storageService;
   final SshService sshService;
   final SftpService sftpService;
@@ -27,6 +31,7 @@ class AiChatRuntimeFactory {
   final SkillIndexService _skillIndexService = SkillIndexService();
 
   AiChatRuntimeFactory({
+    this.cloudSession,
     required this.storageService,
     required this.sshService,
     required this.sftpService,

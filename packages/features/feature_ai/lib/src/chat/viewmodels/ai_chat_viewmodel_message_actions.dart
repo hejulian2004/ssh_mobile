@@ -182,7 +182,7 @@ extension AiChatMessageActions on AiChatViewModel {
             approvedPlanRef: approvedPlanRef,
           ),
           retrieval: ChatTurnRetrieval(
-            ragEnabled: turnInput.ragEnabled,
+            ragEnabled: !chat.cloudExecution && turnInput.ragEnabled,
             ragSearchMode: turnInput.ragSearchMode,
             ragLimit: turnInput.ragTopN,
             ragAliyunApiKey: runtimeConnection.aliyunApiKey,
@@ -200,6 +200,9 @@ extension AiChatMessageActions on AiChatViewModel {
       final userMessage = preparedTurn.userMessage;
 
       final assistantMessage = AiChatMessageRecord(
+        agentRunId: chat.cloudExecution
+            ? 'cloud-run-${const Uuid().v4()}'
+            : null,
         role: 'assistant',
         text: '',
         traces: preparedTurn.assistantMessage.traces,
@@ -231,6 +234,11 @@ extension AiChatMessageActions on AiChatViewModel {
           model: currentModel.isNotEmpty ? currentModel : nextChat.model,
           requestMessages: nextMessages,
           userRequest: targetText,
+          freshInput:
+              preparationReserved &&
+              approvedPlanRef == null &&
+              attachments.isEmpty &&
+              !chat.planMode,
           memorySources: preparedTurn.memorySources,
           ragHits: preparedTurn.ragHits,
           selectedConnectionIds: turnInput.selectedConnectionIds,

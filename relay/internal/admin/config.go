@@ -39,6 +39,8 @@ const (
 
 // Config holds the configuration for the standalone Admin backend service.
 type Config struct {
+	AgentGatewayURL     string
+	AgentInternalToken  string
 	Address             string
 	AdminUser           string
 	AdminPassword       string
@@ -141,6 +143,8 @@ func ConfigFromEnvironment() (Config, error) {
 		HTTPIdleTimeout:     readDuration("ADMIN_HTTP_IDLE_TIMEOUT", defaultHTTPIdleTimeout),
 		HTTPMaxHeaderBytes:  readInt("ADMIN_HTTP_MAX_HEADER_BYTES", defaultHTTPMaxHeaderBytes),
 		TrustedProxyCIDRs:   cidrListEnv("ADMIN_TRUSTED_PROXY_CIDRS"),
+		AgentGatewayURL:     os.Getenv("ADMIN_AGENT_GATEWAY_URL"),
+		AgentInternalToken:  os.Getenv("AGENT_INTERNAL_TOKEN"),
 		RelayURL:            relayURLStr,
 		RelayInternalToken:  relayInternalToken,
 		TelemetryMySQLDSN:   strings.TrimSpace(os.Getenv("TELEMETRY_MYSQL_DSN")),

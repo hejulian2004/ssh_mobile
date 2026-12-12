@@ -22,6 +22,39 @@ void main() {
 
   tearDown(() => database.dispose());
 
+  test('persists cloud selection and context boundary per chat', () async {
+    final original = _chatRecord(1, DateTime.utc(2026));
+    expect(original.cloudExecution, isFalse);
+    final switched = original.copyWith(cloudExecution: true, contextStart: 2);
+    await repository.saveChat(switched);
+    final loaded = await repository.loadChat(original.id);
+    expect(loaded!.cloudExecution, isTrue);
+    expect(loaded.contextStart, 2);
+    expect(loaded.cloudHistory, isEmpty);
+    final turn = loaded.copyWith(
+      messages: [
+        ...loaded.messages,
+        AiChatMessageRecord(
+          role: 'user',
+          text: 'new',
+          contextText: 'private',
+          createdAt: DateTime.utc(2026),
+        ),
+        AiChatMessageRecord(
+          role: 'assistant',
+          text: 'reply',
+          agentRunId: 'cloud-1',
+          createdAt: DateTime.utc(2026),
+        ),
+      ],
+    );
+    expect(turn.cloudHistory, [
+      {'role': 'user', 'content': 'new'},
+      {'role': 'assistant', 'content': 'reply'},
+    ]);
+    expect(AiChatRecord.fromJson(original.toJson()).cloudExecution, isFalse);
+  });
+
   test('AI database opens independently from shared app storage', () async {
     final result = await database.customSelect('SELECT 1 AS value').getSingle();
 
