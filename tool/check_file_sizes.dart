@@ -271,6 +271,10 @@ const _generatedSuffixes = <String>[
   '.g.dart',
   '.freezed.dart',
   '.generated.dart',
+  '.pb.dart',
+  '.pbjson.dart',
+  '.pbenum.dart',
+  '.pbgrpc.dart',
 ];
 
 void main() {
