@@ -1198,12 +1198,17 @@ jobs:
       - name: Compare glass shell themes after a screenshot failure
         if: failure() && hashFiles('apps/ssh_mobile_full/test/features/home/views/failures/glass_*.png') != ''
         run: flutter test --no-pub test/features/home/views/home_screen_liquid_glass_shell_test.dart --plain-name 'glass shell golden'
-      - name: Upload glass shell comparison images
+      - name: Compare all workspaces after a screenshot failure
+        if: failure() && hashFiles('apps/ssh_mobile_full/test/golden/failures/*.png') != ''
+        run: flutter test --no-pub test/golden --concurrency 1
+      - name: Upload screenshot comparison images
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: glass-shell-diff-${{ matrix.shard_index }}-${{ github.run_attempt }}
-          path: apps/ssh_mobile_full/test/features/home/views/failures/glass_*.png
+          name: screenshot-diff-${{ matrix.shard_index }}-${{ github.run_attempt }}
+          path: |
+            apps/ssh_mobile_full/test/features/home/views/failures/glass_*.png
+            apps/ssh_mobile_full/test/golden/failures/*.png
           if-no-files-found: ignore
           retention-days: 2
       - name: Upload shard coverage

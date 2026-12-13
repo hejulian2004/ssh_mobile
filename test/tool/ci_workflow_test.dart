@@ -258,6 +258,12 @@ void main() {
 
   final appUnitTests = _jobSection(workflow, 'app-unit-tests');
   _expect(
+    appUnitTests.contains('flutter test --no-pub test/golden') &&
+        appUnitTests.contains('test/golden/failures/*.png') &&
+        !appUnitTests.contains('--update-goldens'),
+    '工作区截图失败时应比较全部页面并保留差异图，禁止自动刷新基线',
+  );
+  _expect(
     appUnitTests.contains('if: failure()') &&
         appUnitTests.contains('views/failures/glass_*.png') &&
         appUnitTests.contains('if-no-files-found: ignore'),
