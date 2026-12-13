@@ -258,6 +258,12 @@ void main() {
 
   final appUnitTests = _jobSection(workflow, 'app-unit-tests');
   _expect(
+    appUnitTests.contains('if: failure()') &&
+        appUnitTests.contains('views/failures/glass_*.png') &&
+        appUnitTests.contains('if-no-files-found: ignore'),
+    '玻璃截图失败时应保留当前分片的差异图，其他失败不要求截图',
+  );
+  _expect(
     appUnitTests.contains('--coverage') &&
         appUnitTests.contains('--reporter compact') &&
         appUnitTests.contains('--concurrency 1'),

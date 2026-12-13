@@ -1193,6 +1193,19 @@ jobs:
             echo "No LCOV output was generated for shard ${{ matrix.shard_index }}."
             exit 1
           fi
+      # The shard stops on its first failure. Capture all three fixture themes
+      # on the same renderer without updating the checked-in references.
+      - name: Compare glass shell themes after a screenshot failure
+        if: failure() && hashFiles('apps/ssh_mobile_full/test/features/home/views/failures/glass_*.png') != ''
+        run: flutter test --no-pub test/features/home/views/home_screen_liquid_glass_shell_test.dart --plain-name 'glass shell golden'
+      - name: Upload glass shell comparison images
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: glass-shell-diff-${{ matrix.shard_index }}-${{ github.run_attempt }}
+          path: apps/ssh_mobile_full/test/features/home/views/failures/glass_*.png
+          if-no-files-found: ignore
+          retention-days: 2
       - name: Upload shard coverage
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
