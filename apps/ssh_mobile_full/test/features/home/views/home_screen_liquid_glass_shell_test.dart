@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -173,9 +175,12 @@ void main() {
             .where((m) => m.color == spec.pageVeil),
         hasLength(1),
       );
+      // Linux and macOS rasterize glyph edges differently at the same DPR.
+      // Compare each renderer against its own fixtures at the normal tolerance.
+      final suffix = Platform.isLinux ? '_linux' : '';
       await expectLater(
         find.byType(LiquidGlassBackdrop),
-        matchesGoldenFile('goldens/glass_${entry.$1}.png'),
+        matchesGoldenFile('goldens/glass_${entry.$1}$suffix.png'),
       );
     });
   }
