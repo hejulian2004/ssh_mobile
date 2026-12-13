@@ -81,7 +81,7 @@ class LanTransferService {
   _outboundPairingOperations = {};
   final Map<String, int> _peerPairingEpochs = {};
   final Map<String, _PairingInviteAttempt> _pairingInviteAttempts = {};
-  final Map<String, Set<HttpClient>> _pairingHttpClients = {};
+  final Map<String, Set<_PairingTransport>> _pairingTransports = {};
 
   final Map<String, _PendingPairingHandshake> _pendingPairingHandshakes = {};
   final LanReciprocalPairingGate _reciprocalPairing =
