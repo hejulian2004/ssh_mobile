@@ -687,7 +687,7 @@ class TerminalShortcutPanel extends StatelessWidget {
 
     final result = await showDialog<(String, String)>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
         title: Text(strings.addShortcut),
         content: SingleChildScrollView(
           child: Column(
@@ -743,7 +743,7 @@ class TerminalShortcutPanel extends StatelessWidget {
   ) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
         title: Text(strings.removeShortcut),
         content: Text(strings.removeShortcutContent(command.label)),
         actions: [

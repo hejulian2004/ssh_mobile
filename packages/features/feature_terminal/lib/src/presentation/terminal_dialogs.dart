@@ -5,7 +5,7 @@ extension _TerminalDialogs on _TerminalScreenState {
     final strings = _strings(context);
     final action = await showDialog<_NewWindowAction>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
         title: Text(strings.openNewWindow),
         content: Text(strings.createFrom(_serverName ?? strings.currentServer)),
         actions: [

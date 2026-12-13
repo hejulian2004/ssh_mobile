@@ -176,7 +176,7 @@ final class _TerminalWindowNameDialogState
   Widget build(BuildContext context) {
     final name = _controller.text.trim();
     final valid = widget.isNameAvailable(name);
-    return AlertDialog(
+    return AppDialog.alert(
       title: Text(widget.title),
       content: TextField(
         controller: _controller,

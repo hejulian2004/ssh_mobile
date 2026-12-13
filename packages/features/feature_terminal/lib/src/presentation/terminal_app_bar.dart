@@ -56,6 +56,7 @@ class TerminalScreenAppBar extends StatelessWidget
       surfaceTintColor: Colors.transparent,
       titleSpacing: 4,
       title: _TerminalAppBarTitle(
+        strings: strings,
         title: displayName ?? serverName ?? strings.defaultTerminal,
         endpoint: serverEndpoint ?? serverName,
         status: status,
@@ -260,7 +261,9 @@ final class _TerminalMenuItem {
 }
 
 class _TerminalAppBarTitle extends StatelessWidget {
+  final TerminalStrings strings;
   const _TerminalAppBarTitle({
+    required this.strings,
     required this.title,
     required this.endpoint,
     required this.status,
@@ -269,6 +272,38 @@ class _TerminalAppBarTitle extends StatelessWidget {
   final String title;
   final String? endpoint;
   final _TerminalStatusPresentation status;
+
+  /// 在可滚动弹窗中展示可复制的会话名称和完整地址。
+  void _showDetails(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AppDialog(
+        title: status.label,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(strings.close),
+          ),
+        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SelectableText(title),
+            if (endpoint != null &&
+                endpoint!.isNotEmpty &&
+                endpoint != title) ...[
+              const SizedBox(height: AppSpacing.sm),
+              SelectableText(
+                endpoint!,
+                style: const TextStyle(fontFamily: 'monospace'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -294,25 +329,27 @@ class _TerminalAppBarTitle extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
+          child: InkWell(
+            onTap: () => _showDetails(context),
+            onLongPress: () => _showDetails(context),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
                 ),
-              ),
-              if (endpoint != null && endpoint!.isNotEmpty)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Text(
+                if (endpoint != null && endpoint!.isNotEmpty)
+                  Text(
                     endpoint!,
                     maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: colors.onSurfaceVariant,
                       fontFamily: 'monospace',
@@ -320,8 +357,8 @@ class _TerminalAppBarTitle extends StatelessWidget {
                       fontSize: 11,
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ],

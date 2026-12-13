@@ -121,6 +121,16 @@ void main() {
       );
 
       expect(find.byType(TerminalWindowsPage), findsOneWidget);
+      expect(
+        tester
+            .getSize(find.byKey(const ValueKey('terminal-windows-header')))
+            .height,
+        lessThanOrEqualTo(80),
+      );
+      expect(
+        find.byKey(const ValueKey('terminal-windows-history')),
+        findsOneWidget,
+      );
       await expectLater(
         find.byType(TerminalWindowsPage),
         matchesGoldenFile('goldens/terminal_desktop.png'),
@@ -142,6 +152,16 @@ void main() {
       );
 
       expect(find.byType(TerminalWindowsPage), findsOneWidget);
+      expect(
+        tester
+            .getSize(find.byKey(const ValueKey('terminal-windows-header')))
+            .height,
+        lessThanOrEqualTo(80),
+      );
+      expect(
+        find.byKey(const ValueKey('terminal-windows-history')),
+        findsOneWidget,
+      );
       await expectLater(
         find.byType(TerminalWindowsPage),
         matchesGoldenFile('goldens/terminal_mobile.png'),

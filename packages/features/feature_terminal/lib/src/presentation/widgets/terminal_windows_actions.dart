@@ -95,7 +95,7 @@ extension _TerminalWindowsActions on _TerminalWindowsPageState {
     final cleanupCommand = session.tmuxKillCommand;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
         title: Text(strings.closeTerminalWindow),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -178,7 +178,7 @@ extension _TerminalWindowsActions on _TerminalWindowsPageState {
     final strings = TerminalStrings(viewModel.language);
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
         title: Text(strings.closeSelectedWindows),
         content: Text(strings.closeSelectedContent(count)),
         actions: [
