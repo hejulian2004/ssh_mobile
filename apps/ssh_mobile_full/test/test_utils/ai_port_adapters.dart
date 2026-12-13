@@ -164,16 +164,23 @@ abstract class LegacyAiChatRuntimeFactory extends ai.AiChatRuntimeFactory {
     required SshService sshService,
     required SftpService sftpService,
     required monitoring.MonitoringService performanceMonitorService,
-    required super.playbookService,
+    required playbook.PlaybookAutomationPort playbookService,
     required feature_rag.RagCapability ragService,
     required AppSettings appSettings,
   }) : super(
-         storageService: aiStoragePort(storageService),
-         sshService: aiSshPort(sshService),
-         sftpService: aiSftpPort(sftpService),
-         performanceMonitorService: aiMonitoringPort(performanceMonitorService),
-         ragService: aiRagCapability(ragService),
-         appSettings: aiSettingsPort(appSettings),
+         workspace: (
+           storageService: aiStoragePort(storageService),
+           playbookService: playbookService,
+           ragService: aiRagCapability(ragService),
+           appSettings: aiSettingsPort(appSettings),
+         ),
+         host: (
+           sshService: aiSshPort(sshService),
+           sftpService: aiSftpPort(sftpService),
+           performanceMonitorService: aiMonitoringPort(
+             performanceMonitorService,
+           ),
+         ),
        );
 }
 
@@ -188,13 +195,17 @@ ai.AiChatRuntimeFactory createAiChatRuntimeFactory({
   required AppSettings appSettings,
 }) {
   return ai.AiChatRuntimeFactory(
-    storageService: aiStoragePort(storageService),
-    sshService: aiSshPort(sshService),
-    sftpService: aiSftpPort(sftpService),
-    performanceMonitorService: aiMonitoringPort(performanceMonitorService),
-    playbookService: playbookService,
-    ragService: aiRagCapability(ragService),
-    appSettings: aiSettingsPort(appSettings),
+    workspace: (
+      storageService: aiStoragePort(storageService),
+      playbookService: playbookService,
+      ragService: aiRagCapability(ragService),
+      appSettings: aiSettingsPort(appSettings),
+    ),
+    host: (
+      sshService: aiSshPort(sshService),
+      sftpService: aiSftpPort(sftpService),
+      performanceMonitorService: aiMonitoringPort(performanceMonitorService),
+    ),
   );
 }
 
@@ -211,17 +222,26 @@ ai.AiChatViewModel createAiChatViewModel({
   legacy_health.ClientHealthAdvisorAdapter? clientHealthAdvisor,
 }) {
   return ai.AiChatViewModel(
-    storageService: aiStoragePort(storageService),
-    sshService: aiSshPort(sshService),
-    sftpService: aiSftpPort(sftpService),
-    performanceMonitorService: aiMonitoringPort(performanceMonitorService),
-    playbookService: playbookService,
-    ragService: aiRagCapability(ragService),
-    appSettings: aiSettingsPort(appSettings),
+    workspace: (
+      storageService: aiStoragePort(storageService),
+      playbookService: playbookService,
+      ragService: aiRagCapability(ragService),
+      appSettings: aiSettingsPort(appSettings),
+    ),
+    host: (
+      sshService: aiSshPort(sshService),
+      sftpService: aiSftpPort(sftpService),
+      performanceMonitorService: aiMonitoringPort(performanceMonitorService),
+    ),
+    overrides: (
+      contextBuilder: null,
+      messageMapper: null,
+      tokenEstimator: null,
+      clientHealthAdvisor: clientHealthAdvisor == null
+          ? null
+          : aiHealthPort(clientHealthAdvisor),
+    ),
     runtimeFactory: runtimeFactory,
-    clientHealthAdvisor: clientHealthAdvisor == null
-        ? null
-        : aiHealthPort(clientHealthAdvisor),
   );
 }
 

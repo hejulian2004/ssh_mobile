@@ -51,15 +51,15 @@ class _ChatActionConfirmDialogState extends State<ChatActionConfirmDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      key: const ValueKey('chat-action-confirm-dialog'),
-      scrollable: true,
-      constraints: const BoxConstraints(maxWidth: 520),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+    return AppDialog.alert(
+      layout: const AppAlertLayout(
+        key: ValueKey('chat-action-confirm-dialog'),
+        scrollable: true,
+        compactActions: true,
+        insetPadding: AppSpacing.insetsXl,
+      ),
       title: Text(widget.title),
       content: Text(widget.message),
-      actionsPadding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-      actionsOverflowButtonSpacing: 8,
       actions: [
         SizedBox(
           key: const ValueKey('chat-action-cancel'),

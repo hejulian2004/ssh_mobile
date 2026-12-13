@@ -1,31 +1,37 @@
 part of 'message_bubble.dart';
 
 class MessageActions extends StatelessWidget {
-  final bool isUser;
-  final bool isError;
-  final String? assistantText;
-  final VoidCallback? onEditUser;
-  final VoidCallback? onRegenerate;
-  final VoidCallback? onBranch;
-  final VoidCallback? onContinueTimeout;
+  final bool groupSecondaryActions;
 
+  final ({bool isUser, bool isError, String? assistantText}) message;
+  final ({
+    VoidCallback? onEditUser,
+    VoidCallback? onRegenerate,
+    VoidCallback? onBranch,
+    VoidCallback? onContinueTimeout,
+  })
+  commands;
   const MessageActions({
+    required this.message,
+    this.commands = const (
+      onEditUser: null,
+      onRegenerate: null,
+      onBranch: null,
+      onContinueTimeout: null,
+    ),
     super.key,
-    required this.isUser,
-    required this.isError,
-    this.assistantText,
-    this.onEditUser,
-    this.onRegenerate,
-    this.onBranch,
-    this.onContinueTimeout,
+    this.groupSecondaryActions = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final strings = AiStrings(context.read<AppSettings>().language);
-    final copyText = assistantText?.trim().isNotEmpty == true
-        ? assistantText!.trim()
+    final copyText = message.assistantText?.trim().isNotEmpty == true
+        ? message.assistantText!.trim()
         : null;
+    final group =
+        groupSecondaryActions && copyText != null && commands.onBranch != null;
+    final buttonSize = groupSecondaryActions ? 40.0 : 32.0;
     final children = <Widget>[
       if (copyText != null)
         _actionButton(
@@ -34,45 +40,74 @@ class MessageActions extends StatelessWidget {
           icon: Icons.content_copy_rounded,
           onPressed: () => _copyAssistantText(context, copyText, strings),
         ),
-      if (copyText != null)
+      if (copyText != null && !group)
         _actionButton(
           context,
           tooltip: strings.selectAndCopy,
           icon: Icons.select_all_rounded,
           onPressed: () => _showSelectableCopySheet(context, copyText, strings),
         ),
-      if (onEditUser != null)
+      if (commands.onEditUser != null)
         _actionButton(
           context,
           tooltip: strings.editAndResend,
           icon: Icons.edit_outlined,
-          onPressed: onEditUser,
+          onPressed: commands.onEditUser,
         ),
-      if (onRegenerate != null)
+      if (!group && commands.onRegenerate != null)
         _actionButton(
           context,
           tooltip: strings.regenerate,
           icon: Icons.refresh_rounded,
-          onPressed: onRegenerate,
+          onPressed: commands.onRegenerate,
         ),
-      if (onBranch != null)
+      if (group)
+        SizedBox.square(
+          dimension: buttonSize,
+          child: PopupMenuButton<String>(
+            tooltip: strings.moreReplyActions,
+            icon: const Icon(Icons.more_horiz_rounded, size: 18),
+            position: PopupMenuPosition.under,
+            onSelected: (action) {
+              if (action == 'select') {
+                _showSelectableCopySheet(context, copyText, strings);
+              } else if (action == 'regenerate') {
+                commands.onRegenerate?.call();
+              } else if (action == 'branch') {
+                commands.onBranch?.call();
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'select',
+                child: Text(strings.selectAndCopy),
+              ),
+              if (commands.onRegenerate != null)
+                PopupMenuItem(
+                  value: 'regenerate',
+                  child: Text(strings.regenerate),
+                ),
+              PopupMenuItem(value: 'branch', child: Text(strings.createBranch)),
+            ],
+          ),
+        )
+      else if (commands.onBranch != null)
         _actionButton(
           context,
           tooltip: strings.createBranch,
           icon: Icons.call_split_rounded,
-          onPressed: onBranch,
+          onPressed: commands.onBranch,
         ),
-      if (onContinueTimeout != null)
+      if (commands.onContinueTimeout != null)
         _actionButton(
           context,
           tooltip: strings.continue_,
           icon: Icons.play_arrow_rounded,
-          onPressed: onContinueTimeout,
+          onPressed: commands.onContinueTimeout,
         ),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
-        final buttonSize = 32.0;
         final desiredWidth = children.length * buttonSize;
         final availableWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
@@ -83,7 +118,7 @@ class MessageActions extends StatelessWidget {
         return Padding(
           padding: const EdgeInsets.only(left: 2, right: 2, bottom: 2),
           child: Align(
-            alignment: isUser && !isError
+            alignment: message.isUser && !message.isError
                 ? Alignment.centerRight
                 : Alignment.centerLeft,
             child: ConstrainedBox(
@@ -200,15 +235,60 @@ class MessageActions extends StatelessWidget {
   }) {
     final colorScheme = Theme.of(context).colorScheme;
     return SizedBox(
-      width: 32,
-      height: 32,
+      width: groupSecondaryActions ? 40 : 32,
+      height: groupSecondaryActions ? 40 : 32,
       child: IconButton(
         tooltip: tooltip,
         padding: EdgeInsets.zero,
-        iconSize: 15,
+        iconSize: groupSecondaryActions ? 17 : 15,
         color: colorScheme.onSurfaceVariant,
         icon: Icon(icon),
         onPressed: onPressed,
+      ),
+    );
+  }
+}
+
+class _HoverEdit extends StatefulWidget {
+  final Widget child;
+  final String label;
+  final VoidCallback? onEdit;
+  const _HoverEdit({
+    required this.child,
+    required this.label,
+    required this.onEdit,
+  });
+
+  /// 每个气泡独立保存悬停状态。
+  @override
+  State<_HoverEdit> createState() => _HoverEditState();
+}
+
+class _HoverEditState extends State<_HoverEdit> {
+  bool _hovered = false;
+
+  /// 按悬停和焦点状态展示编辑入口，保持内容区域稳定。
+  @override
+  Widget build(BuildContext context) {
+    if (widget.onEdit == null) return widget.child;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox.square(
+            dimension: 40,
+            child: _hovered
+                ? IconButton(
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    tooltip: widget.label,
+                    onPressed: widget.onEdit,
+                  )
+                : null,
+          ),
+          Flexible(child: widget.child),
+        ],
       ),
     );
   }

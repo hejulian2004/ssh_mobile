@@ -1,25 +1,32 @@
 part of '../llm_chat_screen.dart';
 
 class _ChatMessageList extends StatelessWidget {
-  final ScrollController scrollController;
-  final ValueChanged<ScrollMetrics> onUserScroll;
-  final ValueChanged<String> onSuggestionSelected;
-  final void Function(int index) onEditUser;
-  final void Function(int index) onRegenerate;
-  final void Function(int index) onBranch;
-  final VoidCallback onContinueTimeout;
-
-  final void Function(AiChatRecord chat) onRevisePlan;
-
+  final ({
+    ScrollController scrollController,
+    ValueChanged<ScrollMetrics> onUserScroll,
+  })
+  scroll;
+  final ({
+    TextEditingController inputController,
+    ValueChanged<String> onSuggestionSelected,
+  })
+  starter;
+  final ({
+    void Function(int index) onEditUser,
+    void Function(int index) onRegenerate,
+    void Function(int index) onBranch,
+  })
+  edits;
+  final ({
+    VoidCallback onContinueTimeout,
+    void Function(AiChatRecord chat) onRevisePlan,
+  })
+  recovery;
   const _ChatMessageList({
-    required this.scrollController,
-    required this.onUserScroll,
-    required this.onSuggestionSelected,
-    required this.onEditUser,
-    required this.onRegenerate,
-    required this.onBranch,
-    required this.onContinueTimeout,
-    required this.onRevisePlan,
+    required this.scroll,
+    required this.starter,
+    required this.edits,
+    required this.recovery,
   });
 
   bool _isTimeoutError(String text) {
@@ -34,6 +41,12 @@ class _ChatMessageList extends StatelessWidget {
     );
     final strings = AiStrings(language);
 
+    final (cloud, start) = context.select<AiChatViewModel, (bool, int)>(
+      (vm) => (
+        vm.activeChat?.cloudExecution ?? false,
+        vm.activeChat?.contextStart ?? 0,
+      ),
+    );
     return Selector<AiChatViewModel, _ChatMessagesSnapshot>(
       selector: (context, vm) {
         final activeChat = vm.activeChat!;
@@ -49,7 +62,9 @@ class _ChatMessageList extends StatelessWidget {
         return TweenAnimationBuilder<double>(
           key: ValueKey('chat-body-${snapshot.chatId}'),
           tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 150),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 150),
           curve: Curves.easeOutCubic,
           builder: (context, value, child) {
             return Opacity(opacity: value, child: child);
@@ -59,7 +74,7 @@ class _ChatMessageList extends StatelessWidget {
               if (notification.metrics.axis == Axis.vertical &&
                   (notification is UserScrollNotification ||
                       notification is ScrollEndNotification)) {
-                onUserScroll(notification.metrics);
+                scroll.onUserScroll(notification.metrics);
               }
               return false;
             },
@@ -69,52 +84,108 @@ class _ChatMessageList extends StatelessWidget {
                         _buildEmptyList(context, constraints, strings),
                   )
                 : ListView.builder(
-                    controller: scrollController,
+                    controller: scroll.scrollController,
                     scrollCacheExtent: const ScrollCacheExtent.pixels(900.0),
                     padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
-                    itemCount: snapshot.messages.length,
-                    itemBuilder: (context, index) {
-                      final message = snapshot.messages[index];
-                      final streamingTextListenable = viewModel
-                          .streamingTextFor(snapshot.chatId, message);
-                      final streamingStatusListenable = viewModel
-                          .streamingStatusFor(snapshot.chatId, message);
-
-                      return RepaintBoundary(
-                        key: ValueKey(
-                          '${message.role}-${message.createdAt.microsecondsSinceEpoch}',
-                        ),
-                        child: MessageBubble(
-                          chatId: snapshot.chatId,
-                          index: index,
-                          message: message,
-                          streamingTextListenable: streamingTextListenable,
-                          streamingStatusListenable: streamingStatusListenable,
-                          canAct: !snapshot.sending,
-                          onEditUser: message.role == 'user'
-                              ? () => onEditUser(index)
-                              : null,
-                          onRegenerate: message.role == 'assistant'
-                              ? () => onRegenerate(index)
-                              : null,
-                          onBranch: message.role == 'assistant'
-                              ? () => onBranch(index)
-                              : null,
-                          onContinueTimeout:
-                              message.role == 'error' &&
-                                  index == snapshot.messages.length - 1 &&
-                                  _isTimeoutError(message.text)
-                              ? onContinueTimeout
-                              : null,
-                          onRevisePlan: () =>
-                              onRevisePlan(viewModel.activeChat!),
-                        ),
+                    itemCount: snapshot.messages.length + (start > 0 ? 1 : 0),
+                    itemBuilder: (context, position) {
+                      final boundary = start.clamp(0, snapshot.messages.length);
+                      if (boundary > 0 && position == boundary) {
+                        return Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 760),
+                            child: Padding(
+                              padding: AppSpacing.insetsSm,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Expanded(child: Divider()),
+                                  Flexible(
+                                    flex: 4,
+                                    child: Padding(
+                                      padding: AppSpacing.insetsSm,
+                                      child: Text(
+                                        cloud
+                                            ? strings.cloudDivider
+                                            : strings.localBoundary,
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.bodySmall,
+                                      ),
+                                    ),
+                                  ),
+                                  const Expanded(child: Divider()),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }
+                      final index = boundary > 0 && position > boundary
+                          ? position - 1
+                          : position;
+                      final canRewrite = !cloud && index >= boundary;
+                      return _messageRow(
+                        viewModel,
+                        snapshot,
+                        index,
+                        canRewrite,
                       );
                     },
                   ),
           ),
         );
       },
+    );
+  }
+
+  /// Streaming updates stay keyed to the message, never to a boundary divider.
+  Widget _messageRow(
+    AiChatViewModel viewModel,
+    _ChatMessagesSnapshot snapshot,
+    int index,
+    bool canRewrite,
+  ) {
+    final message = snapshot.messages[index];
+    final streamingTextListenable = viewModel.streamingTextFor(
+      snapshot.chatId,
+      message,
+    );
+    final streamingStatusListenable = viewModel.streamingStatusFor(
+      snapshot.chatId,
+      message,
+    );
+
+    return RepaintBoundary(
+      key: ValueKey(
+        '${message.role}-${message.createdAt.microsecondsSinceEpoch}',
+      ),
+      child: MessageBubble(
+        chatId: snapshot.chatId,
+        index: index,
+        message: message,
+        streamingTextListenable: streamingTextListenable,
+        streamingStatusListenable: streamingStatusListenable,
+        canAct: !snapshot.sending,
+        onEditUser: canRewrite && message.role == 'user'
+            ? () => edits.onEditUser(index)
+            : null,
+        onRegenerate: canRewrite && message.role == 'assistant'
+            ? () => edits.onRegenerate(index)
+            : null,
+        onBranch: message.role == 'assistant'
+            ? () => edits.onBranch(index)
+            : null,
+        onContinueTimeout:
+            canRewrite &&
+                message.role == 'error' &&
+                index == snapshot.messages.length - 1 &&
+                _isTimeoutError(message.text)
+            ? recovery.onContinueTimeout
+            : null,
+        onRevisePlan: () => recovery.onRevisePlan(viewModel.activeChat!),
+      ),
     );
   }
 
@@ -128,20 +199,21 @@ class _ChatMessageList extends StatelessWidget {
       double.infinity,
     );
     return ListView(
-      controller: scrollController,
+      controller: scroll.scrollController,
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
       children: [
         ConstrainedBox(
           constraints: BoxConstraints(minHeight: minimumHeight),
-          child: AppEmptyState(
-            icon: Icons.auto_awesome_rounded,
-            title: strings.welcomeTitle,
-            message: strings.welcome,
-            compact: true,
-            contained: false,
-            action: _ChatStarterSuggestions(
-              strings: strings,
-              onSelected: onSuggestionSelected,
+          child: Align(
+            alignment: const Alignment(0, -0.15),
+            child: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: starter.inputController,
+              builder: (_, value, child) =>
+                  value.text.trim().isEmpty ? child! : const SizedBox.shrink(),
+              child: _ChatStarterSuggestions(
+                strings: strings,
+                onSelected: starter.onSuggestionSelected,
+              ),
             ),
           ),
         ),
@@ -161,64 +233,93 @@ class _ChatStarterSuggestions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mediaQuery = MediaQuery.of(context);
-    final availableWidth = (mediaQuery.size.width - 96).clamp(240.0, 520.0);
-    final compactHeight = usesCompactRailForHeight(mediaQuery.size.height);
-    final tileWidth = compactHeight
-        ? (availableWidth - 10) / 2
-        : availableWidth.clamp(240.0, 360.0);
-
-    return SizedBox(
-      width: availableWidth,
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 10,
-        runSpacing: 10,
-        children: [
-          _suggestionButton(
-            width: tileWidth,
-            icon: Icons.monitor_heart_outlined,
-            label: strings.checkServersSuggestion,
-            prompt: strings.checkServersPrompt,
-          ),
-          _suggestionButton(
-            width: tileWidth,
-            icon: Icons.article_outlined,
-            label: strings.reviewLogsSuggestion,
-            prompt: strings.reviewLogsPrompt,
-          ),
-          _suggestionButton(
-            width: tileWidth,
-            icon: Icons.description_outlined,
-            label: strings.remoteFileSuggestion,
-            prompt: strings.remoteFilePrompt,
-          ),
-        ],
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final starters = [
+      (
+        Icons.monitor_heart_outlined,
+        strings.checkServersSuggestion,
+        strings.checkServersPrompt,
       ),
-    );
-  }
-
-  Widget _suggestionButton({
-    required double width,
-    required IconData icon,
-    required String label,
-    required String prompt,
-  }) {
-    return SizedBox(
-      width: width,
-      height: 48,
-      child: OutlinedButton(
-        onPressed: () => onSelected(prompt),
-        style: OutlinedButton.styleFrom(
-          alignment: Alignment.centerLeft,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-        ),
-        child: Row(
+      (
+        Icons.article_outlined,
+        strings.reviewLogsSuggestion,
+        strings.reviewLogsPrompt,
+      ),
+      (
+        Icons.description_outlined,
+        strings.remoteFileSuggestion,
+        strings.remoteFilePrompt,
+      ),
+    ];
+    return ConstrainedBox(
+      key: const ValueKey('chat-task-starters'),
+      constraints: const BoxConstraints(maxWidth: 480),
+      child: Padding(
+        padding: AppSpacing.insetsLg,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 18),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+            Icon(Icons.terminal_rounded, color: colors.primary, size: 32),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              strings.welcomeTitle,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              strings.welcome,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            Material(
+              color: colors.surface,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+                side: BorderSide(color: colors.outlineVariant),
+              ),
+              child: Column(
+                children: [
+                  for (final (icon, label, prompt) in starters) ...[
+                    if (icon != starters.first.$1)
+                      Divider(
+                        height: 1,
+                        indent: AppSpacing.xxl + AppSpacing.lg,
+                        color: colors.outlineVariant,
+                      ),
+                    InkWell(
+                      onTap: () => onSelected(prompt),
+                      child: Padding(
+                        padding: AppSpacing.insetsLg,
+                        child: Row(
+                          children: [
+                            Icon(icon, size: 20, color: colors.primary),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Text(
+                                label,
+                                style: theme.textTheme.titleSmall,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Icon(
+                              Icons.south_east_rounded,
+                              size: 18,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ],
         ),

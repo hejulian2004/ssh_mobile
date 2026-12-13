@@ -38,6 +38,9 @@ class _ChatHeader extends StatelessWidget {
       (settings) => settings.language,
     );
     final strings = AiStrings(language);
+    final diagnostics = context.select<AppSettings, bool>(
+      (s) => s.developerMode,
+    );
 
     return Selector<AiChatViewModel, _ChatHeaderSnapshot>(
       selector: (context, vm) {
@@ -45,7 +48,7 @@ class _ChatHeader extends StatelessWidget {
         return _ChatHeaderSnapshot(
           chatId: activeChat.id,
           title: activeChat.title,
-          contextTokens: vm.contextTokensFor(activeChat),
+          contextTokens: diagnostics ? vm.contextTokensFor(activeChat) : 0,
           contextWindowTokens: vm.contextWindowTokens,
           sending: vm.sending,
         );
@@ -63,8 +66,7 @@ class _ChatHeader extends StatelessWidget {
                 tooltip: strings.history,
                 icon: const Icon(Icons.menu_rounded),
                 style: IconButton.styleFrom(
-                  foregroundColor: colorScheme.primary,
-                  backgroundColor: colorScheme.primary.withValues(alpha: 0.1),
+                  foregroundColor: colorScheme.onSurface,
                 ),
                 onPressed: onShowHistory,
               ),
@@ -85,25 +87,24 @@ class _ChatHeader extends StatelessWidget {
                         snapshot.title,
                         selectable: false,
                         maxLines: 1,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.1,
-                        ),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
-                      OverflowScrollText(
-                        _contextUsage(
-                          snapshot.contextTokens,
-                          snapshot.contextWindowTokens,
-                          contextPercent,
+                      if (diagnostics)
+                        OverflowScrollText(
+                          _contextUsage(
+                            snapshot.contextTokens,
+                            snapshot.contextWindowTokens,
+                            contextPercent,
+                          ),
+                          key: const ValueKey('chat-context-usage'),
+                          selectable: false,
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: colorScheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
                         ),
-                        selectable: false,
-                        maxLines: 1,
-                        style: TextStyle(
-                          color: colorScheme.onSurfaceVariant,
-                          fontSize: 12,
-                        ),
-                      ),
                     ],
                   ),
                 ),

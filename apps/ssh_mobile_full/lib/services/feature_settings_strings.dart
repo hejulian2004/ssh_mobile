@@ -16,6 +16,16 @@ mixin _AppFeatureSettingsStrings on _AppLanguageStrings {
   String get copyAll => _en ? 'Copy all' : '复制全文';
 
   // Settings and feature configuration
+  /// 设置中进入模型和执行环境配置的入口名称。
+  String get aiAndAgent => _en ? 'AI & Agent' : 'AI 与 Agent';
+
+  /// 解释该入口可以调整模型与 Agent 的运行环境。
+  String get aiAndAgentHint =>
+      _en ? 'Model, API key and cloud gateway' : '模型、API 密钥与云端网关';
+
+  /// 用于打开当前客户端的版本信息。
+  String get aboutClient => _en ? 'About SSH Mobile' : '关于 SSH Mobile';
+
   String get appearance => _en ? 'Appearance' : '外观';
   String get toolsAndAutomation => _en ? 'Tools & Automation' : '工具与自动化';
   String get aiSkillsHint => _en

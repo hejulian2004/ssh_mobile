@@ -6,11 +6,13 @@ final RegExp _playbookFencePattern = RegExp(
 
 class _AssistantMarkdownBody extends StatefulWidget {
   final String text;
+  final String? progress;
   final ValueListenable<String>? streamingTextListenable;
   final ValueListenable<String>? streamingStatusListenable;
 
   const _AssistantMarkdownBody({
     required this.text,
+    this.progress,
     this.streamingTextListenable,
     this.streamingStatusListenable,
   });
@@ -42,7 +44,10 @@ class _AssistantMarkdownBodyState extends State<_AssistantMarkdownBody> {
   }
 
   Widget _body(BuildContext context, String value, {required bool streaming}) {
-    final style = context.typography.body;
+    final style = context.typography.body.copyWith(
+      fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+      height: 1.55,
+    );
     final language = context.read<AppSettings>().language;
     if (_style != style ||
         _language != language ||
@@ -79,9 +84,17 @@ class _AssistantMarkdownBodyState extends State<_AssistantMarkdownBody> {
 
   @override
   Widget build(BuildContext context) {
+    final diagnostics = context.select<AppSettings, bool>(
+      (s) => s.developerMode,
+    );
+    final strings = AiStrings(
+      context.select<AppSettings, AppLanguage>((s) => s.language),
+    );
     final listenable = widget.streamingTextListenable;
-    if (listenable == null)
+    if (listenable == null) {
+      if (widget.text.trim().isEmpty) return Text(strings.interruptedReply);
       return _body(context, widget.text, streaming: false);
+    }
     return ValueListenableBuilder<String>(
       valueListenable: listenable,
       builder: (context, value, _) {
@@ -92,13 +105,17 @@ class _AssistantMarkdownBodyState extends State<_AssistantMarkdownBody> {
               widget.streamingStatusListenable ?? emptyStringListenable,
           child: hasText ? _body(context, display, streaming: true) : null,
           builder: (context, status, body) {
-            final label = status.trim();
+            final label = diagnostics
+                ? status.trim()
+                : !hasText
+                ? widget.progress ?? ''
+                : '';
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (label.isNotEmpty || !hasText)
                   AssistantRunIndicator(
-                    label: label.isEmpty ? '...' : label,
+                    label: label.isEmpty ? strings.workingOnRequest : label,
                     compact: hasText,
                   ),
                 if (body != null)

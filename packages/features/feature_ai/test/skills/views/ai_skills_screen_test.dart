@@ -16,6 +16,10 @@ final class _FakeAiStorage implements AiStoragePort {
 }
 
 final class _FakeAiSettings extends ChangeNotifier implements AiSettingsPort {
+  /// 技能页夹具采用普通用户的显示偏好。
+  @override
+  bool get developerMode => false;
+
   @override
   AppLanguage language = AppLanguage.en;
 

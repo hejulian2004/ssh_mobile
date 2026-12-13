@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:ai_agent_core/ai_agent_core.dart' show AgentExecutionTarget;
 import 'widgets/agent_execution_target_toggle.dart';
 import 'widgets/cloud_session_dialog.dart';
+import '../../domain/cloud_agent_port.dart' show CloudAgentGateway;
 import 'dart:convert';
 
 // ignore_for_file: unused_element
@@ -179,17 +180,28 @@ String buildApprovedPlanExecutionContext({
 );
 
 class LlmChatScreen extends StatelessWidget {
-  final bool active;
-  final ValueChanged<bool>? onHistoryVisibilityChanged;
-  final String? initialText;
   final AiChatViewModel Function(BuildContext context)? viewModelFactory;
   final AiWebViewScreenBuilder? webViewScreenBuilder;
 
+  final ({
+    bool active,
+    int settingsRequest,
+    String? initialText,
+    ValueChanged<bool>? onHistoryVisibilityChanged,
+  })
+  presentation;
+
+  /// Whether the host currently displays the chat tab.
+  bool get active => presentation.active;
+
   const LlmChatScreen({
+    this.presentation = const (
+      active: true,
+      settingsRequest: 0,
+      initialText: null,
+      onHistoryVisibilityChanged: null,
+    ),
     super.key,
-    this.active = true,
-    this.onHistoryVisibilityChanged,
-    this.initialText,
     this.viewModelFactory,
     this.webViewScreenBuilder,
   });
@@ -213,21 +225,23 @@ class LlmChatScreen extends StatelessWidget {
         final viewModel =
             viewModelFactory?.call(context) ??
             AiChatViewModel(
-              storageService: context.read<AiStoragePort>(),
-              sshService: context.read<SshService>(),
-              sftpService: context.read<SftpService>(),
-              performanceMonitorService: context
-                  .read<PerformanceMonitorService>(),
-              playbookService: context.read<PlaybookAutomationPort>(),
-              ragService: context.read<app_core.RagCapability>(),
-              appSettings: context.read<AppSettings>(),
+              workspace: (
+                storageService: context.read<AiStoragePort>(),
+                playbookService: context.read<PlaybookAutomationPort>(),
+                ragService: context.read<app_core.RagCapability>(),
+                appSettings: context.read<AppSettings>(),
+              ),
+              host: (
+                sshService: context.read<SshService>(),
+                sftpService: context.read<SftpService>(),
+                performanceMonitorService: context
+                    .read<PerformanceMonitorService>(),
+              ),
             );
         return viewModel..loadInitialDraft();
       },
       child: _LlmChatScreenBody(
-        active: active,
-        onHistoryVisibilityChanged: onHistoryVisibilityChanged,
-        initialText: initialText,
+        presentation: presentation,
         webViewScreenBuilder: webViewScreenBuilder,
       ),
     );
@@ -235,15 +249,17 @@ class LlmChatScreen extends StatelessWidget {
 }
 
 class _LlmChatScreenBody extends StatefulWidget {
-  final bool active;
-  final ValueChanged<bool>? onHistoryVisibilityChanged;
-  final String? initialText;
   final AiWebViewScreenBuilder? webViewScreenBuilder;
 
+  final ({
+    bool active,
+    int settingsRequest,
+    String? initialText,
+    ValueChanged<bool>? onHistoryVisibilityChanged,
+  })
+  presentation;
   const _LlmChatScreenBody({
-    required this.active,
-    this.onHistoryVisibilityChanged,
-    this.initialText,
+    required this.presentation,
     this.webViewScreenBuilder,
   });
 
@@ -346,6 +362,7 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
   bool _toolsExpanded = false;
   bool _planApprovalUiInFlight = false;
   bool _newChatInFlight = false;
+  int _handledSettingsRequest = 0;
   bool _settingsOpening = false;
   int _settingsPresentationEpoch = 0;
   final ValueNotifier<bool> _isUserAtBottom = ValueNotifier(true);
@@ -361,8 +378,9 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
   @override
   void initState() {
     super.initState();
-    if (widget.initialText != null && widget.initialText!.isNotEmpty) {
-      _inputController.text = widget.initialText!;
+    if (widget.presentation.initialText != null &&
+        widget.presentation.initialText!.isNotEmpty) {
+      _inputController.text = widget.presentation.initialText!;
     }
     _checkPendingDiagnosticPrompt();
     _inputFocusNode = FocusNode(onKeyEvent: _handleInputKeyEvent);
@@ -404,13 +422,15 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
   @override
   void didUpdateWidget(covariant _LlmChatScreenBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.active && oldWidget.active) {
+    if (!widget.presentation.active)
+      _handledSettingsRequest = widget.presentation.settingsRequest;
+    if (!widget.presentation.active && oldWidget.presentation.active) {
       _settingsPresentationEpoch += 1;
     }
-    if (widget.active && !oldWidget.active) {
+    if (widget.presentation.active && !oldWidget.presentation.active) {
       _scrollToBottom(jump: true);
     }
-    if (widget.active) {
+    if (widget.presentation.active) {
       _checkPendingDiagnosticPrompt();
     }
   }
@@ -434,7 +454,11 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
     final viewModel = context.read<AiChatViewModel>();
     if (viewModel.sending) return;
     final strings = AiStrings(context.read<AppSettings>().language);
-    _sendText(context, strings, text: text, clearInput: true);
+    _sendText(
+      context,
+      strings,
+      _OutgoingText(text, clearInput: true, approvedPlanRef: null),
+    );
   }
 
   void _setUserAtBottom(bool atBottom) {
@@ -487,7 +511,7 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
         setState(() => _toolsExpanded = false);
       }
       Future.delayed(const Duration(milliseconds: 100), () {
-        if (!mounted) return;
+        if (!mounted || !_isUserAtBottom.value) return;
         _scrollToBottom(jump: false);
       });
     }
@@ -551,6 +575,18 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
             );
           }
 
+          if (widget.presentation.active &&
+              widget.presentation.settingsRequest != _handledSettingsRequest) {
+            final request = widget.presentation.settingsRequest;
+            _handledSettingsRequest = request;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted &&
+                  widget.presentation.active &&
+                  widget.presentation.settingsRequest == request) {
+                _showSettings(strings);
+              }
+            });
+          }
           return AppWorkspaceScaffold(
             body: AppPageSurface(
               child: LayoutBuilder(
@@ -574,25 +610,35 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
                             child: Stack(
                               children: [
                                 _ChatMessageList(
-                                  scrollController: _scrollController,
-                                  onUserScroll: _updateUserScrollPosition,
-                                  onSuggestionSelected: _selectSuggestedPrompt,
-                                  onEditUser: (index) =>
-                                      _editUserMessage(index, strings),
-                                  onRegenerate: (index) =>
-                                      _confirmRegenerateAssistant(
-                                        index,
-                                        strings,
-                                      ),
-                                  onBranch: (index) =>
-                                      _confirmBranchFromAssistant(
-                                        index,
-                                        strings,
-                                      ),
-                                  onContinueTimeout: () =>
-                                      _continueAfterTimeout(strings),
-                                  onRevisePlan: (chat) =>
-                                      _revisePlan(chat, strings),
+                                  scroll: (
+                                    scrollController: _scrollController,
+                                    onUserScroll: _updateUserScrollPosition,
+                                  ),
+                                  starter: (
+                                    inputController: _inputController,
+                                    onSuggestionSelected:
+                                        _selectSuggestedPrompt,
+                                  ),
+                                  edits: (
+                                    onEditUser: (index) =>
+                                        _editUserMessage(index, strings),
+                                    onRegenerate: (index) =>
+                                        _confirmRegenerateAssistant(
+                                          index,
+                                          strings,
+                                        ),
+                                    onBranch: (index) =>
+                                        _confirmBranchFromAssistant(
+                                          index,
+                                          strings,
+                                        ),
+                                  ),
+                                  recovery: (
+                                    onContinueTimeout: () =>
+                                        _continueAfterTimeout(strings),
+                                    onRevisePlan: (chat) =>
+                                        _revisePlan(chat, strings),
+                                  ),
                                 ),
                                 ChatJumpToBottomButton(
                                   scrollController: _scrollController,
@@ -771,7 +817,7 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
 
   Future<void> _showPromptCustomizer(AiStrings strings) async {
     final viewModel = context.read<AiChatViewModel>();
-    await showDialog(
+    await AppDialog.present(
       context: context,
       barrierDismissible: false,
       builder: (_) => ChangeNotifierProvider<AiChatViewModel>.value(
@@ -823,7 +869,7 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
   }
 
   Future<void> _showSettings(AiStrings strings) async {
-    if (_settingsOpening || !mounted || !widget.active) return;
+    if (_settingsOpening || !mounted || !widget.presentation.active) return;
     final presentationEpoch = _settingsPresentationEpoch;
     setState(() => _settingsOpening = true);
     try {
@@ -848,13 +894,16 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
             builder: (_) => ChangeNotifierProvider<AiChatViewModel>.value(
               value: viewModel!,
               child: LlmSettingsScreen(
-                initialSettings: settings,
-                initialModels: buildInitialModelOptions(
-                  currentModel: settings.model,
-                  cachedModels: cachedModels,
+                history: (
+                  initialBaseUrlHistory: baseUrlHistory,
+                  initialApiKeyHistory: apiKeyHistory,
+                  initialModels: buildInitialModelOptions(
+                    currentModel: settings.model,
+                    cachedModels: cachedModels,
+                  ),
                 ),
-                initialBaseUrlHistory: baseUrlHistory,
-                initialApiKeyHistory: apiKeyHistory,
+                cloudGateway: viewModel.cloudGateway,
+                initialSettings: settings,
               ),
             ),
           ),
@@ -897,7 +946,8 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
   }
 
   bool _isSettingsPresentationCurrent(int presentationEpoch) {
-    return widget.active && presentationEpoch == _settingsPresentationEpoch;
+    return widget.presentation.active &&
+        presentationEpoch == _settingsPresentationEpoch;
   }
 
   void _showSettingsFailure(String message, int presentationEpoch) {
@@ -969,27 +1019,12 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
   void _setHistoryVisibility(bool visible) {
     if (_historyVisible == visible) return;
     setState(() => _historyVisible = visible);
-    widget.onHistoryVisibilityChanged?.call(visible);
+    widget.presentation.onHistoryVisibilityChanged?.call(visible);
   }
 
   String _formatTime(DateTime time) {
     String two(int value) => value.toString().padLeft(2, '0');
     return '${two(time.month)}-${two(time.day)} ${two(time.hour)}:${two(time.minute)}';
-  }
-
-  String _contextUsage(int used, int limit, double ratio) {
-    final percent = (ratio * 100).clamp(0, 999).toStringAsFixed(1);
-    return '${_compactTokens(used)} / ${AiContextWindowSize.label(limit)} ($percent%)';
-  }
-
-  String _compactTokens(int value) {
-    if (value >= 1000000) {
-      return '${(value / 1000000).toStringAsFixed(2)}M';
-    }
-    if (value >= 1000) {
-      return '${(value / 1000).toStringAsFixed(1)}K';
-    }
-    return value.toString();
   }
 
   @override
@@ -1046,14 +1081,6 @@ class _ChatConversationSkeleton extends StatelessWidget {
                                 letterSpacing: -0.1,
                               ),
                             ),
-                            Text(
-                              '0 / 128K (0.0%)',
-                              maxLines: 1,
-                              style: TextStyle(
-                                color: colorScheme.onSurfaceVariant,
-                                fontSize: 12,
-                              ),
-                            ),
                           ],
                         ),
                       ),
@@ -1074,20 +1101,12 @@ class _ChatConversationSkeleton extends StatelessWidget {
                   ),
                 ),
 
-              // 2. Message / Welcome Area (1:1 with _ChatMessageList empty state)
               Expanded(
-                child: ListView(
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
-                  children: [
-                    AppEmptyState(
-                      icon: Icons.auto_awesome_rounded,
-                      title: strings.welcomeTitle,
-                      message: strings.welcome,
-                      compact: true,
-                      contained: false,
-                    ),
-                  ],
+                child: Center(
+                  child: Semantics(
+                    label: strings.loading,
+                    child: const AppLoadingIndicator(),
+                  ),
                 ),
               ),
 

@@ -260,9 +260,9 @@ class _PromptCustomizerDialogState extends State<PromptCustomizerDialog> {
   void _resetToDefault() {
     if (_saving) return;
     final en = widget.strings.language == AppLanguage.en;
-    showDialog(
+    AppDialog.present(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
         title: Text(en ? 'Reset prompts?' : '确认重置提示词？'),
         content: Text(
           en
@@ -784,17 +784,26 @@ class _PromptCustomizerSkeleton extends StatelessWidget {
                     children: [
                       Text(
                         'You are an expert DevOps and System Administration AI assistant.',
-                        style: TextStyle(fontFamily: 'monospace', fontSize: 13),
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: AppTextSize.bodyMedium,
+                        ),
                       ),
                       SizedBox(height: 8),
                       Text(
                         'Always provide safe, verified terminal commands and clear diagnosis steps.',
-                        style: TextStyle(fontFamily: 'monospace', fontSize: 13),
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: AppTextSize.bodyMedium,
+                        ),
                       ),
                       SizedBox(height: 8),
                       Text(
                         'When modifying server configurations, explain potential impacts and prerequisites.',
-                        style: TextStyle(fontFamily: 'monospace', fontSize: 13),
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: AppTextSize.bodyMedium,
+                        ),
                       ),
                     ],
                   ),

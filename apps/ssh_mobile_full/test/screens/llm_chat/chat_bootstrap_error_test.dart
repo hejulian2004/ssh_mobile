@@ -102,6 +102,19 @@ void main() {
 
       expect(find.text('Unable to open AI chat'), findsNothing);
       expect(find.text('What can I help with?'), findsOneWidget);
+      expect(find.byKey(const ValueKey('chat-task-starters')), findsOneWidget);
+      expect(find.textContaining('0.0%'), findsNothing);
+      final send = find.byKey(const ValueKey('chat-composer-send'));
+      final input = find.byKey(const ValueKey('chat-composer-input'));
+      expect(tester.widget<IconButton>(send).onPressed, isNull);
+      await tester.enterText(input, 'my draft');
+      await tester.pump();
+      expect(find.byKey(const ValueKey('chat-task-starters')), findsNothing);
+      expect(tester.widget<IconButton>(send).onPressed, isNotNull);
+      await tester.enterText(input, '  ');
+      await tester.pump();
+      expect(tester.widget<IconButton>(send).onPressed, isNull);
+      await tester.pump(const Duration(milliseconds: 150));
       expect(storage.settingsLoadAttempts, 2);
       expect(tester.takeException(), isNull);
     } finally {

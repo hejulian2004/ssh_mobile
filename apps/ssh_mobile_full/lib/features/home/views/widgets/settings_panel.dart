@@ -1,12 +1,14 @@
 part of '../home_screen.dart';
 
 class _SettingsPanel extends StatelessWidget {
+  final VoidCallback onAi;
   final VoidCallback onExport;
   final VoidCallback onImport;
 
   final double topInset;
   const _SettingsPanel({
     this.topInset = 0,
+    required this.onAi,
     required this.onExport,
     required this.onImport,
   });
@@ -25,11 +27,20 @@ class _SettingsPanel extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
 
-    // 界面体系开关：旧抽屉继续用 Divider 分隔分组（逐像素不变）；
+    // 界面体系开关：旧抽屉继续用 Divider 分隔分组；
     // 新体系让每个分组各占一张内容面，分隔交给留白，并让条目高亮与容器同心
     // （AGENTS §9 同心圆角、§15 少线）。
     final redesigned = appUiStyleOf(context) == AppUiStyle.redesigned;
     final sections = <Widget>[
+      ListTile(
+        key: const ValueKey('settings-ai'),
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.auto_awesome_outlined),
+        title: Text(strings.aiAndAgent),
+        subtitle: Text(strings.aiAndAgentHint),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: onAi,
+      ),
       _AppearanceSettingsSection(
         appSnapshot: appSnapshot,
         strings: strings,
@@ -45,6 +56,7 @@ class _SettingsPanel extends StatelessWidget {
           (defaultTargetPlatform == TargetPlatform.iOS ||
               defaultTargetPlatform == TargetPlatform.macOS))
         ListTile(
+          contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.folder_outlined),
           title: Text(AppleDocumentsPage.title(strings)),
           onTap: () => Navigator.of(context).push<void>(
@@ -55,6 +67,7 @@ class _SettingsPanel extends StatelessWidget {
         ),
       if (SshOutboundNetworkService.isDesktopSupported)
         ListTile(
+          contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.lan_outlined),
           title: Text(SshOutboundNetworkPage.title(strings)),
           subtitle: Text(
@@ -79,6 +92,14 @@ class _SettingsPanel extends StatelessWidget {
         onImport: onImport,
       ),
       _DeveloperSettingsSection(strings: strings, settings: settings),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        trailing: const Icon(Icons.chevron_right_rounded),
+        leading: const Icon(Icons.info_outline),
+        title: Text(strings.aboutClient),
+        onTap: () =>
+            showAboutDialog(context: context, applicationName: 'SSH Mobile'),
+      ),
     ];
     final panelChildren = <Widget>[];
     for (final (index, section) in sections.indexed) {
@@ -111,7 +132,7 @@ class _SettingsPanel extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
             ),
       child: DefaultTextStyle.merge(
-        style: const TextStyle(fontSize: 14),
+        style: const TextStyle(fontSize: AppTextSize.body),
         child: ListView(
           padding: EdgeInsets.fromLTRB(18, topInset + 14, 18, 20 + bottomInset),
           children: panelChildren,
@@ -216,10 +237,15 @@ class _SettingsSecretSnapshot {
 }
 
 class _SettingsPage extends StatelessWidget {
+  final VoidCallback onAi;
   final VoidCallback onExport;
   final VoidCallback onImport;
 
-  const _SettingsPage({required this.onExport, required this.onImport});
+  const _SettingsPage({
+    required this.onAi,
+    required this.onExport,
+    required this.onImport,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -235,8 +261,12 @@ class _SettingsPage extends StatelessWidget {
         ),
         backgroundColor: colorScheme.surface.withValues(alpha: 0.92),
       ),
-      bodyBuilder: (_, top) =>
-          _SettingsPanel(topInset: top, onExport: onExport, onImport: onImport),
+      bodyBuilder: (_, top) => _SettingsPanel(
+        topInset: top,
+        onAi: onAi,
+        onExport: onExport,
+        onImport: onImport,
+      ),
     );
   }
 }

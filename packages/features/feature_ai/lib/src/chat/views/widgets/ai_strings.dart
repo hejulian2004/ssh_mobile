@@ -12,6 +12,53 @@ class AiStrings {
 
   bool get _en => language == AppLanguage.en;
 
+  /// 云端会话收到计划命令时提示切回本地。
+  String get localPlanOnly =>
+      _en ? 'Switch to Local to use /plan.' : '请切换到本地使用 /plan。';
+
+  /// 标记切回本地后的上下文起点。
+  String get localBoundary =>
+      _en ? 'Switched to Local · New context' : '已切换至本地 · 从此处开始新上下文';
+
+  /// 打开当前网关的账号管理面板。
+  String get cloudAccount => _en ? 'Cloud account' : '云端账号';
+
+  /// 已登录用户可以重新发起认证。
+  String get signInAgain => _en ? 'Sign in again' : '重新登录';
+
+  /// 工具执行中展示的阶段说明。
+  String get runningTools => _en ? 'Running tools…' : '正在执行工具…';
+
+  /// 工具返回后等待模型处理结果的阶段说明。
+  String get reviewingResults => _en ? 'Reviewing results…' : '正在分析执行结果…';
+
+  /// 云端配置分组的标题。
+  String get gatewaySection => _en ? 'Cloud Agent' : '云端 Agent';
+
+  /// 仅示例 HTTPS 源，不包含凭据。
+  String get gatewayExample => 'https://agent.example.com';
+
+  /// 未配置网关时解释云端不可用的原因。
+  String get gatewayDisabled => _en
+      ? 'Gateway disabled. Switch to Local or update LLM settings.'
+      : '网关已停用，请切回本地或更新大模型设置。';
+
+  /// 输入框要求的网关源地址。
+  String get gatewayAddress => _en ? 'Gateway URL' : '网关地址';
+
+  /// 清空地址以停用云端连接的操作提示。
+  String get disableGateway => _en ? 'Clear gateway' : '清空网关地址';
+
+  /// 地址不符合网关约束时展示，避免回显输入。
+  String get invalidGateway => _en
+      ? 'Enter an HTTPS origin with an optional port, without a path or credentials.'
+      : '请输入 HTTPS 网关地址，可带端口，请勿包含路径、账号或参数。';
+
+  /// 说明网关地址与模型服务地址的用途差异。
+  String get gatewayHelp => _en
+      ? 'Use a trusted gateway. Save, then tap Local above the chat input to sign in. Clear and save to disable cloud access.'
+      : '请填写可信的网关地址。保存后，点击聊天输入框上方的「本地」登录云端。清空并保存可关闭云端入口。';
+
   String get apiFormat => _en ? 'API Format' : 'API 协议格式';
   String get connectionAndModel => _en ? 'Connection & model' : '连接与模型';
   String get advancedModelOptions => _en ? 'Advanced model options' : '高级模型选项';
@@ -40,10 +87,64 @@ class AiStrings {
     }
   }
 
+  /// 未收到首段输出时的占位状态。
+  String get workingOnRequest => _en ? 'Working on your request…' : '正在处理你的请求…';
+
+  /// 还未选择目标服务器时提供选择入口。
+  String get chooseTarget => _en ? 'Select server' : '选择服务器';
+
+  /// 流式回复意外结束时提示用户。
+  String get interruptedReply =>
+      _en ? 'No reply yet. Reconnect or try again.' : '还没有收到回复，请重新连接或重试。';
+
+  /// 审批或安全检查阻止执行时的通用提示。
+  String get safetyStop => _en
+      ? 'Execution stopped. Review the plan and permissions before retrying.'
+      : '执行已停止，请核对计划和权限后再试。';
+
+  /// Classify provider failures without exposing the provider response.
+  String requestFailure(String detail) {
+    final value = detail.toLowerCase();
+    if (const ['timeout', 'timed out', '超时'].any(value.contains)) {
+      return _en
+          ? 'The request timed out. Check the connection before continuing.'
+          : '请求超时，请检查连接后再继续。';
+    }
+    if (const [
+      'socketexception',
+      'connection failed',
+      'network is unreachable',
+    ].any(value.contains)) {
+      return _en ? 'Check your connection and try again.' : '连接失败，请检查网络后重试。';
+    }
+    if (value.contains('401') ||
+        value.contains('unauthorized') ||
+        value.contains('api key')) {
+      return _en
+          ? 'Authentication failed. Check your sign-in and API key.'
+          : '认证失败，请检查登录状态和 API 密钥。';
+    }
+    if (value.contains('429') || value.contains('rate limit')) {
+      return _en
+          ? 'Too many requests. Wait a moment and try again.'
+          : '请求过于频繁，请稍后重试。';
+    }
+    if (const ['blocked', 'approval', 'denied'].any(value.contains))
+      return safetyStop;
+    if (value.contains('cloud')) {
+      return _en
+          ? 'Cloud request failed. Check the gateway and model settings.'
+          : '云端请求失败，请检查网关和模型设置。';
+    }
+    return _en
+        ? 'Request failed. Check the model settings and try again.'
+        : '请求失败，请检查模型设置后重试。';
+  }
+
   String get title => _en ? 'LLM Assistant' : '大模型助手';
   String get welcome => _en
-      ? 'Ask me about servers, logs, or remote files.'
-      : '可以问我服务器状态、日志、远程文件等。';
+      ? 'Choose a starting point or describe your task below.'
+      : '选择一项任务填入草稿，或直接输入你的问题。';
   String get welcomeTitle => _en ? 'What can I help with?' : '今天想处理什么？';
   String get chatBootstrapFailedTitle =>
       _en ? 'Unable to open AI chat' : '无法打开 AI 对话';
@@ -109,6 +210,9 @@ class AiStrings {
   String get branch => _en ? 'Branch' : '分支';
   String get executeApprovedPlan =>
       _en ? 'Execute the approved plan.' : '执行已批准的计划。';
+
+  /// 窄屏回复操作菜单的读屏标签。
+  String get moreReplyActions => _en ? 'More reply actions' : '更多回复操作';
   String get copyReply => _en ? 'Copy reply' : '复制回复';
   String get selectAndCopy => _en ? 'Select and copy' : '选择复制';
   String get editAndResend => _en ? 'Edit and resend' : '编辑并重发';

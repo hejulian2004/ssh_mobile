@@ -239,22 +239,33 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
         feature_ai.AiLoggerPort: aiLoggerAdapter,
       }),
     );
+    final gateway = await AppCloudAgentGateway.load(
+      runtimeNetworkIdentityService,
+    );
+    cleanup.add(gateway.dispose, priority: _CleanupPriority.adapter);
     aiChatRuntimeFactory = feature_ai.AiChatRuntimeFactory(
-      cloudSession: AppCloudAgentService.configured(
-        runtimeNetworkIdentityService,
+      workspace: (
+        storageService: aiStorageAdapter,
+        playbookService: playbookModule.service,
+        ragService: aiRagCapability,
+        appSettings: aiSettingsAdapter,
       ),
-      storageService: aiStorageAdapter,
-      sshService: aiSshAdapter,
-      sftpService: aiSftpAdapter,
-      performanceMonitorService: aiMonitoringAdapter,
-      playbookService: playbookModule.service,
-      ragService: aiRagCapability,
-      appSettings: aiSettingsAdapter,
-      clientSystemToolService: aiClientSystemAdapter,
-      clientHealthAdvisor: aiHealthAdapter,
-      clientWebViewService: aiWebViewAdapter,
-      serverCatalogService: aiServerCatalogAdapter,
-      serverDiagnosticsService: aiServerDiagnosticsAdapter,
+      host: (
+        sshService: aiSshAdapter,
+        sftpService: aiSftpAdapter,
+        performanceMonitorService: aiMonitoringAdapter,
+      ),
+      client: (
+        clientSystemToolService: aiClientSystemAdapter,
+        clientHealthAdvisor: aiHealthAdapter,
+        clientWebViewService: aiWebViewAdapter,
+      ),
+      services: (
+        cloudGateway: gateway,
+        traceRepository: null,
+        serverCatalogService: aiServerCatalogAdapter,
+        serverDiagnosticsService: aiServerDiagnosticsAdapter,
+      ),
     );
     StartupInstrumentation.instance.recordMark('mod_ai_ready');
   }

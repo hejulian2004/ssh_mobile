@@ -7,6 +7,41 @@ import 'package:ssh_mobile/services/app_settings.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('completed steps collapse to one expandable result', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _todoTestApp(
+        message: AiChatMessageRecord(
+          role: 'assistant',
+          text: 'Finished',
+          createdAt: DateTime.utc(2026),
+          todoSteps: [
+            AiTodoStep(
+              id: 'done',
+              name: 'Inspect disk',
+              description: 'Inspect disk',
+              command: 'df',
+              status: StepStatus.success,
+            ),
+          ],
+        ),
+        strings: const AiStrings(AppLanguage.en),
+        serverDisplayNameFor: (_) => null,
+      ),
+    );
+    final row = find.byKey(const ValueKey('todo-step-done'));
+    final toggle = find.byKey(const ValueKey('completed-plan-toggle'));
+    expect(row, findsNothing);
+    expect(find.textContaining('1/1'), findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(row, findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(row, findsNothing);
+  });
+
   testWidgets('keeps long todo content usable on a 280dp viewport', (
     tester,
   ) async {

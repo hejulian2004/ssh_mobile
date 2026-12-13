@@ -15,13 +15,17 @@ void main() {
     final ports = _Ports();
     final settings = _Settings();
     final viewModel = AiChatViewModel(
-      storageService: ports,
-      sshService: ports,
-      sftpService: ports,
-      performanceMonitorService: ports,
-      playbookService: ports,
-      ragService: ports,
-      appSettings: settings,
+      workspace: (
+        storageService: ports,
+        playbookService: ports,
+        ragService: ports,
+        appSettings: settings,
+      ),
+      host: (
+        sshService: ports,
+        sftpService: ports,
+        performanceMonitorService: ports,
+      ),
     );
     addTearDown(viewModel.dispose);
     addTearDown(settings.dispose);
@@ -53,6 +57,10 @@ void main() {
 }
 
 final class _Settings extends ChangeNotifier implements AiSettingsPort {
+  /// 附件测试默认关闭诊断信息，模拟常规用户。
+  @override
+  bool get developerMode => false;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

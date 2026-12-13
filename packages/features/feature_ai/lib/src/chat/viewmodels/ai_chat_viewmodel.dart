@@ -5,7 +5,6 @@ import '../../domain/cloud_agent_port.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:feature_playbook/feature_playbook.dart';
-import 'package:app_core/app_core.dart' as app_core;
 import '../services/ai_chat_status_translator.dart';
 import '../services/ai_chat_run_metrics_recorder.dart';
 import '../services/ai_chat_generation_runner.dart';
@@ -298,50 +297,48 @@ class AiChatViewModel extends ChangeNotifier {
       StreamController<void>.broadcast();
 
   AiChatViewModel({
-    required AiStoragePort storageService,
-    required SshService sshService,
-    required SftpService sftpService,
-    required PerformanceMonitorService performanceMonitorService,
-    required PlaybookAutomationPort playbookService,
-    required app_core.RagCapability ragService,
-    required AppSettings appSettings,
+    required AiWorkspacePorts workspace,
+    required AiHostPorts host,
     AiChatRuntimeFactory? runtimeFactory,
-    ClientHealthAdvisorAdapter? clientHealthAdvisor,
-    AiChatContextBuilder? contextBuilder,
-    AiChatMessageMapper? messageMapper,
-    AiChatTokenEstimator? tokenEstimator,
-  }) : _storageService = storageService,
-       _playbookService = playbookService,
-       _appSettings = appSettings,
+    ({
+      ClientHealthAdvisorAdapter? clientHealthAdvisor,
+      AiChatContextBuilder? contextBuilder,
+      AiChatMessageMapper? messageMapper,
+      AiChatTokenEstimator? tokenEstimator,
+    })
+    overrides = const (
+      clientHealthAdvisor: null,
+      contextBuilder: null,
+      messageMapper: null,
+      tokenEstimator: null,
+    ),
+  }) : _storageService = workspace.storageService,
+       _playbookService = workspace.playbookService,
+       _appSettings = workspace.appSettings,
        _runtimeFactory =
            runtimeFactory ??
-           AiChatRuntimeFactory(
-             storageService: storageService,
-             sshService: sshService,
-             sftpService: sftpService,
-             performanceMonitorService: performanceMonitorService,
-             playbookService: playbookService,
-             ragService: ragService,
-             appSettings: appSettings,
-           ),
+           AiChatRuntimeFactory(workspace: workspace, host: host),
        _clientHealthAdvisor =
-           clientHealthAdvisor ??
+           overrides.clientHealthAdvisor ??
            ClientHealthAdvisor(
              clientSystemToolService: ClientSystemToolService.instance,
            ) {
+    cloudGateway?.addListener(notify);
     final resolvedContextBuilder =
-        contextBuilder ?? const AiChatContextBuilder();
+        overrides.contextBuilder ?? const AiChatContextBuilder();
     final resolvedMessageMapper =
-        messageMapper ??
+        overrides.messageMapper ??
         AiChatMessageMapper(contextBuilder: resolvedContextBuilder);
 
     _contextBuilder = resolvedContextBuilder;
     _messageMapper = resolvedMessageMapper;
     _tokenEstimator =
-        tokenEstimator ??
+        overrides.tokenEstimator ??
         AiChatTokenEstimator(messageMapper: resolvedMessageMapper);
   }
 
+  /// 借用运行时持有的网关，视图模型仅管理自己的监听。
+  CloudAgentGateway? get cloudGateway => _runtimeFactory.cloudGateway;
   CloudAgentSession? get cloudSession => _runtimeFactory.cloudSession;
   bool get cloudConsent =>
       _runtimeFactory.consentedChats.contains(_activeChatId);
@@ -355,6 +352,7 @@ class AiChatViewModel extends ChangeNotifier {
         !_tryBeginChatStateWrite())
       return;
     try {
+      final approvedSession = cloudSession;
       final updated = chat.copyWith(
         cloudExecution: cloud,
         contextStart: cloudConsent && chat.cloudExecution == cloud
@@ -365,7 +363,9 @@ class AiChatViewModel extends ChangeNotifier {
       );
       await _storageService.saveAiChat(updated);
       if (_closing) return;
-      if (cloud) _runtimeFactory.consentedChats.add(id);
+      if (cloud && identical(approvedSession, cloudSession)) {
+        _runtimeFactory.consentedChats.add(id);
+      }
       _replaceChat(updated, activate: false);
       notify();
     } finally {
@@ -449,6 +449,7 @@ class AiChatViewModel extends ChangeNotifier {
   Future<void> _closeResources() async {
     if (_closing) return;
     _closing = true;
+    cloudGateway?.removeListener(notify);
     if (_pendingApproval?.completer.isCompleted == false) {
       _pendingApproval!.completer.complete(
         const AiToolApprovalDecision.rejected(),
