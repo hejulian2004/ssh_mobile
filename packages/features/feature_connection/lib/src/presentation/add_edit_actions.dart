@@ -39,35 +39,49 @@ extension _AddEditActions on _AddEditScreenState {
             heightFactor: 1,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 760),
-              child: SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton.icon(
-                  key: const ValueKey('connection-save-button'),
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(
-                        ConnectionUiTokens.radiusSmall,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: FilledButton.icon(
+                        key: const ValueKey('connection-save-button'),
+                        style: FilledButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              ConnectionUiTokens.radiusSmall,
+                            ),
+                          ),
+                          elevation: 0,
+                        ),
+                        onPressed: canSave ? _save : null,
+                        icon: isSaving
+                            ? AppLoadingIndicator(
+                                size: 18,
+                                strokeWidth: 2,
+                                color: colorScheme.onPrimary,
+                              )
+                            : const Icon(Icons.verified_outlined, size: 20),
+                        label: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: labelTypography.fontSize,
+                            fontWeight: labelTypography.fontWeight,
+                          ),
+                        ),
                       ),
                     ),
-                    elevation: 0,
                   ),
-                  onPressed: canSave ? _save : null,
-                  icon: isSaving
-                      ? AppLoadingIndicator(
-                          size: 18,
-                          strokeWidth: 2,
-                          color: colorScheme.onPrimary,
-                        )
-                      : const Icon(Icons.verified_outlined, size: 20),
-                  label: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: labelTypography.fontSize,
-                      fontWeight: labelTypography.fontWeight,
+                  if (isVerifying && !kIsWeb)
+                    TextButton(
+                      key: const ValueKey('connection-cancel-verification'),
+                      onPressed: context
+                          .read<ConnectionViewModel>()
+                          .cancelVerification,
+                      child: Text(strings.cancel),
                     ),
-                  ),
-                ),
+                ],
               ),
             ),
           ),

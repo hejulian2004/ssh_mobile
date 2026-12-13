@@ -231,6 +231,22 @@ class SshClientFactory {
     String? peerId,
     String? traceId,
   }) async {
+    final attempt = OperationCancellation.current;
+    if (attempt?.isCancelled == true) throw StateError('SSH opening cancelled');
+    final socket = await _dialSocket(config, timeout, peerId, traceId);
+    // 在握手开始前接管迟到的客户端专用通道，绝不关闭共享连接器。
+    attempt?.onCancel(socket.destroy);
+    if (attempt?.isCancelled == true) throw StateError('SSH opening cancelled');
+    return socket;
+  }
+
+  /// 保留原有出站策略和可靠流路由，取消由外层统一处理。
+  Future<SSHSocket> _dialSocket(
+    ConnectionConfig config,
+    Duration timeout,
+    String? peerId,
+    String? traceId,
+  ) async {
     final connector = nativeStreamConnector;
     if (connector == null) {
       return _openTcpSocket(config, timeout: timeout);

@@ -12,6 +12,36 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
+    'disconnect interrupts pending authentication without starting a shell',
+    () async {
+      final service = _FakeServiceInstance();
+      final gate = Completer<void>();
+      final client = _FakeSshClient(_FakeSshSession())
+        ..authentication = gate.future;
+      startBackgroundSshRuntimeForTesting(
+        service,
+        sessionFactory: (_) async => client,
+      );
+      addTearDown(service.dispose);
+      service.emit('sshConnect', _connectData('pending-auth'));
+      await _waitUntil(() => client.authStarted);
+      service.emit('sshDisconnect', {
+        'sessionId': 'pending-auth',
+        'destroyTmux': false,
+      });
+      await _pump();
+      final closedDuringAuth = client.closeCalls;
+      gate.complete();
+      await _pump();
+      expect(closedDuringAuth, 1);
+      expect(client.closeCalls, 1);
+      expect(_stateFor(service, 'pending-auth'), isNot('connected'));
+      service.emit('stopService', {});
+      await _pump();
+    },
+  );
+
+  test(
     'background runtime routes tmux IO and closes sessions safely',
     () async {
       final service = _FakeServiceInstance();
@@ -443,6 +473,8 @@ final class _FakeSshClient implements SSHClient {
     this.closeError,
   });
 
+  Future<void>? authentication;
+  bool authStarted = false;
   final _FakeSshSession session;
   final int tmuxExitCode;
   final Object? runError;
@@ -455,7 +487,8 @@ final class _FakeSshClient implements SSHClient {
   @override
   dynamic noSuchMethod(Invocation invocation) {
     if (invocation.memberName == #authenticated) {
-      return Future<void>.value();
+      authStarted = true;
+      return authentication ?? Future<void>.value();
     }
     if (invocation.memberName == #shell) {
       return Future<SSHSession>.value(session);

@@ -559,6 +559,24 @@ void main() {
       expect(storageService.getConnection('unknown-server'), isNull);
       expect(find.text('Unknown server'), findsNothing);
 
+      // 取消后即使迟到的连接成功，也不能跳转或关闭当前页面。
+      final pending = sshService.pendingOpen = Completer<String?>();
+      final card = find.byKey(
+        const ValueKey<String>('server-card-warning-server'),
+      );
+      await tester.tap(card);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(
+        find.byKey(const ValueKey('connection-progress-cancel')),
+      );
+      await tester.pumpAndSettle();
+      expect(card, findsOneWidget);
+      pending.complete('late-session');
+      await tester.pumpAndSettle();
+      expect(card, findsOneWidget);
+      sshService.pendingOpen = null;
+
       sshService.openSessionError = StateError('tmux is not installed');
       await tester.tap(
         find.byKey(const ValueKey<String>('server-card-warning-server')),
@@ -896,6 +914,7 @@ class _TestSshService extends SshService {
       );
 
   SshServerOverviewSnapshot _overview = const SshServerOverviewSnapshot.empty();
+  Completer<String?>? pendingOpen;
   Object? openSessionError;
   bool invokeUnknownHostKey = false;
   bool returnNullSession = false;
@@ -917,6 +936,8 @@ class _TestSshService extends SshService {
     String? displayName,
     ssh_core.SshHostKeyConfirmation? onUnknownHostKey,
   }) async {
+    final pending = pendingOpen;
+    if (pending != null) return pending.future;
     final error = openSessionError;
     if (error != null) throw error;
     if (invokeUnknownHostKey && onUnknownHostKey != null) {

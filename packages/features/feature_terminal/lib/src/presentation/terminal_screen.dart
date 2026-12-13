@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:xterm/xterm.dart';
 import 'package:animations/animations.dart';
 
+import 'package:app_core/app_core.dart' as app_core;
 import 'package:app_ui/app_ui.dart';
 
 import '../application/terminal_session_viewmodel.dart';

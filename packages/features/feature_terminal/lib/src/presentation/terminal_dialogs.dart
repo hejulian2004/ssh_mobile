@@ -75,25 +75,21 @@ extension _TerminalDialogs on _TerminalScreenState {
     final config = connections.getConnection(connectionId);
     final connectionName = config?.name ?? _serverName ?? strings.currentServer;
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      useSafeArea: false,
-      builder: (ctx) => ConnectionProgressDialog(
-        title: strings.connectingTo(connectionName),
-        message: strings.openingNewWindow,
+    final attempt = app_core.OperationCancellation();
+    final sessionId = await runConnectionProgress(
+      context,
+      title: strings.connectingTo(connectionName),
+      message: strings.openingNewWindow,
+      attempt: (
+        cancel: attempt.cancel,
+        open: () => attempt.run<String?>(() async {
+          await Future<void>.delayed(Duration.zero);
+          if (!context.mounted || attempt.isCancelled) return null;
+          return connections.openSession(connectionId, displayName: windowName);
+        }),
       ),
     );
-
-    await Future<void>.delayed(Duration.zero);
-    if (!context.mounted) return;
-
-    final sessionId = await connections.openSession(
-      connectionId,
-      displayName: windowName,
-    );
-    if (!context.mounted) return;
-    Navigator.of(context).pop();
+    if (!context.mounted || attempt.isCancelled) return;
 
     if (sessionId == null) {
       ScaffoldMessenger.of(context).showSnackBar(

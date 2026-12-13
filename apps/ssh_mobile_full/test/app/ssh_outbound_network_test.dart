@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:app_core/app_core.dart' show OperationCancellation;
 import 'dart:io';
 
 import 'package:connection_core/connection_core.dart';
@@ -29,6 +31,36 @@ void main() {
     outboundNetworkMode: mode,
     outboundInterfaceName: interfaceName,
   );
+
+  test('cancel interrupts the pending TCP task before the timeout', () async {
+    final service = SshOutboundNetworkService();
+    addTearDown(service.dispose);
+    final started = Completer<void>();
+    final waiting = Completer<Socket>();
+    final attempt = OperationCancellation();
+    final result = await IOOverrides.runZoned(
+      () async {
+        final open = attempt.run(
+          () => service.connectSocket(
+            config(),
+            timeout: const Duration(seconds: 10),
+            globalMode: SshOutboundNetworkMode.system,
+          ),
+        );
+        await started.future;
+        attempt.cancel();
+        return open;
+      },
+      socketStartConnect: (host, port, {sourceAddress, sourcePort = 0}) async {
+        started.complete();
+        return ConnectionTask.fromSocket(waiting.future, () {
+          waiting.completeError(const SocketException('cancelled'));
+        });
+      },
+    );
+    expect(result, isNull);
+    expect(waiting.isCompleted, isTrue);
+  });
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 

@@ -1,6 +1,8 @@
-最新更新时间：2026-10-29
+最新更新时间：2026-12-13
 
 # ssh_core
+
+在可取消的打开流程中，`SshClientFactory` 仅销毁本次拨号的专属 Socket，包括取消后迟到的通道。共享连接器继续由原 Owner 管理。
 
 `ssh_core` 是 SSH Mobile 的 App Scope SSH 基础设施包，提供：
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -91,6 +92,37 @@ class _RoleStyle extends AppSurfaceStyle {
 }
 
 void main() {
+  testWidgets('system back cancels just the connection progress route', (
+    tester,
+  ) async {
+    final gate = Completer<String?>();
+    var cancels = 0;
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: Text('Home'))),
+    );
+    final context = tester.element(find.text('Home'));
+    final result = runConnectionProgress(
+      context,
+      title: 'Open',
+      message: 'Wait',
+      attempt: (
+        open: () => gate.future,
+        cancel: () {
+          cancels++;
+          gate.complete(null);
+        },
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(await result, isNull);
+    expect(cancels, 1);
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Wait'), findsNothing);
+  });
+
   testWidgets(
     'connection progress uses overlay paint and keeps the pop guard',
     (tester) async {

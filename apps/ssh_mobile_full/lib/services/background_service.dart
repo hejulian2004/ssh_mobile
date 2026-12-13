@@ -56,11 +56,19 @@ Future<SSHSocket> _openBackgroundSshSocket({
   required String host,
   required int port,
   String? peerId,
+  void Function(void Function())? bind,
 }) async {
   final connector = sshBackgroundNativeStreamConnector;
   if (connector != null && peerId != null && peerId.trim().isNotEmpty) {
     final stream = await connector.open(peerId: peerId, service: 'ssh');
     return ssh_core.SshNativeSocket(stream: stream);
+  }
+  if (bind != null) {
+    return PendingSshSocket.connect(
+      (host: host, port: port),
+      const Duration(seconds: 15),
+      bind,
+    );
   }
   return SSHSocket.connect(host, port, timeout: const Duration(seconds: 15));
 }
@@ -1008,6 +1016,11 @@ final class _BackgroundSshRuntime {
       host: endpoint.host,
       port: endpoint.port,
       peerId: endpoint.peerId,
+      bind: (abort) => _connectGate.interruptOnCancel(
+        request.identity.sessionId,
+        connectToken,
+        abort,
+      ),
     );
     owner.ownSocket(socket.destroy);
     _ensureConnectCurrent(request.identity.sessionId, connectToken);
@@ -1073,7 +1086,22 @@ final class _BackgroundSshRuntime {
     SshConnectionAttemptOwner owner,
     int connectToken,
   ) async {
-    owner.ownClient(client.close);
+    var closed = false;
+
+    /// Cancel and rollback share one close even if authentication resolves late.
+    void closeClient() {
+      if (closed) return;
+      closed = true;
+      client.close();
+    }
+
+    owner.ownClient(closeClient);
+    _connectGate.interruptOnCancel(
+      request.identity.sessionId,
+      connectToken,
+      closeClient,
+    );
+    _ensureConnectCurrent(request.identity.sessionId, connectToken);
     await client.authenticated.timeout(const Duration(seconds: 15));
     _ensureConnectCurrent(request.identity.sessionId, connectToken);
     if (request.session.tmux.launchMode != 'tmux') return;
@@ -1141,6 +1169,7 @@ final class _BackgroundSshRuntime {
     _ensureConnectCurrent(identity.sessionId, attempt.token);
     sessions[identity.sessionId] = runtime;
     attempt.owner.commit();
+    _connectGate.finish(identity.sessionId, attempt.token);
   }
 
   String? _backgroundTmuxName(_BackgroundTmuxRequest tmux) {
@@ -1410,7 +1439,12 @@ final class _BackgroundSshRuntime {
           details: 'sessionId=$sessionId',
         );
         unawaited(
-          closeSsh(sessionId, const _BackgroundCloseRequest(destroyTmux: true)),
+          closeSsh(
+            sessionId,
+            _BackgroundCloseRequest(
+              destroyTmux: event?['destroyTmux'] != false,
+            ),
+          ),
         );
       }
     });

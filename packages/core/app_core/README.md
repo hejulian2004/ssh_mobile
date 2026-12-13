@@ -1,9 +1,10 @@
-最新更新时间：2026-08-31
+最新更新时间：2026-12-13
 
 # app_core
 
 `app_core` 提供应用级的最小公共合约：
 
+- `OperationCancellation` 由一次异步操作的发起方创建。`run` 在独立 Zone 中传递取消信号，返回空值表示可能已取消，调用方通过 `isCancelled` 判断。底层只为本次操作持有的资源注册 `onCancel`。正常完成后解除清理绑定。
 - 生命周期：`Disposable`、`Activatable`、`DisposableBag`；
 - Module：`AppModule`、`ModuleDescriptor`、`ModuleRegistry`；
 - 日志：`AppLogger`、`ScopedLogger`、`AppLoggerImpl`、`LogRecord`、`LogLevel`、

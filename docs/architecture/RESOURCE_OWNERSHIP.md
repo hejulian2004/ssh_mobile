@@ -1,4 +1,4 @@
-最新更新时间：2026-10-29
+最新更新时间：2026-12-13
 
 # 资源 Owner 审计
 
@@ -8,6 +8,7 @@
 
 | Resource | Owner | Scope | Release |
 | --- | --- | --- | --- |
+| 操作取消信号 | 验证连接的 ViewModel 或新建窗口的调用方 | 一次尝试 | `OperationCancellation` 在完成后解除清理回调。取消时各资源持有方只释放对应的拨号、验证客户端和本次窗口，不销毁共享连接或远端 tmux |
 | AppLogger | `AppRuntime` → `AppLogService` | App | `dispose` last; cancels UI notification timer; does not close the log DB |
 | AppLogDatabase | binder via `AppLogService.setDatabase` (not closed by `AppLogService.dispose`) | App | `detachDatabase` drains writes, then `dispose` closes Drift handle (idempotent) |
 | AppSettings | `AppRuntime` | App | `dispose` cancels listeners and pending work |

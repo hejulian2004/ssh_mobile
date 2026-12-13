@@ -324,27 +324,31 @@ class _ServerListPaneState extends State<ServerListPane> {
     final connectionVm = context.read<ConnectionViewModel>();
     final strings = AppStrings(context.read<AppSettings>().language);
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      useSafeArea: false,
-      builder: (ctx) => ConnectionProgressDialog(
-        title: strings.connectingTo(conn.name),
-        message: strings.establishingConnection,
+    final attempt = app_core.OperationCancellation();
+    final sessionId = await runConnectionProgress(
+      context,
+      title: strings.connectingTo(conn.name),
+      message: strings.establishingConnection,
+      attempt: (
+        cancel: attempt.cancel,
+        open: () => attempt.run<String?>(() async {
+          await waitForConnectionProgressFrame();
+          if (!context.mounted || attempt.isCancelled) return null;
+          return connectionVm.openTerminalSession(
+            conn.id,
+            windowName,
+            onUnknownHostKey: (request) async {
+              if (!context.mounted || attempt.isCancelled) return false;
+              return context.read<ConnectionUiAdapter>().confirmHostKey(
+                context,
+                request,
+              );
+            },
+          );
+        }),
       ),
     );
-
-    await waitForConnectionProgressFrame();
-    if (!context.mounted) return;
-
-    final sessionId = await connectionVm.openTerminalSession(
-      conn.id,
-      windowName,
-      onUnknownHostKey: (request) =>
-          context.read<ConnectionUiAdapter>().confirmHostKey(context, request),
-    );
-    if (!context.mounted) return;
-    Navigator.of(context).pop();
+    if (!context.mounted || attempt.isCancelled) return;
 
     if (sessionId != null) {
       Navigator.pushNamed(

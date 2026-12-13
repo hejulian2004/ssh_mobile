@@ -77,7 +77,18 @@ void main() {
       await tester.tap(save);
       await tester.pump();
       expect(find.text('Verifying SSH…'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('connection-cancel-verification')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AddEditScreen), findsOneWidget);
+      expect(find.text('Verifying SSH…'), findsNothing);
       pending.complete();
+      await tester.pumpAndSettle();
+      expect(credentials.plainWrites, 0);
+      expect(find.byType(AddEditScreen), findsOneWidget);
+      verification.beforeVerify = null;
+      await tester.tap(save);
       await tester.pumpAndSettle();
 
       expect(find.text('SSH verified and connection saved.'), findsOneWidget);

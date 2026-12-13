@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'package:app_core/app_core.dart' as app_core;
 import 'package:app_ui/app_ui.dart';
 
 import '../application/terminal_windows_viewmodel.dart';

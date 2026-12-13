@@ -1,5 +1,6 @@
 // ignore_for_file: prefer_initializing_formals
 
+import 'package:app_core/app_core.dart' show OperationCancellation;
 import 'package:feature_connection/feature_connection.dart';
 import 'package:connection_core/connection_core.dart' as connection_core;
 import 'package:dartssh2/dartssh2.dart';
@@ -130,6 +131,27 @@ final class AppConnectionVerificationAdapter
   final ssh_core.SshClientFactory _factory;
   final AppConnectionVerificationConnector? _connector;
 
+  /// 中断 ping 时立即关闭验证专用客户端，迟到的完成通知不重复关闭。
+  Future<void> _pingAndClose(AppConnectionVerificationClient client) async {
+    final attempt = OperationCancellation.current;
+    var closed = false;
+
+    /// 取消与正常清理只交付一次关闭。
+    void close() {
+      if (closed) return;
+      closed = true;
+      client.close();
+    }
+
+    attempt?.onCancel(close);
+    if (closed) return;
+    try {
+      await client.ping().timeout(const Duration(seconds: 8));
+    } finally {
+      close();
+    }
+  }
+
   @override
   Future<ConnectionVerificationResult> verify(
     connection_core.ConnectionConfig config, {
@@ -165,11 +187,7 @@ final class AppConnectionVerificationAdapter
         );
         client = _DartConnectionVerificationClient(sshClient);
       }
-      try {
-        await client.ping().timeout(const Duration(seconds: 8));
-      } finally {
-        client.close();
-      }
+      await _pingAndClose(client);
     } on SSHAuthFailError catch (_, stackTrace) {
       Error.throwWithStackTrace(
         const ConnectionAuthenticationRejected(),

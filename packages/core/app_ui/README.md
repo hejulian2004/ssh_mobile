@@ -4,6 +4,8 @@
 
 `app_ui` 是 SSH Mobile 的共享 UI 基础包，负责跨 Feature 复用的 Design System 令牌（Typography、Spacing、Status Colors、Radius）、响应式布局计算和无业务依赖的通用 Developer Tool 工作区 Widget（Surface、Toolbar、Dialog、BottomSheet、EmptyState、Loading）。
 
+`runConnectionProgress` 为新建窗口持有独立进度路由。调用方提供可取消的 `open` 与 `cancel`，取消按钮和系统返回共用同一回调。仅移除自己的进度框，保留当前页面。
+
 ## 边界
 
 - 只依赖 Flutter 与 UI 组件库，不依赖任何 Feature、数据库、SSH、网络或应用服务。

@@ -2,6 +2,10 @@
 
 # ssh_mobile_full
 
+## 服务器与设置
+
+服务器配置中的 SSH 验证与新建终端窗口均可主动取消。取消不保存候选配置，不进入新窗口。后台服务按本次会话 ID 取消连接，保留其他会话。
+
 ## 云端 Agent（集成测试）
 
 完整客户端构建时传入 `--dart-define=AGENT_GATEWAY_URL=https://agent.example.com`，

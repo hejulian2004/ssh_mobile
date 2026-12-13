@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:app_core/app_core.dart' show OperationCancellation;
 import 'package:connection_core/connection_core.dart';
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:ssh_core/ssh_core.dart';
+
+import '../services/ssh/ssh_connection_attempt.dart';
 
 /// 本机可用的物理网卡信息。
 final class OutboundNetworkInterface {
@@ -173,6 +176,9 @@ final class SshOutboundNetworkService {
       globalInterfaceName: globalInterfaceName,
     );
     if (policy.mode == SshOutboundNetworkMode.system || !isDesktopSupported) {
+      if (OperationCancellation.current != null) {
+        return _dialTcp(config, timeout);
+      }
       return SSHSocket.connect(config.host, config.port, timeout: timeout);
     }
     if (isMacOS) {
@@ -243,13 +249,32 @@ final class SshOutboundNetworkService {
       (addr) => addr.type == InternetAddressType.IPv4,
       orElse: () => chosen!.addresses.first,
     );
+    if (OperationCancellation.current != null) {
+      return _dialTcp(config, timeout, sourceAddress);
+    }
     final socket = await Socket.connect(
       config.host,
       config.port,
       sourceAddress: sourceAddress,
       timeout: timeout,
     );
-    return _DartTcpSshSocket(socket);
+    return PendingSshSocket(socket);
+  }
+
+  /// 连接建立前由任务取消 TCP 拨号，建立后由 SSH 工厂接管套接字。
+  Future<SSHSocket> _dialTcp(
+    ConnectionConfig config,
+    Duration timeout, [
+    InternetAddress? sourceAddress,
+  ]) async {
+    final attempt = OperationCancellation.current;
+    if (attempt?.isCancelled == true) throw const SocketException('Cancelled');
+    return PendingSshSocket.connect(
+      (host: config.host, port: config.port),
+      timeout,
+      attempt!.onCancel,
+      sourceAddress: sourceAddress,
+    );
   }
 
   Future<List<OutboundNetworkInterface>> _listDartPhysicalInterfaces() async {
@@ -388,28 +413,4 @@ final class _MacosDirectSshStream implements SshNativeStream {
     }
     if (!_done.isCompleted) _done.completeError(error);
   }
-}
-
-final class _DartTcpSshSocket implements SSHSocket {
-  _DartTcpSshSocket(this._socket);
-
-  final Socket _socket;
-
-  @override
-  Stream<Uint8List> get stream => _socket;
-
-  @override
-  StreamSink<List<int>> get sink => _socket;
-
-  @override
-  Future<void> get done => _socket.done;
-
-  @override
-  Future<void> flush() => _socket.flush();
-
-  @override
-  Future<void> close() => _socket.close();
-
-  @override
-  void destroy() => _socket.destroy();
 }

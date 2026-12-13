@@ -2,16 +2,22 @@ part of '../ssh_service.dart';
 
 /// Owns terminal input/output and one-shot command execution for sessions.
 extension _SshServiceCommands on SshService {
-  Future<void> _disconnectSession(String sessionId) async {
+  Future<void> _disconnectSession(
+    String sessionId, {
+    bool destroyTmux = true,
+  }) async {
     AppLogService.instance.info(
       'Disconnecting session',
       details: 'sessionId=$sessionId',
     );
     _closingSessionIds.add(sessionId);
     if (_usesBackgroundForSession(sessionId)) {
-      _backgroundService.invoke('sshDisconnect', {'sessionId': sessionId});
+      _backgroundService.invoke('sshDisconnect', {
+        'sessionId': sessionId,
+        if (!destroyTmux) 'destroyTmux': false,
+      });
     } else {
-      await _closeLocalSession(sessionId, destroyTmux: true);
+      await _closeLocalSession(sessionId, destroyTmux: destroyTmux);
     }
     final session = _sessions.remove(sessionId);
     if (session != null) {
