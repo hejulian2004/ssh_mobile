@@ -1404,6 +1404,25 @@ jobs:
         run: flutter pub get
       - name: Install Full App dependencies
         run: flutter pub get
+      - name: Resolve Flutter Gradle Kotlin dependencies from Maven Central
+        run: |
+          # Flutter is an included build with its own plugin repositories.
+          # Scope the override to that build and the Kotlin artifacts only.
+          init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$init_dir"
+          cat > "$init_dir/flutter-kotlin.gradle" <<'GRADLE'
+          beforeSettings { settings ->
+              def tools = new File(System.getenv('FLUTTER_ROOT'), 'packages/flutter_tools/gradle')
+              if (settings.settingsDir.canonicalFile == tools.canonicalFile) {
+                  settings.pluginManagement.repositories {
+                      mavenCentral {
+                          content { includeGroup 'org.jetbrains.kotlin' }
+                      }
+                      gradlePluginPortal()
+                  }
+              }
+          }
+          GRADLE
       - name: Test realtime_media_android JVM unit tests
         working-directory: apps/ssh_mobile_full/android
         run: |

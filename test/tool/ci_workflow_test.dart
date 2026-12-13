@@ -338,6 +338,16 @@ void main() {
   }
 
   final androidBuild = _jobSection(workflow, 'android-build');
+  final central = androidBuild.indexOf('mavenCentral {');
+  _expect(
+    androidBuild.contains('beforeSettings') &&
+        androidBuild.contains('packages/flutter_tools/gradle') &&
+        central >= 0 &&
+        androidBuild.contains("includeGroup 'org.jetbrains.kotlin'") &&
+        central < androidBuild.indexOf('gradlePluginPortal()') &&
+        central < androidBuild.indexOf('./gradlew :realtime_media_android'),
+    'Flutter 插件构建必须先从 Maven Central 解析 Kotlin，再回退到插件门户',
+  );
   _expect(
     !workflow.contains('terminal-smoke-build:') &&
         !workflow.contains('working-directory: apps/ssh_mobile_terminal'),
