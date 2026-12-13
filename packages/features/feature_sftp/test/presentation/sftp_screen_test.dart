@@ -1,3 +1,4 @@
+import 'dart:ui' show SemanticsAction;
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:drift/native.dart';
@@ -13,6 +14,120 @@ import '../fakes/sftp_test_fakes.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  for (final spec in [
+    ('landscape', 800.0, 390.0, 200.0),
+    ('transfer landscape', 800.0, 390.0, 200.0),
+    ('error landscape', 800.0, 390.0, 200.0),
+    ('transfer', 320.0, 568.0, 260.0),
+    ('error', 320.0, 568.0, 260.0),
+    ('portrait', 390.0, 800.0, 340.0),
+  ]) {
+    testWidgets('search keeps results reachable above keyboard in ${spec.$1}', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.view.resetViewInsets();
+      });
+      tester.view.physicalSize = Size(spec.$2, spec.$3);
+      tester.view.devicePixelRatio = 1;
+      final fixture = await _SftpScreenFixture.create();
+      addTearDown(fixture.dispose);
+      if (spec.$1.startsWith('transfer')) {
+        fixture.backend.activeTransfer = const SftpTransferState(
+          id: 'a',
+          name: 'notes.md',
+          totalBytes: 100,
+          bytesTransferred: 25,
+          isUpload: true,
+        );
+      } else if (spec.$1 != 'landscape') {
+        fixture.backend.state = SftpConnectionState.error;
+        fixture.backend.errorMessage =
+            'Could not open this directory. Check the path and try again.';
+      }
+      await tester.pumpWidget(fixture.host());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sftp-search')));
+      await tester.pumpAndSettle();
+      final input = find.byKey(const ValueKey('sftp-query'));
+      await tester.enterText(input, 'notes');
+      tester.view.viewInsets = FakeViewPadding(bottom: spec.$4);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(input.hitTestable(), findsOneWidget);
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+      if (spec.$1 != 'landscape') {
+        final action = spec.$1.startsWith('transfer')
+            ? 'sftp-cancel-transfer'
+            : 'sftp-directory-retry';
+        expect(find.byKey(ValueKey(action)).hitTestable(), findsOneWidget);
+      }
+      expect(find.text('notes.md').hitTestable(), findsOneWidget);
+      expect(find.text('logs'), findsNothing);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(input).controller!.text, 'notes');
+      await tester.tap(find.byKey(const ValueKey('sftp-search')));
+      await tester.pumpAndSettle();
+      expect(find.text('logs'), findsOneWidget);
+    });
+  }
+
+  for (final transfer in [true, false]) {
+    testWidgets(
+      'screen readers can ${transfer ? "cancel a transfer" : "retry a directory"}',
+      (tester) async {
+        final fixture = await _SftpScreenFixture.create();
+        addTearDown(fixture.dispose);
+        if (transfer) {
+          fixture.backend.activeTransfer = const SftpTransferState(
+            id: 'a',
+            name: 'notes.md',
+            totalBytes: 100,
+            bytesTransferred: 25,
+            isUpload: true,
+          );
+        } else {
+          fixture.backend.state = SftpConnectionState.error;
+          fixture.backend.errorMessage = 'Unable to open folder';
+        }
+        await tester.pumpWidget(fixture.host());
+        await tester.pumpAndSettle();
+        final action = tester.getSemantics(
+          find.byKey(
+            ValueKey(
+              transfer ? 'sftp-cancel-transfer' : 'sftp-directory-retry',
+            ),
+          ),
+        );
+        expect(
+          action.getSemanticsData().hasAction(SemanticsAction.tap),
+          isTrue,
+        );
+        expect(
+          transfer ? action.tooltip : action.label,
+          transfer ? 'Cancel' : 'Retry',
+        );
+        final banner = tester.getSemantics(
+          find.byKey(
+            ValueKey(
+              transfer ? 'sftp-transfer-banner' : 'sftp-directory-error',
+            ),
+          ),
+        );
+        expect(
+          banner.label,
+          contains(transfer ? 'notes.md' : 'Unable to open folder'),
+        );
+        if (transfer) expect(banner.value, contains('25%'));
+      },
+    );
+  }
+
   testWidgets('renders the connected directory through Feature ports', (
     tester,
   ) async {
@@ -26,8 +141,61 @@ void main() {
     expect(find.text('/srv'), findsOneWidget);
     expect(find.text('notes.md'), findsOneWidget);
     expect(find.text('logs'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('sftp-search')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('sftp-query')), 'NOTES');
+    await tester.pumpAndSettle();
+    expect(find.text('logs'), findsNothing);
+    expect(find.text('notes.md'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('sftp-query')),
+      'no-match',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sftp-no-match')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('sftp-search')));
+    await tester.pumpAndSettle();
+    expect(find.text('logs'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'sort and filters do not mutate remote order and reset on navigation',
+    (tester) async {
+      tester.view.physicalSize = const Size(1300, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final fixture = await _SftpScreenFixture.create();
+      addTearDown(fixture.dispose);
+      fixture.backend.currentPath = '/srv/nested';
+      await tester.pumpWidget(fixture.host());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sftp-search')));
+      await tester.pumpAndSettle();
+
+      /// 从当前弹出菜单选择操作并等待界面稳定。
+      Future<void> choose(String text) async {
+        await tester.tap(find.byKey(const ValueKey('sftp-filter')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(text));
+        await tester.pumpAndSettle();
+      }
+
+      await choose('Largest first');
+      expect(
+        tester.getTopLeft(find.text('notes.md')).dy,
+        lessThan(tester.getTopLeft(find.text('logs')).dy),
+      );
+      expect(fixture.backend.entries.first.name, 'logs');
+      await choose('Folders only');
+      expect(find.text('notes.md'), findsNothing);
+      await tester.tap(find.text('srv'));
+      await tester.pumpAndSettle();
+      expect(fixture.backend.currentPath, '/srv');
+      expect(find.byKey(const ValueKey('sftp-query')), findsNothing);
+    },
+  );
 
   testWidgets('opens previews and editors from a route-scoped directory', (
     tester,

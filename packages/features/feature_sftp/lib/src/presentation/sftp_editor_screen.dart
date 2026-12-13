@@ -377,7 +377,7 @@ class _SftpEditorScreenState extends State<SftpEditorScreen> {
   ) async {
     return await showDialog<bool>(
           context: context,
-          builder: (dialogContext) => AlertDialog(
+          builder: (dialogContext) => AppDialog.alert(
             title: Text(strings.discardChangesTitle),
             content: Text(strings.discardChangesContent),
             actions: [
