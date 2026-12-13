@@ -12,26 +12,29 @@ class LiquidGlassSurfaceStyle extends AppSurfaceStyle {
   const LiquidGlassSurfaceStyle({this.baseTheme});
   final ThemeData? baseTheme;
 
+  /// 允许滚动内容在顶栏下形成实时背景。
   @override
   bool get scrollUnderBars => true;
 
+  /// 按路由身份判断是否已有底板，嵌套导航独立计算。
   @override
   bool hasPageSurface(BuildContext context) {
     final parent = context.dependOnInheritedWidgetOfExactType<_PageLayer>();
     return parent != null && identical(parent.route, ModalRoute.of(context));
   }
 
+  /// Propagate scaffold ownership through the route without another fill.
   @override
   Widget scaffoldBody(BuildContext context, Widget body) =>
       _PageLayer(route: ModalRoute.of(context), child: body);
 
+  /// 按内容角色选择静态底色或动态采样，列表项不创建滤镜。
   @override
   Widget? surface(
     BuildContext context,
     AppSurfaceRole role, {
     required Widget child,
-    double radius = 0,
-    bool bottomAnchored = false,
+    AppSurfaceGeometry geometry = const AppSurfaceGeometry(),
   }) {
     final spec = LiquidGlassTheme.maybeOf(context);
     if (spec == null) return null;
@@ -57,18 +60,27 @@ class LiquidGlassSurfaceStyle extends AppSurfaceStyle {
       AppSurfaceRole.composer => spec.barRadius,
       _ => spec.panelRadius,
     };
+    final radius = geometry.radius ?? 0;
     final panel = LiquidGlassPanel(
-      radius: bar ? 0 : (radius < floor ? floor : radius),
-      blur: !section,
-      elevated: projected,
-      independent: projected,
-      symmetricSpecular: role == AppSurfaceRole.floating,
-      bottomAnchored: bottomAnchored,
-      tintOverride: section
-          ? spec.cardTint
-          : bar
-          ? spec.chromeTint
-          : spec.sheetTint,
+      geometry: AppSurfaceGeometry(
+        padding: geometry.padding,
+        bottomAnchored: geometry.bottomAnchored,
+        radius: bar ? 0 : (radius < floor ? floor : radius),
+      ),
+      finish: GlassFinish(
+        sampling: section
+            ? GlassSampling.none
+            : projected
+            ? GlassSampling.independent
+            : GlassSampling.shared,
+        elevated: projected,
+        symmetricSpecular: role == AppSurfaceRole.floating,
+        tintOverride: section
+            ? spec.cardTint
+            : bar
+            ? spec.chromeTint
+            : spec.sheetTint,
+      ),
       child: child,
     );
     if (!bar) return panel;
@@ -86,6 +98,8 @@ class LiquidGlassSurfaceStyle extends AppSurfaceStyle {
 class _PageLayer extends InheritedWidget {
   const _PageLayer({required this.route, required super.child});
   final ModalRoute<dynamic>? route;
+
+  /// 跨路由复用组件时重新判断底板归属。
   @override
   bool updateShouldNotify(_PageLayer oldWidget) =>
       !identical(route, oldWidget.route);

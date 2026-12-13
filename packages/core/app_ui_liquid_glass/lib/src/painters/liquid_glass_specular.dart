@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../liquid_glass_spec.dart';
 
+/// Flat cards use a stroke while floating panels catch light.
+enum GlassHighlight { outline, balanced, directional }
+
 /// 玻璃板的镜面层：上缘高光、内侧底部投影与发丝描边。
 ///
 /// 绘制顺序由外到内：先裁剪绘制内部光泽与内投影，再描边，避免高光被内投影吃掉。
@@ -11,8 +14,7 @@ class LiquidGlassSpecularPainter extends CustomPainter {
     required this.spec,
     required this.borderRadius,
     this.topAnchored = false,
-    this.symmetric = false,
-    this.outlineOnly = false,
+    this.highlight = GlassHighlight.directional,
   });
 
   final LiquidGlassSpec spec;
@@ -26,8 +28,10 @@ class LiquidGlassSpecularPainter extends CustomPainter {
   ///
   /// 承载文字的胶囊（底栏选中胶囊）用它：上亮下暗会把视觉重心压到下沿，斜向描边
   /// 会把重心拉到左上，几何居中的胶囊照样看着偏位。
-  final bool symmetric;
-  final bool outlineOnly;
+  final GlassHighlight highlight;
+
+  /// Center the lighting on selection pills.
+  bool get symmetric => highlight == GlassHighlight.balanced;
 
   /// Match the panel clip, including the square lower corners of a sheet.
   Path _outline(Rect rect) {
@@ -42,7 +46,7 @@ class LiquidGlassSpecularPainter extends CustomPainter {
     final rect = Offset.zero & size;
     final outline = _outline(rect);
 
-    if (outlineOnly) {
+    if (highlight == GlassHighlight.outline) {
       canvas.drawPath(
         _outline(rect.deflate(0.5)),
         Paint()
@@ -113,9 +117,8 @@ class LiquidGlassSpecularPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(LiquidGlassSpecularPainter oldDelegate) =>
-      oldDelegate.outlineOnly != outlineOnly ||
+      oldDelegate.highlight != highlight ||
       oldDelegate.spec != spec ||
       oldDelegate.borderRadius != borderRadius ||
-      oldDelegate.topAnchored != topAnchored ||
-      oldDelegate.symmetric != symmetric;
+      oldDelegate.topAnchored != topAnchored;
 }

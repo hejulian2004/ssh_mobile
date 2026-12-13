@@ -1,5 +1,17 @@
 part of 'app_theme.dart';
 
+/// Corner constraints shared by cards, panels and bottom sheets.
+class AppSurfaceGeometry {
+  const AppSurfaceGeometry({
+    this.radius,
+    this.padding,
+    this.bottomAnchored = false,
+  });
+  final double? radius;
+  final EdgeInsetsGeometry? padding;
+  final bool bottomAnchored;
+}
+
 /// Shared surface responsibilities. The skin decides how each is painted.
 enum AppSurfaceRole {
   page,
@@ -30,6 +42,7 @@ enum AppSurfaceRole {
 abstract class AppSurfaceStyle {
   const AppSurfaceStyle();
 
+  /// 允许有半透明顶栏的皮肤将列表视口延伸到栏下。
   bool get scrollUnderBars => false;
 
   /// Whether an ancestor in the same route already owns the workspace paint.
@@ -43,8 +56,7 @@ abstract class AppSurfaceStyle {
     BuildContext context,
     AppSurfaceRole role, {
     required Widget child,
-    double radius = 0,
-    bool bottomAnchored = false,
+    AppSurfaceGeometry geometry = const AppSurfaceGeometry(),
   }) => null;
 
   /// 页面底板：替代 `AppPageSurface` 的 `Material(canvas)`。
@@ -58,7 +70,12 @@ abstract class AppSurfaceStyle {
     BuildContext context, {
     required double radius,
     required Widget child,
-  }) => surface(context, AppSurfaceRole.section, child: child, radius: radius);
+  }) => surface(
+    context,
+    AppSurfaceRole.section,
+    child: child,
+    geometry: AppSurfaceGeometry(radius: radius),
+  );
 
   /// 栏底板：替代 `AppToolbar` 的底框。实现方负责 [height] 与 [padding]。
   Widget? barSurface(
@@ -88,8 +105,10 @@ abstract class AppSurfaceStyle {
     context,
     AppSurfaceRole.overlay,
     child: child,
-    radius: radius,
-    bottomAnchored: bottomAnchored,
+    geometry: AppSurfaceGeometry(
+      radius: radius,
+      bottomAnchored: bottomAnchored,
+    ),
   );
 
   /// 顶栏背景：作为 `AppPageAppBar` 的 `flexibleSpace`，提供滚动穿透模糊与发丝高光。
@@ -104,21 +123,36 @@ abstract class AppSurfaceStyle {
     BuildContext context, {
     required double radius,
     required Widget child,
-  }) => surface(context, AppSurfaceRole.floating, child: child, radius: radius);
+  }) => surface(
+    context,
+    AppSurfaceRole.floating,
+    child: child,
+    geometry: AppSurfaceGeometry(radius: radius),
+  );
 
   /// 底部浮岛输入栏底板：替代 `AppComposerContainer` 的容器绘制。
   Widget? composerSurface(
     BuildContext context, {
     required double radius,
     required Widget child,
-  }) => surface(context, AppSurfaceRole.composer, child: child, radius: radius);
+  }) => surface(
+    context,
+    AppSurfaceRole.composer,
+    child: child,
+    geometry: AppSurfaceGeometry(radius: radius),
+  );
 
   /// 侧边抽屉底板：替代 `AppDrawerContainer` 的容器绘制。
   Widget? drawerSurface(
     BuildContext context, {
     required double radius,
     required Widget child,
-  }) => surface(context, AppSurfaceRole.drawer, child: child, radius: radius);
+  }) => surface(
+    context,
+    AppSurfaceRole.drawer,
+    child: child,
+    geometry: AppSurfaceGeometry(radius: radius),
+  );
 }
 
 /// 把 [AppSurfaceStyle] 挂到 [ThemeData.extensions] 上，使其自动传播到路由、

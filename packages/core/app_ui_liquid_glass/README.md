@@ -25,6 +25,8 @@
 非重叠的普通模糊可以共享采样。浮层和带位移的滤镜独立采样，避免叠在导航上时共用背景。
 高对比度和关闭皮肤的原生内容区域恢复基础 Material 主题。减少动态效果时选中胶囊直接切换。
 
+使用 `AppSurfaceGeometry` 指定圆角和贴底方式，使用 `GlassFinish` 指定采样、着色和受光方式。原有页面与浮层接缝继续接受半径参数。
+
 ## 公共 API
 
 | API | 说明 |
@@ -46,7 +48,7 @@
 颜色**提纯**（浅色再向下压一点亮度）—— 通透感来自弯折 + 提纯两者，只做前者会
 退化成「糊一层」。带宽与位移按面板自身短边取值（`LayoutBuilder`），小到底栏、
 大到 Dialog 都是同一套相对比例。`LiquidGlassIntensity.refraction` 控制强度，
-`LiquidGlassPanel(refraction: false)` 可逐个面板关闭。
+`LiquidGlassPanel(finish: GlassFinish(sampling: GlassSampling.blurOnly), child: child)` 可逐个面板关闭。
 
 只有 Impeller 后端支持；`ImageFilter.isShaderFilterSupported` 为 false、shader
 尚未编译好或加载失败时，一律自动回落为纯高斯模糊，因此 Skia 后端、Web 与

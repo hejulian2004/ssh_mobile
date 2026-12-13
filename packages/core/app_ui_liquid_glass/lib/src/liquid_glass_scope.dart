@@ -25,6 +25,7 @@ class LiquidGlassScope extends StatelessWidget {
     return scope?.enabled ?? fallback;
   }
 
+  /// 局部停用或高对比度时恢复不透明的基础主题。
   @override
   Widget build(BuildContext context) {
     final active = enabled && !MediaQuery.highContrastOf(context);
@@ -50,6 +51,8 @@ class LiquidGlassScope extends StatelessWidget {
 class _Activation extends InheritedWidget {
   const _Activation({required this.enabled, required super.child});
   final bool enabled;
+
+  /// 仅在实际启用状态切换时刷新依赖组件。
   @override
   bool updateShouldNotify(_Activation oldWidget) =>
       oldWidget.enabled != enabled;

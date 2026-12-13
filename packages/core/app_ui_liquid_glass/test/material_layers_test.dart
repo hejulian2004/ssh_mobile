@@ -1,3 +1,4 @@
+// Verifies material layering, contrast, and scroll geometry across themes.
 import 'dart:ui' as ui;
 
 import 'package:app_ui/app_ui.dart';
@@ -5,11 +6,13 @@ import 'package:app_ui_liquid_glass/app_ui_liquid_glass.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Applies the skin to a stable palette shared by the widget fixtures.
 ThemeData glassTheme() => LiquidGlassTheme.light(
   base: AppTheme.lightThemeFor(),
   palette: AppColorPalette.indigo,
 );
 
+/// Registers surface and accessibility regression cases.
 void main() {
   test('card outline follows the continuous panel edge', () async {
     final spec = glassTheme().extension<LiquidGlassSpecExtension>()!.spec;
@@ -19,7 +22,7 @@ void main() {
     LiquidGlassSpecularPainter(
       spec: spec,
       borderRadius: BorderRadius.circular(radius),
-      outlineOnly: true,
+      highlight: GlassHighlight.outline,
     ).paint(Canvas(actualRecorder), size);
     final expectedRecorder = ui.PictureRecorder();
     Canvas(expectedRecorder).drawPath(
@@ -41,6 +44,50 @@ void main() {
     );
     actual.dispose();
     expected.dispose();
+  });
+  testWidgets('a pinned sheet keeps layout and independent sampling', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: glassTheme(),
+        home: Builder(
+          builder: (context) => appSurfaceStyleOf(context)!.overlaySurface(
+            context,
+            radius: 24,
+            bottomAnchored: true,
+            child: const Text('sheet'),
+          )!,
+        ),
+      ),
+    );
+    final panel = tester.widget<LiquidGlassPanel>(
+      find.byType(LiquidGlassPanel),
+    );
+    expect(panel.geometry.radius, 24);
+    expect(panel.geometry.bottomAnchored, isTrue);
+    expect(panel.finish.sampling, GlassSampling.independent);
+  });
+  // The skin can clamp the radius without losing caller-provided insets.
+  testWidgets('overlay geometry preserves panel padding', (tester) async {
+    const insets = EdgeInsets.all(11);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: glassTheme(),
+        home: Builder(
+          builder: (context) => appSurfaceStyleOf(context)!.surface(
+            context,
+            AppSurfaceRole.overlay,
+            geometry: const AppSurfaceGeometry(padding: insets),
+            child: const Text('inset'),
+          )!,
+        ),
+      ),
+    );
+    expect(
+      tester.widget<LiquidGlassPanel>(find.byType(LiquidGlassPanel)).padding,
+      insets,
+    );
   });
   scrollTests();
   test(
@@ -223,6 +270,7 @@ void main() {
   });
 }
 
+/// Checks the first row before and after a drag under the app bar.
 void scrollTests() {
   testWidgets('scrollable chrome protects first row and permits underlap', (
     tester,

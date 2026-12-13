@@ -78,13 +78,14 @@ Widget _app(Widget child, {AppSurfaceStyle? style}) => MaterialApp(
 
 class _RoleStyle extends AppSurfaceStyle {
   final roles = <AppSurfaceRole>[];
+
+  /// 记录共享组件请求的材质角色，保持子节点尺寸不变。
   @override
   Widget? surface(
     BuildContext context,
     AppSurfaceRole role, {
     required Widget child,
-    double radius = 0,
-    bool bottomAnchored = false,
+    AppSurfaceGeometry geometry = const AppSurfaceGeometry(),
   }) {
     roles.add(role);
     return child;

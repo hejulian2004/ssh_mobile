@@ -74,6 +74,8 @@ abstract final class LiquidGlassTheme {
       oledDark: oledDark,
       intensity: intensity,
     );
+
+    /// 从同一前景色生成不透明的层级底色。
     Color tone(double amount) => Color.alphaBlend(
       base.colorScheme.onSurface.withValues(alpha: amount),
       base.colorScheme.surface,

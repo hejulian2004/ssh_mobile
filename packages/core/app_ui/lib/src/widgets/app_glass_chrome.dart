@@ -311,6 +311,7 @@ class AppScrollScaffold extends StatelessWidget {
   final Widget Function(BuildContext context, double topInset) bodyBuilder;
   final Widget? bottomNavigationBar;
 
+  /// 把栏高折算到列表内容边距，避免遮挡第一项。
   @override
   Widget build(BuildContext context) {
     final style = appSurfaceStyleOf(context);
@@ -346,6 +347,7 @@ class AppWorkspaceScaffold extends StatelessWidget {
   const AppWorkspaceScaffold({super.key, required this.body});
   final AppPageSurface body;
 
+  /// 同一路由的嵌入工作区复用外层底色。
   @override
   Widget build(BuildContext context) {
     final style = appSurfaceStyleOf(context);

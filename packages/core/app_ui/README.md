@@ -4,6 +4,10 @@
 
 `app_ui` 是 SSH Mobile 的共享 UI 基础包，负责跨 Feature 复用的 Design System 令牌（Typography、Spacing、Status Colors、Radius）、响应式布局计算和无业务依赖的通用 Developer Tool 工作区 Widget（Surface、Toolbar、Dialog、BottomSheet、EmptyState、Loading）。
 
+## 界面接入
+
+使用 `AppTextSize` 选择字号，通过 `AppDialog.alert` 构建提示内容，由 `AppDialog.present<T>` 展示并返回用户选择。表面角色决定材质，`AppSurfaceGeometry` 表达圆角、底部贴边和面板内边距。
+
 `runConnectionProgress` 为新建窗口持有独立进度路由。调用方提供可取消的 `open` 与 `cancel`，取消按钮和系统返回共用同一回调。仅移除自己的进度框，保留当前页面。
 
 ## 边界
