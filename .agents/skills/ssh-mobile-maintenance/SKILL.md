@@ -3,7 +3,7 @@ name: ssh-mobile-maintenance
 description: Maintain and debug SSH Mobile (Flutter/Dart, Rust SDK, Relay/Admin, React, tests, docs, and Agent guidance).
 ---
 
-> Last updated: 2026-12-10
+> Last updated: 2026-12-13
 
 # SSH Mobile Maintenance
 
@@ -73,6 +73,24 @@ Tests/fixtures use `test/` or `tests/` (Go `_test.go`, Rust `#[cfg(test)]` or
 fixtures without real credentials, networks, or user machines; preserve
 cancellation, timeout, ordering, backpressure, bounded allocation, and
 fail-closed paths.
+
+### Required code comments
+
+- Start every new hand-written code file, including tests and scripts, with a
+  short comment explaining its responsibility. Preserve required headers,
+  shebangs, and directives.
+- Document every new function and method, including private and local helpers,
+  using the language's documentation conventions. Explain its purpose and any
+  non-obvious inputs, return values, side effects, failure modes, or invariants.
+  For inline callbacks, place the comment at the callback or its call site.
+- Explain why tricky branches or ordering constraints matter. Avoid restating
+  syntax. Review the diff for missing or stale comments before finishing.
+
+Run `dart run tool/check_dart_changes.dart HEAD` for working-tree Dart edits.
+Pass the PR base SHA instead of HEAD for committed changes. The PR check covers
+file headers, named function comments and production parameter counts. Supply
+a fresh dart_code_metrics JSON report as the second argument to check measured
+complexity and nesting. Review inline callbacks and comment quality manually.
 
 ## Documentation and validation
 
