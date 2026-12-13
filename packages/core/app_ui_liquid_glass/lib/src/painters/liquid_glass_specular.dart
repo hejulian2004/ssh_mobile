@@ -1,3 +1,4 @@
+import 'package:app_ui/app_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../liquid_glass_spec.dart';
@@ -28,16 +29,22 @@ class LiquidGlassSpecularPainter extends CustomPainter {
   final bool symmetric;
   final bool outlineOnly;
 
-  RRect _rrect(Size size) => borderRadius.toRRect(Offset.zero & size);
+  /// Match the panel clip, including the square lower corners of a sheet.
+  Path _outline(Rect rect) {
+    if (topAnchored) return Path()..addRRect(borderRadius.toRRect(rect));
+    return AppContinuousBorder(
+      radius: borderRadius.topLeft.x,
+    ).getOuterPath(rect);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final rrect = _rrect(size);
+    final outline = _outline(rect);
 
     if (outlineOnly) {
-      canvas.drawRRect(
-        rrect.deflate(0.5),
+      canvas.drawPath(
+        _outline(rect.deflate(0.5)),
         Paint()
           ..color = spec.hairline
           ..style = PaintingStyle.stroke
@@ -46,7 +53,7 @@ class LiquidGlassSpecularPainter extends CustomPainter {
       return;
     }
     canvas.save();
-    canvas.clipRRect(rrect);
+    canvas.clipPath(outline);
 
     // 顶部光泽：自上而下衰减，营造受光面。
     final gloss = Paint()
@@ -101,7 +108,7 @@ class LiquidGlassSpecularPainter extends CustomPainter {
         ],
         stops: const <double>[0, 0.55, 1],
       ).createShader(rect);
-    canvas.drawRRect(rrect.deflate(0.5), rim);
+    canvas.drawPath(_outline(rect.deflate(0.5)), rim);
   }
 
   @override

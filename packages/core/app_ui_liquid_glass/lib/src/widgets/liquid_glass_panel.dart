@@ -99,9 +99,11 @@ class LiquidGlassPanel extends StatelessWidget {
 
     if (elevated && spec.shadowColor.a > 0) {
       surface = Container(
-        decoration: BoxDecoration(
-          borderRadius: borderRadius,
-          boxShadow: <BoxShadow>[
+        decoration: ShapeDecoration(
+          shape: bottomAnchored
+              ? RoundedRectangleBorder(borderRadius: borderRadius)
+              : AppContinuousBorder(radius: radiusValue),
+          shadows: <BoxShadow>[
             BoxShadow(
               color: spec.shadowColor,
               blurRadius: 16,

@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:app_ui/app_ui.dart';
 import 'package:app_ui_liquid_glass/app_ui_liquid_glass.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +11,37 @@ ThemeData glassTheme() => LiquidGlassTheme.light(
 );
 
 void main() {
+  test('card outline follows the continuous panel edge', () async {
+    final spec = glassTheme().extension<LiquidGlassSpecExtension>()!.spec;
+    const size = Size(100, 60);
+    const radius = 20.0;
+    final actualRecorder = ui.PictureRecorder();
+    LiquidGlassSpecularPainter(
+      spec: spec,
+      borderRadius: BorderRadius.circular(radius),
+      outlineOnly: true,
+    ).paint(Canvas(actualRecorder), size);
+    final expectedRecorder = ui.PictureRecorder();
+    Canvas(expectedRecorder).drawPath(
+      const AppContinuousBorder(
+        radius: radius,
+      ).getOuterPath((Offset.zero & size).deflate(0.5)),
+      Paint()
+        ..color = spec.hairline
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+    final actual = await actualRecorder.endRecording().toImage(100, 60);
+    final expected = await expectedRecorder.endRecording().toImage(100, 60);
+    final actualBytes = await actual.toByteData();
+    final expectedBytes = await expected.toByteData();
+    expect(
+      actualBytes!.buffer.asUint8List(),
+      expectedBytes!.buffer.asUint8List(),
+    );
+    actual.dispose();
+    expected.dispose();
+  });
   scrollTests();
   test(
     'body and chrome keep 4.5:1 text contrast over light and dark content',
