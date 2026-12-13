@@ -97,6 +97,16 @@ void main() {
       );
 
       expect(find.byType(admin.SystemAdminScreen), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('monitor-awaiting-selection')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const ValueKey('monitor-start')))
+            .onPressed,
+        isNull,
+      );
       await expectLater(
         find.byType(admin.SystemAdminScreen),
         matchesGoldenFile('goldens/system_admin_desktop.png'),

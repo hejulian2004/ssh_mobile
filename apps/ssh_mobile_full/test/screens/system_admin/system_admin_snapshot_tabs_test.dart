@@ -75,6 +75,7 @@ void main() {
     required SystemAdminViewModel adminVm,
     required PerformanceMonitorViewModel monitorVm,
     double textScale = 1,
+    Color? outline,
     String? monitoringConnectionId,
   }) {
     return MultiProvider(
@@ -90,6 +91,9 @@ void main() {
       child: MaterialApp(
         theme: ThemeData(
           useMaterial3: true,
+          colorScheme: outline == null
+              ? null
+              : const ColorScheme.light().copyWith(outlineVariant: outline),
           splashFactory: InkRipple.splashFactory,
         ),
         builder: (context, child) {
@@ -147,6 +151,11 @@ void main() {
       // The running monitor deliberately animates its live indicator forever.
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
+      // Wide monitor panes compare CPU and memory on the same row.
+      final cpu = tester.getCenter(find.text('CPU'));
+      final memory = tester.getCenter(find.text('内存'));
+      expect(cpu.dy, closeTo(memory.dy, 1));
+      expect(memory.dx, greaterThan(cpu.dx));
       expect(find.textContaining('Test Server 42'), findsWidgets);
       expect(find.textContaining('Second Server '), findsNothing);
       expect(monitorVm.selectedConnectionIds, {'conn_123', 'conn_456'});
@@ -163,9 +172,28 @@ void main() {
       await tester.tap(find.text('CPU'));
       await tester.pump();
       expect(findIcon(Icons.expand_more_rounded), findsOneWidget);
+      expect(find.text('42.0%'), findsOneWidget);
       await tester.tap(find.text('CPU'));
       await tester.pump();
       expect(findIcon(Icons.expand_less_rounded), findsOneWidget);
+
+      // Reflow the same live session without changing the focused server.
+      tester.view.physicalSize = const Size(390, 1400);
+      await tester.pumpWidget(
+        buildTestableWidget(
+          adminVm: adminVm,
+          monitorVm: monitorVm,
+          monitoringConnectionId: 'conn_123',
+          textScale: 1.4,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getCenter(find.text('内存')).dy,
+        greaterThan(tester.getCenter(find.text('CPU')).dy),
+      );
+      expect(monitorVm.monitoringConnectionIds, {'conn_123', 'conn_456'});
     },
   );
 
@@ -186,6 +214,26 @@ void main() {
       );
 
       expect(find.text('选择要监控的服务器'), findsOneWidget);
+
+      // Desktop selection collapses the rail without starting a session.
+      final tile = find.byKey(const ValueKey('admin-server-tile-conn_123'));
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('admin-server-rail-collapsed')),
+        findsOneWidget,
+      );
+      expect(monitorVm.selectedConnectionIds, {'conn_123'});
+      expect(monitorVm.isRunning, isFalse);
+      expect(adminVm.connectIfNeededCalls, 0);
+      await tester.tap(
+        find.byKey(const ValueKey('admin-server-expand-desktop')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(monitorVm.selectedConnectionIds, isEmpty);
+      expect(adminVm.serversCollapsed, isFalse);
     },
   );
 
@@ -219,70 +267,91 @@ void main() {
     },
   );
 
-  testWidgets('Monitor supports multi-select and collapses only after start', (
-    WidgetTester tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'Monitor collapses on selection and supports adding servers after reopening',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final adminVm = ownedAdminVm();
-    final monitorVm = ownedMonitorVm();
-    adminVm.connections = [
-      ...fakeConnections,
-      ConnectionConfig(
-        id: 'conn_456',
-        name: 'Second Server',
-        host: '127.0.0.2',
-        username: 'operator',
-        serverPlatform: ServerPlatform.linux,
-      ),
-    ];
+      final adminVm = ownedAdminVm();
+      final monitorVm = ownedMonitorVm();
+      adminVm.connections = [
+        ...fakeConnections,
+        ConnectionConfig(
+          id: 'conn_456',
+          name: 'Second Server',
+          host: '127.0.0.2',
+          username: 'operator',
+          serverPlatform: ServerPlatform.linux,
+        ),
+      ];
 
-    await tester.pumpWidget(
-      buildTestableWidget(adminVm: adminVm, monitorVm: monitorVm),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        buildTestableWidget(adminVm: adminVm, monitorVm: monitorVm),
+      );
+      await tester.pumpAndSettle();
 
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('admin-server-collapse-mobile')),
-        matching: find.byIcon(Icons.keyboard_double_arrow_up_rounded),
-      ),
-      findsOneWidget,
-    );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('admin-server-collapse-mobile')),
+          matching: find.byIcon(Icons.keyboard_double_arrow_up_rounded),
+        ),
+        findsOneWidget,
+      );
 
-    await tester.tap(find.byKey(const ValueKey('admin-server-tile-conn_123')));
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('admin-server-tile-conn_456')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('admin-server-tile-conn_456')));
-    await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('admin-server-tile-conn_123')),
+      );
+      await tester.pumpAndSettle();
+      expect(adminVm.serversCollapsed, isTrue);
+      expect(monitorVm.selectedConnectionIds, {'conn_123'});
+      expect(monitorVm.isRunning, isFalse);
+      await tester.tap(
+        find.byKey(const ValueKey('admin-server-expand-mobile')),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('admin-server-tile-conn_456')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('admin-server-tile-conn_456')),
+      );
+      await tester.pumpAndSettle();
 
-    expect(monitorVm.selectedConnectionIds, {'conn_123', 'conn_456'});
-    expect(adminVm.serversCollapsed, isFalse);
+      expect(monitorVm.selectedConnectionIds, {'conn_123', 'conn_456'});
+      expect(find.text('已选 2 台服务器'), findsOneWidget);
+      expect(monitorVm.isRunning, isFalse);
+      expect(adminVm.serversCollapsed, isTrue);
 
-    await tester.tap(find.byKey(const ValueKey('monitor-start')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 250));
+      // Starting with the list open still collapses it.
+      await tester.tap(
+        find.byKey(const ValueKey('admin-server-expand-mobile')),
+      );
+      await tester.pumpAndSettle();
+      expect(adminVm.serversCollapsed, isFalse);
+      await tester.tap(find.byKey(const ValueKey('monitor-start')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
 
-    expect(monitorVm.monitoringConnectionIds, {'conn_123', 'conn_456'});
-    expect(adminVm.serversCollapsed, isTrue);
-    expect(
-      find.byKey(const ValueKey('admin-server-collapsed')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('admin-server-expand-mobile')),
-        matching: find.byIcon(Icons.keyboard_double_arrow_down_rounded),
-      ),
-      findsOneWidget,
-    );
-    expect(tester.takeException(), isNull);
-  });
+      expect(monitorVm.monitoringConnectionIds, {'conn_123', 'conn_456'});
+      expect(adminVm.serversCollapsed, isTrue);
+      expect(
+        find.byKey(const ValueKey('admin-server-collapsed')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('admin-server-expand-mobile')),
+          matching: find.byIcon(Icons.keyboard_double_arrow_down_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'SystemAdminScreen displays Ports snapshot when server is selected',
@@ -572,7 +641,11 @@ void main() {
     adminVm.selectConnection('conn_123');
 
     await tester.pumpWidget(
-      buildTestableWidget(adminVm: adminVm, monitorVm: monitorVm),
+      buildTestableWidget(
+        adminVm: adminVm,
+        monitorVm: monitorVm,
+        outline: Colors.black.withValues(alpha: .11),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -586,6 +659,33 @@ void main() {
     expect(adminVm.fetchServicesCalls, isEmpty);
     expect(adminVm.fetchPortsCalls, isEmpty);
     expect(find.text('root'), findsWidgets);
+
+    // Exercise both the list outline and the separator with a glass hairline.
+    adminVm.accounts = [
+      ...adminVm.accounts,
+      const LinuxUserAccount(
+        username: 'sample',
+        uid: 1001,
+        gid: 1001,
+        homeDir: '/home/sample',
+        shell: '/bin/sh',
+        status: 'P',
+      ),
+    ];
+    adminVm.notifyListeners();
+    await tester.pumpAndSettle();
+    final list = find
+        .ancestor(of: find.text('sample'), matching: find.byType(ListView))
+        .first;
+    final surface = tester.widget<Material>(
+      find.ancestor(of: list, matching: find.byType(Material)).first,
+    );
+    final outline = surface.shape! as OutlinedBorder;
+    expect(outline.side.color.a, lessThanOrEqualTo(.11));
+    final divider = tester.widget<Divider>(
+      find.descendant(of: list, matching: find.byType(Divider)).first,
+    );
+    expect(divider.color!.a, lessThanOrEqualTo(.11));
   });
 
   testWidgets('Sessions tab rebuilds when session data arrives', (

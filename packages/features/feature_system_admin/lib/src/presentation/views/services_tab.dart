@@ -441,8 +441,7 @@ class _ServicesTabState extends State<_ServicesTab>
                               separatorBuilder: (_, _) => Divider(
                                 height: 1,
                                 thickness: 1,
-                                color: widget.colorScheme.outlineVariant
-                                    .withValues(alpha: 0.5),
+                                color: _adminListLine(widget.colorScheme, 0.5),
                               ),
                               itemBuilder: (context, index) {
                                 final service = services[index];
@@ -500,8 +499,7 @@ class _ServicesTabState extends State<_ServicesTab>
                             separatorBuilder: (_, _) => Divider(
                               height: 1,
                               thickness: 1,
-                              color: widget.colorScheme.outlineVariant
-                                  .withValues(alpha: 0.5),
+                              color: _adminListLine(widget.colorScheme, 0.5),
                             ),
                             itemBuilder: (context, index) {
                               final service = services[index];
@@ -645,7 +643,7 @@ class _ServicesTabState extends State<_ServicesTab>
     if (action == 'stop' || action == 'disable') {
       final confirm = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => AppDialog.alert(
           title: Text(strings.actionConfirm),
           content: Text(
             SystemAdminActionCopy.of(context).confirmService(action, name),

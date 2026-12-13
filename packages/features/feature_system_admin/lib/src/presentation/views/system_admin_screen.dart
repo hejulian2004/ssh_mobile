@@ -799,39 +799,6 @@ class _AdminEmptyState extends StatelessWidget {
   }
 }
 
-class _MonitorResponsiveEmptyState extends StatelessWidget {
-  final SystemAdminStrings strings;
-  final String? message;
-
-  const _MonitorResponsiveEmptyState({required this.strings, this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact =
-            constraints.maxHeight < 220 || constraints.maxWidth < 420;
-        return AppEmptyState(
-          icon: Icons.monitor_heart_outlined,
-          title: _monitorText(
-            strings,
-            'Select servers to monitor',
-            '选择要监控的服务器',
-          ),
-          message:
-              message ??
-              _monitorText(
-                strings,
-                'Select one or more servers, then start monitoring. Sampling stays silent until started.',
-                '可多选服务器，点击开始监控后才采样；未开始前保持静默。',
-              ),
-          compact: compact,
-        );
-      },
-    );
-  }
-}
-
 // Helpers
 String _serverSummary(
   SystemAdminStrings strings,
@@ -873,6 +840,12 @@ String _selectServerHint(
   }
 
   return desktop ? '请先在左侧选择要查看的$targetZh。' : '请先在上方选择要查看的$targetZh。';
+}
+
+/// 按主题描边的原始透明度衰减，避免把玻璃主题的细线加深为黑框。
+Color _adminListLine(ColorScheme scheme, double opacity) {
+  final line = scheme.outlineVariant;
+  return line.withValues(alpha: line.a * opacity);
 }
 
 /// 统一的系统管理列表容器，提供一致的 1px 微边框与表面底色。
@@ -917,10 +890,7 @@ class _AdminListSurface extends StatelessWidget {
       color: colorScheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-        side: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.8),
-          width: 1,
-        ),
+        side: BorderSide(color: _adminListLine(colorScheme, 0.8), width: 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: child,
