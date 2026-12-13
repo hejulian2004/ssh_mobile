@@ -72,6 +72,29 @@ void main() {
 
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
+      for (final failure in <Object>[
+        TimeoutException('internal-marker'),
+        StateError('internal-marker'),
+        const CredentialProtectionException(CredentialProtectionError.stale),
+      ]) {
+        verification.beforeVerify = () async => throw failure;
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('internal-marker'), findsNothing);
+        expect(
+          find.textContaining(
+            failure is TimeoutException
+                ? 'timed out'
+                : failure is CredentialProtectionException
+                ? 'Reopen the editor'
+                : 'Could not save',
+          ),
+          findsOneWidget,
+        );
+        expect(credentials.plainWrites, 0);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+      }
       final pending = Completer<void>();
       verification.beforeVerify = () => pending.future;
       await tester.tap(save);

@@ -198,10 +198,11 @@ extension _AddEditActions on _AddEditScreenState {
         : strings.save;
     final message = authenticationRejected
         ? strings.sshAuthenticationFailedGuidance
-        : '${strings.saveFailed(error)}\n\n${strings.saveFailedGuidance}';
+        : strings.saveFailed(error);
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
+        layout: const AppAlertLayout(scrollable: true),
         title: Text(title),
         content: Text(message),
         actions: [
@@ -218,7 +219,7 @@ extension _AddEditActions on _AddEditScreenState {
     final strings = context.read<ConnectionStrings?>() ?? ConnectionStrings();
     final result = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
         title: Text(strings.saveWillCloseWindowsTitle),
         content: Text(strings.saveWillCloseWindowsContent(windowCount)),
         actions: [

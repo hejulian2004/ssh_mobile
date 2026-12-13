@@ -174,7 +174,10 @@ extension _AddEditFormFields on _AddEditScreenState {
           children: [
             Text(
               strings.sshPrivateKey,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: AppTextSize.bodyMedium,
+              ),
             ),
             TextButton.icon(
               icon: const Icon(Icons.paste_rounded, size: 16),

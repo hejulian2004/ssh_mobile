@@ -1,6 +1,12 @@
 // ignore_for_file: prefer_initializing_formals
 
+import 'dart:async';
+
+import 'package:connection_core/connection_core.dart';
 import 'package:flutter/foundation.dart';
+
+import '../application/connection_persistence_coordinator.dart';
+import 'connection_protection_strings.dart';
 
 /// Connection Feature 自己需要的语言枚举，避免依赖 AppSettings 的实现类型。
 enum ConnectionLanguage { chinese, english }
@@ -122,8 +128,25 @@ final class ConnectionStrings extends ChangeNotifier {
       ? 'Configure host address, port, auth credentials, and platform options'
       : '配置主机、端口、认证凭据与运行平台模式';
 
-  String saveFailed(Object error) =>
-      _en ? 'Save failed: $error' : '保存失败: $error';
+  /// 平台异常可能携带主机或凭据信息，界面只显示已知错误类型的提示。
+  String saveFailed(Object error) => switch (error) {
+    CredentialProtectionException(:final code) => ConnectionProtectionStrings(
+      isEnglish: _en,
+    ).error(code),
+    ConnectionSaveRollbackException() =>
+      _en
+          ? 'Some changes could not be undone. Reopen the connection and check its settings before retrying.'
+          : '部分更改未能撤销。请重新打开连接并核对配置后再试。',
+    TimeoutException() =>
+      _en
+          ? 'The connection timed out. Check the network, host and port, then retry.'
+          : '连接超时，请检查网络、主机地址和端口后重试。',
+    _ =>
+      _en
+          ? 'Could not save the connection. $saveFailedGuidance'
+          : '无法保存连接。$saveFailedGuidance',
+  };
+
   String get outboundNetwork => _en ? 'Outbound network' : '出站网络';
   String get outboundFollowGlobal => _en ? 'Follow global' : '跟随全局';
   String get outboundSystem => _en ? 'System' : '跟随系统';

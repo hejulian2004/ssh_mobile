@@ -2,6 +2,7 @@
 //
 // 未知主机默认拒绝。对话框只展示非敏感指纹，不接收或回显密码。
 
+import 'package:app_ui/app_ui.dart' show AppDialog;
 import 'package:material_ui/material_ui.dart';
 import 'package:ssh_core/ssh_core.dart';
 
@@ -38,7 +39,7 @@ Future<bool> showSshHostKeyDialog(
     barrierDismissible: false,
     builder: (context) {
       final strings = SshShellStrings.of(context);
-      return AlertDialog(
+      return AppDialog.alert(
         title: Text(strings.trustHostKey),
         // ui-consistency: allow raw-ui-copy: Runtime SSH host-key values and technical punctuation only.
         content: Text(
