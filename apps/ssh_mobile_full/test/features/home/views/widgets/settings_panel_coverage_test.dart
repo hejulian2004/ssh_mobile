@@ -119,6 +119,39 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('desktop settings show SSH routing and return from About', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.physicalSize = const Size(1000, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await pumpHome(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final routing = find.widgetWithText(ListTile, 'SSH outbound network');
+    expect(
+      find.descendant(of: routing, matching: find.text('System default')),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(ListTile, 'Files'), findsNothing);
+    await tester.tap(find.text('About SSH Mobile'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AboutDialog), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AboutDialog),
+        matching: find.text('Close'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AboutDialog), findsNothing);
+    expect(routing, findsOneWidget);
+  });
+
   testWidgets('Apple settings open the independent Files page', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
