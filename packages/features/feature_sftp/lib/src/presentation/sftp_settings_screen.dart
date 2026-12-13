@@ -16,11 +16,7 @@ class SftpSettingsScreen extends StatelessWidget {
     return AppScrollScaffold(
       appBar: AppPageAppBar(
         title: Text(strings.sftpSettings),
-        leading: IconButton(
-          tooltip: strings.close,
-          onPressed: () => Navigator.maybePop(context),
-          icon: const Icon(Icons.close_rounded),
-        ),
+        leading: const BackButton(),
       ),
       bodyBuilder: (_, top) => SafeArea(
         child: ListView(
@@ -163,7 +159,7 @@ class _LimitEditDialogState extends State<_LimitEditDialog> {
   @override
   Widget build(BuildContext context) {
     final strings = widget.strings;
-    return AlertDialog(
+    return AppDialog.alert(
       title: Text(widget.title),
       content: Column(
         mainAxisSize: MainAxisSize.min,

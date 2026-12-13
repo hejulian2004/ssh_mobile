@@ -50,11 +50,7 @@ class _McpSettingsScreenState extends State<McpSettingsScreen> {
     return AppScrollScaffold(
       appBar: AppPageAppBar(
         title: Text(strings.openMcpSettings),
-        leading: IconButton(
-          tooltip: strings.close,
-          onPressed: () => Navigator.maybePop(context),
-          icon: const Icon(Icons.close_rounded),
-        ),
+        leading: const BackButton(),
       ),
       bodyBuilder: (_, top) => SafeArea(
         child: ListView(
@@ -279,7 +275,7 @@ class _McpSettingsScreenState extends State<McpSettingsScreen> {
     }
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => AppDialog.alert(
         title: Text(strings.mcpTrustedAgentWarningTitle),
         content: Text(strings.mcpTrustedAgentWarningBody),
         actions: [

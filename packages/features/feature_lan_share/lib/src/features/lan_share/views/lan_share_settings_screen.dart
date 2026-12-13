@@ -96,11 +96,7 @@ class _LanShareSettingsScreenState extends State<LanShareSettingsScreen> {
     return AppScrollScaffold(
       appBar: AppPageAppBar(
         title: Text(strings.lanShareSettings),
-        leading: IconButton(
-          tooltip: strings.close,
-          onPressed: () => Navigator.maybePop(context),
-          icon: const Icon(Icons.close_rounded),
-        ),
+        leading: const BackButton(),
       ),
       bodyBuilder: (_, top) => SafeArea(
         child: ListView(
@@ -325,7 +321,7 @@ class _AliasEditorDialogState extends State<_AliasEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return AppDialog.alert(
       title: Text(widget.strings.lanDeviceAlias),
       content: TextField(
         controller: _controller,
@@ -384,7 +380,7 @@ class _FallbackRelayEditorDialogState
   @override
   Widget build(BuildContext context) {
     final strings = widget.strings;
-    return AlertDialog(
+    return AppDialog.alert(
       title: Text(strings.lanRelayServer),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -478,7 +474,7 @@ class _RelayEditorDialogState extends State<_RelayEditorDialog> {
       builder: (context, _) {
         final status = widget.viewModel.status;
         final busy = widget.viewModel.busy;
-        return AlertDialog(
+        return AppDialog.alert(
           title: Text(strings.lanRelayServer),
           content: SingleChildScrollView(
             child: Column(
@@ -593,7 +589,7 @@ class _RelayEditorDialogState extends State<_RelayEditorDialog> {
   Future<void> _clear() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => AppDialog.alert(
         title: Text(widget.strings.lanRelayClear),
         content: Text(widget.strings.deleteConnectionConfirm),
         actions: [

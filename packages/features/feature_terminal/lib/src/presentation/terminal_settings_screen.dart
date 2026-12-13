@@ -43,11 +43,7 @@ class _TerminalSettingsScreenState extends State<TerminalSettingsScreen> {
     return AppScrollScaffold(
       appBar: AppPageAppBar(
         title: Text(strings.terminalAppearance),
-        leading: IconButton(
-          tooltip: strings.close,
-          onPressed: () => Navigator.maybePop(context),
-          icon: const Icon(Icons.close_rounded),
-        ),
+        leading: const BackButton(),
       ),
       bodyBuilder: (_, top) => SafeArea(
         child: ListView(
