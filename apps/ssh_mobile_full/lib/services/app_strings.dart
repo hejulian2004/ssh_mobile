@@ -5,6 +5,7 @@ abstract class _AppLanguageStrings {
 
   final AppLanguage language;
 
+  /// Select English copy for the active locale.
   bool get _en => language == AppLanguage.en;
 }
 
@@ -20,29 +21,18 @@ class AppStrings extends _AppLanguageStrings
   factory AppStrings.forLocale(Locale locale) =>
       AppStrings(locale.languageCode == 'en' ? AppLanguage.en : AppLanguage.zh);
 
-  String get screenSharing => _en ? 'Screen sharing' : '屏幕共享';
-  String get startScreenSharing => _en ? 'Start sharing' : '开始共享';
-  String get screenSharingStopped => _en ? 'Screen sharing stopped' : '屏幕共享已停止';
-  String get incomingScreenShare =>
-      _en ? 'Incoming screen-share request' : '收到屏幕共享请求';
-  String get acceptScreenShare => _en ? 'Accept' : '接受';
-  String get rejectScreenShare => _en ? 'Reject' : '拒绝';
-  String get remoteVideoUnavailable =>
-      _en ? 'Remote video surface unavailable.' : '远程视频画面不可用。';
-
-  String screenSharingUnavailable(String code) =>
-      _en ? 'Screen sharing unavailable ($code).' : '屏幕共享不可用（$code）。';
-
-  String screenShareOffer(String peer) =>
-      _en ? 'Peer $peer wants to share a screen.' : '设备 $peer 请求共享屏幕。';
-
+  /// Localized terminal initialization failed label.
   String get terminalInitializationFailed =>
       _en ? 'Terminal module failed to initialize.' : '终端模块初始化失败。';
 
+  /// Localized SFTP initialization failed label.
   String get sftpInitializationFailed =>
       _en ? 'SFTP module failed to initialize.' : 'SFTP 模块初始化失败。';
 
+  /// Localized memory metric label.
   String get memoryMetric => _en ? 'Memory' : '内存';
+
+  /// Localized credential cache minutes message.
   String credentialCacheMinutes(int minutes) =>
       _en ? '${minutes}m' : '$minutes 分钟';
 

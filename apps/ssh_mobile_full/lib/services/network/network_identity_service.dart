@@ -100,6 +100,7 @@ class NetworkIdentityService {
     return material;
   }
 
+  /// Serialize the network identity for secure storage.
   static String _encodeBundle({
     required Uint8List ed25519Seed,
     required Uint8List x25519Seed,
@@ -110,6 +111,7 @@ class NetworkIdentityService {
     });
   }
 
+  /// Restore a network identity from its stored representation.
   static List<String?> _decodeBundle(String raw) {
     try {
       final decoded = jsonDecode(raw);

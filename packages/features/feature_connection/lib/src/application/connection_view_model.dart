@@ -278,32 +278,32 @@ class ConnectionViewModel extends ChangeNotifier {
     required String? privateKey,
   }) {
     return ConnectionConfig(
-      id: config.id,
-      name: config.name,
-      host: config.host,
-      port: config.port,
-      username: config.username,
-      password: password,
-      privateKey: privateKey,
-      authMethod: config.authMethod,
-      terminalWidth: config.terminalWidth,
-      terminalHeight: config.terminalHeight,
-      keepAlive: config.keepAlive,
-      keepAliveInterval: config.keepAliveInterval,
-      launchMode: config.launchMode,
-      serverPlatform: config.serverPlatform,
-      tmuxAutoDeleteSeconds: config.tmuxAutoDeleteSeconds,
-      hostKeyFingerprint: config.hostKeyFingerprint,
-      hostKeyAlgorithm: config.hostKeyAlgorithm,
-      hostKeyTrustedAt: config.hostKeyTrustedAt,
-      createdAt: config.createdAt,
-      updatedAt: config.updatedAt,
-      jumpHost: config.jumpHost,
-      jumpPort: config.jumpPort,
-      jumpUsername: config.jumpUsername,
-      group: config.group,
-      outboundNetworkMode: config.outboundNetworkMode,
-      outboundInterfaceName: config.outboundInterfaceName,
-    );
+        id: config.id,
+        name: config.name,
+        host: config.host,
+        username: config.username,
+      )
+      ..port = config.port
+      ..password = password
+      ..privateKey = privateKey
+      ..authMethod = config.authMethod
+      ..terminalWidth = config.terminalWidth
+      ..terminalHeight = config.terminalHeight
+      ..keepAlive = config.keepAlive
+      ..keepAliveInterval = config.keepAliveInterval
+      ..launchMode = config.launchMode
+      ..serverPlatform = config.serverPlatform
+      ..tmuxAutoDeleteSeconds = config.tmuxAutoDeleteSeconds
+      ..hostKeyFingerprint = config.hostKeyFingerprint
+      ..hostKeyAlgorithm = config.hostKeyAlgorithm
+      ..hostKeyTrustedAt = config.hostKeyTrustedAt
+      ..createdAt = config.createdAt
+      ..updatedAt = config.updatedAt
+      ..jumpHost = config.jumpHost
+      ..jumpPort = config.jumpPort
+      ..jumpUsername = config.jumpUsername
+      ..group = config.group
+      ..outboundNetworkMode = config.outboundNetworkMode
+      ..outboundInterfaceName = config.outboundInterfaceName;
   }
 }

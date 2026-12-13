@@ -1,3 +1,4 @@
+// Client support for app locale.
 import 'package:flutter/widgets.dart';
 
 const appSupportedLocales = [Locale('zh'), Locale('en')];

@@ -1,3 +1,4 @@
+// Client support for macOS finder page.
 import 'package:app_ui/app_ui.dart';
 import 'package:connection_core/connection_core.dart';
 import 'package:flutter/services.dart';
@@ -13,17 +14,18 @@ class MacosFinderPage extends StatefulWidget {
     required this.config,
     required this.strings,
     required this.credentialRepository,
-    this.service = const MacosFinderService(),
   });
 
   final ConnectionConfig config;
   final AppStrings strings;
   final CredentialRepository credentialRepository;
-  final MacosFinderService service;
+  static const service = MacosFinderService();
 
+  /// Localize the server action for Finder integration.
   static String menuTitle(AppStrings strings) =>
       strings.isEnglish ? 'Show in Finder…' : '在访达中显示…';
 
+  /// Keep asynchronous page operations scoped to this route.
   @override
   State<MacosFinderPage> createState() => _MacosFinderPageState();
 }
@@ -37,23 +39,29 @@ class _MacosFinderPageState extends State<MacosFinderPage> {
   bool _busy = false;
   String? _status;
 
+  /// Select page copy using the current application language.
   String _text(String en, String zh) => widget.strings.isEnglish ? en : zh;
 
+  /// Start the initial lookup after attaching the page.
   @override
   void initState() {
     super.initState();
     _loadCurrent();
   }
 
+  /// Release owned resources when the owner is removed.
   @override
   void dispose() {
     _rootController.dispose();
     super.dispose();
   }
 
+  /// Resolve the registration for this server before offering actions.
   Future<void> _loadCurrent() async {
     try {
-      final location = await widget.service.locationForServer(widget.config.id);
+      final location = await MacosFinderPage.service.locationForServer(
+        widget.config.id,
+      );
       if (!mounted) return;
       setState(() {
         _location = location;
@@ -74,6 +82,7 @@ class _MacosFinderPageState extends State<MacosFinderPage> {
     }
   }
 
+  /// Serialize page actions and present failures in the current route.
   Future<void> _run(Future<void> Function() action, String failure) async {
     if (_busy) return;
     setState(() {
@@ -91,6 +100,7 @@ class _MacosFinderPageState extends State<MacosFinderPage> {
     }
   }
 
+  /// Request a read-only registration for the approved server.
   Future<void> _enable() async {
     if (_formKey.currentState?.validate() != true) return;
     await _run(() async {
@@ -115,7 +125,7 @@ class _MacosFinderPageState extends State<MacosFinderPage> {
         }
         return;
       }
-      final created = await widget.service.enable(
+      final created = await MacosFinderPage.service.enable(
         MacosFinderEnableRequest(
           config: config,
           rootPath: _rootController.text,
@@ -132,13 +142,15 @@ class _MacosFinderPageState extends State<MacosFinderPage> {
     }, _text('Could not add this server to Finder.', '无法将该服务器添加到访达。'));
   }
 
+  /// Reveal the active server location.
   Future<void> _openInFinder() => _run(
-    () => widget.service.openInFinder(widget.config.id),
+    () => MacosFinderPage.service.openInFinder(widget.config.id),
     _text('Could not open Finder for this server.', '无法在访达中打开该位置。'),
   );
 
+  /// Request a fresh directory listing from Finder.
   Future<void> _refresh() => _run(() async {
-    await widget.service.refresh(widget.config.id);
+    await MacosFinderPage.service.refresh(widget.config.id);
     if (mounted) {
       setState(
         () => _status = _text('Directory refresh requested.', '已请求刷新目录。'),
@@ -146,8 +158,9 @@ class _MacosFinderPageState extends State<MacosFinderPage> {
     }
   }, _text('Could not refresh the Finder directory.', '无法刷新访达目录。'));
 
+  /// Revoke the active server registration.
   Future<void> _remove() => _run(() async {
-    await widget.service.remove(widget.config.id);
+    await MacosFinderPage.service.remove(widget.config.id);
     if (mounted) {
       setState(() {
         _location = null;
@@ -156,6 +169,7 @@ class _MacosFinderPageState extends State<MacosFinderPage> {
     }
   }, _text('Could not remove this server from Finder.', '无法从访达移除该位置。'));
 
+  /// Explain why this connection cannot be exposed to Finder.
   String _ineligibilityText(MacosFinderIneligibility reason) {
     return switch (reason) {
       MacosFinderIneligibility.jumpHost => _text(
@@ -173,6 +187,7 @@ class _MacosFinderPageState extends State<MacosFinderPage> {
     };
   }
 
+  /// Render current settings and available actions.
   @override
   Widget build(BuildContext context) {
     final location = _location;
@@ -219,6 +234,7 @@ class _MacosFinderPageState extends State<MacosFinderPage> {
     );
   }
 
+  /// Show actions for an existing registration.
   List<Widget> _activeSection(MacosFinderLocation location) {
     return [
       Text(
@@ -252,6 +268,7 @@ class _MacosFinderPageState extends State<MacosFinderPage> {
     ];
   }
 
+  /// Show eligibility and consent before registration.
   List<Widget> _setupSection(MacosFinderIneligibility? ineligibility) {
     if (ineligibility != null) {
       return [Text(_ineligibilityText(ineligibility))];

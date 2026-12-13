@@ -164,39 +164,44 @@ class ServerCatalogService implements ServerCatalogAdapter {
     return current.copyWith(
       name: _readOptionalString(changes, 'name') ?? current.name,
       host: _readOptionalString(changes, 'host') ?? current.host,
-      port: _readOptionalInt(changes, 'port') ?? current.port,
-      username: _readOptionalString(changes, 'username') ?? current.username,
-      group: _readOptionalString(changes, 'group') ?? current.group,
-      serverPlatform: changes.containsKey('serverPlatform')
-          ? connection_core.ServerPlatform.fromName(
-              changes['serverPlatform'] as String?,
-            )
-          : current.serverPlatform,
-      launchMode: changes.containsKey('launchMode')
-          ? connection_core.TerminalLaunchMode.fromName(
-              changes['launchMode'] as String?,
-            )
-          : current.launchMode,
-      tmuxAutoDeleteSeconds:
-          _readOptionalInt(changes, 'tmuxAutoDeleteSeconds') ??
-          current.tmuxAutoDeleteSeconds,
-      keepAlive: _readOptionalBool(changes, 'keepAlive') ?? current.keepAlive,
-      keepAliveInterval:
-          _readOptionalInt(changes, 'keepAliveInterval') ??
-          current.keepAliveInterval,
-      terminalWidth:
-          _readOptionalInt(changes, 'terminalWidth') ?? current.terminalWidth,
-      terminalHeight:
-          _readOptionalInt(changes, 'terminalHeight') ?? current.terminalHeight,
-      jumpHost: changes.containsKey('jumpHost')
-          ? _readOptionalString(changes, 'jumpHost')
-          : current.jumpHost,
-      jumpPort: changes.containsKey('jumpPort')
-          ? _readOptionalInt(changes, 'jumpPort')
-          : current.jumpPort,
-      jumpUsername: changes.containsKey('jumpUsername')
-          ? _readOptionalString(changes, 'jumpUsername')
-          : current.jumpUsername,
+      edit: (patch) {
+        patch.port = _readOptionalInt(changes, 'port') ?? current.port;
+        patch.username =
+            _readOptionalString(changes, 'username') ?? current.username;
+        patch.group = _readOptionalString(changes, 'group') ?? current.group;
+        patch.serverPlatform = changes.containsKey('serverPlatform')
+            ? connection_core.ServerPlatform.fromName(
+                changes['serverPlatform'] as String?,
+              )
+            : current.serverPlatform;
+        patch.launchMode = changes.containsKey('launchMode')
+            ? connection_core.TerminalLaunchMode.fromName(
+                changes['launchMode'] as String?,
+              )
+            : current.launchMode;
+        patch.tmuxAutoDeleteSeconds =
+            _readOptionalInt(changes, 'tmuxAutoDeleteSeconds') ??
+            current.tmuxAutoDeleteSeconds;
+        patch.keepAlive =
+            _readOptionalBool(changes, 'keepAlive') ?? current.keepAlive;
+        patch.keepAliveInterval =
+            _readOptionalInt(changes, 'keepAliveInterval') ??
+            current.keepAliveInterval;
+        patch.terminalWidth =
+            _readOptionalInt(changes, 'terminalWidth') ?? current.terminalWidth;
+        patch.terminalHeight =
+            _readOptionalInt(changes, 'terminalHeight') ??
+            current.terminalHeight;
+        patch.jumpHost = changes.containsKey('jumpHost')
+            ? _readOptionalString(changes, 'jumpHost')
+            : current.jumpHost;
+        patch.jumpPort = changes.containsKey('jumpPort')
+            ? _readOptionalInt(changes, 'jumpPort')
+            : current.jumpPort;
+        patch.jumpUsername = changes.containsKey('jumpUsername')
+            ? _readOptionalString(changes, 'jumpUsername')
+            : current.jumpUsername;
+      },
     );
   }
 

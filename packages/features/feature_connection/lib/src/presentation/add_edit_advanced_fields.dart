@@ -149,6 +149,7 @@ extension _AddEditAdvancedFields on _AddEditScreenState {
     );
   }
 
+  /// Show interface choices only for routes that need them.
   Widget _buildOutboundNetworkSelector(ConnectionStrings strings) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

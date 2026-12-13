@@ -411,8 +411,10 @@ final class _AppSystemAdminModuleScopeState
       ModuleContext.fromMap({
         admin.SystemAdminSshPort: AppSystemAdminSshAdapter(
           connectionRepository,
-          credentialRepository: credentialRepository,
-          hostKeyRepository: hostKeyRepository,
+          trust: (
+            credentials: credentialRepository,
+            hostKeys: hostKeyRepository,
+          ),
           logger: logger,
           nativeStreamConnector: nativeStreamConnector,
         ),

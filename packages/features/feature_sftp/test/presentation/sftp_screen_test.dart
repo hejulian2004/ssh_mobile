@@ -551,6 +551,7 @@ final class _SftpScreenFixture {
     return routeScoped ? app : _scope(app);
   }
 
+  /// Build a route-local SFTP scope with the test repositories.
   Widget _scope(Widget child) => MultiProvider(
     providers: [
       ChangeNotifierProvider<SftpViewModel>.value(value: viewModel),

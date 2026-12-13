@@ -1,3 +1,4 @@
+// Client support for SSH outbound network.
 import 'dart:async';
 import 'dart:io';
 
@@ -36,6 +37,7 @@ final class OutboundNetworkInterface {
   final String type;
   final List<String> addresses;
 
+  /// Present the physical interface name for selection.
   String displayLabel({required bool isEnglish}) {
     final typeLabel = switch (type) {
       'wifi' => 'Wi-Fi',
@@ -80,15 +82,18 @@ final class SshOutboundNetworkService {
   final Map<String, _MacosDirectSshStream> _activeStreams = {};
   StreamSubscription<Object?>? _eventSubscription;
 
+  /// Check whether desktop route selection is available.
   static bool get isDesktopSupported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.macOS ||
           defaultTargetPlatform == TargetPlatform.windows ||
           defaultTargetPlatform == TargetPlatform.linux);
 
+  /// Select the native macOS socket implementation.
   static bool get isMacOS =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
 
+  /// Identify virtual adapters excluded from physical route choices.
   static bool isVirtualInterfaceName(String name) {
     final lower = name.toLowerCase();
     const prefixes = [
@@ -187,6 +192,7 @@ final class SshOutboundNetworkService {
     return _connectBoundDartSocket(config, policy: policy, timeout: timeout);
   }
 
+  /// Open an interface-bound socket through the native bridge.
   Future<SSHSocket> _connectMacosDirect(
     ConnectionConfig config, {
     required ResolvedOutboundPolicy policy,
@@ -213,6 +219,7 @@ final class SshOutboundNetworkService {
     return SshNativeSocket(stream: stream);
   }
 
+  /// Bind the Dart socket to the selected source address.
   Future<SSHSocket> _connectBoundDartSocket(
     ConnectionConfig config, {
     required ResolvedOutboundPolicy policy,
@@ -277,6 +284,7 @@ final class SshOutboundNetworkService {
     );
   }
 
+  /// Enumerate physical adapters usable as source addresses.
   Future<List<OutboundNetworkInterface>> _listDartPhysicalInterfaces() async {
     final interfaces = await NetworkInterface.list(
       includeLinkLocal: false,
@@ -298,6 +306,7 @@ final class SshOutboundNetworkService {
     return result;
   }
 
+  /// Share a single native event subscription across sockets.
   void _ensureEventListening() {
     if (_eventSubscription != null) return;
     _eventSubscription = _eventChannel.receiveBroadcastStream().listen(
@@ -306,6 +315,7 @@ final class SshOutboundNetworkService {
     );
   }
 
+  /// Dispatch native events only to the matching socket.
   void _onNativeEvent(Object? raw) {
     if (raw is! Map<Object?, Object?>) return;
     final id = raw['id'];
@@ -329,6 +339,7 @@ final class SshOutboundNetworkService {
     }
   }
 
+  /// Release owned resources when the owner is removed.
   Future<void> dispose() async {
     await _eventSubscription?.cancel();
     _eventSubscription = null;
@@ -354,12 +365,15 @@ final class _MacosDirectSshStream implements SshNativeStream {
   final Completer<void> _done = Completer<void>();
   bool _closed = false;
 
+  /// Expose received bytes to the SSH transport.
   @override
   Stream<Uint8List> get incoming => _incoming.stream;
 
+  /// Complete when the socket closes.
   @override
   Future<void> get done => _done.future;
 
+  /// Forward outgoing SSH bytes to the native socket.
   @override
   Future<void> send(Uint8List data) async {
     if (_closed) throw const SocketException('Socket is closed');
@@ -369,6 +383,7 @@ final class _MacosDirectSshStream implements SshNativeStream {
     });
   }
 
+  /// Request an orderly transport shutdown.
   @override
   Future<void> close() async {
     if (_closed) return;
@@ -384,6 +399,7 @@ final class _MacosDirectSshStream implements SshNativeStream {
     deliverClosed();
   }
 
+  /// Abort the socket and release its native resources.
   @override
   void destroy() {
     if (_closed) return;
@@ -397,15 +413,18 @@ final class _MacosDirectSshStream implements SshNativeStream {
     deliverClosed();
   }
 
+  /// Forward received bytes to the socket consumer.
   void deliverData(Uint8List bytes) {
     if (!_incoming.isClosed) _incoming.add(bytes);
   }
 
+  /// Notify the consumer of a remote close.
   void deliverClosed() {
     if (!_incoming.isClosed) unawaited(_incoming.close());
     if (!_done.isCompleted) _done.complete();
   }
 
+  /// Forward the native transport failure to the stream.
   void deliverError(Object error) {
     if (!_incoming.isClosed) {
       _incoming.addError(error);

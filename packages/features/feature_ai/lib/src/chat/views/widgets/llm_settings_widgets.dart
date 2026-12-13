@@ -137,6 +137,7 @@ class _LlmApiConfigSection extends StatelessWidget {
     required this.onTimeoutSecondsChanged,
   });
 
+  /// Edit the model request timeout.
   Widget _requestTimeoutField() => DropdownButtonFormField<int>(
     initialValue: timeoutSeconds,
     isExpanded: true,
@@ -151,6 +152,7 @@ class _LlmApiConfigSection extends StatelessWidget {
     onChanged: saving ? null : onTimeoutSecondsChanged,
   );
 
+  /// Edit the model context budget.
   Widget _contextWindowField() => DropdownButtonFormField<int>(
     initialValue: contextWindowTokens,
     isExpanded: true,

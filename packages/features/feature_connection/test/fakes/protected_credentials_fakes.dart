@@ -9,8 +9,7 @@ final class ConnectionRepositoryFake extends Fake
     name: 'Fixture',
     host: 'fixture.example.test',
     username: 'fixture',
-    authMethod: AuthMethod.both,
-  );
+  )..authMethod = AuthMethod.both;
   Object? updateError;
   Object? trustError;
   @override

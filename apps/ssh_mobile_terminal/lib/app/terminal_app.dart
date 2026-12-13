@@ -44,6 +44,7 @@ final class TerminalOnlyAppState extends State<TerminalOnlyApp>
     _syncLanguage();
   }
 
+  /// Re-evaluate automatic language selection on system locale changes.
   @override
   void didChangeLocales(List<Locale>? locales) {
     if (_shuttingDown) return;
@@ -53,6 +54,7 @@ final class TerminalOnlyAppState extends State<TerminalOnlyApp>
     _syncLanguage();
   }
 
+  /// Keep shell labels in sync with the effective locale.
   void _syncLanguage() {
     _runtime.settings.setLanguage(
       _locale.languageCode == 'en' ? AppLanguage.en : AppLanguage.zh,
@@ -167,6 +169,7 @@ final class _TerminalUnavailablePage extends StatelessWidget {
 abstract final class _TerminalShellStrings {
   static const title = 'SSH Mobile Terminal';
 
+  /// Localize the unavailable terminal state.
   static String unavailable(Locale locale) => locale.languageCode == 'en'
       ? 'This Terminal-only build validates the modular dependency slice. '
             'The Full App provides the live SSH connection implementation.'

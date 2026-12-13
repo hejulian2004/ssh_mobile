@@ -155,12 +155,16 @@ final class _CountingSftpService extends SftpService {
     MemorySftpClient remote,
     ConnectionConfig connection,
   ) : super.forTesting(
-        storage.connectionRepository,
-        storage.credentialRepository,
-        storage.hostKeyRepository,
-        connection: connection,
-        sftpClient: remote,
-        currentPath: '/srv',
+        repositories: (
+          connectionRepository: storage.connectionRepository,
+          credentialRepository: storage.credentialRepository,
+          hostKeyRepository: storage.hostKeyRepository,
+        ),
+        sessionData: (
+          connection: connection,
+          sftpClient: remote,
+          currentPath: '/srv',
+        ),
       );
 
   /// 每次请求通知时的 `activeTransfer.bytesTransferred`；已清空时记 -1。

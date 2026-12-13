@@ -2,14 +2,15 @@ part of '../home_screen.dart';
 
 final _kPlaceholderConnections = List.generate(
   3,
-  (i) => ConnectionConfig(
-    id: 'placeholder-server-$i',
-    name: 'Production Server ${i + 1}',
-    host: '192.168.1.${100 + i}',
-    port: 22,
-    username: 'admin',
-    group: 'Default',
-  ),
+  (i) =>
+      ConnectionConfig(
+          id: 'placeholder-server-$i',
+          name: 'Production Server ${i + 1}',
+          host: '192.168.1.${100 + i}',
+          username: 'admin',
+        )
+        ..port = 22
+        ..group = 'Default',
 );
 
 final class _ServerCardPresentation {

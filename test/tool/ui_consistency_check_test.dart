@@ -11,6 +11,7 @@ void main() {
   stdout.writeln('UI consistency checker tests passed.');
 }
 
+/// Verify strict mode reports a failing exit status for violations.
 void _testStrictModeFailsOnViolations() {
   final root = Directory.systemTemp.createTempSync('ssh_mobile_ui_check_');
   try {

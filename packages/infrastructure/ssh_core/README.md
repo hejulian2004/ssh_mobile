@@ -2,6 +2,8 @@
 
 # ssh_core
 
+`SshClientFactory.transport` 将 native 流、对端解析器与 TCP 连接器组合为可选记录。未提供自定义 TCP 连接器时沿用标准拨号，指定路由失败时向调用方传递错误。
+
 在可取消的打开流程中，`SshClientFactory` 仅销毁本次拨号的专属 Socket，包括取消后迟到的通道。共享连接器继续由原 Owner 管理。
 
 `ssh_core` 是 SSH Mobile 的 App Scope SSH 基础设施包，提供：

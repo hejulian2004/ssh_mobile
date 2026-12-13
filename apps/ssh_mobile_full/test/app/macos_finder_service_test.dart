@@ -1,31 +1,34 @@
+// Regression coverage for macOS finder service.
 import 'package:connection_core/connection_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssh_mobile/app/macos_finder_service.dart';
 
+/// Exercise macOS finder service behavior and failure cases.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('ssh_mobile/macos_finder');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
+  /// Build a representative Finder server configuration.
   ConnectionConfig sampleConfig({
     String? jumpHost,
     AuthMethod authMethod = AuthMethod.password,
     String? hostKeyFingerprint = 'SHA256:abc123',
   }) {
     return ConnectionConfig(
-      id: 'srv-1',
-      name: 'Prod Mac',
-      host: '10.0.0.10',
-      port: 22,
-      username: 'deploy',
-      authMethod: authMethod,
-      jumpHost: jumpHost,
-      hostKeyAlgorithm: 'ssh-ed25519',
-      hostKeyFingerprint: hostKeyFingerprint,
-    );
+        id: 'srv-1',
+        name: 'Prod Mac',
+        host: '10.0.0.10',
+        username: 'deploy',
+      )
+      ..port = 22
+      ..authMethod = authMethod
+      ..jumpHost = jumpHost
+      ..hostKeyAlgorithm = 'ssh-ed25519'
+      ..hostKeyFingerprint = hostKeyFingerprint;
   }
 
   tearDown(() {

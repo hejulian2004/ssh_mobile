@@ -1,3 +1,4 @@
+// Client support for monitor series palette.
 import 'package:material_ui/material_ui.dart';
 
 /// Stable categorical colors for monitoring series across charts and legends.

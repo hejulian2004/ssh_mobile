@@ -1,3 +1,4 @@
+// Regression coverage for SSH outbound network.
 import 'dart:async';
 import 'package:app_core/app_core.dart' show OperationCancellation;
 import 'dart:io';
@@ -12,6 +13,7 @@ import 'package:ssh_mobile/app/ssh_outbound_network.dart';
 import 'package:ssh_mobile/app/ssh_outbound_network_page.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 
+/// Exercise SSH outbound network behavior and failure cases.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const methodChannel = MethodChannel('ssh_mobile/macos_direct_socket');
@@ -19,18 +21,20 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
+  /// Construct a connection fixture for the selected case.
   ConnectionConfig config({
     SshOutboundNetworkMode mode = SshOutboundNetworkMode.followGlobal,
     String? interfaceName,
-  }) => ConnectionConfig(
-    id: 'srv-1',
-    name: 'Lab',
-    host: '192.168.1.50',
-    port: 22,
-    username: 'root',
-    outboundNetworkMode: mode,
-    outboundInterfaceName: interfaceName,
-  );
+  }) =>
+      ConnectionConfig(
+          id: 'srv-1',
+          name: 'Lab',
+          host: '192.168.1.50',
+          username: 'root',
+        )
+        ..port = 22
+        ..outboundNetworkMode = mode
+        ..outboundInterfaceName = interfaceName;
 
   test('cancel interrupts the pending TCP task before the timeout', () async {
     final service = SshOutboundNetworkService();
@@ -273,9 +277,8 @@ void main() {
             id: 'local',
             name: 'Local',
             host: loopback.address,
-            port: server.port,
             username: 'test',
-          ),
+          )..port = server.port,
           timeout: const Duration(seconds: 3),
           globalMode: SshOutboundNetworkMode.specificInterface,
           globalInterfaceName: iface.name,

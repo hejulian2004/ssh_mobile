@@ -55,13 +55,12 @@ void main() {
       'passes the exact saved password to password authentication',
       () async {
         final options = SshClientFactory.buildAuthOptions(
-          config: ConnectionConfig(
+          config: (ConnectionConfig(
             id: 'id',
             name: 'server',
             host: 'example.com',
             username: 'alice',
-            authMethod: AuthMethod.password,
-          ),
+          )..authMethod = AuthMethod.password),
           credentials: const SshCredentials(
             password: 'secret with spaces',
             privateKey: null,
@@ -76,13 +75,12 @@ void main() {
     test('rejects password auth when the password is missing', () {
       expect(
         () => SshClientFactory.validateAuthSecrets(
-          config: ConnectionConfig(
+          config: (ConnectionConfig(
             id: 'id',
             name: 'server',
             host: 'example.com',
             username: 'user',
-            authMethod: AuthMethod.password,
-          ),
+          )..authMethod = AuthMethod.password),
           password: null,
           privateKey: null,
         ),
@@ -92,13 +90,12 @@ void main() {
 
     test('does not expose password callbacks for private-key-only auth', () {
       final options = SshClientFactory.buildAuthOptions(
-        config: ConnectionConfig(
+        config: (ConnectionConfig(
           id: 'id',
           name: 'server',
           host: 'example.com',
           username: 'user',
-          authMethod: AuthMethod.privateKey,
-        ),
+        )..authMethod = AuthMethod.privateKey),
         credentials: const SshCredentials(password: null, privateKey: null),
         identities: null,
       );
@@ -176,15 +173,16 @@ void main() {
       'host key policy allows trusted fingerprint with same algorithm',
       () async {
         final policy = SshHostKeyPolicy();
-        final config = ConnectionConfig(
-          id: 'id',
-          name: 'server',
-          host: 'example.com',
-          username: 'user',
-          hostKeyAlgorithm: 'ssh-ed25519',
-          hostKeyFingerprint:
-              'MD5:00:01:02:03:04:05:06:07:08:09:0a:0b:0c:0d:0e:0f',
-        );
+        final config =
+            ConnectionConfig(
+                id: 'id',
+                name: 'server',
+                host: 'example.com',
+                username: 'user',
+              )
+              ..hostKeyAlgorithm = 'ssh-ed25519'
+              ..hostKeyFingerprint =
+                  'MD5:00:01:02:03:04:05:06:07:08:09:0a:0b:0c:0d:0e:0f';
 
         final accepted = await policy.verifyHostKey(
           config: config,
@@ -202,15 +200,16 @@ void main() {
       'host key policy blocks trusted fingerprint with changed algorithm',
       () async {
         final policy = SshHostKeyPolicy();
-        final config = ConnectionConfig(
-          id: 'id',
-          name: 'server',
-          host: 'example.com',
-          username: 'user',
-          hostKeyAlgorithm: 'ssh-ed25519',
-          hostKeyFingerprint:
-              'MD5:00:01:02:03:04:05:06:07:08:09:0a:0b:0c:0d:0e:0f',
-        );
+        final config =
+            ConnectionConfig(
+                id: 'id',
+                name: 'server',
+                host: 'example.com',
+                username: 'user',
+              )
+              ..hostKeyAlgorithm = 'ssh-ed25519'
+              ..hostKeyFingerprint =
+                  'MD5:00:01:02:03:04:05:06:07:08:09:0a:0b:0c:0d:0e:0f';
 
         expect(
           policy.verifyHostKey(
@@ -227,14 +226,15 @@ void main() {
 
     test('host key policy matches normalized MD5 fingerprints', () async {
       final policy = SshHostKeyPolicy();
-      final config = ConnectionConfig(
-        id: 'id',
-        name: 'server',
-        host: 'example.com',
-        username: 'user',
-        hostKeyAlgorithm: 'ssh-ed25519',
-        hostKeyFingerprint: '000102030405060708090A0B0C0D0E0F',
-      );
+      final config =
+          ConnectionConfig(
+              id: 'id',
+              name: 'server',
+              host: 'example.com',
+              username: 'user',
+            )
+            ..hostKeyAlgorithm = 'ssh-ed25519'
+            ..hostKeyFingerprint = '000102030405060708090A0B0C0D0E0F';
 
       final accepted = await policy.verifyHostKey(
         config: config,
@@ -271,15 +271,16 @@ void main() {
 
     test('host key policy blocks changed fingerprints', () async {
       final policy = SshHostKeyPolicy(onUnknownHostKey: (_) => true);
-      final config = ConnectionConfig(
-        id: 'id',
-        name: 'server',
-        host: 'example.com',
-        username: 'user',
-        hostKeyAlgorithm: 'ssh-ed25519',
-        hostKeyFingerprint:
-            'MD5:00:01:02:03:04:05:06:07:08:09:0a:0b:0c:0d:0e:0f',
-      );
+      final config =
+          ConnectionConfig(
+              id: 'id',
+              name: 'server',
+              host: 'example.com',
+              username: 'user',
+            )
+            ..hostKeyAlgorithm = 'ssh-ed25519'
+            ..hostKeyFingerprint =
+                'MD5:00:01:02:03:04:05:06:07:08:09:0a:0b:0c:0d:0e:0f';
 
       expect(
         policy.verifyHostKey(

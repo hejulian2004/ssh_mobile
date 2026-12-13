@@ -1,6 +1,8 @@
-最新更新时间：2026-11-28
+最新更新时间：2026-12-13
 
 # connection_core
+
+连接构造时传入 id、name、host 和 username，其余结构字段在发布前设置。使用 `copyWith(edit: ...)` 批量编辑副本。修改主机或端口会清除原端点的信任记录，修改出站路由会保留原端点的信任。
 
 `connection_core` 是 Connection 领域的 Core Package，负责非 UI 领域模型、
 Connection/凭据/Host Key 公共契约，以及只保存非敏感连接结构的独立 Drift

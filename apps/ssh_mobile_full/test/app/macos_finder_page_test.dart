@@ -1,3 +1,4 @@
+// Regression coverage for macOS finder page.
 import 'package:connection_core/connection_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,26 +6,29 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ssh_mobile/app/macos_finder_page.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 
+/// Exercise macOS finder page behavior and failure cases.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('ssh_mobile/macos_finder');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
+  /// Construct a connection fixture for the selected case.
   ConnectionConfig config({
     String? jumpHost,
     String? hostKeyFingerprint = 'SHA256:trusted',
-  }) => ConnectionConfig(
-    id: 'srv-1',
-    name: 'Build Box',
-    host: '10.0.0.5',
-    port: 22,
-    username: 'ci',
-    authMethod: AuthMethod.password,
-    jumpHost: jumpHost,
-    hostKeyAlgorithm: 'ssh-ed25519',
-    hostKeyFingerprint: hostKeyFingerprint,
-  );
+  }) =>
+      ConnectionConfig(
+          id: 'srv-1',
+          name: 'Build Box',
+          host: '10.0.0.5',
+          username: 'ci',
+        )
+        ..port = 22
+        ..authMethod = AuthMethod.password
+        ..jumpHost = jumpHost
+        ..hostKeyAlgorithm = 'ssh-ed25519'
+        ..hostKeyFingerprint = hostKeyFingerprint;
 
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
@@ -199,12 +203,15 @@ final class _FakeCredentialRepository implements CredentialRepository {
 
   final String? password;
 
+  /// Return the password fixture for this connection.
   @override
   Future<String?> getPassword(String connectionId) async => password;
 
+  /// Return the key fixture for this connection.
   @override
   Future<String?> getPrivateKey(String connectionId) async => null;
 
+  /// Handle credential writes in the test repository.
   @override
   Future<void> saveCredentials({
     required String connectionId,
@@ -212,6 +219,7 @@ final class _FakeCredentialRepository implements CredentialRepository {
     String? privateKey,
   }) async {}
 
+  /// Handle credential removal in the test repository.
   @override
   Future<void> deleteCredentials(String connectionId) async {}
 }

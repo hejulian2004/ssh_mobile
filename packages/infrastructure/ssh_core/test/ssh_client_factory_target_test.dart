@@ -244,8 +244,11 @@ SshClientFactory _factory(
   credentialRepository: _Credentials(),
   hostKeyRepository: _HostKeys(),
   logger: logger,
-  nativeStreamConnector: connector,
-  peerIdResolver: peerIdResolver,
+  transport: (
+    nativeStreamConnector: connector,
+    peerIdResolver: peerIdResolver,
+    tcpSocketConnector: null,
+  ),
 );
 
 final class _MemoryConnector implements SshNativeStreamConnector {

@@ -35,20 +35,21 @@ void main() {
         storage.dispose();
       });
 
-      final first = ConnectionConfig(
-        id: 'one',
-        name: 'One',
-        host: 'one.example.test',
-        username: 'root',
-        group: 'ops',
-        keepAlive: true,
-        keepAliveInterval: 20,
-        terminalWidth: 120,
-        terminalHeight: 40,
-        jumpHost: 'jump.example.test',
-        jumpPort: 2200,
-        jumpUsername: 'jump',
-      );
+      final first =
+          ConnectionConfig(
+              id: 'one',
+              name: 'One',
+              host: 'one.example.test',
+              username: 'root',
+            )
+            ..group = 'ops'
+            ..keepAlive = true
+            ..keepAliveInterval = 20
+            ..terminalWidth = 120
+            ..terminalHeight = 40
+            ..jumpHost = 'jump.example.test'
+            ..jumpPort = 2200
+            ..jumpUsername = 'jump';
       final second = ConnectionConfig(
         id: 'two',
         name: 'Two',
@@ -267,8 +268,7 @@ void main() {
       name: 'Windows',
       host: 'windows.example.test',
       username: 'operator',
-      serverPlatform: ServerPlatform.windows,
-    );
+    )..serverPlatform = ServerPlatform.windows;
     await storage.addConnection(linux);
     await storage.addConnection(windows);
     final diagnostics = ServerDiagnosticsService(

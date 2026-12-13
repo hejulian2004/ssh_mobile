@@ -30,15 +30,15 @@ void main() {
         const id = 'sftp-interface-target';
         await runtime.connectionRepository.addConnection(
           ConnectionConfig(
-            id: id,
-            name: 'Interface target',
-            host: InternetAddress.loopbackIPv4.address,
-            port: 1,
-            username: 'test',
-            authMethod: AuthMethod.password,
-            outboundNetworkMode: SshOutboundNetworkMode.specificInterface,
-            outboundInterfaceName: 'unavailable-test-interface',
-          ),
+              id: id,
+              name: 'Interface target',
+              host: InternetAddress.loopbackIPv4.address,
+              username: 'test',
+            )
+            ..port = 1
+            ..authMethod = AuthMethod.password
+            ..outboundNetworkMode = SshOutboundNetworkMode.specificInterface
+            ..outboundInterfaceName = 'unavailable-test-interface',
         );
         await runtime.credentialRepository.saveCredentials(
           connectionId: id,
@@ -70,13 +70,13 @@ void main() {
 
         await runtime.connectionRepository.addConnection(
           ConnectionConfig(
-            id: 'resolver-target-1',
-            name: 'Resolver Target',
-            host: InternetAddress.loopbackIPv4.address,
-            port: unusedPort,
-            username: 'root',
-            authMethod: AuthMethod.password,
-          ),
+              id: 'resolver-target-1',
+              name: 'Resolver Target',
+              host: InternetAddress.loopbackIPv4.address,
+              username: 'root',
+            )
+            ..port = unusedPort
+            ..authMethod = AuthMethod.password,
         );
 
         debugDefaultTargetPlatformOverride = TargetPlatform.windows;

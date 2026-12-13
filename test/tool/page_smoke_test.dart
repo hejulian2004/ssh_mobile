@@ -1,7 +1,9 @@
+// Regression coverage for page smoke.
 import 'dart:io';
 
 import 'package:test/test.dart';
 
+/// Exercise page smoke behavior and failure cases.
 void main() {
   late Directory root;
 
@@ -96,12 +98,14 @@ void main() {
 
 const _widget = 'void main() { testWidgets("opens page", (tester) async {}); }';
 
+/// Create a smoke-test fixture in the temporary workspace.
 Future<File> _write(Directory root, String path, String content) async {
   final file = File.fromUri(root.uri.resolve(path));
   await file.parent.create(recursive: true);
   return file.writeAsString(content);
 }
 
+/// Run the smoke tool against the isolated fixture workspace.
 Future<ProcessResult> _run(
   Directory root,
   List<String> arguments, {

@@ -904,5 +904,6 @@ class _WebShareDialogContentState extends State<WebShareDialogContent> {
   }
 }
 
+/// Localize the action for copying a peer address.
 String _copyIpLabel(Locale locale) =>
     locale.languageCode == 'zh' ? '复制 IP' : 'Copy IP';

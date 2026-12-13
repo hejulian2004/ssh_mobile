@@ -8,9 +8,8 @@ ConnectionConfig _createTestConfig(String id, String name) {
     id: id,
     name: name,
     host: '$id.example.com',
-    port: 22,
     username: 'root',
-  );
+  )..port = 22;
 }
 
 void main() {

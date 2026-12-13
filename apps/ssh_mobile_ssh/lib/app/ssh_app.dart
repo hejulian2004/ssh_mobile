@@ -52,6 +52,7 @@ final class SshOnlyAppState extends State<SshOnlyApp>
     _runtime.hostKeyPrompts.prompt = _confirmHostKey;
   }
 
+  /// Re-evaluate automatic language selection on system locale changes.
   @override
   void didChangeLocales(List<Locale>? locales) {
     if (_shuttingDown) return;
@@ -61,6 +62,7 @@ final class SshOnlyAppState extends State<SshOnlyApp>
     _syncLanguage();
   }
 
+  /// Keep shell labels in sync with the effective locale.
   void _syncLanguage() {
     _runtime.settings.setLanguage(
       _locale.languageCode == 'en' ? AppLanguage.en : AppLanguage.zh,

@@ -58,16 +58,20 @@ void main() {
           harness.storage
               .getConnection('server-a')!
               .copyWith(
-                launchMode: TerminalLaunchMode.tmux,
-                serverPlatform: ServerPlatform.linux,
+                edit: (changes) {
+                  changes.launchMode = TerminalLaunchMode.tmux;
+                  changes.serverPlatform = ServerPlatform.linux;
+                },
               ),
         );
         await harness.storage.updateConnection(
           harness.storage
               .getConnection('server-b')!
               .copyWith(
-                launchMode: TerminalLaunchMode.tmux,
-                serverPlatform: ServerPlatform.linux,
+                edit: (changes) {
+                  changes.launchMode = TerminalLaunchMode.tmux;
+                  changes.serverPlatform = ServerPlatform.linux;
+                },
               ),
         );
         await harness.ssh.ensureInitialized();

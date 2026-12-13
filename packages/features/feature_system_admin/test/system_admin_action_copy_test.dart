@@ -1,7 +1,9 @@
+// Regression coverage for system admin action copy.
 import 'package:feature_system_admin/src/presentation/views/system_admin_action_copy.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Exercise system admin action copy behavior and failure cases.
 void main() {
   test('retains action, service and file values in localized feedback', () {
     const english = SystemAdminActionCopy(true);

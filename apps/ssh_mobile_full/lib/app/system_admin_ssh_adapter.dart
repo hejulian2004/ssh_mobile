@@ -31,15 +31,22 @@ final class AppSystemAdminSshAdapter implements admin.SystemAdminSshPort {
   /// 的连接适配器。
   AppSystemAdminSshAdapter(
     this._connectionRepository, {
-    required connection_core.CredentialRepository credentialRepository,
-    required connection_core.HostKeyRepository hostKeyRepository,
+    required ({
+      connection_core.CredentialRepository credentials,
+      connection_core.HostKeyRepository hostKeys,
+    })
+    trust,
     required AppLogService logger,
     ssh_core.SshNativeStreamConnector? nativeStreamConnector,
   }) : _clientFactory = ssh_core.SshClientFactory(
-         credentialRepository: credentialRepository,
-         hostKeyRepository: hostKeyRepository,
+         credentialRepository: trust.credentials,
+         hostKeyRepository: trust.hostKeys,
          logger: logger,
-         nativeStreamConnector: nativeStreamConnector,
+         transport: (
+           nativeStreamConnector: nativeStreamConnector,
+           peerIdResolver: null,
+           tcpSocketConnector: null,
+         ),
        ),
        _connector = null;
 

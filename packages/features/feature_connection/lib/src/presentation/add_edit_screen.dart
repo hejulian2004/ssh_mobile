@@ -119,6 +119,7 @@ class _AddEditScreenState extends State<AddEditScreen>
     _loadOutboundInterfaces();
   }
 
+  /// Populate physical interface choices without changing the saved selection.
   Future<void> _loadOutboundInterfaces() async {
     final port = context.read<ConnectionOutboundNetworkPort?>();
     if (port == null) return;

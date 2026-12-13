@@ -159,8 +159,7 @@ void main() {
               name: id,
               host: '$id.example.test',
               username: 'operator',
-              group: 'group-$id',
-            ),
+            )..group = 'group-$id',
           );
         }
         await connectionViewModel.fetchConnections();
@@ -231,13 +230,13 @@ void main() {
           await appSettings.setServerListLayoutMode('grid');
           await storageService.addConnection(
             ConnectionConfig(
-              id: 'server-1',
-              name: 'Production gateway with a long server name',
-              host: '2001:db8:85a3::8a2e:370:7334',
-              port: 22,
-              username: 'deployment-user',
-              authMethod: AuthMethod.password,
-            ),
+                id: 'server-1',
+                name: 'Production gateway with a long server name',
+                host: '2001:db8:85a3::8a2e:370:7334',
+                username: 'deployment-user',
+              )
+              ..port = 22
+              ..authMethod = AuthMethod.password,
           );
           await connectionViewModel.fetchConnections();
         });
@@ -306,13 +305,13 @@ void main() {
     await tester.runAsync(() async {
       await storageService.addConnection(
         ConnectionConfig(
-          id: 'server-1',
-          name: 'web-01',
-          host: '2001:db8::1',
-          port: 22,
-          username: 'deploy',
-          authMethod: AuthMethod.password,
-        ),
+            id: 'server-1',
+            name: 'web-01',
+            host: '2001:db8::1',
+            username: 'deploy',
+          )
+          ..port = 22
+          ..authMethod = AuthMethod.password,
       );
       await connectionViewModel.fetchConnections();
     });
@@ -406,13 +405,13 @@ void main() {
       await tester.runAsync(() async {
         await storageService.addConnection(
           ConnectionConfig(
-            id: 'server-stale',
-            name: 'Stale Server',
-            host: '10.0.0.99',
-            port: 22,
-            username: 'deployment-user',
-            authMethod: AuthMethod.password,
-          ),
+              id: 'server-stale',
+              name: 'Stale Server',
+              host: '10.0.0.99',
+              username: 'deployment-user',
+            )
+            ..port = 22
+            ..authMethod = AuthMethod.password,
         );
         await connectionViewModel.fetchConnections();
       });
@@ -952,10 +951,12 @@ final class _UiConnectionAdapter extends Fake
 class _TestSshService extends SshService {
   _TestSshService(TestStorageAdapter storageService)
     : super(
-        connectionRepository: storageService.connectionRepository,
-        credentialRepository: storageService.credentialRepository,
-        hostKeyRepository: storageService.hostKeyRepository,
-        terminalMetadataStore: storageService.terminalMetadataStore,
+        stores: (
+          connectionRepository: storageService.connectionRepository,
+          credentialRepository: storageService.credentialRepository,
+          hostKeyRepository: storageService.hostKeyRepository,
+          terminalMetadataStore: storageService.terminalMetadataStore,
+        ),
       );
 
   SshServerOverviewSnapshot _overview = const SshServerOverviewSnapshot.empty();

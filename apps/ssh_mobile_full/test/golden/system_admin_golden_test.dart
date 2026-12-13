@@ -34,8 +34,7 @@ void main() {
         name: 'Test Server',
         host: '127.0.0.1',
         username: 'root',
-        serverPlatform: ServerPlatform.linux,
-      ),
+      )..serverPlatform = ServerPlatform.linux,
     ];
 
     adminVm = _StubAdminVm()

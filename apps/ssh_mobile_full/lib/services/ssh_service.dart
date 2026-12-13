@@ -74,9 +74,11 @@ class SshService extends ChangeNotifier
         credentialRepository: _credentialRepository,
         hostKeyRepository: _hostKeyRepository,
         logger: AppLogService.instance,
-        nativeStreamConnector: _nativeStreamConnector,
-        peerIdResolver: _peerIdResolver,
-        tcpSocketConnector: _tcpSocketConnector,
+        transport: (
+          nativeStreamConnector: _nativeStreamConnector,
+          peerIdResolver: _peerIdResolver,
+          tcpSocketConnector: _tcpSocketConnector,
+        ),
       );
   final FlutterBackgroundService _backgroundService =
       FlutterBackgroundService();
@@ -129,31 +131,39 @@ class SshService extends ChangeNotifier
   TelemetryClient? telemetryClient;
 
   SshService({
-    required connection_core.ConnectionRepository connectionRepository,
-    required connection_core.CredentialRepository credentialRepository,
-    required connection_core.HostKeyRepository hostKeyRepository,
-    required terminal_metadata.TerminalSessionMetadataStore
-    terminalMetadataStore,
-    AppSettings? appSettings,
-    ssh_core.SshNativeStreamConnector? nativeStreamConnector,
-    ssh_core.SshPeerIdResolver? peerIdResolver,
-    ssh_core.SshTcpSocketConnector? tcpSocketConnector,
-    @visibleForTesting SshClientFactory? clientFactory,
-    @visibleForTesting Duration Function(int attempt)? reconnectDelay,
+    required ({
+      connection_core.ConnectionRepository connectionRepository,
+      connection_core.CredentialRepository credentialRepository,
+      connection_core.HostKeyRepository hostKeyRepository,
+      terminal_metadata.TerminalSessionMetadataStore terminalMetadataStore,
+    })
+    stores,
+    ({
+      ssh_core.SshNativeStreamConnector? nativeStreamConnector,
+      ssh_core.SshPeerIdResolver? peerIdResolver,
+      ssh_core.SshTcpSocketConnector? tcpSocketConnector,
+    })?
+    transport,
+    ({AppSettings? appSettings, TelemetryClient? telemetryClient})? environment,
     @visibleForTesting
-    Timer Function(Duration, void Function(Timer))? timerFactory,
-    this.telemetryClient,
-  }) : _connectionRepository = connectionRepository,
-       _credentialRepository = credentialRepository,
-       _hostKeyRepository = hostKeyRepository,
-       _terminalMetadataStore = terminalMetadataStore,
-       _appSettings = appSettings,
-       _nativeStreamConnector = nativeStreamConnector,
-       _peerIdResolver = peerIdResolver,
-       _tcpSocketConnector = tcpSocketConnector,
-       _clientFactoryOverride = clientFactory,
-       _reconnectDelayOverride = reconnectDelay,
-       _timerFactoryOverride = timerFactory {
+    ({
+      SshClientFactory? clientFactory,
+      Duration Function(int attempt)? reconnectDelay,
+      Timer Function(Duration, void Function(Timer))? timerFactory,
+    })?
+    overrides,
+  }) : _connectionRepository = stores.connectionRepository,
+       _credentialRepository = stores.credentialRepository,
+       _hostKeyRepository = stores.hostKeyRepository,
+       _terminalMetadataStore = stores.terminalMetadataStore,
+       _appSettings = environment?.appSettings,
+       telemetryClient = environment?.telemetryClient,
+       _nativeStreamConnector = transport?.nativeStreamConnector,
+       _peerIdResolver = transport?.peerIdResolver,
+       _tcpSocketConnector = transport?.tcpSocketConnector,
+       _clientFactoryOverride = overrides?.clientFactory,
+       _reconnectDelayOverride = overrides?.reconnectDelay,
+       _timerFactoryOverride = overrides?.timerFactory {
     _backgroundBridge = SshBackgroundEventBridge(
       events: _backgroundService.on,
       onState: _handleBackgroundState,

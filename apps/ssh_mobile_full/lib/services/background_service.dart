@@ -1063,16 +1063,16 @@ final class _BackgroundSshRuntime {
     final auth = request.target.auth;
     final hostKey = request.target.hostKey;
     return ConnectionConfig(
-      id: identity.connectionId ?? identity.sessionId,
-      name: identity.name,
-      host: endpoint.host,
-      port: endpoint.port,
-      username: auth.username,
-      authMethod: AuthMethod.fromName(auth.authMethod),
-      hostKeyFingerprint: hostKey.fingerprint,
-      hostKeyAlgorithm: hostKey.algorithm,
-      hostKeyTrustedAt: hostKey.trustedAt,
-    );
+        id: identity.connectionId ?? identity.sessionId,
+        name: identity.name,
+        host: endpoint.host,
+        username: auth.username,
+      )
+      ..port = endpoint.port
+      ..authMethod = AuthMethod.fromName(auth.authMethod)
+      ..hostKeyFingerprint = hostKey.fingerprint
+      ..hostKeyAlgorithm = hostKey.algorithm
+      ..hostKeyTrustedAt = hostKey.trustedAt;
   }
 
   SshCredentials _backgroundCredentials(_BackgroundConnectRequest request) {

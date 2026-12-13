@@ -78,31 +78,86 @@ void main() {
         binding.matches(source.copyWith(host: 'other.example.com')),
         isFalse,
       );
-      expect(binding.matches(source.copyWith(port: 2200)), isFalse);
-      expect(binding.matches(source.copyWith(username: 'other-user')), isFalse);
-      expect(
-        binding.matches(source.copyWith(username: '${source.username} ')),
-        isFalse,
-      );
-      expect(
-        binding.matches(source.copyWith(authMethod: AuthMethod.privateKey)),
-        isFalse,
-      );
       expect(
         binding.matches(
-          source.copyWith(serverPlatform: ServerPlatform.windows),
+          source.copyWith(
+            edit: (changes) {
+              changes.port = 2200;
+            },
+          ),
         ),
         isFalse,
       );
       expect(
-        binding.matches(source.copyWith(launchMode: TerminalLaunchMode.tmux)),
+        binding.matches(
+          source.copyWith(
+            edit: (changes) {
+              changes.username = 'other-user';
+            },
+          ),
+        ),
         isFalse,
       );
       expect(
-        binding.matches(source.copyWith(tmuxAutoDeleteSeconds: 30)),
+        binding.matches(
+          source.copyWith(
+            edit: (changes) {
+              changes.username = '${source.username} ';
+            },
+          ),
+        ),
         isFalse,
       );
-      expect(binding.matches(source.copyWith(jumpPort: 2201)), isFalse);
+      expect(
+        binding.matches(
+          source.copyWith(
+            edit: (changes) {
+              changes.authMethod = AuthMethod.privateKey;
+            },
+          ),
+        ),
+        isFalse,
+      );
+      expect(
+        binding.matches(
+          source.copyWith(
+            edit: (changes) {
+              changes.serverPlatform = ServerPlatform.windows;
+            },
+          ),
+        ),
+        isFalse,
+      );
+      expect(
+        binding.matches(
+          source.copyWith(
+            edit: (changes) {
+              changes.launchMode = TerminalLaunchMode.tmux;
+            },
+          ),
+        ),
+        isFalse,
+      );
+      expect(
+        binding.matches(
+          source.copyWith(
+            edit: (changes) {
+              changes.tmuxAutoDeleteSeconds = 30;
+            },
+          ),
+        ),
+        isFalse,
+      );
+      expect(
+        binding.matches(
+          source.copyWith(
+            edit: (changes) {
+              changes.jumpPort = 2201;
+            },
+          ),
+        ),
+        isFalse,
+      );
       expect(
         binding.matches(
           _connection(
@@ -163,8 +218,10 @@ void main() {
         await storage.updateConnection(
           config.copyWith(
             name: 'Renamed',
-            password: 'password-b',
-            privateKey: 'key-b',
+            edit: (changes) {
+              changes.password = 'password-b';
+              changes.privateKey = 'key-b';
+            },
           ),
         );
         final afterDisplayEdit = await storage.resolveConnectionTarget(binding);
@@ -242,7 +299,13 @@ void main() {
           storage.getConnection('server-a')!.toJson(),
         );
         await storage.updateConnection(
-          storage.getConnection('server-a')!.copyWith(group: 'User edit'),
+          storage
+              .getConnection('server-a')!
+              .copyWith(
+                edit: (changes) {
+                  changes.group = 'User edit';
+                },
+              ),
         );
         expect(
           await storage.updateConnectionFromSnapshotIfUnchanged(
@@ -497,22 +560,17 @@ ConnectionConfig _connection({
   String? jumpUsername,
   DateTime? updatedAt,
 }) {
-  return ConnectionConfig(
-    id: id,
-    name: name,
-    host: host,
-    port: port,
-    username: username,
-    password: password,
-    privateKey: privateKey,
-    authMethod: authMethod,
-    serverPlatform: serverPlatform,
-    hostKeyFingerprint: hostKeyFingerprint,
-    hostKeyAlgorithm: hostKeyAlgorithm,
-    hostKeyTrustedAt: hostKeyTrustedAt,
-    jumpHost: jumpHost,
-    jumpPort: jumpPort,
-    jumpUsername: jumpUsername,
-    updatedAt: updatedAt,
-  );
+  return ConnectionConfig(id: id, name: name, host: host, username: username)
+    ..port = port
+    ..password = password
+    ..privateKey = privateKey
+    ..authMethod = authMethod
+    ..serverPlatform = serverPlatform
+    ..hostKeyFingerprint = hostKeyFingerprint
+    ..hostKeyAlgorithm = hostKeyAlgorithm
+    ..hostKeyTrustedAt = hostKeyTrustedAt
+    ..jumpHost = jumpHost
+    ..jumpPort = jumpPort
+    ..jumpUsername = jumpUsername
+    ..updatedAt = updatedAt ?? DateTime.now();
 }

@@ -168,12 +168,24 @@ void main() {
       credentialRepository: storage.credentialRepository,
       hostKeyRepository: storage.hostKeyRepository,
       logger: AppLogService.instance,
-      connector: (config, credentials, onUnknownHostKey) async {
-        expect(config.id, 'verify-1');
-        seenCredentials = credentials;
-        if (onUnknownHostKey != null) {
-          final accepted = await onUnknownHostKey(
-            const ssh_core.SshHostKeyPromptRequest(
+      connectors: (
+        connector: (config, credentials, onUnknownHostKey) async {
+          expect(config.id, 'verify-1');
+          seenCredentials = credentials;
+          if (onUnknownHostKey != null) {
+            final accepted = await onUnknownHostKey(
+              const ssh_core.SshHostKeyPromptRequest(
+                connectionId: 'verify-1',
+                connectionName: 'Verify',
+                host: 'verify.example.test',
+                port: 22,
+                username: 'operator',
+                algorithm: 'ssh-ed25519',
+                fingerprint: 'SHA256:verify',
+              ),
+            );
+            expect(accepted, isTrue);
+            seenRequest = const ssh_core.SshHostKeyPromptRequest(
               connectionId: 'verify-1',
               connectionName: 'Verify',
               host: 'verify.example.test',
@@ -181,23 +193,14 @@ void main() {
               username: 'operator',
               algorithm: 'ssh-ed25519',
               fingerprint: 'SHA256:verify',
-            ),
-          );
-          expect(accepted, isTrue);
-          seenRequest = const ssh_core.SshHostKeyPromptRequest(
-            connectionId: 'verify-1',
-            connectionName: 'Verify',
-            host: 'verify.example.test',
-            port: 22,
-            username: 'operator',
-            algorithm: 'ssh-ed25519',
-            fingerprint: 'SHA256:verify',
-          );
-        }
-        final client = _RecordingVerificationClient();
-        clients.add(client);
-        return client;
-      },
+            );
+          }
+          final client = _RecordingVerificationClient();
+          clients.add(client);
+          return client;
+        },
+        tcpSocketConnector: null,
+      ),
     );
     final config = _connection('verify-1')
       ..hostKeyAlgorithm = 'ssh-ed25519'
@@ -229,7 +232,10 @@ void main() {
       credentialRepository: storage.credentialRepository,
       hostKeyRepository: storage.hostKeyRepository,
       logger: AppLogService.instance,
-      connector: (_, _, _) async => blocked,
+      connectors: (
+        connector: (_, _, _) async => blocked,
+        tcpSocketConnector: null,
+      ),
     );
     final attempt = OperationCancellation();
     final pending = attempt.run(
@@ -249,7 +255,10 @@ void main() {
       credentialRepository: storage.credentialRepository,
       hostKeyRepository: storage.hostKeyRepository,
       logger: AppLogService.instance,
-      connector: (_, _, _) async => failing,
+      connectors: (
+        connector: (_, _, _) async => failing,
+        tcpSocketConnector: null,
+      ),
     );
     await expectLater(
       failingAdapter.verify(config, password: null, privateKey: null),
@@ -267,7 +276,11 @@ void main() {
         credentialRepository: storage.credentialRepository,
         hostKeyRepository: storage.hostKeyRepository,
         logger: AppLogService.instance,
-        connector: (_, _, _) async => throw SSHAuthFailError('fixture detail'),
+        connectors: (
+          connector: (_, _, _) async =>
+              throw SSHAuthFailError('fixture detail'),
+          tcpSocketConnector: null,
+        ),
       );
 
       await expectLater(

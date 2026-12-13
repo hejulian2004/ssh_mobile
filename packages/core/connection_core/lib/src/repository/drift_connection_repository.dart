@@ -248,33 +248,33 @@ final class DriftConnectionRepository
 
   ConnectionConfig _fromRow(ConnectionTableData row) {
     return ConnectionConfig(
-      id: row.id,
-      name: row.name,
-      host: row.host,
-      port: row.port,
-      username: row.username,
-      authMethod: AuthMethod.fromName(row.authMethod),
-      terminalWidth: row.terminalWidth,
-      terminalHeight: row.terminalHeight,
-      keepAlive: row.keepAlive,
-      keepAliveInterval: row.keepAliveInterval,
-      launchMode: TerminalLaunchMode.fromName(row.launchMode),
-      serverPlatform: ServerPlatform.fromName(row.serverPlatform),
-      tmuxAutoDeleteSeconds: row.tmuxAutoDeleteSeconds,
-      hostKeyFingerprint: row.hostKeyFingerprint,
-      hostKeyAlgorithm: row.hostKeyAlgorithm,
-      hostKeyTrustedAt: _fromMillis(row.hostKeyTrustedAt),
-      jumpHost: row.jumpHost,
-      jumpPort: row.jumpPort,
-      jumpUsername: row.jumpUsername,
-      group: row.group,
-      outboundNetworkMode: SshOutboundNetworkMode.fromName(
+        id: row.id,
+        name: row.name,
+        host: row.host,
+        username: row.username,
+      )
+      ..port = row.port
+      ..authMethod = AuthMethod.fromName(row.authMethod)
+      ..terminalWidth = row.terminalWidth
+      ..terminalHeight = row.terminalHeight
+      ..keepAlive = row.keepAlive
+      ..keepAliveInterval = row.keepAliveInterval
+      ..launchMode = TerminalLaunchMode.fromName(row.launchMode)
+      ..serverPlatform = ServerPlatform.fromName(row.serverPlatform)
+      ..tmuxAutoDeleteSeconds = row.tmuxAutoDeleteSeconds
+      ..hostKeyFingerprint = row.hostKeyFingerprint
+      ..hostKeyAlgorithm = row.hostKeyAlgorithm
+      ..hostKeyTrustedAt = _fromMillis(row.hostKeyTrustedAt)
+      ..jumpHost = row.jumpHost
+      ..jumpPort = row.jumpPort
+      ..jumpUsername = row.jumpUsername
+      ..group = row.group
+      ..outboundNetworkMode = SshOutboundNetworkMode.fromName(
         row.outboundNetworkMode,
-      ),
-      outboundInterfaceName: row.outboundInterfaceName,
-      createdAt: _fromMillis(row.createdAt) ?? DateTime.now(),
-      updatedAt: _fromMillis(row.updatedAt) ?? DateTime.now(),
-    );
+      )
+      ..outboundInterfaceName = row.outboundInterfaceName
+      ..createdAt = _fromMillis(row.createdAt) ?? DateTime.now()
+      ..updatedAt = _fromMillis(row.updatedAt) ?? DateTime.now();
   }
 
   ConnectionConfig _withoutCredentials(ConnectionConfig config) {

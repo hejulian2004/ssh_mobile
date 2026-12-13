@@ -126,17 +126,7 @@ extension _AddEditActions on _AddEditScreenState {
       );
 
       if (success && mounted) {
-        final strings =
-            context.read<ConnectionStrings?>() ?? ConnectionStrings();
-        final messenger = ScaffoldMessenger.maybeOf(context);
-        Navigator.pop(context, config.id);
-        messenger?.showSnackBar(
-          SnackBar(
-            content: Text(
-              kIsWeb ? strings.connectionSaved : strings.verifiedAndSaved,
-            ),
-          ),
-        );
+        _finishSave(config.id);
       }
     } catch (e, stackTrace) {
       uiAdapter?.logSaveFailure(
@@ -150,6 +140,20 @@ extension _AddEditActions on _AddEditScreenState {
     }
   }
 
+  /// 先保留当前消息宿主，再关闭编辑页并显示对应平台的保存结果。
+  void _finishSave(String connectionId) {
+    final strings = context.read<ConnectionStrings?>() ?? ConnectionStrings();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    Navigator.pop(context, connectionId);
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(
+          kIsWeb ? strings.connectionSaved : strings.verifiedAndSaved,
+        ),
+      ),
+    );
+  }
+
   /// 表单生成的待验证配置只继承同一主机和端口的 Host Key。
   ConnectionConfig _configFromForm(ConnectionViewModel viewModel) {
     final existing = isEditing ? viewModel.getConnection(widget.editId!) : null;
@@ -159,32 +163,32 @@ extension _AddEditActions on _AddEditScreenState {
         ? existing
         : null;
     return ConnectionConfig(
-      id: isEditing ? widget.editId! : const Uuid().v4(),
-      name: _nameController.text.trim(),
-      host: host,
-      port: port,
-      username: _usernameController.text.trim(),
-      password: _passwordController.text,
-      privateKey: _privateKeyController.text,
-      authMethod: _authMethod,
-      launchMode: _serverPlatform == ServerPlatform.windows
+        id: isEditing ? widget.editId! : const Uuid().v4(),
+        name: _nameController.text.trim(),
+        host: host,
+        username: _usernameController.text.trim(),
+      )
+      ..port = port
+      ..password = _passwordController.text
+      ..privateKey = _privateKeyController.text
+      ..authMethod = _authMethod
+      ..launchMode = _serverPlatform == ServerPlatform.windows
           ? TerminalLaunchMode.ssh
-          : _launchMode,
-      serverPlatform: _serverPlatform,
-      tmuxAutoDeleteSeconds: _tmuxAutoDeleteSecondsFromInput(),
-      keepAlive: _keepAlive,
-      hostKeyFingerprint: trustedEndpoint?.hostKeyFingerprint,
-      hostKeyAlgorithm: trustedEndpoint?.hostKeyAlgorithm,
-      hostKeyTrustedAt: trustedEndpoint?.hostKeyTrustedAt,
-      jumpHost: _optionalFormText(_jumpHostController.text),
-      jumpPort: int.tryParse(_jumpPortController.text.trim()),
-      jumpUsername: _optionalFormText(_jumpUsernameController.text),
-      outboundNetworkMode: _outboundNetworkMode,
-      outboundInterfaceName:
+          : _launchMode
+      ..serverPlatform = _serverPlatform
+      ..tmuxAutoDeleteSeconds = _tmuxAutoDeleteSecondsFromInput()
+      ..keepAlive = _keepAlive
+      ..hostKeyFingerprint = trustedEndpoint?.hostKeyFingerprint
+      ..hostKeyAlgorithm = trustedEndpoint?.hostKeyAlgorithm
+      ..hostKeyTrustedAt = trustedEndpoint?.hostKeyTrustedAt
+      ..jumpHost = _optionalFormText(_jumpHostController.text)
+      ..jumpPort = int.tryParse(_jumpPortController.text.trim())
+      ..jumpUsername = _optionalFormText(_jumpUsernameController.text)
+      ..outboundNetworkMode = _outboundNetworkMode
+      ..outboundInterfaceName =
           _outboundNetworkMode == SshOutboundNetworkMode.specificInterface
           ? _optionalFormText(_outboundInterfaceController.text)
-          : null,
-    );
+          : null;
   }
 
   String? _optionalFormText(String value) =>

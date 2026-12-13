@@ -41,13 +41,13 @@ void main() {
     storage = TestStorageAdapter();
     await storage.addConnection(
       ConnectionConfig(
-        id: 'local',
-        name: 'Local fixture',
-        host: '198.51.100.20',
-        port: 22,
-        username: 'fixture-user',
-        serverPlatform: ServerPlatform.linux,
-      ),
+          id: 'local',
+          name: 'Local fixture',
+          host: '198.51.100.20',
+          username: 'fixture-user',
+        )
+        ..port = 22
+        ..serverPlatform = ServerPlatform.linux,
     );
     await storage.credentialRepository.saveCredentials(
       connectionId: 'local',
@@ -56,17 +56,21 @@ void main() {
     factory = _FakeSshClientFactory(storage);
     timers = <_ManualTimer>[];
     ssh = SshService(
-      connectionRepository: storage.connectionRepository,
-      credentialRepository: storage.credentialRepository,
-      hostKeyRepository: storage.hostKeyRepository,
-      terminalMetadataStore: storage.terminalMetadataStore,
-      clientFactory: factory,
-      reconnectDelay: (_) => Duration.zero,
-      timerFactory: (duration, callback) {
-        final timer = _ManualTimer(callback);
-        timers.add(timer);
-        return timer;
-      },
+      stores: (
+        connectionRepository: storage.connectionRepository,
+        credentialRepository: storage.credentialRepository,
+        hostKeyRepository: storage.hostKeyRepository,
+        terminalMetadataStore: storage.terminalMetadataStore,
+      ),
+      overrides: (
+        clientFactory: factory,
+        reconnectDelay: (_) => Duration.zero,
+        timerFactory: (duration, callback) {
+          final timer = _ManualTimer(callback);
+          timers.add(timer);
+          return timer;
+        },
+      ),
     );
   });
 
@@ -129,8 +133,10 @@ void main() {
       storage
           .getConnection('local')!
           .copyWith(
-            launchMode: TerminalLaunchMode.tmux,
-            serverPlatform: ServerPlatform.linux,
+            edit: (changes) {
+              changes.launchMode = TerminalLaunchMode.tmux;
+              changes.serverPlatform = ServerPlatform.linux;
+            },
           ),
     );
     await ssh.ensureInitialized();
@@ -264,7 +270,11 @@ void main() {
     await storage.updateConnection(
       storage
           .getConnection('local')!
-          .copyWith(launchMode: TerminalLaunchMode.tmux),
+          .copyWith(
+            edit: (changes) {
+              changes.launchMode = TerminalLaunchMode.tmux;
+            },
+          ),
     );
     await ssh.connect('local', sessionId: 'local-tmux-failure');
     await ssh.disconnectSession('local-tmux-failure');

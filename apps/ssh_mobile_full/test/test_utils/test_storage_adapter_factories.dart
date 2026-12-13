@@ -11,17 +11,23 @@ SshService createTestSshService(
   Duration Function(int attempt)? reconnectDelay,
   Timer Function(Duration, void Function(Timer))? timerFactory,
 }) => SshService(
-  connectionRepository: storage.connectionRepository,
-  credentialRepository: storage.credentialRepository,
-  hostKeyRepository: storage.hostKeyRepository,
-  terminalMetadataStore: storage.terminalMetadataStore,
-  appSettings: appSettings,
-  telemetryClient: telemetryClient,
-  nativeStreamConnector: nativeStreamConnector,
-  peerIdResolver: peerIdResolver,
-  clientFactory: clientFactory,
-  reconnectDelay: reconnectDelay,
-  timerFactory: timerFactory,
+  stores: (
+    connectionRepository: storage.connectionRepository,
+    credentialRepository: storage.credentialRepository,
+    hostKeyRepository: storage.hostKeyRepository,
+    terminalMetadataStore: storage.terminalMetadataStore,
+  ),
+  transport: (
+    nativeStreamConnector: nativeStreamConnector,
+    peerIdResolver: peerIdResolver,
+    tcpSocketConnector: null,
+  ),
+  overrides: (
+    clientFactory: clientFactory,
+    reconnectDelay: reconnectDelay,
+    timerFactory: timerFactory,
+  ),
+  environment: (appSettings: appSettings, telemetryClient: telemetryClient),
 );
 
 /// 创建使用测试夹具中显式 Repository 的旧 App SFTP 服务。
@@ -30,11 +36,16 @@ SftpService createTestSftpService(
   SftpPathHistoryStore? pathHistoryStore,
   TelemetryClient? telemetryClient,
 }) => SftpService(
-  connectionRepository: storage.connectionRepository,
-  credentialRepository: storage.credentialRepository,
-  hostKeyRepository: storage.hostKeyRepository,
-  pathHistoryStore: pathHistoryStore ?? storage.sftpPathHistory,
-  telemetryClient: telemetryClient,
+  repositories: (
+    connectionRepository: storage.connectionRepository,
+    credentialRepository: storage.credentialRepository,
+    hostKeyRepository: storage.hostKeyRepository,
+  ),
+  options: (
+    pathHistoryStore: pathHistoryStore ?? storage.sftpPathHistory,
+    telemetryClient: telemetryClient,
+    telemetryFailureTimeout: null,
+  ),
 );
 
 /// 创建使用测试夹具中显式 Ports 的 Monitoring Feature 服务。

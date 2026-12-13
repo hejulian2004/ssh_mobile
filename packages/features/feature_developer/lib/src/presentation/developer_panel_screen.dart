@@ -94,5 +94,6 @@ class DeveloperPanelContent extends StatelessWidget {
   }
 }
 
+/// Localize the diagnostics panel heading.
 String _developerPanelTitle(Locale locale) =>
     locale.languageCode == 'zh' ? '开发者面板' : 'Developer Panel';

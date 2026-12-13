@@ -241,12 +241,16 @@ class _ServiceFixture {
       connection,
     ).fingerprint;
     service = SftpService.forTesting(
-      storage.connectionRepository,
-      storage.credentialRepository,
-      storage.hostKeyRepository,
-      connection: connection,
-      sftpClient: remote,
-      currentPath: '/srv',
+      repositories: (
+        connectionRepository: storage.connectionRepository,
+        credentialRepository: storage.credentialRepository,
+        hostKeyRepository: storage.hostKeyRepository,
+      ),
+      sessionData: (
+        connection: connection,
+        sftpClient: remote,
+        currentPath: '/srv',
+      ),
     );
     entry = SftpEntry(
       connectionId: connection.id,

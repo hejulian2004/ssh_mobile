@@ -273,14 +273,14 @@ void main() {
 
     await storage.addConnection(
       ConnectionConfig(
-        id: 'server-1',
-        name: 'Prod',
-        host: 'prod.example.com',
-        username: 'root',
-        password: 'server-password',
-        privateKey: 'private-key-body',
-        authMethod: AuthMethod.both,
-      ),
+          id: 'server-1',
+          name: 'Prod',
+          host: 'prod.example.com',
+          username: 'root',
+        )
+        ..password = 'server-password'
+        ..privateKey = 'private-key-body'
+        ..authMethod = AuthMethod.both,
     );
     await storage.saveAiConnectionSettings(
       baseUrl: 'https://api.example.com',
@@ -340,14 +340,14 @@ void main() {
 
       await storage.addConnection(
         ConnectionConfig(
-          id: 'server-1',
-          name: 'Prod',
-          host: 'prod.example.com',
-          username: 'root',
-          password: 'server-password',
-          privateKey: 'private-key-body',
-          authMethod: AuthMethod.both,
-        ),
+            id: 'server-1',
+            name: 'Prod',
+            host: 'prod.example.com',
+            username: 'root',
+          )
+          ..password = 'server-password'
+          ..privateKey = 'private-key-body'
+          ..authMethod = AuthMethod.both,
       );
 
       await storage.trustHostKey(

@@ -39,12 +39,22 @@ final class ConnectionStrings extends ChangeNotifier {
   String get addConnection => _en ? 'Add connection' : '添加连接';
   String get editConnection => _en ? 'Edit connection' : '编辑连接';
   String get verifyAndSave => _en ? 'Verify & Save' : '验证并保存';
+
+  /// Localized verifying SSH label.
   String get verifyingSsh => _en ? 'Verifying SSH…' : '正在验证 SSH…';
+
+  /// Localized connection saved label.
   String get connectionSaved => _en ? 'Connection saved.' : '连接已保存。';
+
+  /// Localized verified and saved label.
   String get verifiedAndSaved =>
       _en ? 'SSH verified and connection saved.' : 'SSH 验证成功，连接已保存。';
+
+  /// Localized SSH authentication failed label.
   String get sshAuthenticationFailed =>
       _en ? 'SSH authentication failed' : 'SSH 认证失败';
+
+  /// Localized SSH authentication failed guidance label.
   String get sshAuthenticationFailedGuidance => _en
       ? 'The server rejected the login. Check the username, password or private key, and authentication method, then try again.'
       : '服务器拒绝了登录。请检查用户名、密码或私钥，以及认证方式，再重试。';
@@ -147,16 +157,33 @@ final class ConnectionStrings extends ChangeNotifier {
           : '无法保存连接。$saveFailedGuidance',
   };
 
+  /// Localized outbound network label.
   String get outboundNetwork => _en ? 'Outbound network' : '出站网络';
+
+  /// Localized outbound follow global label.
   String get outboundFollowGlobal => _en ? 'Follow global' : '跟随全局';
+
+  /// Localized outbound system label.
   String get outboundSystem => _en ? 'System' : '跟随系统';
+
+  /// Localized outbound direct physical label.
   String get outboundDirectPhysical => _en ? 'Force direct' : '强制直连';
+
+  /// Localized outbound specific interface label.
   String get outboundSpecificInterface => _en ? 'Interface' : '指定网卡';
+
+  /// Localized outbound network hint.
   String get outboundNetworkHint => _en
       ? 'Force direct bypasses local TUN/VPN virtual interfaces on macOS/desktop.'
       : '强制直连或指定物理网卡可绕过本机 TUN/VPN 代理（macOS 优先支持）。';
+
+  /// Persist the selected interface separately from the routing mode.
   String get outboundInterfaceName => _en ? 'Network interface' : '物理网卡';
+
+  /// Localized outbound interface placeholder.
   String get outboundInterfacePlaceholder => _en ? 'e.g. en0' : '例如 en0';
+
+  /// Localized outbound interface required label.
   String get outboundInterfaceRequired =>
       _en ? 'Select or enter a network interface name' : '请选择或输入网卡名称（如 en0）';
 }

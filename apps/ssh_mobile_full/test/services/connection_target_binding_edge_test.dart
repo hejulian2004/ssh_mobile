@@ -5,17 +5,18 @@ import 'package:ssh_mobile/services/connection_target_binding.dart';
 
 void main() {
   test('normalizes empty optional routing and invalid fingerprints safely', () {
-    final config = ConnectionConfig(
-      id: 'server-1',
-      name: 'Server',
-      host: '  EXAMPLE.com  ',
-      username: 'root',
-      hostKeyFingerprint: 'not-a-fingerprint',
-      hostKeyAlgorithm: '  SSH-ED25519  ',
-      jumpHost: '   ',
-      jumpPort: 2222,
-      jumpUsername: 'jump',
-    );
+    final config =
+        ConnectionConfig(
+            id: 'server-1',
+            name: 'Server',
+            host: '  EXAMPLE.com  ',
+            username: 'root',
+          )
+          ..hostKeyFingerprint = 'not-a-fingerprint'
+          ..hostKeyAlgorithm = '  SSH-ED25519  '
+          ..jumpHost = '   '
+          ..jumpPort = 2222
+          ..jumpUsername = 'jump';
     final binding = ConnectionTargetBinding.fromConfig(config);
 
     expect(binding.host, 'example.com');
@@ -56,7 +57,11 @@ void main() {
       expect(
         () => ConnectionRuntimeTarget(
           binding,
-          config.copyWith(port: 2200),
+          config.copyWith(
+            edit: (changes) {
+              changes.port = 2200;
+            },
+          ),
           null,
           null,
         ),

@@ -118,15 +118,22 @@ final class AppConnectionVerificationAdapter
     required connection_core.CredentialRepository credentialRepository,
     required connection_core.HostKeyRepository hostKeyRepository,
     required AppLogService logger,
-    AppConnectionVerificationConnector? connector,
-    ssh_core.SshTcpSocketConnector? tcpSocketConnector,
+    ({
+      AppConnectionVerificationConnector? connector,
+      ssh_core.SshTcpSocketConnector? tcpSocketConnector,
+    })?
+    connectors,
   }) : _factory = ssh_core.SshClientFactory(
          credentialRepository: credentialRepository,
          hostKeyRepository: hostKeyRepository,
          logger: logger,
-         tcpSocketConnector: tcpSocketConnector,
+         transport: (
+           nativeStreamConnector: null,
+           peerIdResolver: null,
+           tcpSocketConnector: connectors?.tcpSocketConnector,
+         ),
        ),
-       _connector = connector;
+       _connector = connectors?.connector;
 
   final ssh_core.SshClientFactory _factory;
   final AppConnectionVerificationConnector? _connector;

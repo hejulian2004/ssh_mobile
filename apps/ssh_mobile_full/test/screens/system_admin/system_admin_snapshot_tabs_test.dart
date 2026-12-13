@@ -66,8 +66,7 @@ void main() {
         name: 'Test Server',
         host: '127.0.0.1',
         username: 'root',
-        serverPlatform: ServerPlatform.linux,
-      ),
+      )..serverPlatform = ServerPlatform.linux,
     ];
   });
 
@@ -284,8 +283,7 @@ void main() {
           name: 'Second Server',
           host: '127.0.0.2',
           username: 'operator',
-          serverPlatform: ServerPlatform.linux,
-        ),
+        )..serverPlatform = ServerPlatform.linux,
       ];
 
       await tester.pumpWidget(

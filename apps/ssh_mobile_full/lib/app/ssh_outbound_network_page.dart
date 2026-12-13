@@ -1,3 +1,4 @@
+// Client support for SSH outbound network page.
 import 'package:app_ui/app_ui.dart';
 import 'package:connection_core/connection_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,9 +19,11 @@ class SshOutboundNetworkPage extends StatefulWidget {
   final AppStrings strings;
   final SshOutboundNetworkService service;
 
+  /// Localize the navigation entry.
   static String title(AppStrings strings) =>
       strings.isEnglish ? 'SSH outbound network' : 'SSH 出站网络';
 
+  /// Describe the active route on the settings page.
   static String summary(AppSettings settings, AppStrings strings) {
     final en = strings.isEnglish;
     return switch (settings.sshOutboundNetworkMode) {
@@ -36,6 +39,7 @@ class SshOutboundNetworkPage extends StatefulWidget {
     };
   }
 
+  /// Keep asynchronous page operations scoped to this route.
   @override
   State<SshOutboundNetworkPage> createState() => _SshOutboundNetworkPageState();
 }
@@ -47,8 +51,10 @@ class _SshOutboundNetworkPageState extends State<SshOutboundNetworkPage> {
   bool _loading = true;
   String? _status;
 
+  /// Select page copy using the current application language.
   String _text(String en, String zh) => widget.strings.isEnglish ? en : zh;
 
+  /// Start the initial lookup after attaching the page.
   @override
   void initState() {
     super.initState();
@@ -63,12 +69,14 @@ class _SshOutboundNetworkPageState extends State<SshOutboundNetworkPage> {
     _refreshInterfaces();
   }
 
+  /// Release owned resources when the owner is removed.
   @override
   void dispose() {
     _interfaceController.dispose();
     super.dispose();
   }
 
+  /// Reload available physical network interfaces.
   Future<void> _refreshInterfaces() async {
     setState(() => _loading = true);
     final list = await widget.service.listPhysicalInterfaces();
@@ -79,6 +87,7 @@ class _SshOutboundNetworkPageState extends State<SshOutboundNetworkPage> {
     });
   }
 
+  /// Persist the validated route selection.
   Future<void> _save() async {
     final iface = _mode == SshOutboundNetworkMode.specificInterface
         ? _interfaceController.text.trim()
@@ -101,6 +110,7 @@ class _SshOutboundNetworkPageState extends State<SshOutboundNetworkPage> {
     setState(() => _status = _text('Saved.', '已保存。'));
   }
 
+  /// Render current settings and available actions.
   @override
   Widget build(BuildContext context) {
     final typography = AppTypography.of(context);
