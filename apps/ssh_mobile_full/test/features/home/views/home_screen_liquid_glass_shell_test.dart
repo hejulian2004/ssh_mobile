@@ -1,5 +1,3 @@
-import 'dart:io' show Platform;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -17,6 +15,7 @@ import 'package:ssh_mobile/services/app_log_service.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 import 'package:ssh_mobile/services/ssh_service.dart';
 
+import '../../../test_utils/renderer_golden.dart';
 import '../../../test_utils/test_storage_adapter.dart';
 
 /// 移动端外壳在两种视觉风格下的结构一致性：玻璃皮肤只替换底栏容器，
@@ -177,10 +176,9 @@ void main() {
       );
       // Linux and macOS rasterize glyph edges differently at the same DPR.
       // Compare each renderer against its own fixtures at the normal tolerance.
-      final suffix = Platform.isLinux ? '_linux' : '';
       await expectLater(
         find.byType(LiquidGlassBackdrop),
-        matchesGoldenFile('goldens/glass_${entry.$1}$suffix.png'),
+        matchesGoldenFile(rendererGolden('glass_${entry.$1}')),
       );
     });
   }

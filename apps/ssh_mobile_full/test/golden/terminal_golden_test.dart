@@ -17,6 +17,7 @@ import 'package:ssh_mobile/services/shortcut_command_service.dart';
 import 'package:ssh_mobile/services/ssh_service.dart';
 
 import '../app/support/ssh_terminal_test_fakes.dart';
+import '../test_utils/renderer_golden.dart';
 import '../test_utils/test_storage_adapter.dart';
 
 void main() {
@@ -164,7 +165,7 @@ void main() {
       );
       await expectLater(
         find.byType(TerminalWindowsPage),
-        matchesGoldenFile('goldens/terminal_mobile.png'),
+        matchesGoldenFile(rendererGolden('terminal_mobile')),
       );
     } finally {
       debugDefaultTargetPlatformOverride = null;

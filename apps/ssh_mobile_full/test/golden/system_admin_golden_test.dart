@@ -12,6 +12,8 @@ import 'package:ssh_core/ssh_core.dart' as ssh_core;
 import 'package:ssh_mobile/app/system_admin_feature_adapters.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 
+import '../test_utils/renderer_golden.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -108,7 +110,7 @@ void main() {
       );
       await expectLater(
         find.byType(admin.SystemAdminScreen),
-        matchesGoldenFile('goldens/system_admin_desktop.png'),
+        matchesGoldenFile(rendererGolden('system_admin_desktop')),
       );
     } finally {
       debugDefaultTargetPlatformOverride = null;

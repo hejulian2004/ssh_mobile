@@ -14,6 +14,7 @@ import 'package:ssh_mobile/services/app_log_service.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 import 'package:ssh_mobile/services/ssh_service.dart';
 
+import '../test_utils/renderer_golden.dart';
 import '../test_utils/test_storage_adapter.dart';
 
 void main() {
@@ -100,7 +101,7 @@ void main() {
       expect(find.byType(AppPageSurface), findsWidgets);
       await expectLater(
         find.byType(HomeScreen),
-        matchesGoldenFile('goldens/home_desktop.png'),
+        matchesGoldenFile(rendererGolden('home_desktop')),
       );
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -122,7 +123,7 @@ void main() {
       expect(homeNav, findsOneWidget);
       await expectLater(
         find.byType(HomeScreen),
-        matchesGoldenFile('goldens/home_mobile.png'),
+        matchesGoldenFile(rendererGolden('home_mobile')),
       );
     } finally {
       debugDefaultTargetPlatformOverride = null;
