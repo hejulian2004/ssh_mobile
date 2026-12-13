@@ -120,6 +120,13 @@ class AppStrings extends _AppLanguageStrings
   String get customTerminalFontHint => _en
       ? 'System monospaced font family, e.g. Fira Code'
       : '系统已安装的等宽字体名称，如 Fira Code';
+
+  /// 列出本地筛选支持的服务器字段。
+  String get serverSearchHint =>
+      _en ? 'Name, address, user or group' : '搜索名称、地址、用户或分组';
+
+  /// 用于筛选结果为空的提示，区别于尚未添加服务器。
+  String get serversNotFound => _en ? 'No matching servers' : '没有匹配的服务器';
   String get serverListLayout => _en ? 'Server List Layout' : '服务器列表布局';
   String get layoutList => _en ? 'List' : '列表';
   String get layoutGrid => _en ? 'Grid' : '网格';

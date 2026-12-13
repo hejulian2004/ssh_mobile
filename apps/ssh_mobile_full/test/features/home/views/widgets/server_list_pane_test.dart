@@ -143,6 +143,50 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
+  testWidgets(
+    'server search filters metadata without reordering hidden servers',
+    (tester) async {
+      usePortraitProfile(
+        tester,
+        physicalSize: const Size(390, 800),
+        devicePixelRatio: 1,
+      );
+      await tester.runAsync(() async {
+        for (final id in ['one', 'two']) {
+          await storageService.addConnection(
+            ConnectionConfig(
+              id: id,
+              name: id,
+              host: '$id.example.test',
+              username: 'operator',
+              group: 'group-$id',
+            ),
+          );
+        }
+        await connectionViewModel.fetchConnections();
+      });
+      await tester.pumpWidget(host(onSettings: (_) {}));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('server-search')));
+      await tester.pumpAndSettle();
+      final field = find.byKey(const ValueKey('server-query'));
+      await tester.enterText(field, 'GROUP-ONE');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('server-card-one')), findsOneWidget);
+      expect(find.byKey(const ValueKey('server-card-two')), findsNothing);
+      expect(find.byType(ReorderableDragStartListener), findsNothing);
+      await tester.enterText(field, 'two.example');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('server-card-two')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('server-connected')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('server-no-match')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('server-search')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReorderableListView), findsOneWidget);
+    },
+  );
+
   testWidgets('mobile header exposes a 48dp settings action', (tester) async {
     usePortraitProfile(
       tester,
@@ -215,6 +259,7 @@ void main() {
 
         expect(find.byType(ReorderableListView), findsOneWidget);
         expect(find.byType(GridView), findsNothing);
+        expect(find.byKey(const ValueKey('server-layout')), findsNothing);
         // Mobile list cards keep connection identity and actions visible while
         // omitting the low-value empty health row.
         expect(find.text('No monitoring data'), findsNothing);
