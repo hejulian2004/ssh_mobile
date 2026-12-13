@@ -48,7 +48,10 @@ Widget _developerInfoRow(BuildContext context, String label, String value) {
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+            style: const TextStyle(
+              fontSize: AppTextSize.metadata,
+              fontFamily: 'monospace',
+            ),
           ),
         ),
       ],

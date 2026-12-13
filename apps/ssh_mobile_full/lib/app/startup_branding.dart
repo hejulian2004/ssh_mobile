@@ -1,3 +1,4 @@
+import 'package:app_ui/app_ui.dart' show AppLoadingIndicator;
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -61,7 +62,8 @@ class StartupBranding extends StatelessWidget {
                     const SizedBox(height: 28),
                     const SizedBox.square(
                       dimension: 28,
-                      child: CircularProgressIndicator(
+                      child: AppLoadingIndicator(
+                        size: 28,
                         color: _progress,
                         backgroundColor: _progressTrack,
                         strokeWidth: 2.5,

@@ -105,7 +105,7 @@ class _LanPeerDeviceCardState extends State<LanPeerDeviceCard> {
                         const SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: AppLoadingIndicator(size: 16, strokeWidth: 2),
                         ),
                         const SizedBox(width: 8),
                         Expanded(child: Text(strings.lanDeviceConnecting)),
@@ -192,7 +192,7 @@ Future<bool> confirmLanPeerUnpair(
 ) async =>
     await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => AppDialog.alert(
         title: Text(strings.lanDeviceUnpairTitle),
         // ui-consistency: allow raw-ui-copy: Dynamic peer name and already localized confirmation.
         content: Text('${peer.displayAlias}\n\n${strings.lanDeviceUnpairHint}'),

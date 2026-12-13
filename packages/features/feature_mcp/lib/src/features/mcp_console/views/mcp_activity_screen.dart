@@ -123,7 +123,7 @@ class _ActivityCard extends StatelessWidget {
   Future<void> _confirmClear(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => AppDialog.alert(
         title: Text(strings.mcpActivityClearTitle),
         content: Text(strings.mcpActivityClearMessage),
         actions: [

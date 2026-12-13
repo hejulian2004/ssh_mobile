@@ -19,7 +19,10 @@ final class _DeveloperPanelComponentCard extends StatelessWidget {
                 SizedBox(width: 8),
                 Text(
                   'Component Activity',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    fontSize: AppTextSize.body,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),

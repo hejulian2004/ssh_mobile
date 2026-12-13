@@ -205,7 +205,7 @@ extension _LanShareHistory on _LanShareScreenState {
   ) async {
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
         title: Text(strings.lanShareClearChatHistory),
         content: Text(strings.deleteConnectionConfirm),
         actions: [

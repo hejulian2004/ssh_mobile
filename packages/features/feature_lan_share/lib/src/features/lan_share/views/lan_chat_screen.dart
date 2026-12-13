@@ -328,7 +328,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
     } else if (action == 'forget') {
       final confirm = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => AppDialog.alert(
           title: Text(strings.lanShareForgetConfirm),
           content: Text(strings.lanShareForgetConfirmMessage),
           actions: [
@@ -366,7 +366,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
     } else if (action == 'clear') {
       final confirm = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => AppDialog.alert(
           title: Text(strings.lanShareClearChatHistory),
           content: Text(strings.deleteConnectionConfirm),
           actions: [
@@ -863,7 +863,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
             const SizedBox(height: 4),
             Text(
               '${(msg.progress * 100).toStringAsFixed(0)}% · ${msg.status.name}',
-              style: TextStyle(fontSize: 10, color: subColor),
+              style: TextStyle(fontSize: AppTextSize.micro, color: subColor),
             ),
           ] else if (msg.status == LanTransferStatus.completed) ...[
             const SizedBox(height: 6),
@@ -874,7 +874,10 @@ class _LanChatScreenState extends State<LanChatScreen> {
                 const SizedBox(width: 4),
                 Text(
                   strings.lanShareOpenBrowser, // Open Link -> View File
-                  style: TextStyle(fontSize: 11, color: subColor),
+                  style: TextStyle(
+                    fontSize: AppTextSize.caption,
+                    color: subColor,
+                  ),
                 ),
               ],
             ),
@@ -1134,7 +1137,9 @@ class _LanChatConversationSkeleton extends StatelessWidget {
                                   ),
                                   Text(
                                     '14.8 MB',
-                                    style: TextStyle(fontSize: 11),
+                                    style: TextStyle(
+                                      fontSize: AppTextSize.caption,
+                                    ),
                                   ),
                                 ],
                               ),

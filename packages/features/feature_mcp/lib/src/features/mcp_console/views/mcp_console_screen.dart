@@ -565,7 +565,9 @@ class _PolicyChip extends StatelessWidget {
             : strings.mcpHidden,
       McpToolPolicyResult.blocked => strings.mcpBlocked,
     };
-    return Chip(label: Text(label, style: const TextStyle(fontSize: 11)));
+    return Chip(
+      label: Text(label, style: const TextStyle(fontSize: AppTextSize.caption)),
+    );
   }
 }
 
