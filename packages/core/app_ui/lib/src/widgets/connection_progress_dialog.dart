@@ -27,6 +27,25 @@ class ConnectionProgressDialog extends StatelessWidget {
     required this.message,
   });
 
+  Widget _panel(BuildContext context, Widget content) {
+    final colors = Theme.of(context).colorScheme;
+    final panel = appSurfaceStyleOf(context)?.overlaySurface(
+      context,
+      radius: AppTheme.radiusLarge,
+      child: Material(type: MaterialType.transparency, child: content),
+    );
+    return panel ??
+        Material(
+          color: colors.surface,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+            side: BorderSide(color: colors.outline, width: 1),
+          ),
+          child: content,
+        );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -36,7 +55,9 @@ class ConnectionProgressDialog extends StatelessWidget {
       child: Center(
         child: TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: 1),
-          duration: _connectionProgressAnimationDuration,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : _connectionProgressAnimationDuration,
           curve: Curves.easeOutCubic,
           builder: (context, value, child) {
             return Opacity(
@@ -44,14 +65,9 @@ class ConnectionProgressDialog extends StatelessWidget {
               child: Transform.scale(scale: 0.96 + value * 0.04, child: child),
             );
           },
-          child: Material(
-            color: colorScheme.surface,
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-              side: BorderSide(color: colorScheme.outline, width: 1),
-            ),
-            child: ConstrainedBox(
+          child: _panel(
+            context,
+            ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 300),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),

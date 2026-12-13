@@ -207,7 +207,7 @@ class _AddEditScreenState extends State<AddEditScreen>
     );
     final metrics = _editPageMetrics(context, isSaving: isSaving);
 
-    return Scaffold(
+    return AppScrollScaffold(
       appBar: AppPageAppBar(
         title: Text(isEditing ? strings.editConnection : strings.addConnection),
       ),
@@ -217,20 +217,18 @@ class _AddEditScreenState extends State<AddEditScreen>
         ),
         child: _stickyActionBar(strings, metrics),
       ),
-      body: ConnectionPageSurface(
-        child: Form(
-          key: _formKey,
-          child: AppSkeletonizer(
-            enabled: _isLoadingSecrets,
-            semanticsLabel: isEditing
-                ? strings.editConnection
-                : strings.addConnection,
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 800),
-                child: _editFormList(strings, metrics),
-              ),
+      bodyBuilder: (_, top) => Form(
+        key: _formKey,
+        child: AppSkeletonizer(
+          enabled: _isLoadingSecrets,
+          semanticsLabel: isEditing
+              ? strings.editConnection
+              : strings.addConnection,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 800),
+              child: _editFormList(strings, metrics, top),
             ),
           ),
         ),

@@ -93,7 +93,7 @@ class _LanShareSettingsScreenState extends State<LanShareSettingsScreen> {
     final alias = settings.lanDeviceAlias;
     final deviceId = settings.lanDeviceId;
 
-    return Scaffold(
+    return AppScrollScaffold(
       appBar: AppPageAppBar(
         title: Text(strings.lanShareSettings),
         leading: IconButton(
@@ -102,82 +102,82 @@ class _LanShareSettingsScreenState extends State<LanShareSettingsScreen> {
           icon: const Icon(Icons.close_rounded),
         ),
       ),
-      body: AppPageSurface(
-        child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(AppTheme.compactPagePadding),
-            children: [
+      bodyBuilder: (_, top) => SafeArea(
+        child: ListView(
+          padding:
+              const EdgeInsets.all(AppTheme.compactPagePadding) +
+              EdgeInsets.only(top: top),
+          children: [
+            AppSectionCard(
+              title: strings.lanShareSettings,
+              child: Column(
+                children: [
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.drive_file_rename_outline_rounded,
+                    ),
+                    title: Text(strings.lanDeviceAlias),
+                    subtitle: Text(alias.isEmpty ? strings.unknown : alias),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => _rename(context, settings, alias, strings),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.fingerprint_rounded),
+                    title: Text(strings.lanDeviceId),
+                    subtitle: Text(
+                      deviceId.isEmpty ? strings.unknown : deviceId,
+                      style: const TextStyle(fontFamily: 'monospace'),
+                    ),
+                    trailing: IconButton(
+                      tooltip: strings.copy,
+                      icon: const Icon(Icons.copy_rounded),
+                      onPressed: deviceId.isEmpty
+                          ? null
+                          : () async {
+                              await Clipboard.setData(
+                                ClipboardData(text: deviceId),
+                              );
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(strings.copy)),
+                                );
+                              }
+                            },
+                    ),
+                  ),
+                  _buildRelayTile(context, settings, strings),
+                ],
+              ),
+            ),
+            if (_supportsRuntimePermissions) ...[
+              const SizedBox(height: 14),
               AppSectionCard(
-                title: strings.lanShareSettings,
+                title: strings.lanPermissions,
                 child: Column(
                   children: [
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(
-                        Icons.drive_file_rename_outline_rounded,
-                      ),
-                      title: Text(strings.lanDeviceAlias),
-                      subtitle: Text(alias.isEmpty ? strings.unknown : alias),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => _rename(context, settings, alias, strings),
+                    _PermissionTile(
+                      title: strings.lanNotificationPermission,
+                      granted: _notificationGranted,
+                      onTap: _notificationGranted
+                          ? null
+                          : () => _requestPermission(Permission.notification),
+                      strings: strings,
                     ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.fingerprint_rounded),
-                      title: Text(strings.lanDeviceId),
-                      subtitle: Text(
-                        deviceId.isEmpty ? strings.unknown : deviceId,
-                        style: const TextStyle(fontFamily: 'monospace'),
-                      ),
-                      trailing: IconButton(
-                        tooltip: strings.copy,
-                        icon: const Icon(Icons.copy_rounded),
-                        onPressed: deviceId.isEmpty
-                            ? null
-                            : () async {
-                                await Clipboard.setData(
-                                  ClipboardData(text: deviceId),
-                                );
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text(strings.copy)),
-                                  );
-                                }
-                              },
-                      ),
+                    _PermissionTile(
+                      title: strings.lanCameraPermission,
+                      granted: _cameraGranted,
+                      onTap: _cameraGranted
+                          ? null
+                          : () => _requestPermission(Permission.camera),
+                      strings: strings,
                     ),
-                    _buildRelayTile(context, settings, strings),
                   ],
                 ),
               ),
-              if (_supportsRuntimePermissions) ...[
-                const SizedBox(height: 14),
-                AppSectionCard(
-                  title: strings.lanPermissions,
-                  child: Column(
-                    children: [
-                      _PermissionTile(
-                        title: strings.lanNotificationPermission,
-                        granted: _notificationGranted,
-                        onTap: _notificationGranted
-                            ? null
-                            : () => _requestPermission(Permission.notification),
-                        strings: strings,
-                      ),
-                      _PermissionTile(
-                        title: strings.lanCameraPermission,
-                        granted: _cameraGranted,
-                        onTap: _cameraGranted
-                            ? null
-                            : () => _requestPermission(Permission.camera),
-                        strings: strings,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
             ],
-          ),
+          ],
         ),
       ),
     );

@@ -13,7 +13,7 @@ class McpActivityScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewModel = context.watch<McpConsoleViewModel>();
     final strings = McpStrings(viewModel.isEnglish);
-    return Scaffold(
+    return AppWorkspaceScaffold(
       body: AppPageSurface(
         child: SafeArea(
           bottom: false,

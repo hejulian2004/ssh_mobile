@@ -26,6 +26,7 @@ class LiquidGlassPanel extends StatelessWidget {
     required this.child,
     this.radius,
     this.blur = true,
+    this.independent = false,
     this.refraction = true,
     this.padding,
     this.bottomAnchored = false,
@@ -41,6 +42,9 @@ class LiquidGlassPanel extends StatelessWidget {
 
   /// 是否对 backdrop 施加共享采样（折射 + 模糊）。
   final bool blur;
+
+  /// Overlapping overlays cannot share a sample with the chrome beneath them.
+  final bool independent;
 
   /// 在模糊之上叠加边缘透镜折射；仅在 [blur] 为 true 时有意义。
   final bool refraction;
@@ -100,8 +104,8 @@ class LiquidGlassPanel extends StatelessWidget {
           boxShadow: <BoxShadow>[
             BoxShadow(
               color: spec.shadowColor,
-              blurRadius: 28,
-              offset: const Offset(0, 12),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
             ),
           ],
         ),
@@ -124,10 +128,15 @@ class LiquidGlassPanel extends StatelessWidget {
         children: <Widget>[
           if (filter != null)
             Positioned.fill(
-              child: BackdropFilter.grouped(
-                filter: filter,
-                child: const SizedBox.expand(),
-              ),
+              child: independent || _canRefract(spec)
+                  ? BackdropFilter(
+                      filter: filter,
+                      child: const SizedBox.expand(),
+                    )
+                  : BackdropFilter.grouped(
+                      filter: filter,
+                      child: const SizedBox.expand(),
+                    ),
             ),
           Positioned.fill(
             child: DecoratedBox(decoration: BoxDecoration(color: tint)),
@@ -135,6 +144,7 @@ class LiquidGlassPanel extends StatelessWidget {
           Positioned.fill(
             child: CustomPaint(
               painter: LiquidGlassSpecularPainter(
+                outlineOnly: !blur && !symmetricSpecular,
                 spec: spec,
                 borderRadius: borderRadius,
                 topAnchored: bottomAnchored,

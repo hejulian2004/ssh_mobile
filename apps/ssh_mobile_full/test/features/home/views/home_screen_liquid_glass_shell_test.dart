@@ -53,6 +53,8 @@ void main() {
   Future<void> pumpMobileShell(
     WidgetTester tester, {
     required bool glass,
+    bool dark = false,
+    bool oled = false,
     Size size = const Size(420, 900),
     AppUiStyle style = AppUiStyle.legacy,
   }) async {
@@ -61,9 +63,9 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final paletteTheme = AppTheme.lightThemeFor(
-      palette: AppColorPalette.indigo,
-    );
+    final paletteTheme = dark
+        ? AppTheme.darkThemeFor(palette: AppColorPalette.indigo, oledDark: oled)
+        : AppTheme.lightThemeFor(palette: AppColorPalette.indigo);
     final base = paletteTheme.copyWith(
       extensions: [
         ...paletteTheme.extensions.values,
@@ -81,10 +83,16 @@ void main() {
         ],
         child: MaterialApp(
           theme: glass
-              ? LiquidGlassTheme.light(
-                  base: base,
-                  palette: AppColorPalette.indigo,
-                )
+              ? dark
+                    ? LiquidGlassTheme.dark(
+                        base: base,
+                        palette: AppColorPalette.indigo,
+                        oledDark: oled,
+                      )
+                    : LiquidGlassTheme.light(
+                        base: base,
+                        palette: AppColorPalette.indigo,
+                      )
               : base,
           home: LiquidGlassBackdrop(
             enabled: glass,
@@ -141,6 +149,36 @@ void main() {
     expect(find.byType(BackdropFilter), findsOneWidget);
     await expectFiveNavigationItems(tester);
   });
+
+  for (final entry in [
+    ('light', const Size(390, 844)),
+    ('dark', const Size(1100, 720)),
+    ('oled', const Size(360, 740)),
+  ]) {
+    testWidgets('glass shell golden ${entry.$1}', (tester) async {
+      await pumpMobileShell(
+        tester,
+        glass: true,
+        size: entry.$2,
+        style: AppUiStyle.redesigned,
+        dark: entry.$1 != 'light',
+        oled: entry.$1 == 'oled',
+      );
+      final spec = LiquidGlassTheme.rawOf(
+        tester.element(find.byType(HomeScreen)),
+      )!;
+      expect(
+        tester
+            .widgetList<Material>(find.byType(Material))
+            .where((m) => m.color == spec.pageVeil),
+        hasLength(1),
+      );
+      await expectLater(
+        find.byType(LiquidGlassBackdrop),
+        matchesGoldenFile('goldens/glass_${entry.$1}.png'),
+      );
+    });
+  }
 
   testWidgets('liquid glass pages paint the frosted veil, not blur', (
     tester,

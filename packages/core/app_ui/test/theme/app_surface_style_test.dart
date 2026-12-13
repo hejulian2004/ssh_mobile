@@ -75,7 +75,74 @@ Widget _app(Widget child, {AppSurfaceStyle? style}) => MaterialApp(
   home: Scaffold(body: child),
 );
 
+class _RoleStyle extends AppSurfaceStyle {
+  final roles = <AppSurfaceRole>[];
+  @override
+  Widget? surface(
+    BuildContext context,
+    AppSurfaceRole role, {
+    required Widget child,
+    double radius = 0,
+    bool bottomAnchored = false,
+  }) {
+    roles.add(role);
+    return child;
+  }
+}
+
 void main() {
+  testWidgets(
+    'connection progress uses overlay paint and keeps the pop guard',
+    (tester) async {
+      final style = _RecordingSurfaceStyle();
+      await tester.pumpWidget(
+        _app(
+          const ConnectionProgressDialog(title: 'Working', message: 'Wait'),
+          style: style,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.byKey(const Key('skin-overlay')), findsOneWidget);
+      expect(find.text('Wait'), findsOneWidget);
+      expect(tester.widget<PopScope>(find.byType(PopScope)).canPop, isFalse);
+    },
+  );
+
+  testWidgets('legacy entry points preserve roles and toolbar geometry', (
+    tester,
+  ) async {
+    final style = _RoleStyle();
+    const child = Text('item');
+    await tester.pumpWidget(_app(child, style: style));
+    final context = tester.element(find.text('item'));
+    style.pageSurface(context, child);
+    style.cardSurface(context, radius: 8, child: child);
+    style.appBarBackground(context);
+    final bar =
+        style.barSurface(
+              context,
+              height: 48,
+              padding: const EdgeInsets.all(4),
+              child: child,
+            )
+            as SizedBox;
+    expect(bar.height, 48);
+    expect((bar.child! as Padding).padding, const EdgeInsets.all(4));
+    style.composerSurface(context, radius: 8, child: child);
+    style.floatingActionSurface(context, radius: 8, child: child);
+    style.overlaySurface(context, radius: 8, child: child);
+    style.drawerSurface(context, radius: 8, child: child);
+    expect(style.roles, [
+      AppSurfaceRole.page,
+      AppSurfaceRole.section,
+      AppSurfaceRole.navigation,
+      AppSurfaceRole.toolbar,
+      AppSurfaceRole.composer,
+      AppSurfaceRole.floating,
+      AppSurfaceRole.overlay,
+      AppSurfaceRole.drawer,
+    ]);
+  });
   group('default rendering without a surface style', () {
     testWidgets('page surface still paints a canvas Material', (tester) async {
       await tester.pumpWidget(

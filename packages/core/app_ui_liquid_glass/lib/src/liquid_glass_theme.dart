@@ -74,23 +74,28 @@ abstract final class LiquidGlassTheme {
       oledDark: oledDark,
       intensity: intensity,
     );
+    Color tone(double amount) => Color.alphaBlend(
+      base.colorScheme.onSurface.withValues(alpha: amount),
+      base.colorScheme.surface,
+    );
     final scheme = base.colorScheme.copyWith(
-      // 页面级表面：接近不透明的磨砂底，保证任意页面正文可读。
-      surface: spec.pageVeil,
-      surfaceContainerLow: spec.pageVeil,
-      surfaceContainer: spec.cardTint,
-      surfaceContainerHigh: spec.cardTint,
-      surfaceContainerHighest: spec.cardTint,
-      outline: spec.hairline,
+      // Content stays opaque. Only explicit surfaces mix with the backdrop.
+      surfaceContainerLow: tone(0.024),
+      surfaceContainer: tone(0.046),
+      surfaceContainerHigh: tone(0.072),
+      surfaceContainerHighest: tone(0.10),
+      outlineVariant: spec.hairline,
       shadow: spec.shadowColor,
     );
 
+    // Material popups without a backdrop filter need their own dense tint.
+    final popup = spec.sheetTint.withValues(alpha: 0.96);
     final glassed = base.copyWith(
       colorScheme: scheme,
       // 让位给统一壁纸：Scaffold 自身不再铺满实色；被推入的页面则用更实的
       // routeVeil（见 LiquidGlassSpec.routeVeil）。
       scaffoldBackgroundColor: spec.routeVeil,
-      canvasColor: spec.pageVeil,
+      canvasColor: scheme.surface,
       appBarTheme: AppBarTheme(
         backgroundColor: spec.chromeTint,
         surfaceTintColor: Colors.transparent,
@@ -111,7 +116,7 @@ abstract final class LiquidGlassTheme {
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: spec.sheetTint,
+        backgroundColor: popup,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shadowColor: spec.shadowColor,
@@ -121,7 +126,7 @@ abstract final class LiquidGlassTheme {
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: spec.sheetTint,
+        backgroundColor: popup,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shadowColor: spec.shadowColor,
@@ -134,13 +139,13 @@ abstract final class LiquidGlassTheme {
         ),
       ),
       navigationDrawerTheme: NavigationDrawerThemeData(
-        backgroundColor: spec.sheetTint,
+        backgroundColor: popup,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shadowColor: spec.shadowColor,
       ),
       drawerTheme: DrawerThemeData(
-        backgroundColor: spec.sheetTint,
+        backgroundColor: popup,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shadowColor: spec.shadowColor,
@@ -160,20 +165,30 @@ abstract final class LiquidGlassTheme {
       ),
       dividerTheme: DividerThemeData(color: spec.hairline, thickness: 1),
       popupMenuTheme: base.popupMenuTheme.copyWith(
-        color: spec.sheetTint,
+        color: popup,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
       ),
+      menuTheme: MenuThemeData(
+        style: (base.menuTheme.style ?? const MenuStyle()).copyWith(
+          backgroundColor: WidgetStatePropertyAll(popup),
+          elevation: const WidgetStatePropertyAll(0.0),
+          side: WidgetStatePropertyAll(BorderSide(color: spec.hairline)),
+        ),
+      ),
       tooltipTheme: base.tooltipTheme.copyWith(
+        textStyle: base.textTheme.bodySmall?.copyWith(color: scheme.onSurface),
         decoration: BoxDecoration(
-          color: spec.sheetTint,
+          color: popup,
           borderRadius: BorderRadius.circular(spec.cardRadius),
           border: Border.all(color: spec.hairline),
         ),
       ),
       snackBarTheme: base.snackBarTheme.copyWith(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: spec.sheetTint,
+        actionTextColor: scheme.primary,
+        closeIconColor: scheme.onSurface,
+        backgroundColor: popup,
         contentTextStyle: base.textTheme.bodyMedium?.copyWith(
           color: scheme.onSurface,
         ),
@@ -185,7 +200,7 @@ abstract final class LiquidGlassTheme {
       ),
       inputDecorationTheme: base.inputDecorationTheme.copyWith(
         filled: true,
-        fillColor: spec.cardTint,
+        fillColor: scheme.surfaceContainerLow,
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(spec.cardRadius),
           borderSide: BorderSide(color: spec.hairline, width: 1),
@@ -200,7 +215,7 @@ abstract final class LiquidGlassTheme {
       ),
     );
 
-    return _withSkin(glassed, spec);
+    return _withSkin(glassed, spec, base);
   }
 
   /// 追加皮肤扩展，同时保留 app_ui 既有的 `ExtendedColors` 等 Token。
@@ -208,7 +223,11 @@ abstract final class LiquidGlassTheme {
   /// 直接以具体扩展类型书写集合字面量：`ThemeExtension` 的自绑定泛型
   /// （`T extends ThemeExtension<T>`）使 `List<ThemeExtension<dynamic>>`
   /// 在 CFE 下不可构造。
-  static ThemeData _withSkin(ThemeData base, LiquidGlassSpec spec) {
+  static ThemeData _withSkin(
+    ThemeData base,
+    LiquidGlassSpec spec,
+    ThemeData original,
+  ) {
     return base.copyWith(
       extensions: [
         ...base.extensions.values.where(
@@ -216,7 +235,9 @@ abstract final class LiquidGlassTheme {
               existing is! AppSurfaceStyleExtension &&
               existing is! LiquidGlassSpecExtension,
         ),
-        AppSurfaceStyleExtension(style: LiquidGlassSurfaceStyle()),
+        AppSurfaceStyleExtension(
+          style: LiquidGlassSurfaceStyle(baseTheme: original),
+        ),
         LiquidGlassSpecExtension(spec: spec),
       ],
     );

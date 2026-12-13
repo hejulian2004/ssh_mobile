@@ -13,7 +13,7 @@ class SftpSettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = context.watch<SftpSettingsPort>();
     final strings = SftpStrings(settings.language);
-    return Scaffold(
+    return AppScrollScaffold(
       appBar: AppPageAppBar(
         title: Text(strings.sftpSettings),
         leading: IconButton(
@@ -22,65 +22,65 @@ class SftpSettingsScreen extends StatelessWidget {
           icon: const Icon(Icons.close_rounded),
         ),
       ),
-      body: AppPageSurface(
-        child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(AppTheme.compactPagePadding),
-            children: [
-              AppSectionCard(
-                title: strings.sftpLimits,
-                subtitle: strings.sftpLimitsHint,
-                child: Column(
-                  children: [
-                    _LimitTile(
-                      icon: Icons.download_outlined,
+      bodyBuilder: (_, top) => SafeArea(
+        child: ListView(
+          padding:
+              const EdgeInsets.all(AppTheme.compactPagePadding) +
+              EdgeInsets.only(top: top),
+          children: [
+            AppSectionCard(
+              title: strings.sftpLimits,
+              subtitle: strings.sftpLimitsHint,
+              child: Column(
+                children: [
+                  _LimitTile(
+                    icon: Icons.download_outlined,
+                    title: strings.sftpDownloadLimit,
+                    value: _formatBytes(settings.sftpDownloadLimitBytes),
+                    onTap: () => _editLimit(
+                      context,
                       title: strings.sftpDownloadLimit,
-                      value: _formatBytes(settings.sftpDownloadLimitBytes),
-                      onTap: () => _editLimit(
-                        context,
-                        title: strings.sftpDownloadLimit,
-                        currentBytes: settings.sftpDownloadLimitBytes,
-                        onChanged: settings.setSftpDownloadLimitBytes,
-                      ),
+                      currentBytes: settings.sftpDownloadLimitBytes,
+                      onChanged: settings.setSftpDownloadLimitBytes,
                     ),
-                    _LimitTile(
-                      icon: Icons.article_outlined,
+                  ),
+                  _LimitTile(
+                    icon: Icons.article_outlined,
+                    title: strings.sftpTextPreviewLimit,
+                    value: _formatBytes(settings.sftpTextPreviewLimitBytes),
+                    onTap: () => _editLimit(
+                      context,
                       title: strings.sftpTextPreviewLimit,
-                      value: _formatBytes(settings.sftpTextPreviewLimitBytes),
-                      onTap: () => _editLimit(
-                        context,
-                        title: strings.sftpTextPreviewLimit,
-                        currentBytes: settings.sftpTextPreviewLimitBytes,
-                        onChanged: settings.setSftpTextPreviewLimitBytes,
-                      ),
+                      currentBytes: settings.sftpTextPreviewLimitBytes,
+                      onChanged: settings.setSftpTextPreviewLimitBytes,
                     ),
-                    _LimitTile(
-                      icon: Icons.preview_outlined,
+                  ),
+                  _LimitTile(
+                    icon: Icons.preview_outlined,
+                    title: strings.sftpRichPreviewLimit,
+                    value: _formatBytes(settings.sftpRichPreviewLimitBytes),
+                    onTap: () => _editLimit(
+                      context,
                       title: strings.sftpRichPreviewLimit,
-                      value: _formatBytes(settings.sftpRichPreviewLimitBytes),
-                      onTap: () => _editLimit(
-                        context,
-                        title: strings.sftpRichPreviewLimit,
-                        currentBytes: settings.sftpRichPreviewLimitBytes,
-                        onChanged: settings.setSftpRichPreviewLimitBytes,
-                      ),
+                      currentBytes: settings.sftpRichPreviewLimitBytes,
+                      onChanged: settings.setSftpRichPreviewLimitBytes,
                     ),
-                    _LimitTile(
-                      icon: Icons.edit_note_outlined,
+                  ),
+                  _LimitTile(
+                    icon: Icons.edit_note_outlined,
+                    title: strings.sftpEditLimit,
+                    value: _formatBytes(settings.sftpTextEditLimitBytes),
+                    onTap: () => _editLimit(
+                      context,
                       title: strings.sftpEditLimit,
-                      value: _formatBytes(settings.sftpTextEditLimitBytes),
-                      onTap: () => _editLimit(
-                        context,
-                        title: strings.sftpEditLimit,
-                        currentBytes: settings.sftpTextEditLimitBytes,
-                        onChanged: settings.setSftpTextEditLimitBytes,
-                      ),
+                      currentBytes: settings.sftpTextEditLimitBytes,
+                      onChanged: settings.setSftpTextEditLimitBytes,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

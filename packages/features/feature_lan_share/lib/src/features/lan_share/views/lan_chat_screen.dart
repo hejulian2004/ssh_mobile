@@ -175,7 +175,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
     final vm = context.watch<LanShareViewModel>();
     final peerState = vm.peerStateFor(widget.targetDeviceId);
 
-    return Scaffold(
+    return AppWorkspaceScaffold(
       body: AppPageSurface(
         child: SafeArea(
           child: _isCheckingPairing

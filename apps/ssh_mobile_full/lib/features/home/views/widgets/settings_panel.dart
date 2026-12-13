@@ -4,7 +4,12 @@ class _SettingsPanel extends StatelessWidget {
   final VoidCallback onExport;
   final VoidCallback onImport;
 
-  const _SettingsPanel({required this.onExport, required this.onImport});
+  final double topInset;
+  const _SettingsPanel({
+    this.topInset = 0,
+    required this.onExport,
+    required this.onImport,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +113,7 @@ class _SettingsPanel extends StatelessWidget {
       child: DefaultTextStyle.merge(
         style: const TextStyle(fontSize: 14),
         child: ListView(
-          padding: EdgeInsets.fromLTRB(18, 14, 18, 20 + bottomInset),
+          padding: EdgeInsets.fromLTRB(18, topInset + 14, 18, 20 + bottomInset),
           children: panelChildren,
         ),
       ),
@@ -220,10 +225,7 @@ class _SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final strings = AppStrings(context.read<AppSettings>().language);
-    final hasGlassBar =
-        appSurfaceStyleOf(context)?.appBarBackground(context) != null;
-    return Scaffold(
-      backgroundColor: hasGlassBar ? Colors.transparent : null,
+    return AppScrollScaffold(
       appBar: AppPageAppBar(
         title: Text(strings.settings),
         leading: IconButton(
@@ -231,15 +233,10 @@ class _SettingsPage extends StatelessWidget {
           icon: const Icon(Icons.close_rounded),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
-        backgroundColor: hasGlassBar
-            ? Colors.transparent
-            : colorScheme.surface.withValues(alpha: 0.92),
+        backgroundColor: colorScheme.surface.withValues(alpha: 0.92),
       ),
-      body: hasGlassBar
-          ? _SettingsPanel(onExport: onExport, onImport: onImport)
-          : AppPageSurface(
-              child: _SettingsPanel(onExport: onExport, onImport: onImport),
-            ),
+      bodyBuilder: (_, top) =>
+          _SettingsPanel(topInset: top, onExport: onExport, onImport: onImport),
     );
   }
 }

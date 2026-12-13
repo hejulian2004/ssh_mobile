@@ -290,9 +290,9 @@ class LiquidGlassTabPill extends StatelessWidget {
           children: <Widget>[
             AnimatedPositioned(
               duration: motion
-                  ? const Duration(milliseconds: 280)
+                  ? const Duration(milliseconds: 240)
                   : Duration.zero,
-              curve: Curves.easeOutBack,
+              curve: Curves.easeOutCubic,
               left: slotStart + slot * target + inset,
               right: width - slotStart - slot * (target + 1) + inset,
               top: top,

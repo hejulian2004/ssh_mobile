@@ -18,7 +18,7 @@ class TerminalWindowsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AppWorkspaceScaffold(
       body: AppPageSurface(
         child: SafeArea(child: TerminalWindowsPage(connectionId: connectionId)),
       ),

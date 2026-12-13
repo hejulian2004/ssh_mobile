@@ -274,12 +274,16 @@ extension _AddEditFormFields on _AddEditScreenState {
     );
   }
 
-  Widget _editFormList(ConnectionStrings strings, _EditPageMetrics metrics) {
+  Widget _editFormList(
+    ConnectionStrings strings,
+    _EditPageMetrics metrics,
+    double top,
+  ) {
     return ListView(
       physics: _isLoadingSecrets ? const NeverScrollableScrollPhysics() : null,
       padding: EdgeInsets.fromLTRB(
         metrics.outerPadding,
-        14 * metrics.layoutScale,
+        top + 14 * metrics.layoutScale,
         metrics.outerPadding,
         24 * metrics.layoutScale,
       ),

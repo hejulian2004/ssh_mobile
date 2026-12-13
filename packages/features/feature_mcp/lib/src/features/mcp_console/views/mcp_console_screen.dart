@@ -23,7 +23,7 @@ class McpConsoleScreen extends StatelessWidget {
     final viewModel = context.watch<McpConsoleViewModel>();
     final english = viewModel.isEnglish;
     final strings = McpStrings(english);
-    return Scaffold(
+    return AppWorkspaceScaffold(
       body: AppPageSurface(
         child: SafeArea(
           bottom: false,

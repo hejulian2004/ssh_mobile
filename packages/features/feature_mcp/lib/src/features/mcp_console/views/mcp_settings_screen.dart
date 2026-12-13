@@ -47,7 +47,7 @@ class _McpSettingsScreenState extends State<McpSettingsScreen> {
         (defaultTargetPlatform == TargetPlatform.windows ||
             defaultTargetPlatform == TargetPlatform.macOS);
 
-    return Scaffold(
+    return AppScrollScaffold(
       appBar: AppPageAppBar(
         title: Text(strings.openMcpSettings),
         leading: IconButton(
@@ -56,143 +56,143 @@ class _McpSettingsScreenState extends State<McpSettingsScreen> {
           icon: const Icon(Icons.close_rounded),
         ),
       ),
-      body: AppPageSurface(
-        child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(AppTheme.compactPagePadding),
-            children: [
-              AppSectionCard(
-                title: strings.mcpServer,
-                subtitle: strings.mcpServerHint,
-                contentGap: 12,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      minTileHeight: 52,
-                      visualDensity: const VisualDensity(
-                        horizontal: -1,
-                        vertical: -1,
-                      ),
-                      title: Text(strings.mcpServer),
-                      subtitle: Text(_statusText(vm, strings)),
-                      value: vm.settings.enabled,
-                      onChanged: vm.setEnabled,
+      bodyBuilder: (_, top) => SafeArea(
+        child: ListView(
+          padding:
+              const EdgeInsets.all(AppTheme.compactPagePadding) +
+              EdgeInsets.only(top: top),
+          children: [
+            AppSectionCard(
+              title: strings.mcpServer,
+              subtitle: strings.mcpServerHint,
+              contentGap: 12,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    minTileHeight: 52,
+                    visualDensity: const VisualDensity(
+                      horizontal: -1,
+                      vertical: -1,
                     ),
-                    const SizedBox(height: 10),
-                    // ui-consistency: allow raw-ui-copy: Already localized label and runtime hostname.
-                    Text('${strings.mcpHost}: ${vm.settings.host}'),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _portController,
-                      focusNode: _portFocusNode,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: strings.mcpPort,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 13,
-                        ),
-                        border: const OutlineInputBorder(),
-                        suffixIcon: _checkingPort
-                            ? const Padding(
-                                padding: EdgeInsets.all(12),
-                                child: AppLoadingIndicator(
-                                  size: 18,
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : IconButton(
-                                tooltip: strings.mcpCheckPort,
-                                onPressed: _checkPort,
-                                icon: const Icon(Icons.search_rounded),
+                    title: Text(strings.mcpServer),
+                    subtitle: Text(_statusText(vm, strings)),
+                    value: vm.settings.enabled,
+                    onChanged: vm.setEnabled,
+                  ),
+                  const SizedBox(height: 10),
+                  // ui-consistency: allow raw-ui-copy: Already localized label and runtime hostname.
+                  Text('${strings.mcpHost}: ${vm.settings.host}'),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _portController,
+                    focusNode: _portFocusNode,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: strings.mcpPort,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 13,
+                      ),
+                      border: const OutlineInputBorder(),
+                      suffixIcon: _checkingPort
+                          ? const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: AppLoadingIndicator(
+                                size: 18,
+                                strokeWidth: 2,
                               ),
-                      ),
-                      onChanged: _onPortChanged,
+                            )
+                          : IconButton(
+                              tooltip: strings.mcpCheckPort,
+                              onPressed: _checkPort,
+                              icon: const Icon(Icons.search_rounded),
+                            ),
                     ),
-                    if (_portMessage != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        _portMessage!,
-                        style: TextStyle(
-                          color: _portMessage == strings.mcpPortAvailable
-                              ? AppStatusColors.of(context).success
-                              : Theme.of(context).colorScheme.error,
-                        ),
+                    onChanged: _onPortChanged,
+                  ),
+                  if (_portMessage != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _portMessage!,
+                      style: TextStyle(
+                        color: _portMessage == strings.mcpPortAvailable
+                            ? AppStatusColors.of(context).success
+                            : Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ],
+                  _approvalModeSection(vm, strings),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: vm.restart,
+                        icon: const Icon(Icons.restart_alt_rounded),
+                        label: Text(strings.mcpRestart),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          await vm.regenerateToken();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(strings.mcpTokenRegenerated),
+                              ),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.key_rounded),
+                        label: Text(strings.mcpRegenerateToken),
                       ),
                     ],
-                    _approvalModeSection(vm, strings),
-                    const SizedBox(height: 14),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: vm.restart,
-                          icon: const Icon(Icons.restart_alt_rounded),
-                          label: Text(strings.mcpRestart),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: () async {
-                            await vm.regenerateToken();
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(strings.mcpTokenRegenerated),
-                                ),
-                              );
-                            }
-                          },
-                          icon: const Icon(Icons.key_rounded),
-                          label: Text(strings.mcpRegenerateToken),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    // ui-consistency: allow raw-ui-copy: Already localized label and masked token display.
-                    Text('${strings.mcpServerToken}: ${vm.maskedToken}'),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 10),
+                  // ui-consistency: allow raw-ui-copy: Already localized label and masked token display.
+                  Text('${strings.mcpServerToken}: ${vm.maskedToken}'),
+                ],
               ),
-              const SizedBox(height: 14),
-              AppSectionCard(
-                title: strings.mcpClientConfiguration,
-                contentGap: 10,
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 10,
-                  alignment: WrapAlignment.start,
-                  children: [
-                    _CopyButton(
-                      label: strings.mcpCopyCodex,
-                      text: vm.codexConfig,
-                      strings: strings,
+            ),
+            const SizedBox(height: 14),
+            AppSectionCard(
+              title: strings.mcpClientConfiguration,
+              contentGap: 10,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 10,
+                alignment: WrapAlignment.start,
+                children: [
+                  _CopyButton(
+                    label: strings.mcpCopyCodex,
+                    text: vm.codexConfig,
+                    strings: strings,
+                  ),
+                  _CopyButton(
+                    label: strings.mcpCopyClaude,
+                    text: vm.claudeConfig,
+                    strings: strings,
+                  ),
+                  _CopyButton(
+                    label: strings.mcpCopyGemini,
+                    text: vm.geminiConfig,
+                    strings: strings,
+                  ),
+                  if (desktop)
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          Navigator.pushNamed(context, '/mcp-console'),
+                      icon: const Icon(Icons.dashboard_outlined),
+                      label: Text(strings.openMcpConsole),
                     ),
-                    _CopyButton(
-                      label: strings.mcpCopyClaude,
-                      text: vm.claudeConfig,
-                      strings: strings,
-                    ),
-                    _CopyButton(
-                      label: strings.mcpCopyGemini,
-                      text: vm.geminiConfig,
-                      strings: strings,
-                    ),
-                    if (desktop)
-                      OutlinedButton.icon(
-                        onPressed: () =>
-                            Navigator.pushNamed(context, '/mcp-console'),
-                        icon: const Icon(Icons.dashboard_outlined),
-                        label: Text(strings.openMcpConsole),
-                      ),
-                  ],
-                ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

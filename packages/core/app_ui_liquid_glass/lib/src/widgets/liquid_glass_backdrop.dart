@@ -8,7 +8,7 @@ import '../liquid_glass_theme.dart';
 ///
 /// 安装位置是 `MaterialApp.builder` 最内层（Navigator 之下），因此：
 /// - 壁纸在所有路由背后连续存在，导航切换时极光不跳变；
-/// - 一个 [BackdropGroup] 覆盖整棵内容树，页面内所有玻璃浮层共享同一次
+/// - 一个 [BackdropGroup] 覆盖整棵内容树，同层且互不重叠的普通模糊共享
 ///   backdrop 采样（Flutter 3.35+ 的 `BackdropFilter.grouped`）。
 ///
 /// 标准模式（[enabled] 为 false，或主题不含玻璃 Token）时**原样返回 child**，
@@ -26,6 +26,9 @@ class LiquidGlassBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!enabled) return child;
+    if (MediaQuery.highContrastOf(context)) {
+      return LiquidGlassScope(enabled: false, child: child);
+    }
     // 只读 Theme，不读 MediaQuery：根 builder 在键盘 inset 动画期间不得重建。
     final spec = LiquidGlassTheme.rawOf(context);
     if (spec == null) return child;

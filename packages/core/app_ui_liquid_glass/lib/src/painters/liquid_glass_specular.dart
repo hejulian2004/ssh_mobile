@@ -11,6 +11,7 @@ class LiquidGlassSpecularPainter extends CustomPainter {
     required this.borderRadius,
     this.topAnchored = false,
     this.symmetric = false,
+    this.outlineOnly = false,
   });
 
   final LiquidGlassSpec spec;
@@ -25,6 +26,7 @@ class LiquidGlassSpecularPainter extends CustomPainter {
   /// 承载文字的胶囊（底栏选中胶囊）用它：上亮下暗会把视觉重心压到下沿，斜向描边
   /// 会把重心拉到左上，几何居中的胶囊照样看着偏位。
   final bool symmetric;
+  final bool outlineOnly;
 
   RRect _rrect(Size size) => borderRadius.toRRect(Offset.zero & size);
 
@@ -33,6 +35,16 @@ class LiquidGlassSpecularPainter extends CustomPainter {
     final rect = Offset.zero & size;
     final rrect = _rrect(size);
 
+    if (outlineOnly) {
+      canvas.drawRRect(
+        rrect.deflate(0.5),
+        Paint()
+          ..color = spec.hairline
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
+      return;
+    }
     canvas.save();
     canvas.clipRRect(rrect);
 
@@ -42,9 +54,7 @@ class LiquidGlassSpecularPainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.center,
         colors: <Color>[
-          Color(
-            0x22FFFFFF,
-          ).withValues(alpha: symmetric ? 0x14 / 0xFF : 0x22 / 0xFF),
+          Color(0x22FFFFFF).withValues(alpha: symmetric ? 0.045 : 0.075),
           const Color(0x00FFFFFF),
         ],
       ).createShader(rect);
@@ -96,6 +106,7 @@ class LiquidGlassSpecularPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(LiquidGlassSpecularPainter oldDelegate) =>
+      oldDelegate.outlineOnly != outlineOnly ||
       oldDelegate.spec != spec ||
       oldDelegate.borderRadius != borderRadius ||
       oldDelegate.topAnchored != topAnchored ||

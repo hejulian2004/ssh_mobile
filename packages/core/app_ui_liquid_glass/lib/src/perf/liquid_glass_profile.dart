@@ -27,9 +27,8 @@ class LiquidGlassProfile {
 
   /// 从当前 [BuildContext] 解析画像；不读取尺寸类字段，避免额外的重建依赖。
   static LiquidGlassProfile resolve(BuildContext context) {
-    final media = MediaQuery.maybeOf(context);
-    final reducedMotion = media?.disableAnimations ?? false;
-    final highContrast = media?.highContrast ?? false;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final highContrast = MediaQuery.highContrastOf(context);
 
     return LiquidGlassProfile(
       blurEnabled: !debugForceBlurOff && !highContrast,

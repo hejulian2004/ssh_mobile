@@ -523,14 +523,14 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
         ),
         builder: (context, snapshot, child) {
           if (snapshot.loading) {
-            return Scaffold(
+            return AppWorkspaceScaffold(
               body: AppPageSurface(
                 child: _ChatConversationSkeleton(strings: strings),
               ),
             );
           }
           if (snapshot.initialDraftFailed || !snapshot.hasActiveChat) {
-            return Scaffold(
+            return AppWorkspaceScaffold(
               body: AppPageSurface(
                 child: AppEmptyState(
                   icon: Icons.chat_bubble_outline_rounded,
@@ -551,7 +551,7 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
             );
           }
 
-          return Scaffold(
+          return AppWorkspaceScaffold(
             body: AppPageSurface(
               child: LayoutBuilder(
                 builder: (context, bodyConstraints) {
