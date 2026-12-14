@@ -17,6 +17,22 @@ import 'package:ssh_mobile_ssh/app/ssh_host_key_dialog.dart';
 import 'package:ssh_mobile_ssh/app/ssh_terminal_capability.dart';
 
 void main() {
+  testWidgets('the shell and open editor switch to the system language', (
+    tester,
+  ) async {
+    final app = await _pumpApp(tester, repository: _MemoryConnections([]));
+    expect(find.text('添加连接'), findsOneWidget);
+    await tester.tap(find.text('添加连接'));
+    await tester.pumpAndSettle();
+    expect(find.text('连接名称'), findsWidgets);
+
+    tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
+    await tester.pumpAndSettle();
+    expect(find.text('Connection name'), findsWidgets);
+    expect(find.text('连接名称'), findsNothing);
+    await app.stop(tester);
+  });
+
   testWidgets('home opens an editor and reports a redacted connect failure', (
     tester,
   ) async {
@@ -326,6 +342,8 @@ Future<_AppHandle> _pumpApp(
     connectionRepository: repository,
   );
   final key = GlobalKey<SshOnlyAppState>();
+  tester.binding.platformDispatcher.localesTestValue = const [Locale('zh')];
+  addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
   await tester.pumpWidget(SshOnlyApp(key: key, runtime: runtime));
   await tester.pump();
   return _AppHandle(runtime, key.currentState!);

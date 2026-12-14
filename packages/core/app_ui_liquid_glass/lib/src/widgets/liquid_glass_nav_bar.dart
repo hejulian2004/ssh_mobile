@@ -1,3 +1,4 @@
+import 'package:app_ui/app_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../liquid_glass_spec.dart';
@@ -65,8 +66,7 @@ class LiquidGlassNavBar extends StatelessWidget {
       child: Padding(
         padding: margin,
         child: LiquidGlassPanel(
-          radius: spec?.barRadius,
-          blur: true,
+          geometry: AppSurfaceGeometry(radius: spec?.barRadius),
           child: selectedIndex == null
               ? row
               : LiquidGlassTabPill(
@@ -290,25 +290,29 @@ class LiquidGlassTabPill extends StatelessWidget {
           children: <Widget>[
             AnimatedPositioned(
               duration: motion
-                  ? const Duration(milliseconds: 280)
+                  ? const Duration(milliseconds: 240)
                   : Duration.zero,
-              curve: Curves.easeOutBack,
+              curve: Curves.easeOutCubic,
               left: slotStart + slot * target + inset,
               right: width - slotStart - slot * (target + 1) + inset,
               top: top,
               bottom: bottom,
               // 胶囊圆角与底栏圆角同心，两条弧才看着是同一套。
               child: LiquidGlassPanel(
-                radius: pillRadiusFor(
-                  band: band,
-                  barRadius: spec.barRadius,
-                  gap: gap,
+                geometry: AppSurfaceGeometry(
+                  radius: pillRadiusFor(
+                    band: band,
+                    barRadius: spec.barRadius,
+                    gap: gap,
+                  ),
                 ),
-                blur: false,
-                elevated: false,
-                // 包住文字的胶囊用对称受光，免得看着往下坠或往一边倒。
-                symmetricSpecular: wrapsContent,
-                tintOverride: pillTintFor(spec),
+                finish: GlassFinish(
+                  sampling: GlassSampling.none,
+                  elevated: false,
+                  // 包住文字的胶囊用对称受光，免得看着往下坠或往一边倒。
+                  symmetricSpecular: wrapsContent,
+                  tintOverride: pillTintFor(spec),
+                ),
                 child: const SizedBox.expand(),
               ),
             ),

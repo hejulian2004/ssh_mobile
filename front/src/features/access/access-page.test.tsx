@@ -48,6 +48,48 @@ describe('AccessPage', () => {
     }));
   });
 
+  it('hides and reveals a cached token without another request', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ enrollment_token: 'sample-enrollment' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    renderAccess();
+
+    await user.click(screen.getByRole('button', { name: '显示' }));
+    expect(await screen.findByText('sample-enrollment')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '隐藏' }));
+    expect(screen.queryByText('sample-enrollment')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '显示' }));
+    expect(await screen.findByText('sample-enrollment')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('shows the token read failure without rendering cleartext', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      error: { code: 'fixture_error', message: 'Token unavailable' },
+    }, 401));
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    renderAccess();
+
+    await user.click(screen.getByRole('button', { name: '显示' }));
+    expect(await screen.findByText('Token unavailable')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '复制 Token' })).not.toBeInTheDocument();
+  });
+
+  it('shows a rotation error and leaves the previous token unavailable', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      error: { code: 'fixture_error', message: 'Rotation refused' },
+    }, 403));
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    const { queryClient } = renderAccess();
+
+    await user.click(screen.getByRole('button', { name: '轮换 Token' }));
+    await user.click(screen.getByRole('button', { name: '重新生成 Token' }));
+    expect(await screen.findByText('Rotation refused')).toBeInTheDocument();
+    expect(queryClient.getQueryData(queryKeys.token)).toBeUndefined();
+  });
+
   it('reads the token for copy without revealing it in the page', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ enrollment_token: 'copy-only-secret' }));
     vi.stubGlobal('fetch', fetchMock);
@@ -67,6 +109,23 @@ describe('AccessPage', () => {
     expect(screen.queryByText('copy-only-secret')).not.toBeInTheDocument();
     expect(window.location.search).toBe('');
     expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new Error('Clipboard is unavailable'), 'Clipboard is unavailable'],
+    ['fixture clipboard rejection', '复制失败。'],
+  ])('reports clipboard failure without revealing the token', async (error, message) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ enrollment_token: 'sample-copy-token' })));
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(error) },
+    });
+    renderAccess();
+
+    await user.click(screen.getByRole('button', { name: '复制 Token' }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText('sample-copy-token')).not.toBeInTheDocument();
   });
 
   it('removes the sensitive query cache when leaving the page', async () => {

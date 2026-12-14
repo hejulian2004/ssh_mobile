@@ -7,6 +7,7 @@ export 'src/capability/capability_registry.dart';
 export 'src/capability/ai_capabilities.dart';
 export 'src/localization/app_language.dart';
 export 'src/lifecycle/activatable.dart';
+export 'src/lifecycle/operation_cancellation.dart';
 export 'src/lifecycle/disposable.dart';
 export 'src/lifecycle/disposable_bag.dart';
 export 'src/logging/app_logger.dart';

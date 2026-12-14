@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.content.ComponentName
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -36,25 +37,28 @@ class WidgetConfigurationActivity : Activity() {
             provider != ComponentName(this, ServerMonitorWidgetReceiver::class.java)) { finish(); return }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(24), dp(24), dp(16))
+            val inset = dimension(R.dimen.server_widget_config_inset)
+            setPadding(inset, inset, inset, dimension(R.dimen.server_widget_config_section_gap))
             fitsSystemWindows = true
         }
         root.addView(TextView(this).apply {
-            setText(R.string.server_widget_choose); textSize = 24f
+            setText(R.string.server_widget_choose)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.server_widget_config_title_size))
             setTextColor(getColor(R.color.server_widget_text))
         })
         message = TextView(this).apply {
-            setText(R.string.server_widget_choose_hint); textSize = 14f
-            setPadding(0, dp(12), 0, dp(16))
+            setText(R.string.server_widget_choose_hint)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.server_widget_config_hint_size))
+            setPadding(0, dimension(R.dimen.server_widget_config_hint_top), 0, dimension(R.dimen.server_widget_config_section_gap))
             setTextColor(getColor(R.color.server_widget_muted))
         }
         root.addView(message)
-        list = ListView(this).apply { id = android.R.id.list; dividerHeight = dp(1) }
+        list = ListView(this).apply { id = android.R.id.list; dividerHeight = dimension(R.dimen.server_widget_config_divider) }
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(Button(this).apply {
             id = android.R.id.button2; setText(R.string.server_widget_cancel)
             setOnClickListener { if (!saving) finish() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dimension(R.dimen.server_widget_config_button_height)))
         setContentView(root)
         owner.launch {
             val servers = MonitorSnapshotStorage.repository(this@WidgetConfigurationActivity).servers()
@@ -73,7 +77,7 @@ class WidgetConfigurationActivity : Activity() {
                             text = name
                             setTextColor(getColor(R.color.server_widget_text))
                             contentDescription = getString(R.string.server_widget_select_description, name)
-                            minHeight = dp(64); maxLines = 2
+                            minHeight = dimension(R.dimen.server_widget_config_row_height); maxLines = 2
                         }
                     }
                 }
@@ -105,5 +109,5 @@ class WidgetConfigurationActivity : Activity() {
     override fun onBackPressed() { if (!saving) super.onBackPressed() }
 
     override fun onDestroy() { owner.cancel(); super.onDestroy() }
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun dimension(resource: Int) = resources.getDimensionPixelOffset(resource)
 }

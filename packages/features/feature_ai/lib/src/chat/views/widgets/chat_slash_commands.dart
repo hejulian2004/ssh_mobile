@@ -26,19 +26,20 @@ const List<SlashCommandMeta> _defaultSlashCommands = [
 ];
 
 class ChatSlashCommandsPanel extends StatelessWidget {
-  final TextEditingController inputController;
   final AiStrings strings;
-  final VoidCallback onStateChanged;
+  final bool allowPlan;
 
+  final ({TextEditingController inputController, VoidCallback onStateChanged})
+  input;
   const ChatSlashCommandsPanel({
+    required this.input,
     super.key,
-    required this.inputController,
     required this.strings,
-    required this.onStateChanged,
+    this.allowPlan = true,
   });
 
   bool get _shouldShowPanel {
-    final text = inputController.text;
+    final text = input.inputController.text;
     if (!text.startsWith('/')) return false;
 
     final firstWhitespace = text.indexOf(RegExp(r'\s'));
@@ -46,7 +47,7 @@ class ChatSlashCommandsPanel extends StatelessWidget {
       return true;
     }
 
-    final selection = inputController.selection;
+    final selection = input.inputController.selection;
     if (selection.isValid &&
         selection.isCollapsed &&
         selection.baseOffset <= firstWhitespace) {
@@ -59,7 +60,7 @@ class ChatSlashCommandsPanel extends StatelessWidget {
   }
 
   List<SlashCommandMeta> get _filteredSlashCommands {
-    final text = inputController.text;
+    final text = input.inputController.text;
     if (text.isEmpty || !text.startsWith('/')) return const [];
 
     final firstWhitespace = text.indexOf(RegExp(r'\s'));
@@ -78,7 +79,9 @@ class ChatSlashCommandsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!_shouldShowPanel) return const SizedBox.shrink();
-    final suggestions = _filteredSlashCommands;
+    final suggestions = _filteredSlashCommands
+        .where((cmd) => allowPlan || cmd.command != '/plan')
+        .toList();
     if (suggestions.isEmpty) return const SizedBox.shrink();
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -145,7 +148,7 @@ class ChatSlashCommandsPanel extends StatelessWidget {
   }
 
   void _selectCommand(SlashCommandMeta command) {
-    final text = inputController.text;
+    final text = input.inputController.text;
     final firstWhitespace = text.indexOf(RegExp(r'\s'));
     final arguments = firstWhitespace == -1
         ? ''
@@ -156,11 +159,11 @@ class ChatSlashCommandsPanel extends StatelessWidget {
               : '${command.command} $arguments')
         : command.command;
 
-    inputController.value = TextEditingValue(
+    input.inputController.value = TextEditingValue(
       text: nextText,
       selection: TextSelection.collapsed(offset: nextText.length),
     );
-    onStateChanged();
+    input.onStateChanged();
   }
 }
 

@@ -152,7 +152,10 @@ class _AppleGlassNavigationState extends State<AppleGlassNavigation> {
             onPlatformViewCreated: _onCreated,
           );
     if (widget.vertical) {
-      return SizedBox(width: widget.width ?? 68, child: view);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+        child: SizedBox(width: widget.width ?? 68, child: view),
+      );
     }
     return SafeArea(
       top: false,

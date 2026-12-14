@@ -112,12 +112,14 @@ extension _LanShareDialogActions on _LanShareScreenState {
 
     if (vm.isWebShareActive && vm.webShareUrl != null) {
       vm.securityService.getOrGenerate6DigitPin();
-      await showDialog(
+      await AppDialog.present(
         context: context,
-        builder: (ctx) => AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 16.0,
-            vertical: 24.0,
+        builder: (ctx) => AppDialog.alert(
+          layout: const AppAlertLayout(
+            insetPadding: EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.xl,
+            ),
           ),
           title: Text(strings.lanShareScanQrCode),
           content: WebShareDialogContent(vm: vm, strings: strings),
@@ -665,7 +667,7 @@ extension _LanShareDialogActions on _LanShareScreenState {
                 if (onCopy != null)
                   IconButton(
                     icon: const Icon(Icons.copy_rounded, size: 16),
-                    tooltip: '复制 IP',
+                    tooltip: _copyIpLabel(Localizations.localeOf(context)),
                     onPressed: onCopy,
                   ),
                 if (isSelected) ...[
@@ -839,14 +841,14 @@ class _WebShareDialogContentState extends State<WebShareDialogContent> {
                 data: widget.vm.webShareUrl!,
                 version: QrVersions.auto,
                 size: 200.0,
-                backgroundColor: Colors.white,
+                backgroundColor: AppMediaColors.foreground,
               ),
               const SizedBox(height: 12),
               SelectableText(
                 widget.vm.webShareUrl!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.bold,
-                  color: Colors.blue,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
               ),
             ],
@@ -901,3 +903,7 @@ class _WebShareDialogContentState extends State<WebShareDialogContent> {
     );
   }
 }
+
+/// Localize the action for copying a peer address.
+String _copyIpLabel(Locale locale) =>
+    locale.languageCode == 'zh' ? '复制 IP' : 'Copy IP';

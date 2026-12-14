@@ -2,6 +2,7 @@ import 'package:feature_screen_share/feature_screen_share.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realtime_media/realtime_media.dart';
 import 'package:app_ui/app_ui.dart';
+import '../services/app_settings.dart' show AppStrings;
 import 'realtime_media_feature_adapters.dart';
 import 'screen_share_route_arguments.dart';
 import 'screen_share_operation.dart';
@@ -49,13 +50,19 @@ final class AppTextureRemoteVideoPresenter implements AppRemoteVideoPresenter {
   Widget build(BuildContext context, RemoteVideoSurface surface) {
     final textureId = int.tryParse(surface.id.value);
     if (textureId == null || textureId < 0) {
-      return const ColoredBox(
-        color: Colors.black,
-        child: Center(child: Text('Remote video surface unavailable.')),
+      return ColoredBox(
+        color: AppMediaColors.canvas,
+        child: Center(
+          child: Text(
+            AppStrings.forLocale(
+              Localizations.localeOf(context),
+            ).remoteVideoUnavailable,
+          ),
+        ),
       );
     }
     return ColoredBox(
-      color: Colors.black,
+      color: AppMediaColors.canvas,
       child: Center(child: Texture(textureId: textureId)),
     );
   }
@@ -89,18 +96,19 @@ final class _AppScreenShareRouteScopeState
   );
 
   Widget _buildInitialized(BuildContext context, AsyncSnapshot<void> snapshot) {
+    final strings = AppStrings.forLocale(Localizations.localeOf(context));
     if (snapshot.connectionState != ConnectionState.done) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Screen sharing')),
-        body: const Center(child: CircularProgressIndicator()),
+        appBar: AppBar(title: Text(strings.screenSharing)),
+        body: const Center(child: AppLoadingIndicator()),
       );
     }
     if (snapshot.hasError || _operation.controller == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Screen sharing')),
+        appBar: AppBar(title: Text(strings.screenSharing)),
         body: Center(
           child: Text(
-            'Screen sharing unavailable (${_errorCode(snapshot.error)}).',
+            strings.screenSharingUnavailable(_errorCode(snapshot.error)),
           ),
         ),
       );
@@ -146,6 +154,7 @@ final class _AppScreenShareRouteScopeState
     ScreenShareController controller,
     ScreenShareOperationSnapshot operation,
   ) {
+    final strings = AppStrings.forLocale(Localizations.localeOf(context));
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -157,10 +166,10 @@ final class _AppScreenShareRouteScopeState
               operationId: widget.arguments.operationId,
             ),
             icon: const Icon(Icons.screen_share_outlined),
-            label: const Text('Start sharing'),
+            label: Text(strings.startScreenSharing),
           ),
         if (_operation.finished && !operation.isTerminal)
-          const Text('Screen sharing stopped')
+          Text(strings.screenSharingStopped)
         else
           ScreenShareConsentView(
             controller: controller,

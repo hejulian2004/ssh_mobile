@@ -652,7 +652,12 @@ class _PlanScreenHarness {
         ),
         home: Scaffold(
           body: LlmChatScreen(
-            initialText: initialText,
+            presentation: (
+              active: true,
+              settingsRequest: 0,
+              initialText: initialText,
+              onHistoryVisibilityChanged: null,
+            ),
             viewModelFactory: (context) {
               return viewModel = createAiChatViewModel(
                 storageService: storageService,

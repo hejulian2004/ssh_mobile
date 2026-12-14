@@ -12,6 +12,9 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AppleDocuments") {
+      AppleDocuments.register(messenger: registrar.messenger())
+    }
 #if compiler(>=6.2)
     if #available(iOS 26.0, *),
        let registrar = engineBridge.pluginRegistry.registrar(forPlugin: AppleGlassNavigationFactory.name) {

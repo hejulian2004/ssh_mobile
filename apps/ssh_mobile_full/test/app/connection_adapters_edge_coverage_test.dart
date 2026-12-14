@@ -1,7 +1,10 @@
+import 'dart:async';
+import 'package:app_core/app_core.dart' show OperationCancellation;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dartssh2/dartssh2.dart' show SSHAuthFailError;
 import 'package:feature_connection/feature_connection.dart';
 import 'package:feature_monitoring/feature_monitoring.dart' as monitoring;
 import 'package:material_ui/material_ui.dart';
@@ -165,12 +168,24 @@ void main() {
       credentialRepository: storage.credentialRepository,
       hostKeyRepository: storage.hostKeyRepository,
       logger: AppLogService.instance,
-      connector: (config, credentials, onUnknownHostKey) async {
-        expect(config.id, 'verify-1');
-        seenCredentials = credentials;
-        if (onUnknownHostKey != null) {
-          final accepted = await onUnknownHostKey(
-            const ssh_core.SshHostKeyPromptRequest(
+      connectors: (
+        connector: (config, credentials, onUnknownHostKey) async {
+          expect(config.id, 'verify-1');
+          seenCredentials = credentials;
+          if (onUnknownHostKey != null) {
+            final accepted = await onUnknownHostKey(
+              const ssh_core.SshHostKeyPromptRequest(
+                connectionId: 'verify-1',
+                connectionName: 'Verify',
+                host: 'verify.example.test',
+                port: 22,
+                username: 'operator',
+                algorithm: 'ssh-ed25519',
+                fingerprint: 'SHA256:verify',
+              ),
+            );
+            expect(accepted, isTrue);
+            seenRequest = const ssh_core.SshHostKeyPromptRequest(
               connectionId: 'verify-1',
               connectionName: 'Verify',
               host: 'verify.example.test',
@@ -178,23 +193,14 @@ void main() {
               username: 'operator',
               algorithm: 'ssh-ed25519',
               fingerprint: 'SHA256:verify',
-            ),
-          );
-          expect(accepted, isTrue);
-          seenRequest = const ssh_core.SshHostKeyPromptRequest(
-            connectionId: 'verify-1',
-            connectionName: 'Verify',
-            host: 'verify.example.test',
-            port: 22,
-            username: 'operator',
-            algorithm: 'ssh-ed25519',
-            fingerprint: 'SHA256:verify',
-          );
-        }
-        final client = _RecordingVerificationClient();
-        clients.add(client);
-        return client;
-      },
+            );
+          }
+          final client = _RecordingVerificationClient();
+          clients.add(client);
+          return client;
+        },
+        tcpSocketConnector: null,
+      ),
     );
     final config = _connection('verify-1')
       ..hostKeyAlgorithm = 'ssh-ed25519'
@@ -220,6 +226,28 @@ void main() {
     expect(clients.single.pingCalls, 1);
     expect(clients.single.closed, isTrue);
 
+    final gate = Completer<void>();
+    final blocked = _RecordingVerificationClient(wait: gate.future);
+    final cancellable = AppConnectionVerificationAdapter(
+      credentialRepository: storage.credentialRepository,
+      hostKeyRepository: storage.hostKeyRepository,
+      logger: AppLogService.instance,
+      connectors: (
+        connector: (_, _, _) async => blocked,
+        tcpSocketConnector: null,
+      ),
+    );
+    final attempt = OperationCancellation();
+    final pending = attempt.run(
+      () => cancellable.verify(config, password: null, privateKey: null),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(blocked.pingCalls, 1);
+    attempt.cancel();
+    expect(await pending, isNull);
+    expect(blocked.closed, isTrue);
+    gate.complete();
+
     final failing = _RecordingVerificationClient(
       pingError: StateError('ping failed'),
     );
@@ -227,7 +255,10 @@ void main() {
       credentialRepository: storage.credentialRepository,
       hostKeyRepository: storage.hostKeyRepository,
       logger: AppLogService.instance,
-      connector: (_, _, _) async => failing,
+      connectors: (
+        connector: (_, _, _) async => failing,
+        tcpSocketConnector: null,
+      ),
     );
     await expectLater(
       failingAdapter.verify(config, password: null, privateKey: null),
@@ -235,6 +266,33 @@ void main() {
     );
     expect(failing.closed, isTrue);
   });
+
+  test(
+    'verification reports authentication rejection without SSH error details',
+    () async {
+      final storage = TestStorageAdapter();
+      addTearDown(storage.dispose);
+      final adapter = AppConnectionVerificationAdapter(
+        credentialRepository: storage.credentialRepository,
+        hostKeyRepository: storage.hostKeyRepository,
+        logger: AppLogService.instance,
+        connectors: (
+          connector: (_, _, _) async =>
+              throw SSHAuthFailError('fixture detail'),
+          tcpSocketConnector: null,
+        ),
+      );
+
+      await expectLater(
+        adapter.verify(
+          _connection('verify-1'),
+          password: null,
+          privateKey: null,
+        ),
+        throwsA(isA<ConnectionAuthenticationRejected>()),
+      );
+    },
+  );
 
   testWidgets('UI adapter maps host-key prompts and logs both save contexts', (
     tester,
@@ -365,7 +423,8 @@ final class _RecordingMonitoringService extends Fake
 
 final class _RecordingVerificationClient
     implements AppConnectionVerificationClient {
-  _RecordingVerificationClient({this.pingError});
+  _RecordingVerificationClient({this.pingError, this.wait});
+  final Future<void>? wait;
 
   final Object? pingError;
   int pingCalls = 0;
@@ -374,6 +433,7 @@ final class _RecordingVerificationClient
   @override
   Future<void> ping() async {
     pingCalls++;
+    await wait;
     final error = pingError;
     if (error != null) throw error;
   }

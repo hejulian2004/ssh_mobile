@@ -508,6 +508,7 @@ class _AdminServerTile extends StatelessWidget {
       onTap: onTap,
       accentColor: seriesColor,
       semanticsKey: ValueKey('admin-server-tile-${connection.id}'),
+      // ui-consistency: allow raw-ui-copy: Runtime display name and already localized status.
       semanticsLabel: '${connection.name}, $statusLabel',
     );
   }
@@ -550,7 +551,7 @@ class _AdminServerTileBinding extends StatelessWidget {
                 (vm) => vm.connections,
               );
           final index = connections.indexWhere((c) => c.id == connection.id);
-          final seriesColor = index != -1 ? _monitorSeriesColor(index) : null;
+          final seriesColor = index != -1 ? monitorSeriesColor(index) : null;
           return _AdminServerTile(
             connection: connection,
             selected: status.selected,
@@ -574,6 +575,13 @@ class _AdminServerTileBinding extends StatelessWidget {
                 return;
               }
               monitor.toggleSelection(connection.id);
+              // Match SFTP on selection, but keep the list open for removals.
+              if (monitor.selectedConnectionIds.contains(connection.id)) {
+                context.read<SystemAdminViewModel>().setServersCollapsed(
+                  context,
+                  true,
+                );
+              }
             },
           );
         },

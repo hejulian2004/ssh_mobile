@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -111,7 +112,74 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('Appearance'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-ai')), findsOneWidget);
+    expect(find.text('Language'), findsNothing);
+    expect(find.byKey(const ValueKey('app-card-gallery-entry')), findsNothing);
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
   }
+
+  testWidgets('desktop settings show SSH routing and return from About', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.physicalSize = const Size(1000, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await pumpHome(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final routing = find.widgetWithText(ListTile, 'SSH outbound network');
+    expect(
+      find.descendant(of: routing, matching: find.text('System default')),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(ListTile, 'Files'), findsNothing);
+    await tester.tap(find.text('About SSH Mobile'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AboutDialog), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AboutDialog),
+        matching: find.text('Close'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AboutDialog), findsNothing);
+    expect(routing, findsOneWidget);
+  });
+
+  testWidgets('Apple settings open the independent Files page', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await pumpHome(tester);
+    await openSettings(tester);
+    final files = find.widgetWithText(ListTile, 'Files');
+    await tester.scrollUntilVisible(
+      files,
+      220,
+      scrollable: find
+          .ancestor(
+            of: find.text('Appearance'),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(files);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Open file…'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
 
   testWidgets(
     'settings panel drives appearance, security, backup, and developer state',
@@ -160,6 +228,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(appSettings.oledDark, isTrue);
 
+      await tester.ensureVisible(find.text('Security & privacy'));
+      await tester.tap(find.text('Security & privacy'));
+      await tester.pumpAndSettle();
       final cacheSwitch = find.widgetWithText(
         SwitchListTile,
         'Cache SSH credentials',
@@ -196,13 +267,35 @@ void main() {
 
       await tester.drag(settingsList, const Offset(0, -600));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(SwitchListTile, 'Developer Mode'));
+      await tester.ensureVisible(find.text('Developer Mode'));
+      await tester.tap(find.text('Developer Mode'));
+      await tester.pumpAndSettle();
+      final dev = find.widgetWithText(SwitchListTile, 'Developer Mode');
+      await tester.ensureVisible(dev);
+      await tester.tap(dev);
       await tester.pumpAndSettle();
       expect(appSettings.developerMode, isTrue);
       expect(find.text('Developer Panel'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('app-card-gallery-entry')),
+        findsOneWidget,
+      );
       expect(find.text('Developer logs'), findsOneWidget);
 
       await tester.drag(settingsList, const Offset(0, -1000));
+      await tester.pumpAndSettle();
+      // The gallery must have its own visible path back to this drawer.
+      final gallery = find.byKey(const ValueKey('app-card-gallery-entry'));
+      await tester.ensureVisible(gallery);
+      await tester.pumpAndSettle();
+      await tester.tap(gallery);
+      // The preview contains a continuously animated activity indicator.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(gallery, findsOneWidget);
+      await tester.ensureVisible(find.text('Developer Panel'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Developer Panel'));
       await tester.pumpAndSettle();
@@ -264,13 +357,13 @@ void main() {
   testWidgets('the interface switch groups the settings drawer into faces', (
     tester,
   ) async {
-    // 分组之间那 4 条 Divider 属于「交给留白」的分隔：新体系里每个分组各占一张
+    // 分组之间那 6 条 Divider 属于「交给留白」的分隔：新体系里每个分组各占一张
     // 内容面，Divider 全部消失；旧抽屉必须逐像素保持原样。
     Finder groupSeparators() => find.byWidgetPredicate(
       (widget) => widget is Divider && widget.height == 24,
     );
 
-    // 抽屉列表是懒建的：给一个足够高的视口，保证 5 个分组与它们之间的分隔都入树。
+    // 抽屉列表是懒建的：给一个足够高的视口，保证 7 个分组与它们之间的分隔都入树。
     tester.view.physicalSize = const Size(900, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -280,10 +373,13 @@ void main() {
     await openSettings(tester);
     expect(
       groupSeparators(),
-      findsNWidgets(4),
-      reason: '旧抽屉必须还是用 Divider 分隔五个分组',
+      findsNWidgets(6),
+      reason: '旧抽屉必须还是用 Divider 分隔七个分组',
     );
 
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsNothing);
     final legacyTheme = AppTheme.lightThemeFor();
     await pumpHome(
       tester,
@@ -295,8 +391,8 @@ void main() {
     expect(groupSeparators(), findsNothing, reason: '少线：分组之间不再画线');
     expect(
       find.byKey(const ValueKey('app-card-shell')),
-      findsNWidgets(5),
-      reason: '外观/安全/功能/备份/开发者 各自一张内容面',
+      findsNWidgets(7),
+      reason: 'AI/外观/安全/功能/备份/开发者/关于 各自一张内容面',
     );
     expect(find.text('Appearance'), findsOneWidget, reason: '翻面不许丢内容');
     expect(tester.takeException(), isNull);

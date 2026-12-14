@@ -687,7 +687,7 @@ class TerminalShortcutPanel extends StatelessWidget {
 
     final result = await showDialog<(String, String)>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
         title: Text(strings.addShortcut),
         content: SingleChildScrollView(
           child: Column(
@@ -696,7 +696,7 @@ class TerminalShortcutPanel extends StatelessWidget {
               TextField(
                 decoration: InputDecoration(
                   labelText: strings.label,
-                  hintText: 'e.g. LS',
+                  hintText: strings.shortcutLabelExample,
                 ),
                 textInputAction: TextInputAction.next,
                 onChanged: (value) => label = value,
@@ -705,7 +705,7 @@ class TerminalShortcutPanel extends StatelessWidget {
               TextField(
                 decoration: InputDecoration(
                   labelText: strings.command,
-                  hintText: 'e.g. ls -la',
+                  hintText: strings.shortcutCommandExample,
                   alignLabelWithHint: true,
                 ),
                 keyboardType: TextInputType.multiline,
@@ -743,7 +743,7 @@ class TerminalShortcutPanel extends StatelessWidget {
   ) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
         title: Text(strings.removeShortcut),
         content: Text(strings.removeShortcutContent(command.label)),
         actions: [

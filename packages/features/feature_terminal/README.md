@@ -1,6 +1,8 @@
-最新更新时间：2026-10-22
+最新更新时间：2026-12-13
 
 # feature_terminal
+
+从终端页或窗口列表新建窗口时可取消本次连接。取消后不切换窗口，已有会话保持不变。
 
 Terminal Pilot 的独立 Feature Package。
 

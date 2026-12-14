@@ -139,13 +139,17 @@ class _PowerTabState extends State<_PowerTab>
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Command executed. Disconnecting...')),
+        SnackBar(
+          content: Text(SystemAdminActionCopy.of(context).powerExecuted),
+        ),
       );
       await widget.viewModel.disconnectTarget(token.target);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to execute power action: $e')),
+        SnackBar(
+          content: Text(SystemAdminActionCopy.of(context).powerFailed(e)),
+        ),
       );
     }
   }

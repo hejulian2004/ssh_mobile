@@ -1,3 +1,4 @@
+import { uiCopy } from './ui-copy';
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { Check, CircleAlert, X } from 'lucide-react';
@@ -41,7 +42,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div className={`toast toast--${toast.tone}`} key={toast.id}>
             {toast.tone === 'success' ? <Check size={16} /> : <CircleAlert size={16} />}
             <span>{toast.message}</span>
-            <IconButton label="关闭提示" onClick={() => dismiss(toast.id)}>
+            <IconButton label={uiCopy.dismissToast} onClick={() => dismiss(toast.id)}>
               <X size={15} />
             </IconButton>
           </div>

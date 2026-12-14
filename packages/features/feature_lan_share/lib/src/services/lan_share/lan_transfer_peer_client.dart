@@ -1,18 +1,37 @@
 part of 'lan_transfer_service.dart';
 
-final class _PairingInviteAttempt {
-  bool cancelled = false;
+class _PairingTransport {
+  final cancellation = Completer<void>();
+
+  /// Closing a client may leave a TLS handshake pending until its timeout.
+  bool get cancelled => cancellation.isCompleted;
+
+  /// Stop waiting immediately and consume any late transport error.
+  Future<T> waitFor<T>(Future<T> operation) => Future.any<T>([
+    operation,
+    cancellation.future.then<T>((_) {
+      // The pairing owner translates cancellation to a typed network failure.
+      throw const SocketException('Pairing invitation cancelled');
+    }),
+  ]);
   HttpClient? client;
+
+  /// Only stop the transport belonging to this pending pairing operation.
+  void cancel() {
+    if (cancelled) return;
+    cancellation.complete();
+    client?.close(force: true);
+  }
+}
+
+final class _PairingInviteAttempt extends _PairingTransport {
   final done = Completer<void>();
 }
 
 extension LanTransferPeerClient on LanTransferService {
   /// Stops only the pending invitation request, never trust or shared runtime.
   void cancelPairingInvite(String peerId) {
-    final attempt = _pairingInviteAttempts[peerId];
-    if (attempt == null) return;
-    attempt.cancelled = true;
-    attempt.client?.close(force: true);
+    _pairingInviteAttempts[peerId]?.cancel();
   }
 
   /// 广播本机存在，并返回对端端点。
@@ -116,9 +135,13 @@ extension LanTransferPeerClient on LanTransferService {
           .difference(DateTime.now())
           .inMilliseconds
           .clamp(1, const Duration(minutes: 2).inMilliseconds);
-      final request = await client
-          .postUrl(url)
-          .timeout(const Duration(seconds: 4));
+      final request = await attempt.waitFor(
+        client.postUrl(url).timeout(const Duration(seconds: 4)),
+      );
+      if (_pairingInviteInactive(attempt)) {
+        request.abort();
+        return _pairingInviteFailure(targetDevice, NetworkErrorCode.cancelled);
+      }
       request.followRedirects = false;
       request.headers.contentType = ContentType.json;
       request.write(
@@ -131,10 +154,10 @@ extension LanTransferPeerClient on LanTransferService {
           'validForMs': validForMs,
         }),
       );
-      final response = await request.close().timeout(
-        const Duration(seconds: 4),
+      final response = await attempt.waitFor(
+        request.close().timeout(const Duration(seconds: 4)),
       );
-      final json = await readBoundedJsonResponse(response);
+      final json = await attempt.waitFor(readBoundedJsonResponse(response));
       if (_pairingInviteInactive(attempt)) {
         return _pairingInviteFailure(targetDevice, NetworkErrorCode.cancelled);
       }

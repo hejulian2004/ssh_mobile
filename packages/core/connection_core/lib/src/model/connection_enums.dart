@@ -113,3 +113,51 @@ enum TerminalLaunchMode {
     }
   }
 }
+
+/// SSH 直连出站网络策略。
+enum SshOutboundNetworkMode {
+  /// 跟随 App 全局设置（仅连接级覆盖使用）。
+  followGlobal,
+
+  /// 跟随操作系统默认路由。
+  system,
+
+  /// 强制直连：跳过 TUN/VPN 等虚拟网卡，仅经活跃物理网卡出站。
+  directPhysical,
+
+  /// 绑定到指定物理网卡（如 macOS 的 en0）。
+  specificInterface;
+
+  /// 返回用于数据库、偏好设置和平台通道的稳定名称。
+  String get name {
+    switch (this) {
+      case SshOutboundNetworkMode.followGlobal:
+        return 'follow_global';
+      case SshOutboundNetworkMode.system:
+        return 'system';
+      case SshOutboundNetworkMode.directPhysical:
+        return 'direct_physical';
+      case SshOutboundNetworkMode.specificInterface:
+        return 'specific_interface';
+    }
+  }
+
+  /// 从持久化名称恢复策略；未知值安全回退到 [fallback]。
+  static SshOutboundNetworkMode fromName(
+    String? name, {
+    SshOutboundNetworkMode fallback = SshOutboundNetworkMode.followGlobal,
+  }) {
+    switch (name) {
+      case 'follow_global':
+        return SshOutboundNetworkMode.followGlobal;
+      case 'system':
+        return SshOutboundNetworkMode.system;
+      case 'direct_physical':
+        return SshOutboundNetworkMode.directPhysical;
+      case 'specific_interface':
+        return SshOutboundNetworkMode.specificInterface;
+      default:
+        return fallback;
+    }
+  }
+}

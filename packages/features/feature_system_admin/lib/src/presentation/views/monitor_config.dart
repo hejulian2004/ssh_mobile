@@ -60,7 +60,10 @@ class _MonitorConfigPanelV2 extends StatelessWidget {
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final isWide = constraints.maxWidth >= 760;
+            // Keep the action reachable when labels grow with system text.
+            final isWide =
+                constraints.maxWidth >= 840 &&
+                MediaQuery.textScalerOf(context).scale(16) <= 19;
             if (isWide) {
               return _buildDesktopToolbar(context, colorScheme);
             } else {
@@ -72,71 +75,104 @@ class _MonitorConfigPanelV2 extends StatelessWidget {
     );
   }
 
+  /// 按监控加载阶段显示等待提示。
+  Widget _waitingLabel(BuildContext context) {
+    return Row(
+      key: const ValueKey('monitor-awaiting-selection'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.dns_outlined,
+          size: 18,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Flexible(
+          child: Text(
+            _monitorText(strings, 'No selection', '未选择服务器'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildDesktopToolbar(BuildContext context, ColorScheme colorScheme) {
     final isRunning = monitor.isRunning;
     final isSampling = monitor.isSampling;
     final selectedCount = monitor.selectedConnectionIds.length;
+    final waiting = !isRunning && selectedCount == 0;
     final monitoringCount = monitor.monitoringConnectionIds.length;
-    final statusColor = isRunning ? Colors.green.shade600 : colorScheme.outline;
+    final statusColor = isRunning
+        ? AppStatusColors.of(context).success
+        : colorScheme.outline;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
         children: [
-          if (isRunning)
-            _PulsingDot(color: statusColor)
-          else
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: statusColor,
+          if (waiting)
+            _waitingLabel(context)
+          else ...[
+            if (isRunning)
+              _PulsingDot(color: statusColor)
+            else
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: statusColor,
+                ),
               ),
-            ),
-          const SizedBox(width: 8),
-          Text(
-            isRunning
-                ? _monitorText(strings, 'Live', '监控运行中')
-                : _monitorText(strings, 'Ready', '准备就绪'),
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 13,
-              color: isRunning ? Colors.green.shade700 : colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: colorScheme.primary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: colorScheme.primary.withValues(alpha: 0.18),
-              ),
-            ),
-            child: Text(
+            const SizedBox(width: 8),
+            Text(
               isRunning
-                  ? _monitorText(
-                      strings,
-                      '$monitoringCount servers',
-                      '监控中 $monitoringCount 台',
-                    )
-                  : _monitorText(
-                      strings,
-                      '$selectedCount selected',
-                      '已选择 $selectedCount 台',
-                    ),
+                  ? _monitorText(strings, 'Live', '监控运行中')
+                  : _monitorText(strings, 'Ready', '准备就绪'),
               style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: colorScheme.primary,
+                fontWeight: FontWeight.w800,
+                fontSize: 13,
+                color: isRunning
+                    ? AppStatusColors.of(context).success
+                    : colorScheme.onSurface,
               ),
             ),
-          ),
-          if (isRunning) ...[
-            const SizedBox(width: 10),
-            _DurationTracker(startedAt: monitor.startedAt, strings: strings),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: colorScheme.primary.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: colorScheme.primary.withValues(alpha: 0.18),
+                ),
+              ),
+              child: Text(
+                isRunning
+                    ? _monitorText(
+                        strings,
+                        '$monitoringCount servers',
+                        '监控中 $monitoringCount 台',
+                      )
+                    : _monitorText(
+                        strings,
+                        '$selectedCount selected',
+                        '已选择 $selectedCount 台',
+                      ),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: colorScheme.primary,
+                ),
+              ),
+            ),
+            if (isRunning) ...[
+              const SizedBox(width: 10),
+              _DurationTracker(startedAt: monitor.startedAt, strings: strings),
+            ],
           ],
           const Spacer(),
           _DurationMenu(
@@ -185,8 +221,8 @@ class _MonitorConfigPanelV2 extends StatelessWidget {
             FilledButton.icon(
               key: const ValueKey('monitor-start'),
               style: FilledButton.styleFrom(
-                backgroundColor: Colors.green.shade600,
-                foregroundColor: Colors.white,
+                backgroundColor: colorScheme.primary,
+                foregroundColor: colorScheme.onPrimary,
               ),
               onPressed: selectedCount == 0 ? null : onStartMonitoring,
               icon: const Icon(Icons.play_arrow_rounded, size: 18),
@@ -211,8 +247,11 @@ class _MonitorConfigPanelV2 extends StatelessWidget {
     final isRunning = monitor.isRunning;
     final isSampling = monitor.isSampling;
     final selectedCount = monitor.selectedConnectionIds.length;
+    final waiting = !isRunning && selectedCount == 0;
     final monitoringCount = monitor.monitoringConnectionIds.length;
-    final statusColor = isRunning ? Colors.green.shade600 : colorScheme.outline;
+    final statusColor = isRunning
+        ? AppStatusColors.of(context).success
+        : colorScheme.outline;
 
     return Column(
       children: [
@@ -220,75 +259,79 @@ class _MonitorConfigPanelV2 extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
-              if (isRunning)
-                _PulsingDot(color: statusColor)
-              else
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: statusColor,
-                  ),
-                ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      isRunning
-                          ? _monitorText(strings, 'Live Monitoring', '监控中')
-                          : _monitorText(strings, 'Ready', '准备就绪'),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                        color: isRunning
-                            ? Colors.green.shade700
-                            : colorScheme.onSurface,
-                      ),
+              if (waiting)
+                Expanded(child: _waitingLabel(context))
+              else ...[
+                if (isRunning)
+                  _PulsingDot(color: statusColor)
+                else
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: statusColor,
                     ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Text(
-                          isRunning
-                              ? _monitorText(
-                                  strings,
-                                  '$monitoringCount servers',
-                                  '监控 $monitoringCount 台',
-                                )
-                              : _monitorText(
-                                  strings,
-                                  '$selectedCount servers selected',
-                                  '已选择 $selectedCount 台',
-                                ),
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
+                  ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        isRunning
+                            ? _monitorText(strings, 'Live Monitoring', '监控中')
+                            : _monitorText(strings, 'Ready', '准备就绪'),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          color: isRunning
+                              ? AppStatusColors.of(context).success
+                              : colorScheme.onSurface,
                         ),
-                        if (isRunning) ...[
-                          const SizedBox(width: 8),
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
                           Text(
-                            '•',
+                            isRunning
+                                ? _monitorText(
+                                    strings,
+                                    '$monitoringCount servers',
+                                    '监控 $monitoringCount 台',
+                                  )
+                                : _monitorText(
+                                    strings,
+                                    '$selectedCount servers selected',
+                                    '已选择 $selectedCount 台',
+                                  ),
                             style: TextStyle(
                               fontSize: 11,
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          _DurationTracker(
-                            startedAt: monitor.startedAt,
-                            strings: strings,
-                          ),
+                          if (isRunning) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              '•',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            _DurationTracker(
+                              startedAt: monitor.startedAt,
+                              strings: strings,
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+              ],
               IconButton(
                 isSelected: expanded,
                 icon: Icon(
@@ -304,8 +347,8 @@ class _MonitorConfigPanelV2 extends StatelessWidget {
                 IconButton.filled(
                   key: const ValueKey('monitor-start'),
                   style: IconButton.styleFrom(
-                    backgroundColor: Colors.green.shade600,
-                    foregroundColor: Colors.white,
+                    backgroundColor: colorScheme.primary,
+                    foregroundColor: colorScheme.onPrimary,
                   ),
                   onPressed: selectedCount == 0 ? null : onStartMonitoring,
                   icon: const Icon(Icons.play_arrow_rounded),
@@ -592,10 +635,7 @@ class _DurationMenu extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               color: colorScheme.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: colorScheme.outlineVariant.withValues(alpha: 0.8),
-              ),
+              borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -626,7 +666,7 @@ class _DurationMenu extends StatelessWidget {
                   value: duration,
                   child: Text(
                     _durationLabel(duration),
-                    style: const TextStyle(fontSize: 13),
+                    style: const TextStyle(fontSize: AppTextSize.bodyMedium),
                   ),
                 ),
               PopupMenuItem<Duration?>(
@@ -642,7 +682,7 @@ class _DurationMenu extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       _monitorText(strings, 'Custom', '自定义'),
-                      style: const TextStyle(fontSize: 13),
+                      style: const TextStyle(fontSize: AppTextSize.bodyMedium),
                     ),
                   ],
                 ),
@@ -699,10 +739,7 @@ class _ServersPerChartMenu extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               color: colorScheme.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: colorScheme.outlineVariant.withValues(alpha: 0.8),
-              ),
+              borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -737,7 +774,7 @@ class _ServersPerChartMenu extends StatelessWidget {
                   value: item,
                   child: Text(
                     _monitorText(strings, '$item', '$item 台'),
-                    style: const TextStyle(fontSize: 13),
+                    style: const TextStyle(fontSize: AppTextSize.bodyMedium),
                   ),
                 ),
               PopupMenuItem<int?>(
@@ -753,7 +790,7 @@ class _ServersPerChartMenu extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       _monitorText(strings, 'Custom', '自定义'),
-                      style: const TextStyle(fontSize: 13),
+                      style: const TextStyle(fontSize: AppTextSize.bodyMedium),
                     ),
                   ],
                 ),
@@ -783,7 +820,7 @@ class _ServersPerChartMenu extends StatelessWidget {
     final controller = TextEditingController(text: '$initial');
     final result = await showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
         title: Text(_monitorText(strings, 'Servers per chart', '每图服务器数量')),
         content: TextField(
           controller: controller,

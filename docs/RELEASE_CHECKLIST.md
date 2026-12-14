@@ -1,4 +1,4 @@
-> Last updated: 2026-08-31
+> Last updated: 2026-12-11
 
 # Release and Portfolio Checklist
 
@@ -48,6 +48,16 @@ Record device, OS version, build mode, commit, and result for each run.
       frame times and memory in Flutter DevTools.
 - [ ] iOS: build and run on a physical device, verify Keychain writes, lifecycle
       behavior, file picking, notifications, and background limitations.
+- [ ] Apple Files in the signed Full App. Open and preview UTF-8 text, PDF,
+      PNG, and JPEG files. Save a copy from iPhone to iCloud Drive and open it
+      in Finder and the Mac app. Repeat from Mac to iPhone and compare contents.
+      Include an iPad landscape pass, a cloud-only file, a destination name
+      conflict, a cancelled picker, loss of connectivity, the unlimited default,
+      and enforcement and persistence of a manually chosen size limit.
+- [ ] Finder integration gate. Verify that a signed, read-only File Provider
+      domain can read a file after the host app exits, reject an unexpected
+      host key, and stop reading after revocation. Use an isolated, disposable
+      SFTP server and its own test credentials.
 - [ ] Tablet/foldable: portrait, landscape, keyboard, split-screen, and large
       text scale.
 - [ ] Screen reader: TalkBack/VoiceOver navigation order, labels, selected

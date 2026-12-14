@@ -12,9 +12,39 @@ import 'package:feature_ai/src/skills/skill_index_service.dart';
 
 import '../../domain/cloud_agent_port.dart';
 
+/// Shared workspace dependencies for chat orchestration and view models.
+typedef AiWorkspacePorts = ({
+  AiStoragePort storageService,
+  PlaybookAutomationPort playbookService,
+  app_core.RagCapability ragService,
+  AppSettings appSettings,
+});
+
+/// Shared host dependencies for chat orchestration and view models.
+typedef AiHostPorts = ({
+  SshService sshService,
+  SftpService sftpService,
+  PerformanceMonitorService performanceMonitorService,
+});
+
 class AiChatRuntimeFactory {
-  final CloudAgentSession? cloudSession;
-  final Set<String> consentedChats = {};
+  final CloudAgentGateway? cloudGateway;
+
+  /// 每次读取当前网关的会话，避免持有已释放的旧连接。
+  CloudAgentSession? get cloudSession => cloudGateway?.session;
+  final Set<String> _consentedChats = {};
+  CloudAgentSession? _consentOwner;
+
+  /// 切换网关会话时清除旧的会话授权。
+  Set<String> get consentedChats {
+    final current = cloudSession;
+    if (!identical(current, _consentOwner)) {
+      _consentOwner = current;
+      _consentedChats.clear();
+    }
+    return _consentedChats;
+  }
+
   final AiStoragePort storageService;
   final SshService sshService;
   final SftpService sftpService;
@@ -31,21 +61,44 @@ class AiChatRuntimeFactory {
   final SkillIndexService _skillIndexService = SkillIndexService();
 
   AiChatRuntimeFactory({
-    this.cloudSession,
-    required this.storageService,
-    required this.sshService,
-    required this.sftpService,
-    required this.performanceMonitorService,
-    required this.playbookService,
-    required this.ragService,
-    required this.appSettings,
-    this.traceRepository,
-    this.clientSystemToolService,
-    this.clientHealthAdvisor,
-    this.clientWebViewService,
-    this.serverCatalogService,
-    this.serverDiagnosticsService,
-  });
+    required AiWorkspacePorts workspace,
+    required AiHostPorts host,
+    ({
+      ClientSystemToolAdapter? clientSystemToolService,
+      ClientHealthAdvisorAdapter? clientHealthAdvisor,
+      ClientWebViewAdapter? clientWebViewService,
+    })
+    client = const (
+      clientSystemToolService: null,
+      clientHealthAdvisor: null,
+      clientWebViewService: null,
+    ),
+    ({
+      CloudAgentGateway? cloudGateway,
+      AgentTraceRepository? traceRepository,
+      ServerCatalogAdapter? serverCatalogService,
+      ServerDiagnosticsAdapter? serverDiagnosticsService,
+    })
+    services = const (
+      cloudGateway: null,
+      traceRepository: null,
+      serverCatalogService: null,
+      serverDiagnosticsService: null,
+    ),
+  }) : storageService = workspace.storageService,
+       playbookService = workspace.playbookService,
+       ragService = workspace.ragService,
+       appSettings = workspace.appSettings,
+       sshService = host.sshService,
+       sftpService = host.sftpService,
+       performanceMonitorService = host.performanceMonitorService,
+       clientSystemToolService = client.clientSystemToolService,
+       clientHealthAdvisor = client.clientHealthAdvisor,
+       clientWebViewService = client.clientWebViewService,
+       cloudGateway = services.cloudGateway,
+       traceRepository = services.traceRepository,
+       serverCatalogService = services.serverCatalogService,
+       serverDiagnosticsService = services.serverDiagnosticsService;
 
   ChatOrchestrator createOrchestrator() {
     return ChatOrchestrator(

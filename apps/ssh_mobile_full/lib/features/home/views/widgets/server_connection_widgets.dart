@@ -70,6 +70,7 @@ class _ServerEmptyState extends StatelessWidget {
       title: strings.noConnections,
       message: strings.addHint,
       action: FilledButton.icon(
+        style: FilledButton.styleFrom(minimumSize: const Size(120, 48)),
         onPressed: () => Navigator.pushNamed(
           context,
           '/add',
@@ -147,36 +148,33 @@ class _ServerSelectionBar extends StatelessWidget {
 }
 
 class _ServerConnectionCard extends StatefulWidget {
-  final ConnectionConfig conn;
-  final SshConnectionOverview sessionSummary;
-  final AppStrings strings;
-  final int connIndex;
-  final bool isSelected;
-  final bool serverSelectionMode;
-  final bool windowsExpanded;
-  final bool isGrid;
-  final VoidCallback onTap;
-  final VoidCallback onLongPress;
-  final ValueChanged<bool?>? onSelectedChanged;
-  final VoidCallback onOpenNewTerminal;
-  final VoidCallback onToggleConnectionWindows;
-  final ValueChanged<String> onAction;
-
+  final ({
+    ConnectionConfig conn,
+    SshConnectionOverview sessionSummary,
+    AppStrings strings,
+  })
+  server;
+  final ({int connIndex, bool reorderable, bool windowsExpanded, bool isGrid})
+  layout;
+  final ({
+    bool isSelected,
+    bool serverSelectionMode,
+    ValueChanged<bool?>? onSelectedChanged,
+  })
+  selection;
+  final ({
+    VoidCallback onTap,
+    VoidCallback onLongPress,
+    VoidCallback onOpenNewTerminal,
+    VoidCallback onToggleConnectionWindows,
+    ValueChanged<String> onAction,
+  })
+  actions;
   const _ServerConnectionCard({
-    required this.conn,
-    required this.sessionSummary,
-    required this.strings,
-    required this.connIndex,
-    required this.isSelected,
-    required this.serverSelectionMode,
-    required this.windowsExpanded,
-    required this.isGrid,
-    required this.onTap,
-    required this.onLongPress,
-    required this.onSelectedChanged,
-    required this.onOpenNewTerminal,
-    required this.onToggleConnectionWindows,
-    required this.onAction,
+    required this.server,
+    required this.layout,
+    required this.selection,
+    required this.actions,
   });
 
   @override
@@ -217,7 +215,7 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
   @override
   Widget build(BuildContext context) {
     final scale = mobileUiScaleOf(context);
-    final sessionCount = widget.sessionSummary.count;
+    final sessionCount = widget.server.sessionSummary.count;
     final metrics = _ConnectionCardMetrics(
       scale: scale,
       sessionCount: sessionCount,
@@ -228,15 +226,15 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
       onEnter: (_) => setState(() => _isHovered = true),
       onExit: (_) => setState(() => _isHovered = false),
       child: TactileFeedback(
-        onTap: widget.onTap,
-        onLongPress: widget.onLongPress,
+        onTap: widget.actions.onTap,
+        onLongPress: widget.actions.onLongPress,
         child: _wrapConnectionCard(
           _connectionCardFrame(scale),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildConnectionCardHeader(scale),
-              if (widget.isGrid)
+              if (widget.layout.isGrid)
                 ..._buildGridConnectionDetails(metrics)
               else if (_compactMobileConnectionCard(context))
                 ..._buildCompactConnectionDetails(metrics)
@@ -252,23 +250,25 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
   }
 
   bool _compactMobileConnectionCard(BuildContext context) =>
-      !widget.isGrid && WindowSizeClass.of(context).isCompact;
+      !widget.layout.isGrid && WindowSizeClass.of(context).isCompact;
 
   bool _connectionWindowsExpanded(int sessionCount) =>
-      widget.windowsExpanded && !widget.isGrid && sessionCount > 0;
+      widget.layout.windowsExpanded &&
+      !widget.layout.isGrid &&
+      sessionCount > 0;
 
   _ConnectionCardFrame _connectionCardFrame(double scale) {
-    final isActive = widget.sessionSummary.hasConnected;
+    final isActive = widget.server.sessionSummary.hasConnected;
     final colorScheme = Theme.of(context).colorScheme;
     final success = colorScheme.secondary;
     final cardColor = _panelColor(context);
     final borderColor = isActive
         ? success.withValues(alpha: 0.42)
         : _panelBorderColor(context);
-    final cardBgColor = widget.isSelected
+    final cardBgColor = widget.selection.isSelected
         ? colorScheme.primary.withValues(alpha: 0.12)
         : cardColor;
-    final activeBorderColor = widget.isSelected
+    final activeBorderColor = widget.selection.isSelected
         ? colorScheme.primary.withValues(alpha: 0.54)
         : borderColor;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -284,9 +284,11 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
             cardBgColor,
           )
         : cardBgColor;
-    final cardMargin = EdgeInsets.only(bottom: widget.isGrid ? 0 : (6 * scale));
+    final cardMargin = EdgeInsets.only(
+      bottom: widget.layout.isGrid ? 0 : (6 * scale),
+    );
     final cardPadding = EdgeInsets.all(
-      widget.isGrid ? 10 * scale : (compactMobileCard ? 8 : 14) * scale,
+      widget.layout.isGrid ? 10 * scale : (compactMobileCard ? 8 : 14) * scale,
     );
     return _ConnectionCardFrame(
       margin: cardMargin,
@@ -306,7 +308,7 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
         decoration: BoxDecoration(
           color: frame.background,
           borderRadius: BorderRadius.circular(
-            widget.isGrid ? AppTheme.radiusMedium : AppTheme.radiusSmall,
+            widget.layout.isGrid ? AppTheme.radiusMedium : AppTheme.radiusSmall,
           ),
           border: Border.all(color: frame.border, width: 1),
         ),
@@ -317,7 +319,7 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
       padding: frame.margin,
       child: AppCard(
         variant: AppCardVariant.tile,
-        selected: widget.isSelected,
+        selected: widget.selection.isSelected,
         padding: frame.padding,
         child: child,
       ),
@@ -325,8 +327,8 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
   }
 
   Widget _buildConnectionCardHeader(double scale) {
-    final isActive = widget.sessionSummary.hasConnected;
-    final latestState = widget.sessionSummary.latestState;
+    final isActive = widget.server.sessionSummary.hasConnected;
+    final latestState = widget.server.sessionSummary.latestState;
     final colorScheme = Theme.of(context).colorScheme;
     final primary = colorScheme.primary;
     final success = colorScheme.secondary;
@@ -335,15 +337,15 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
     final compactMobileCard = _compactMobileConnectionCard(context);
     return Row(
       children: [
-        if (!widget.serverSelectionMode && !widget.isGrid)
+        if (!widget.selection.serverSelectionMode && widget.layout.reorderable)
           Padding(
             padding: EdgeInsets.only(right: 4 * scale),
             child: Tooltip(
-              message: widget.strings.reorderServer,
+              message: widget.server.strings.reorderServer,
               child: ReorderableDragStartListener(
-                index: widget.connIndex,
+                index: widget.layout.connIndex,
                 child: SizedBox.square(
-                  key: ValueKey('server-drag-handle-${widget.conn.id}'),
+                  key: ValueKey('server-drag-handle-${widget.server.conn.id}'),
                   dimension: 48,
                   child: Icon(
                     Icons.drag_handle_rounded,
@@ -354,10 +356,10 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
               ),
             ),
           ),
-        if (widget.serverSelectionMode)
+        if (widget.selection.serverSelectionMode)
           Checkbox(
-            value: widget.isSelected,
-            onChanged: widget.onSelectedChanged,
+            value: widget.selection.isSelected,
+            onChanged: widget.selection.onSelectedChanged,
           ),
         Container(
           width: 36 * scale,
@@ -369,7 +371,7 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
           ),
           child: Icon(
-            _getStatusIcon(widget.conn, latestState),
+            _getStatusIcon(widget.server.conn, latestState),
             color: isActive ? success : primary,
             size: 20 * scale,
           ),
@@ -382,7 +384,7 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     OverflowScrollText(
-                      widget.conn.name,
+                      widget.server.conn.name,
                       selectable: false,
                       maxLines: 1,
                       style: TextStyle(
@@ -393,15 +395,18 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
                     ),
                     SizedBox(height: 2 * scale),
                     Text(
-                      '${widget.conn.username}@${widget.conn.host}:${widget.conn.port}',
+                      '${widget.server.conn.username}@${widget.server.conn.host}:${widget.server.conn.port}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: mutedTextColor),
+                      style: TextStyle(
+                        fontSize: AppTextSize.metadata,
+                        color: mutedTextColor,
+                      ),
                     ),
                   ],
                 )
               : OverflowScrollText(
-                  widget.conn.name,
+                  widget.server.conn.name,
                   selectable: false,
                   maxLines: 1,
                   style: TextStyle(
@@ -411,14 +416,14 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
                   ),
                 ),
         ),
-        if (!widget.serverSelectionMode)
+        if (!widget.selection.serverSelectionMode)
           PopupMenuButton<String>(
             icon: Icon(
               Icons.more_vert,
               color: mutedTextColor,
               size: 20 * scale,
             ),
-            onSelected: widget.onAction,
+            onSelected: widget.actions.onAction,
             itemBuilder: (_) => [
               PopupMenuItem(
                 value: 'edit',
@@ -426,10 +431,21 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
                   children: [
                     Icon(Icons.edit, size: 18 * scale),
                     SizedBox(width: 8 * scale),
-                    Text(widget.strings.edit),
+                    Text(widget.server.strings.edit),
                   ],
                 ),
               ),
+              if (MacosFinderService.isSupportedPlatform)
+                PopupMenuItem(
+                  value: 'finder',
+                  child: Row(
+                    children: [
+                      Icon(Icons.folder_shared_outlined, size: 18 * scale),
+                      SizedBox(width: 8 * scale),
+                      Text(MacosFinderPage.menuTitle(widget.server.strings)),
+                    ],
+                  ),
+                ),
               PopupMenuItem(
                 value: 'delete',
                 child: Row(
@@ -441,7 +457,7 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
                     ),
                     SizedBox(width: 8 * scale),
                     Text(
-                      widget.strings.delete,
+                      widget.server.strings.delete,
                       style: TextStyle(color: colorScheme.error),
                     ),
                   ],
@@ -473,8 +489,11 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Text(
-                '${widget.conn.username}@${widget.conn.host}:${widget.conn.port}',
-                style: TextStyle(fontSize: 13, color: mutedTextColor),
+                '${widget.server.conn.username}@${widget.server.conn.host}:${widget.server.conn.port}',
+                style: TextStyle(
+                  fontSize: AppTextSize.bodyMedium,
+                  color: mutedTextColor,
+                ),
               ),
             ),
           ),
@@ -490,7 +509,7 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
                 borderRadius: BorderRadius.circular(AppTheme.radiusPill),
               ),
               child: Text(
-                widget.strings.language == AppLanguage.en
+                widget.server.strings.language == AppLanguage.en
                     ? '$sessionCount window${sessionCount == 1 ? "" : "s"}'
                     : '$sessionCount 个窗口',
                 style: TextStyle(
@@ -511,10 +530,11 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
               monitoring.MonitoringService?,
               monitoring.ServerHealthSnapshot?
             >(
-              selector: (_, monitor) => monitor?.healthFor(widget.conn.id),
+              selector: (_, monitor) =>
+                  monitor?.healthFor(widget.server.conn.id),
               builder: (context, health, _) => health == null
                   ? const SizedBox.shrink()
-                  : _buildHealthChip(context, health, widget.strings),
+                  : _buildHealthChip(context, health, widget.server.strings),
             ),
       ),
       SizedBox(height: 12 * scale),
@@ -525,21 +545,21 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
           IconButton(
             visualDensity: VisualDensity.standard,
             constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            tooltip: widget.strings.newWindow,
+            tooltip: widget.server.strings.newWindow,
             icon: Icon(Icons.add_to_photos_outlined, size: 16 * scale),
-            onPressed: widget.onOpenNewTerminal,
+            onPressed: widget.actions.onOpenNewTerminal,
           ),
           if (sessionCount > 0) ...[
             const SizedBox(width: 4),
             IconButton(
               visualDensity: VisualDensity.standard,
               constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-              tooltip: widget.strings.windows,
+              tooltip: widget.server.strings.windows,
               icon: Icon(Icons.terminal_outlined, size: 16 * scale),
               onPressed: () => Navigator.pushNamed(
                 context,
                 '/terminal-windows',
-                arguments: widget.conn.id,
+                arguments: widget.server.conn.id,
               ),
             ),
           ],
@@ -562,15 +582,15 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
                 if (sessionCount > 0) ...[
                   Flexible(
                     child: TextButton.icon(
-                      onPressed: widget.onToggleConnectionWindows,
+                      onPressed: widget.actions.onToggleConnectionWindows,
                       icon: Icon(
-                        widget.windowsExpanded
+                        widget.layout.windowsExpanded
                             ? Icons.expand_less_rounded
                             : Icons.expand_more_rounded,
                         size: 16 * scale,
                       ),
                       label: Text(
-                        widget.strings.language == AppLanguage.en
+                        widget.server.strings.language == AppLanguage.en
                             ? 'Window List · $sessionCount'
                             : '窗口列表 · $sessionCount',
                         maxLines: 1,
@@ -588,10 +608,10 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
                 ],
                 Flexible(
                   child: TextButton.icon(
-                    onPressed: widget.onOpenNewTerminal,
+                    onPressed: widget.actions.onOpenNewTerminal,
                     icon: Icon(Icons.add_to_photos_outlined, size: 16 * scale),
                     label: Text(
-                      widget.strings.newWindow,
+                      widget.server.strings.newWindow,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -631,17 +651,21 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
                 SizedBox(width: 5 * scale),
                 Flexible(
                   child: Text(
-                    '${widget.conn.username}@${widget.conn.host}:${widget.conn.port}',
+                    '${widget.server.conn.username}@${widget.server.conn.host}:${widget.server.conn.port}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: mutedTextColor),
+                    style: TextStyle(
+                      fontSize: AppTextSize.bodyMedium,
+                      color: mutedTextColor,
+                    ),
                   ),
                 ),
                 Selector<
                   monitoring.MonitoringService?,
                   monitoring.ServerHealthSnapshot?
                 >(
-                  selector: (_, monitor) => monitor?.healthFor(widget.conn.id),
+                  selector: (_, monitor) =>
+                      monitor?.healthFor(widget.server.conn.id),
                   builder: (context, health, _) => health == null
                       ? const SizedBox.shrink()
                       : Padding(
@@ -649,7 +673,7 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
                           child: _buildHealthChip(
                             context,
                             health,
-                            widget.strings,
+                            widget.server.strings,
                           ),
                         ),
                 ),
@@ -668,7 +692,7 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
                         ),
                       ),
                       child: Text(
-                        widget.strings.language == AppLanguage.en
+                        widget.server.strings.language == AppLanguage.en
                             ? '$sessionCount window${sessionCount == 1 ? "" : "s"}'
                             : '$sessionCount 个窗口',
                         style: TextStyle(
@@ -683,19 +707,19 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
               ],
             ),
           ),
-          if (!widget.serverSelectionMode) ...[
+          if (!widget.selection.serverSelectionMode) ...[
             SizedBox(width: 12 * scale),
             if (sessionCount > 0) ...[
               TextButton.icon(
-                onPressed: widget.onToggleConnectionWindows,
+                onPressed: widget.actions.onToggleConnectionWindows,
                 icon: Icon(
-                  widget.windowsExpanded
+                  widget.layout.windowsExpanded
                       ? Icons.expand_less_rounded
                       : Icons.expand_more_rounded,
                   size: 16 * scale,
                 ),
                 label: Text(
-                  widget.strings.language == AppLanguage.en
+                  widget.server.strings.language == AppLanguage.en
                       ? 'Window List · $sessionCount'
                       : '窗口列表 · $sessionCount',
                   maxLines: 1,
@@ -712,10 +736,10 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
               SizedBox(width: 8 * scale),
             ],
             TextButton.icon(
-              onPressed: widget.onOpenNewTerminal,
+              onPressed: widget.actions.onOpenNewTerminal,
               icon: Icon(Icons.add_to_photos_outlined, size: 16 * scale),
               label: Text(
-                widget.strings.newWindow,
+                widget.server.strings.newWindow,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -740,8 +764,8 @@ class _ServerConnectionCardState extends State<_ServerConnectionCard> {
       SizedBox(height: 8 * scale),
       Divider(height: 1, color: colorScheme.outlineVariant),
       TerminalWindowsPage(
-        key: PageStorageKey<String>('server-windows-${widget.conn.id}'),
-        connectionId: widget.conn.id,
+        key: PageStorageKey<String>('server-windows-${widget.server.conn.id}'),
+        connectionId: widget.server.conn.id,
         showHeader: false,
         embedded: true,
       ),

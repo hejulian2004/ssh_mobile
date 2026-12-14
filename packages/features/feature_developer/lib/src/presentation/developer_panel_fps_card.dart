@@ -10,10 +10,10 @@ final class _DeveloperPanelFpsCard extends StatelessWidget {
     final fps = vm.fps;
     final fpsText = fps > 0 ? '${fps.toStringAsFixed(1)} FPS' : '— FPS';
     final fpsColor = fps >= 55
-        ? Colors.green
+        ? AppStatusColors.of(context).success
         : fps >= 30
-        ? Colors.orange
-        : Colors.red;
+        ? AppStatusColors.of(context).warning
+        : Theme.of(context).colorScheme.error;
 
     final uptime = vm.uptime;
     final h = uptime.inHours;

@@ -215,14 +215,21 @@ class _SftpFixture {
     final binding = ConnectionTargetBinding.fromConfig(connection);
     targetFingerprint = binding.fingerprint;
     service = SftpService.forTesting(
-      storage.connectionRepository,
-      storage.credentialRepository,
-      storage.hostKeyRepository,
-      connection: connection,
-      sftpClient: remote,
-      currentPath: '/srv',
-      telemetryFailureTimeout:
-          telemetryFailureTimeout ?? const Duration(milliseconds: 250),
+      repositories: (
+        connectionRepository: storage.connectionRepository,
+        credentialRepository: storage.credentialRepository,
+        hostKeyRepository: storage.hostKeyRepository,
+      ),
+      sessionData: (
+        connection: connection,
+        sftpClient: remote,
+        currentPath: '/srv',
+      ),
+      telemetry: (
+        telemetryClient: null,
+        telemetryFailureTimeout:
+            telemetryFailureTimeout ?? const Duration(milliseconds: 250),
+      ),
     );
     service.telemetryClient = harness.client;
     entry = SftpEntry(

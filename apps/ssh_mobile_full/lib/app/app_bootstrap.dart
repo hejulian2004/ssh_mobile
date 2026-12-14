@@ -7,6 +7,7 @@ import '../utils/startup_instrumentation.dart';
 import '../services/telemetry/app_crash_telemetry_bridge.dart';
 import 'app_runtime.dart';
 import 'app_runtime_factory.dart';
+import 'macos_single_keychain_vault.dart';
 import 'ssh_mobile_app.dart';
 import 'startup_branding.dart';
 
@@ -29,6 +30,7 @@ final class AppBootstrap {
     await runZonedGuarded(
       () async {
         WidgetsFlutterBinding.ensureInitialized();
+        MacosSingleKeychainVaultPlatform.installIfNeeded();
         StartupInstrumentation.instance.recordMainStart();
 
         final createRuntime = runtimeFactory ?? AppRuntimeFactory.create;
@@ -180,7 +182,7 @@ final class _AppBootstrapLoadingScreen extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       home: Scaffold(
         key: ValueKey<String>('app-bootstrap-loading'),
-        backgroundColor: Colors.white,
+        backgroundColor: StartupBranding.background,
         body: StartupBranding(),
       ),
     );
@@ -197,11 +199,11 @@ final class _AppBootstrapFailureScreen extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       home: Scaffold(
         key: ValueKey<String>('app-bootstrap-failed'),
-        backgroundColor: Colors.white,
+        backgroundColor: StartupBranding.background,
         body: Center(
           child: Icon(
             Icons.error_outline_rounded,
-            color: Color(0xFFB42318),
+            color: StartupBranding.failure,
             size: 32,
           ),
         ),

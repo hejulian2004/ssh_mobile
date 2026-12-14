@@ -21,6 +21,21 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		6BD6B8F1CD013A1A70200003 /* AppleDocumentStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD6B8F1CD013A1A70100003 /* AppleDocumentStorageTests.swift */; };
+		6BD6B8F1CD013A1A70200004 /* AppleDocumentStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD6B8F1CD013A1A70100002 /* AppleDocumentStorage.swift */; };
+		6BD6B8F1CD013A1A70200002 /* AppleDocumentStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD6B8F1CD013A1A70100002 /* AppleDocumentStorage.swift */; };
+		6BD6B8F1CD013A1A70200001 /* AppleDocuments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD6B8F1CD013A1A70100001 /* AppleDocuments.swift */; };
+		7CE7C9F2DE024B2B80200001 /* FinderSftpModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100001 /* FinderSftpModels.swift */; };
+		7CE7C9F2DE024B2B80200002 /* FinderAuthorizationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100002 /* FinderAuthorizationStore.swift */; };
+		7CE7C9F2DE024B2B80200003 /* FinderSftpClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100003 /* FinderSftpClient.swift */; };
+		7CE7C9F2DE024B2B80200004 /* SftpFileProviderExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100004 /* SftpFileProviderExtension.swift */; };
+		7CE7C9F2DE024B2B80200005 /* MacosFinderBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100005 /* MacosFinderBridge.swift */; };
+		7CE7C9F2DE024B2B80200006 /* FinderSftpTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100006 /* FinderSftpTests.swift */; };
+		7CE7C9F2DE024B2B80200007 /* FinderSftpModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100001 /* FinderSftpModels.swift */; };
+		7CE7C9F2DE024B2B80200008 /* FinderAuthorizationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100002 /* FinderAuthorizationStore.swift */; };
+		7CE7C9F2DE024B2B80200009 /* FinderSftpClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100003 /* FinderSftpClient.swift */; };
+		7CE7C9F2DE024B2B80200010 /* SftpFileProviderExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100004 /* SftpFileProviderExtension.swift */; };
+		7CE7C9F2DE024B2B80200011 /* MacosDirectSocketBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100011 /* MacosDirectSocketBridge.swift */; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
@@ -63,6 +78,16 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		6BD6B8F1CD013A1A70100003 /* AppleDocumentStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleDocumentStorageTests.swift; path = ../apple/tests/AppleDocumentStorageTests.swift; sourceTree = SOURCE_ROOT; };
+		6BD6B8F1CD013A1A70100002 /* AppleDocumentStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleDocumentStorage.swift; path = ../apple/AppleDocumentStorage.swift; sourceTree = SOURCE_ROOT; };
+		6BD6B8F1CD013A1A70100001 /* AppleDocuments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleDocuments.swift; path = ../apple/AppleDocuments.swift; sourceTree = SOURCE_ROOT; };
+		7CE7C9F2DE024B2B80100001 /* FinderSftpModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FinderSftpModels.swift; path = FinderSftp/FinderSftpModels.swift; sourceTree = SOURCE_ROOT; };
+		7CE7C9F2DE024B2B80100002 /* FinderAuthorizationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FinderAuthorizationStore.swift; path = FinderSftp/FinderAuthorizationStore.swift; sourceTree = SOURCE_ROOT; };
+		7CE7C9F2DE024B2B80100003 /* FinderSftpClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FinderSftpClient.swift; path = FinderSftp/FinderSftpClient.swift; sourceTree = SOURCE_ROOT; };
+		7CE7C9F2DE024B2B80100004 /* SftpFileProviderExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SftpFileProviderExtension.swift; path = FinderSftp/SftpFileProviderExtension.swift; sourceTree = SOURCE_ROOT; };
+		7CE7C9F2DE024B2B80100005 /* MacosFinderBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MacosFinderBridge.swift; path = Runner/MacosFinderBridge.swift; sourceTree = SOURCE_ROOT; };
+		7CE7C9F2DE024B2B80100006 /* FinderSftpTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FinderSftpTests.swift; path = RunnerTests/FinderSftpTests.swift; sourceTree = SOURCE_ROOT; };
+		7CE7C9F2DE024B2B80100011 /* MacosDirectSocketBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MacosDirectSocketBridge.swift; path = Runner/MacosDirectSocketBridge.swift; sourceTree = SOURCE_ROOT; };
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		333000ED22D3DE5D00554162 /* Warnings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Warnings.xcconfig; sourceTree = "<group>"; };
@@ -116,6 +141,8 @@
 			isa = PBXGroup;
 			children = (
 				331C80D7294CF71000263BE5 /* RunnerTests.swift */,
+				6BD6B8F1CD013A1A70100003 /* AppleDocumentStorageTests.swift */,
+				7CE7C9F2DE024B2B80100006 /* FinderSftpTests.swift */,
 			);
 			path = RunnerTests;
 			sourceTree = "<group>";
@@ -180,6 +207,14 @@
 				33CC10F02044A3C60003C045 /* AppDelegate.swift */,
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				814C9D282DD01D47000552DC /* AppleGlassNavigation.swift */,
+				6BD6B8F1CD013A1A70100002 /* AppleDocumentStorage.swift */,
+				6BD6B8F1CD013A1A70100001 /* AppleDocuments.swift */,
+				7CE7C9F2DE024B2B80100001 /* FinderSftpModels.swift */,
+				7CE7C9F2DE024B2B80100002 /* FinderAuthorizationStore.swift */,
+				7CE7C9F2DE024B2B80100003 /* FinderSftpClient.swift */,
+				7CE7C9F2DE024B2B80100004 /* SftpFileProviderExtension.swift */,
+				7CE7C9F2DE024B2B80100005 /* MacosFinderBridge.swift */,
+				7CE7C9F2DE024B2B80100011 /* MacosDirectSocketBridge.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
@@ -432,6 +467,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */,
+				6BD6B8F1CD013A1A70200003 /* AppleDocumentStorageTests.swift in Sources */,
+				6BD6B8F1CD013A1A70200004 /* AppleDocumentStorage.swift in Sources */,
+				7CE7C9F2DE024B2B80200006 /* FinderSftpTests.swift in Sources */,
+				7CE7C9F2DE024B2B80200007 /* FinderSftpModels.swift in Sources */,
+				7CE7C9F2DE024B2B80200008 /* FinderAuthorizationStore.swift in Sources */,
+				7CE7C9F2DE024B2B80200009 /* FinderSftpClient.swift in Sources */,
+				7CE7C9F2DE024B2B80200010 /* SftpFileProviderExtension.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -441,6 +483,14 @@
 			files = (
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
 				814C9D292DD01D47000552DC /* AppleGlassNavigation.swift in Sources */,
+				6BD6B8F1CD013A1A70200002 /* AppleDocumentStorage.swift in Sources */,
+				6BD6B8F1CD013A1A70200001 /* AppleDocuments.swift in Sources */,
+				7CE7C9F2DE024B2B80200001 /* FinderSftpModels.swift in Sources */,
+				7CE7C9F2DE024B2B80200002 /* FinderAuthorizationStore.swift in Sources */,
+				7CE7C9F2DE024B2B80200003 /* FinderSftpClient.swift in Sources */,
+				7CE7C9F2DE024B2B80200004 /* SftpFileProviderExtension.swift in Sources */,
+				7CE7C9F2DE024B2B80200005 /* MacosFinderBridge.swift in Sources */,
+				7CE7C9F2DE024B2B80200011 /* MacosDirectSocketBridge.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);

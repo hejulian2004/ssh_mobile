@@ -13,10 +13,10 @@ final class _DeveloperPanelMemoryCard extends StatelessWidget {
         : 'N/A (Web)';
     final memRatio = memMB > 0 ? (memMB / 512).clamp(0.0, 1.0) : 0.0;
     final memColor = memMB > 256
-        ? Colors.red
+        ? Theme.of(context).colorScheme.error
         : memMB > 128
-        ? Colors.orange
-        : Colors.green;
+        ? AppStatusColors.of(context).warning
+        : AppStatusColors.of(context).success;
 
     return Card(
       child: Padding(
@@ -99,7 +99,10 @@ final class _DeveloperPanelMemoryCard extends StatelessWidget {
         children: [
           Text(
             label,
-            style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+            style: TextStyle(
+              fontSize: AppTextSize.caption,
+              color: scheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 2),
           Text(

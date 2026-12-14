@@ -175,8 +175,7 @@ Future<void> _addConnection(TestStorageAdapter storage, String id) async {
       name: id,
       host: '198.51.100.10',
       username: 'fixture-user',
-      hostKeyFingerprint: 'SHA256:fixture',
-    ),
+    )..hostKeyFingerprint = 'SHA256:fixture',
   );
   await storage.credentialRepository.saveCredentials(
     connectionId: id,

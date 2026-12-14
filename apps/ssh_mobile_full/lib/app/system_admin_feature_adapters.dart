@@ -411,8 +411,10 @@ final class _AppSystemAdminModuleScopeState
       ModuleContext.fromMap({
         admin.SystemAdminSshPort: AppSystemAdminSshAdapter(
           connectionRepository,
-          credentialRepository: credentialRepository,
-          hostKeyRepository: hostKeyRepository,
+          trust: (
+            credentials: credentialRepository,
+            hostKeys: hostKeyRepository,
+          ),
           logger: logger,
           nativeStreamConnector: nativeStreamConnector,
         ),
@@ -708,7 +710,12 @@ class _SystemAdminScopeSkeleton extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Memory', style: theme.textTheme.bodySmall),
+                              Text(
+                                AppStrings.forLocale(
+                                  Localizations.localeOf(context),
+                                ).memoryMetric,
+                                style: theme.textTheme.bodySmall,
+                              ),
                               const SizedBox(height: 4),
                               const Text(
                                 '4.2 / 16 GB',

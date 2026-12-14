@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../model/connection_profile.dart';
@@ -44,7 +47,27 @@ final class FlutterSecureStorageClient implements SecureStorageClient {
       _storage.write(key: key, value: value);
 
   @override
-  Future<void> delete({required String key}) => _storage.delete(key: key);
+  Future<void> delete({required String key}) async {
+    try {
+      await _storage.delete(key: key);
+    } on PlatformException catch (error) {
+      // flutter_secure_storage_darwin 0.3.2 的 performDelete 会先探测
+      // kSecAttrSynchronizable=true，在无签名 macOS 构建上会返回 -34018；
+      // 当目标非同步项本身不存在时，仅当复查确认 key 确实不存在才视为删除成功。
+      if (_isMacosMissingEntitlement(error) &&
+          await _storage.read(key: key) == null) {
+        return;
+      }
+      rethrow;
+    }
+  }
+
+  /// Identify the macOS entitlement failure without masking other errors.
+  static bool _isMacosMissingEntitlement(PlatformException error) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.macOS) return false;
+    return error.details == -34018 ||
+        (error.message?.contains('-34018') ?? false);
+  }
 }
 
 /// 将 Connection 密码和私钥绑定到平台 Secure Storage 的 Repository。

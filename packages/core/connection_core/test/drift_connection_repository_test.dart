@@ -183,13 +183,13 @@ ConnectionConfig _connection({
   String? privateKey,
 }) {
   return ConnectionConfig(
-    id: id,
-    name: id,
-    host: '$id.example.com',
-    username: 'tester',
-    password: password,
-    privateKey: privateKey,
-  );
+      id: id,
+      name: id,
+      host: '$id.example.com',
+      username: 'tester',
+    )
+    ..password = password
+    ..privateKey = privateKey;
 }
 
 /// 让 drift 的查询流把已提交的事务投递给订阅者（多轮事件循环，避免只排一个

@@ -10,6 +10,30 @@ import 'package:ssh_core/ssh_core.dart';
 
 void main() {
   test(
+    'cancel before native socket arrives prevents SSH negotiation',
+    () async {
+      final stream = _MemoryNativeStream();
+      final connector = _MemoryConnector(stream, delayed: true);
+      final factory = _factory(connector, _Logger());
+      final attempt = OperationCancellation();
+      final pending = attempt.run(
+        () => factory.connectClient(
+          _config(),
+          credentials: _credentials,
+          peerId: 'peer-a',
+        ),
+      );
+      await connector.opened.future;
+      attempt.cancel();
+      expect(await pending, isNull);
+      connector.completeOpen();
+      await Future<void>.delayed(Duration.zero);
+      expect(stream.sent, isEmpty);
+      expect(stream.releases, 1);
+      expect(connector.closeAllCalls, 0);
+    },
+  );
+  test(
     'a target revoked while native open is pending releases the new socket before SSH starts',
     () async {
       final stream = _MemoryNativeStream();
@@ -220,8 +244,11 @@ SshClientFactory _factory(
   credentialRepository: _Credentials(),
   hostKeyRepository: _HostKeys(),
   logger: logger,
-  nativeStreamConnector: connector,
-  peerIdResolver: peerIdResolver,
+  transport: (
+    nativeStreamConnector: connector,
+    peerIdResolver: peerIdResolver,
+    tcpSocketConnector: null,
+  ),
 );
 
 final class _MemoryConnector implements SshNativeStreamConnector {

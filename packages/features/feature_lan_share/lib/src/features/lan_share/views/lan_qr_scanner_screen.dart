@@ -1,3 +1,4 @@
+import 'package:app_ui/app_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -36,11 +37,14 @@ class _LanQrScannerScreenState extends State<LanQrScannerScreen>
       appBar: AppBar(
         title: const Text(
           '扫码连接',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: AppMediaColors.foreground,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: const IconThemeData(color: AppMediaColors.foreground),
         centerTitle: true,
       ),
       extendBodyBehindAppBar: true,
@@ -84,12 +88,12 @@ class _LanQrScannerScreenState extends State<LanQrScannerScreen>
                 Text(
                   '将网页快传二维码对准框内即可自动扫码',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.8),
+                    color: AppMediaColors.foreground.withValues(alpha: 0.8),
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
                     shadows: const [
                       Shadow(
-                        color: Colors.black45,
+                        color: AppMediaColors.lightOverlay,
                         blurRadius: 4,
                         offset: Offset(0, 1),
                       ),
@@ -103,13 +107,17 @@ class _LanQrScannerScreenState extends State<LanQrScannerScreen>
                     final isTorchOn = state.torchState == TorchState.on;
                     return IconButton(
                       style: IconButton.styleFrom(
-                        backgroundColor: Colors.black.withValues(alpha: 0.5),
+                        backgroundColor: AppMediaColors.canvas.withValues(
+                          alpha: 0.5,
+                        ),
                         foregroundColor: isTorchOn
-                            ? Colors.yellow
-                            : Colors.white,
+                            ? AppMediaColors.highlight
+                            : AppMediaColors.foreground,
                         padding: const EdgeInsets.all(16),
                         side: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.2),
+                          color: AppMediaColors.foreground.withValues(
+                            alpha: 0.2,
+                          ),
                           width: 1,
                         ),
                       ),
@@ -154,7 +162,8 @@ class QrScannerOverlayPainter extends CustomPainter {
     final rect = Rect.fromLTRB(left, top, right, bottom);
 
     // Draw the darkened semi-transparent background around the box
-    final paintBg = Paint()..color = Colors.black.withValues(alpha: 0.6);
+    final paintBg = Paint()
+      ..color = AppMediaColors.canvas.withValues(alpha: 0.6);
 
     // Path for whole screen minus the box
     final path = Path()

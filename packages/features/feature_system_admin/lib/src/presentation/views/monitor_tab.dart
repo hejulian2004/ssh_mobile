@@ -26,7 +26,7 @@ class _MonitorTabState extends State<_MonitorTab>
 
   bool _configExpanded = true;
   bool _wasRunning = false;
-  bool _diskExpanded = true;
+  bool _diskExpanded = false;
   int _serversPerChart = 1;
   final Set<String> _collapsedChartKeys = {};
   String? _chartItemsCacheKey;
@@ -112,13 +112,9 @@ class _MonitorTabState extends State<_MonitorTab>
     if (!monitor.isRunning) {
       return _MonitorResponsiveEmptyState(
         strings: strings,
-        message: _connectionsMatching(monitor.selectedConnectionIds).isEmpty
-            ? null
-            : _monitorText(
-                strings,
-                'Stop monitoring before changing server selection.',
-                '停止监控后可修改服务器选择。',
-              ),
+        selected: context.select<PerformanceMonitorViewModel, int>(
+          (vm) => _connectionsMatching(vm.selectedConnectionIds).length,
+        ),
       );
     }
     final monitoringConnections = _connectionsMatching(
@@ -162,30 +158,49 @@ class _MonitorTabState extends State<_MonitorTab>
   ) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final chartHeight = constraints.maxWidth >= 860 ? 178.0 : 168.0;
-        final chartItems = _metricChartItems(chartConnections);
+        final wide =
+            constraints.maxWidth >= 800 &&
+            MediaQuery.textScalerOf(context).scale(16) <= 21;
+        final columns = wide ? 2 : 1;
+        final items = _metricChartItems(chartConnections);
         return ListView.builder(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
-          itemCount: chartItems.length + 1,
-          itemBuilder: (context, index) => RepaintBoundary(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: index == 0
-                  ? _MonitorOverviewPanel(
-                      strings: strings,
-                      connections: chartConnections,
-                      monitor: monitor,
-                      diskExpanded: _diskExpanded,
-                      onDiskToggle: () =>
-                          setState(() => _diskExpanded = !_diskExpanded),
-                    )
-                  : _buildMetricChart(
-                      chartItems[index - 1],
-                      samplesByConnection,
-                      chartHeight,
+          padding: EdgeInsets.all(wide ? 20 : 12),
+          itemCount: 1 + (items.length / columns).ceil(),
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return _MonitorOverviewPanel(
+                strings: strings,
+                connections: chartConnections,
+                monitor: monitor,
+                diskExpanded: _diskExpanded,
+                onDiskToggle: () =>
+                    setState(() => _diskExpanded = !_diskExpanded),
+              );
+            }
+            final first = (index - 1) * columns;
+            return Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var offset = 0; offset < columns; offset++) ...[
+                    if (offset != 0) const SizedBox(width: 12),
+                    Expanded(
+                      child: first + offset >= items.length
+                          ? const SizedBox.shrink()
+                          : RepaintBoundary(
+                              child: _buildMetricChart(
+                                items[first + offset],
+                                samplesByConnection,
+                                wide ? 148 : 158,
+                              ),
+                            ),
                     ),
-            ),
-          ),
+                  ],
+                ],
+              ),
+            );
+          },
         );
       },
     );
@@ -300,8 +315,10 @@ class _MonitorTabState extends State<_MonitorTab>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) {
-          return AlertDialog(
-            title: Text('${_monitorText(strings, 'Custom', '自定义')} $title'),
+          return AppDialog.alert(
+            title: Text(
+              SystemAdminActionCopy.of(context).customDuration(title),
+            ),
             content: Row(
               children: [
                 Expanded(

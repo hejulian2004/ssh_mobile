@@ -30,6 +30,23 @@ export default tseslint.config(
     },
   },
   {
+    files: ['src/**/*.tsx'],
+    ignores: ['**/*.test.tsx', '**/test/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'JSXText[value=/[A-Za-z0-9\\u3400-\\u9fff]/]',
+          message: 'Use the owning UI copy module for visible text.',
+        },
+        {
+          selector: 'JSXAttribute[name.name=/^(alt|aria-label|confirmLabel|data-label|description|detail|eyebrow|label|placeholder|title)$/] > Literal',
+          message: 'Use the owning UI copy module for visible and accessible labels.',
+        },
+      ],
+    },
+  },
+  {
     files: ['src/test/**/*.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-unused-vars': 'off',

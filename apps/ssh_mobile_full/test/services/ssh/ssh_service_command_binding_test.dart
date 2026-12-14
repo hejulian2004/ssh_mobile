@@ -103,8 +103,7 @@ void main() {
             name: 'Ghost',
             host: '198.51.100.99',
             username: 'nobody',
-            hostKeyFingerprint: 'SHA256:ghost',
-          ),
+          )..hostKeyFingerprint = 'SHA256:ghost',
         );
         await expectLater(
           commandSsh.runOneShotCommandForBinding(

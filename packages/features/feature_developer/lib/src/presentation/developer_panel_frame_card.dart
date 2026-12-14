@@ -23,7 +23,10 @@ final class _DeveloperPanelFrameCard extends StatelessWidget {
                 SizedBox(width: 8),
                 Text(
                   'Frame Stats',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    fontSize: AppTextSize.body,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),

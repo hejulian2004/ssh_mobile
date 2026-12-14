@@ -5,6 +5,7 @@
 
 import 'package:app_core/app_core.dart';
 import 'package:connection_core/connection_core.dart';
+import 'package:dartssh2/dartssh2.dart' show SSHAuthFailError;
 import 'package:feature_connection/feature_connection.dart';
 import 'package:feature_terminal/feature_terminal.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +23,13 @@ final class SshOnlySettings extends ChangeNotifier
 
   @override
   Object language = AppLanguage.zh;
+
+  /// Apply the selected locale to this shell.
+  void setLanguage(AppLanguage value) {
+    if (language == value) return;
+    language = value;
+    notifyListeners();
+  }
 
   @override
   bool isDarkMode = false;
@@ -247,32 +255,39 @@ final class SshOnlyVerificationPort implements ConnectionVerificationPort {
     required String? privateKey,
     ConnectionHostKeyConfirmation? onUnknownHostKey,
   }) async {
-    final session = await _openConnection(
-      config,
-      onUnknownHostKey: onUnknownHostKey == null
-          ? null
-          : (request) => onUnknownHostKey(
-              ConnectionHostKeyPrompt(
-                connectionId: request.connectionId,
-                connectionName: request.connectionName,
-                host: request.host,
-                port: request.port,
-                username: request.username,
-                algorithm: request.algorithm,
-                fingerprint: request.fingerprint,
-              ),
-            ),
-      persistHostKeyTrust: false,
-      credentials: SshCredentials(password: password, privateKey: privateKey),
-    );
     try {
-      return ConnectionVerificationResult(
-        algorithm: config.hostKeyAlgorithm,
-        fingerprint: config.hostKeyFingerprint,
-        trustedAt: config.hostKeyTrustedAt,
+      final session = await _openConnection(
+        config,
+        onUnknownHostKey: onUnknownHostKey == null
+            ? null
+            : (request) => onUnknownHostKey(
+                ConnectionHostKeyPrompt(
+                  connectionId: request.connectionId,
+                  connectionName: request.connectionName,
+                  host: request.host,
+                  port: request.port,
+                  username: request.username,
+                  algorithm: request.algorithm,
+                  fingerprint: request.fingerprint,
+                ),
+              ),
+        persistHostKeyTrust: false,
+        credentials: SshCredentials(password: password, privateKey: privateKey),
       );
-    } finally {
-      await session.close();
+      try {
+        return ConnectionVerificationResult(
+          algorithm: config.hostKeyAlgorithm,
+          fingerprint: config.hostKeyFingerprint,
+          trustedAt: config.hostKeyTrustedAt,
+        );
+      } finally {
+        await session.close();
+      }
+    } on SSHAuthFailError catch (_, stackTrace) {
+      Error.throwWithStackTrace(
+        const ConnectionAuthenticationRejected(),
+        stackTrace,
+      );
     }
   }
 }
@@ -337,13 +352,16 @@ final class SshConnectionUiAdapter implements ConnectionUiAdapter {
     ConnectionHostKeyPrompt prompt,
   ) {
     return showSshHostKeyDialog(
-      context: context,
-      name: prompt.connectionName,
-      host: prompt.host,
-      port: prompt.port,
-      username: prompt.username,
-      algorithm: prompt.algorithm,
-      fingerprint: prompt.fingerprint,
+      context,
+      SshHostKeyPromptRequest(
+        connectionId: prompt.connectionId,
+        connectionName: prompt.connectionName,
+        host: prompt.host,
+        port: prompt.port,
+        username: prompt.username,
+        algorithm: prompt.algorithm,
+        fingerprint: prompt.fingerprint,
+      ),
     );
   }
 

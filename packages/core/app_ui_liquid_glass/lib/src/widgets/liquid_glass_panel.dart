@@ -9,6 +9,23 @@ import '../painters/liquid_glass_filters.dart';
 import '../painters/liquid_glass_shaders.dart';
 import '../painters/liquid_glass_specular.dart';
 
+/// Independent sampling prevents overlapping filters from sharing a backdrop.
+enum GlassSampling { none, shared, independent, blurOnly }
+
+/// Optical properties independent of the panel's layout.
+class GlassFinish {
+  const GlassFinish({
+    this.sampling = GlassSampling.shared,
+    this.tintOverride,
+    this.elevated = true,
+    this.symmetricSpecular = false,
+  });
+  final GlassSampling sampling;
+  final Color? tintOverride;
+  final bool elevated;
+  final bool symmetricSpecular;
+}
+
 /// 玻璃底板容器：着色 + 可选共享 backdrop 折射/模糊 + 镜面层 + 外阴影。
 ///
 /// 使用约束（见本包 AGENTS）：只有 backdrop 上「真的有内容」的元素才传
@@ -24,52 +41,42 @@ class LiquidGlassPanel extends StatelessWidget {
   const LiquidGlassPanel({
     super.key,
     required this.child,
-    this.radius,
-    this.blur = true,
-    this.refraction = true,
-    this.padding,
-    this.bottomAnchored = false,
-    this.tintOverride,
-    this.elevated = true,
-    this.symmetricSpecular = false,
+    this.geometry = const AppSurfaceGeometry(),
+    this.finish = const GlassFinish(),
   });
 
   final Widget child;
+  final AppSurfaceGeometry geometry;
+  final GlassFinish finish;
 
-  /// 覆盖默认圆角（默认 [LiquidGlassSpec.panelRadius]）。
-  final double? radius;
+  /// Insets belong to the panel geometry.
+  EdgeInsetsGeometry? get padding => geometry.padding;
 
-  /// 是否对 backdrop 施加共享采样（折射 + 模糊）。
-  final bool blur;
+  /// Whether this panel samples its surroundings.
+  bool get blur => finish.sampling != GlassSampling.none;
 
-  /// 在模糊之上叠加边缘透镜折射；仅在 [blur] 为 true 时有意义。
-  final bool refraction;
+  /// Only lens-enabled surfaces need a shader.
+  bool get refraction => blur && finish.sampling != GlassSampling.blurOnly;
 
-  final EdgeInsetsGeometry? padding;
+  /// Overlapping filters must not reuse the navigation sample.
+  bool get independent => finish.sampling == GlassSampling.independent;
 
-  /// 贴底浮层：只圆角顶部两角。
-  final bool bottomAnchored;
+  /// Keep the lower corners square when attached to the window edge.
+  bool get bottomAnchored => geometry.bottomAnchored;
 
-  /// 覆盖玻璃底色（例如强调色玻璃）。
-  final Color? tintOverride;
-
-  /// 是否绘制外阴影。
-  final bool elevated;
-
-  /// 上下对称受光（见 [LiquidGlassSpecularPainter.symmetric]）。
-  ///
-  /// 承载文字的小胶囊用它，否则上亮下暗会让居中的胶囊看起来偏低。
-  final bool symmetricSpecular;
+  /// Apply balanced highlights to a centered selection.
+  bool get symmetricSpecular => finish.symmetricSpecular;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final spec = LiquidGlassTheme.maybeOf(context);
-    final radiusValue = radius ?? spec?.panelRadius ?? 12;
+    final radiusValue = geometry.radius ?? spec?.panelRadius ?? 12;
     final borderRadius = bottomAnchored
         ? BorderRadius.vertical(top: Radius.circular(radiusValue))
         : BorderRadius.circular(radiusValue);
-    final tint = tintOverride ?? spec?.chromeTint ?? theme.colorScheme.surface;
+    final tint =
+        finish.tintOverride ?? spec?.chromeTint ?? theme.colorScheme.surface;
 
     if (spec == null) {
       return Container(
@@ -89,19 +96,21 @@ class LiquidGlassPanel extends StatelessWidget {
         ? ValueListenableBuilder<bool>(
             valueListenable: LiquidGlassShaders.ready,
             builder: (context, _, _) =>
-                _surface(context, spec, tint, borderRadius, radiusValue),
+                _surface(context, spec, tint, borderRadius),
           )
-        : _surface(context, spec, tint, borderRadius, radiusValue);
+        : _surface(context, spec, tint, borderRadius);
 
-    if (elevated && spec.shadowColor.a > 0) {
+    if (finish.elevated && spec.shadowColor.a > 0) {
       surface = Container(
-        decoration: BoxDecoration(
-          borderRadius: borderRadius,
-          boxShadow: <BoxShadow>[
+        decoration: ShapeDecoration(
+          shape: bottomAnchored
+              ? RoundedRectangleBorder(borderRadius: borderRadius)
+              : AppContinuousBorder(radius: radiusValue),
+          shadows: <BoxShadow>[
             BoxShadow(
               color: spec.shadowColor,
-              blurRadius: 28,
-              offset: const Offset(0, 12),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
             ),
           ],
         ),
@@ -112,22 +121,29 @@ class LiquidGlassPanel extends StatelessWidget {
     return surface;
   }
 
+  /// Derive lens width from the same corner used for the clipping path.
   Widget _surface(
     BuildContext context,
     LiquidGlassSpec spec,
     Color tint,
     BorderRadius borderRadius,
-    double radiusValue,
   ) {
+    final radiusValue = borderRadius.topLeft.x;
+    // Build the same layers on shader and blur-only backends.
     Widget buildClipped(ui.ImageFilter? filter) {
       final stack = Stack(
         children: <Widget>[
           if (filter != null)
             Positioned.fill(
-              child: BackdropFilter.grouped(
-                filter: filter,
-                child: const SizedBox.expand(),
-              ),
+              child: independent || _canRefract(spec)
+                  ? BackdropFilter(
+                      filter: filter,
+                      child: const SizedBox.expand(),
+                    )
+                  : BackdropFilter.grouped(
+                      filter: filter,
+                      child: const SizedBox.expand(),
+                    ),
             ),
           Positioned.fill(
             child: DecoratedBox(decoration: BoxDecoration(color: tint)),
@@ -135,10 +151,14 @@ class LiquidGlassPanel extends StatelessWidget {
           Positioned.fill(
             child: CustomPaint(
               painter: LiquidGlassSpecularPainter(
+                highlight: symmetricSpecular
+                    ? GlassHighlight.balanced
+                    : blur
+                    ? GlassHighlight.directional
+                    : GlassHighlight.outline,
                 spec: spec,
                 borderRadius: borderRadius,
                 topAnchored: bottomAnchored,
-                symmetric: symmetricSpecular,
               ),
             ),
           ),

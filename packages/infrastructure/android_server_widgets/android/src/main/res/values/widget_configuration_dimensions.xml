@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="server_widget_config_inset">24dp</dimen>
+    <dimen name="server_widget_config_section_gap">16dp</dimen>
+    <dimen name="server_widget_config_hint_top">12dp</dimen>
+    <dimen name="server_widget_config_divider">1dp</dimen>
+    <dimen name="server_widget_config_button_height">52dp</dimen>
+    <dimen name="server_widget_config_row_height">64dp</dimen>
+    <dimen name="server_widget_config_title_size">24sp</dimen>
+    <dimen name="server_widget_config_hint_size">14sp</dimen>
+</resources>

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'screen_share_annotation_codec.dart';
+import 'screen_share_annotation_palette.dart';
 import 'screen_share_annotation_session.dart';
 import 'screen_share_models.dart';
 
@@ -109,7 +110,7 @@ final class _AnnotationPainter extends CustomPainter {
       final points = stroke.points;
       if (points.isEmpty) continue;
       final paint = Paint()
-        ..color = _color(stroke.color)
+        ..color = ScreenShareAnnotationPalette.ink(stroke.color)
         ..style = PaintingStyle.stroke
         ..strokeWidth = annotationStrokeWidth(
           width: stroke.width,
@@ -129,7 +130,7 @@ final class _AnnotationPainter extends CustomPainter {
     canvas.drawCircle(
       Offset(_dx(mark.x, size), _dy(mark.y, size)),
       math.max(12, shortSide * 0.02),
-      Paint()..color = const Color(0xD9E53935),
+      Paint()..color = ScreenShareAnnotationPalette.laser,
     );
   }
 
@@ -139,10 +140,3 @@ final class _AnnotationPainter extends CustomPainter {
   double _dx(int value, Size size) => value / 65535 * size.width;
   double _dy(int value, Size size) => value / 65535 * size.height;
 }
-
-Color _color(ScreenShareAnnotationColor color) => switch (color) {
-  ScreenShareAnnotationColor.red => const Color(0xD9E53935),
-  ScreenShareAnnotationColor.amber => const Color(0xD9FFB300),
-  ScreenShareAnnotationColor.green => const Color(0xD943A047),
-  ScreenShareAnnotationColor.blue => const Color(0xD91E88E5),
-};

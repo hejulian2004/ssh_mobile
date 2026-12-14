@@ -177,13 +177,24 @@ extension _ConnectionSaveActions on ConnectionViewModel {
       password: credentials.password,
       privateKey: credentials.privateKey,
     );
-    final result = await _verificationPort.verify(
-      clientConfig,
-      password: credentials.password,
-      privateKey: credentials.privateKey,
-      onUnknownHostKey: request.confirmation.onUnknownHostKey,
+    final attempt = _verification = OperationCancellation();
+    final confirm = request.confirmation.onUnknownHostKey;
+    final result = await attempt.run(
+      () => _verificationPort.verify(
+        clientConfig,
+        password: credentials.password,
+        privateKey: credentials.privateKey,
+        onUnknownHostKey: confirm == null
+            ? null
+            : (prompt) async {
+                if (!_isCurrent(generation)) return false;
+                final accepted = await confirm(prompt);
+                return _isCurrent(generation) && accepted;
+              },
+      ),
     );
-    if (!_isCurrent(generation)) return;
+    if (!_isCurrent(generation) || result == null) return;
+    _verification = null;
     stagedConfig.hostKeyAlgorithm =
         result.algorithm ?? stagedConfig.hostKeyAlgorithm;
     stagedConfig.hostKeyFingerprint =

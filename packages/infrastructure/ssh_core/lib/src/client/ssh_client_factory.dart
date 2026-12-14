@@ -32,6 +32,15 @@ final class SshClientAuthOptions {
 /// 连接返回 null，工厂会回退到原始 TCP Socket（保持既有任意主机 SSH 可用）。
 typedef SshPeerIdResolver = String? Function(ConnectionConfig config);
 
+/// 可选的自定义 TCP [SSHSocket] 连接器。
+///
+/// 允许 App Shell 按连接或全局策略绑定物理网卡绕过本机 TUN/VPN 代理。
+typedef SshTcpSocketConnector =
+    Future<SSHSocket> Function(
+      ConnectionConfig config, {
+      required Duration timeout,
+    });
+
 /// 通过 Core Repository 创建已认证 SSH Client。
 class SshClientFactory {
   /// 创建 Client 工厂。
@@ -43,19 +52,31 @@ class SshClientFactory {
     required this.credentialRepository,
     required this.hostKeyRepository,
     required this.logger,
-    this.nativeStreamConnector,
-    this.peerIdResolver,
+    this.transport,
   });
+
+  /// Native and TCP routes share a single, immutable connection policy.
+  final ({
+    SshNativeStreamConnector? nativeStreamConnector,
+    SshPeerIdResolver? peerIdResolver,
+    SshTcpSocketConnector? tcpSocketConnector,
+  })?
+  transport;
 
   final CredentialRepository credentialRepository;
   final HostKeyRepository hostKeyRepository;
   final AppLogger logger;
 
   /// 可选的 native ReliableStream 连接器；null 表示不启用 native 传输。
-  final SshNativeStreamConnector? nativeStreamConnector;
+  SshNativeStreamConnector? get nativeStreamConnector =>
+      transport?.nativeStreamConnector;
 
   /// 可选的对端绑定解析器；仅在 [nativeStreamConnector] 非空时使用。
-  final SshPeerIdResolver? peerIdResolver;
+  SshPeerIdResolver? get peerIdResolver => transport?.peerIdResolver;
+
+  /// 可选的自定义 TCP 连接器；null 时回退到标准 `SSHSocket.connect`。
+  SshTcpSocketConnector? get tcpSocketConnector =>
+      transport?.tcpSocketConnector;
 
   static final RegExp _passwordPromptPattern = RegExp(
     r'password|passwd|passphrase|pass phrase|密码|口令|密碼|passwort|'
@@ -200,6 +221,18 @@ class SshClientFactory {
     }
   }
 
+  /// Use the injected route when available and propagate connection failures.
+  Future<SSHSocket> _openTcpSocket(
+    ConnectionConfig config, {
+    required Duration timeout,
+  }) {
+    final custom = tcpSocketConnector;
+    if (custom != null) {
+      return custom(config, timeout: timeout);
+    }
+    return SSHSocket.connect(config.host, config.port, timeout: timeout);
+  }
+
   /// 打开 SSH Socket：native ReliableStream 优先，原始 TCP 回退。
   Future<SSHSocket> _openSocket(
     ConnectionConfig config, {
@@ -207,9 +240,25 @@ class SshClientFactory {
     String? peerId,
     String? traceId,
   }) async {
+    final attempt = OperationCancellation.current;
+    if (attempt?.isCancelled == true) throw StateError('SSH opening cancelled');
+    final socket = await _dialSocket(config, timeout, peerId, traceId);
+    // 在握手开始前接管迟到的客户端专用通道，绝不关闭共享连接器。
+    attempt?.onCancel(socket.destroy);
+    if (attempt?.isCancelled == true) throw StateError('SSH opening cancelled');
+    return socket;
+  }
+
+  /// 保留原有出站策略和可靠流路由，取消由外层统一处理。
+  Future<SSHSocket> _dialSocket(
+    ConnectionConfig config,
+    Duration timeout,
+    String? peerId,
+    String? traceId,
+  ) async {
     final connector = nativeStreamConnector;
     if (connector == null) {
-      return SSHSocket.connect(config.host, config.port, timeout: timeout);
+      return _openTcpSocket(config, timeout: timeout);
     }
     final resolvedPeerId = peerId ?? peerIdResolver?.call(config);
     if (resolvedPeerId == null || resolvedPeerId.trim().isEmpty) {
@@ -218,7 +267,7 @@ class SshClientFactory {
         'SSH connection has no peer binding; falling back to TCP socket',
         details: 'connection=${config.name} host=${config.host}:${config.port}',
       );
-      return SSHSocket.connect(config.host, config.port, timeout: timeout);
+      return _openTcpSocket(config, timeout: timeout);
     }
     _log(
       LogLevel.info,

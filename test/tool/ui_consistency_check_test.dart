@@ -7,7 +7,79 @@ void main() {
   _testInlineIgnoresAreRespected();
   _testAppUiAndGeneratedFilesAreExcluded();
   _testCleanWorkspacePasses();
+  _testStrictModeFailsOnViolations();
   stdout.writeln('UI consistency checker tests passed.');
+}
+
+/// Verify strict mode reports a failing exit status for violations.
+void _testStrictModeFailsOnViolations() {
+  final root = Directory.systemTemp.createTempSync('ssh_mobile_ui_check_');
+  try {
+    _writeFile(
+      root,
+      'apps/example/lib/page.dart',
+      "final label = Text('Title');",
+    );
+    final checker = Platform.script
+        .resolve('../../tool/check_ui_consistency.dart')
+        .toFilePath();
+    final report = Process.runSync(Platform.resolvedExecutable, [
+      checker,
+      '--report-only',
+    ], workingDirectory: root.path);
+    _expect(report.exitCode == 0, 'Report mode should remain informational');
+    final strict = Process.runSync(Platform.resolvedExecutable, [
+      checker,
+      '--strict',
+    ], workingDirectory: root.path);
+    _expect(strict.exitCode == 1, 'Strict mode should fail on violations');
+    final strictValues = Process.runSync(Platform.resolvedExecutable, [
+      checker,
+      '--strict-values',
+    ], workingDirectory: root.path);
+    _expect(
+      strictValues.exitCode == 1,
+      'Strict value mode should reject raw copy',
+    );
+    _writeFile(
+      root,
+      'apps/other/lib/page.dart',
+      "// ui-consistency: allow raw-ui-copy: Fixed fixture label.\n"
+          "final label = Text('Fixture', style: TextStyle(fontSize: 18));",
+    );
+    final scoped = runUiConsistencyCheck(repositoryRoot: root);
+    _expect(
+      scoped.violations
+              .where((v) => v.file.startsWith('apps/other/'))
+              .single
+              .rule ==
+          'disallowed-raw-font-size',
+      'A copy exception must leave typography checks active',
+    );
+    File('${root.path}/apps/other/lib/page.dart').deleteSync();
+
+    _writeFile(root, 'tool/ui_consistency_baseline.json', '{}');
+    final added = Process.runSync(Platform.resolvedExecutable, [
+      checker,
+      '--check-baseline',
+    ], workingDirectory: root.path);
+    _expect(added.exitCode == 1, 'Baseline mode should reject a new finding');
+    _writeFile(
+      root,
+      'tool/ui_consistency_baseline.json',
+      '{"apps/example/lib/page.dart:raw-ui-copy": 1}',
+    );
+    final recorded = Process.runSync(Platform.resolvedExecutable, [
+      checker,
+      '--check-baseline',
+    ], workingDirectory: root.path);
+    _expect(
+      recorded.exitCode == 0,
+      'Baseline mode should accept recorded findings',
+    );
+  } finally {
+    root.deleteSync(recursive: true);
+  }
 }
 
 void _testViolationsAreDetected() {
@@ -23,6 +95,8 @@ class BadWidget extends StatelessWidget {
       children: [
         CircularProgressIndicator(strokeWidth: 2),
         AlertDialog(title: Text('Hi')),
+        Icon(Icons.error, color: Colors.red),
+        ColoredBox(color: Color(0xFF123456)),
         Padding(padding: EdgeInsets.all(13), child: Text('Test', style: TextStyle(fontSize: 18))),
       ],
     );
@@ -39,6 +113,11 @@ class BadWidget extends StatelessWidget {
     );
 
     final rules = report.violations.map((v) => v.rule).toSet();
+    _expect(rules.contains('raw-ui-copy'), 'Should detect inline UI copy');
+    _expect(
+      report.violations.where((v) => v.rule == 'raw-ui-color').length == 2,
+      'Should detect Material and hexadecimal colors',
+    );
     _expect(
       rules.contains('disallowed-circular-progress'),
       'Should detect circular progress',
@@ -150,7 +229,7 @@ class CleanWidget extends StatelessWidget {
       child: Column(
         children: [
           AppLoadingIndicator(),
-          Text('Title', style: typography.pageTitle),
+          Text(strings.title, style: typography.pageTitle),
           SizedBox(height: spacing.md),
         ],
       ),

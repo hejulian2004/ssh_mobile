@@ -21,6 +21,43 @@ void main() {
   });
 
   test(
+    'SFTP refuses an unavailable per-connection network interface',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final harness = await newRuntimeHarness(disposeLogger: false);
+      try {
+        final runtime = await harness.createFuture;
+        const id = 'sftp-interface-target';
+        await runtime.connectionRepository.addConnection(
+          ConnectionConfig(
+              id: id,
+              name: 'Interface target',
+              host: InternetAddress.loopbackIPv4.address,
+              username: 'test',
+            )
+            ..port = 1
+            ..authMethod = AuthMethod.password
+            ..outboundNetworkMode = SshOutboundNetworkMode.specificInterface
+            ..outboundInterfaceName = 'unavailable-test-interface',
+        );
+        await runtime.credentialRepository.saveCredentials(
+          connectionId: id,
+          password: id,
+        );
+        await runtime.sftpService.connect(id);
+        expect(runtime.sftpService.state.name, 'error');
+        expect(
+          runtime.sftpService.errorMessage,
+          contains('unavailable-test-interface'),
+        );
+        await runtime.dispose();
+      } finally {
+        await harness.close();
+      }
+    },
+  );
+
+  test(
     'SSH connect resolves the LAN peer registry while the module is active',
     () async {
       final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -33,13 +70,13 @@ void main() {
 
         await runtime.connectionRepository.addConnection(
           ConnectionConfig(
-            id: 'resolver-target-1',
-            name: 'Resolver Target',
-            host: InternetAddress.loopbackIPv4.address,
-            port: unusedPort,
-            username: 'root',
-            authMethod: AuthMethod.password,
-          ),
+              id: 'resolver-target-1',
+              name: 'Resolver Target',
+              host: InternetAddress.loopbackIPv4.address,
+              username: 'root',
+            )
+            ..port = unusedPort
+            ..authMethod = AuthMethod.password,
         );
 
         debugDefaultTargetPlatformOverride = TargetPlatform.windows;

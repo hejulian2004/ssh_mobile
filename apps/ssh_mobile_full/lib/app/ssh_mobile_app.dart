@@ -38,6 +38,7 @@ import 'terminal_feature_adapters.dart';
 import 'sftp_feature_adapters.dart';
 import 'rag_feature_adapters.dart';
 import 'screen_share_route_scope.dart';
+import 'ssh_outbound_network.dart';
 import 'screen_share_background_host.dart';
 import 'screen_share_entry_coordinator.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -192,11 +193,27 @@ class _SshMobileAppState extends State<SshMobileApp>
       credentialRepository: runtime.credentialRepository,
       hostKeyRepository: runtime.hostKeyRepository,
       logger: runtime.appLogService,
+      connectors: (
+        connector: null,
+        tcpSocketConnector: (config, {required timeout}) =>
+            runtime.sshOutboundNetworkService.connectSocket(
+              config,
+              timeout: timeout,
+              globalMode: runtime.appSettings.sshOutboundNetworkMode,
+              globalInterfaceName: runtime.appSettings.sshOutboundInterfaceName,
+            ),
+      ),
     );
     return MultiProvider(
       providers: [
         // Runtime 已经拥有这些实例，.value 防止 Provider 误替它们释放。
         Provider<AppRuntime>.value(value: runtime),
+        Provider<feature_connection.ConnectionOutboundNetworkPort>(
+          create: (_) => _AppConnectionOutboundNetworkPort(
+            runtime.sshOutboundNetworkService,
+            runtime.appSettings,
+          ),
+        ),
         Provider<connection_core.ConnectionRepository>.value(
           value: runtime.connectionRepository,
         ),
@@ -316,4 +333,27 @@ class _SshMobileAppState extends State<SshMobileApp>
   }
 
   Widget _buildApp(BuildContext context) => _buildAppWithRoutes(context);
+}
+
+final class _AppConnectionOutboundNetworkPort
+    implements feature_connection.ConnectionOutboundNetworkPort {
+  const _AppConnectionOutboundNetworkPort(this._service, this._settings);
+
+  final SshOutboundNetworkService _service;
+  final AppSettings _settings;
+
+  /// Enumerate available physical adapters for the connection editor.
+  @override
+  Future<List<feature_connection.ConnectionOutboundInterface>>
+  listPhysicalInterfaces() async {
+    final interfaces = await _service.listPhysicalInterfaces();
+    final isEnglish = _settings.language == AppLanguage.en;
+    return [
+      for (final iface in interfaces)
+        feature_connection.ConnectionOutboundInterface(
+          name: iface.name,
+          label: iface.displayLabel(isEnglish: isEnglish),
+        ),
+    ];
+  }
 }

@@ -722,13 +722,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.byType(Drawer), findsOneWidget);
-    final drawerList = find.descendant(
-      of: find.byType(Drawer),
-      matching: find.byType(ListView),
-    );
-    await tester.drag(drawerList, const Offset(0, -700));
-    await tester.pump(const Duration(milliseconds: 200));
-
+    await tester.ensureVisible(find.text(strings.dataBackup));
+    await tester.tap(find.text(strings.dataBackup));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     final previousPicker = FilePickerPlatform.instance;
     final fakePicker = _HomeFilePicker();
     FilePickerPlatform.instance = fakePicker;
@@ -737,6 +734,7 @@ void main() {
     final exportButton = find.text(strings.exportAppData);
     expect(exportButton, findsOneWidget);
     await tester.ensureVisible(exportButton);
+    await tester.pump();
     await tester.tap(exportButton);
     await tester.pump();
     expect(backupViewModel.exportCalls, 1);
@@ -751,6 +749,7 @@ void main() {
 
     backupViewModel.throwOnExport = true;
     await tester.ensureVisible(exportButton);
+    await tester.pump();
     await tester.tap(exportButton);
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(SnackBar), findsOneWidget);

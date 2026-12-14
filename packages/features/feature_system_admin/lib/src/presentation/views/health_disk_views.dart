@@ -27,9 +27,8 @@ class _MonitorOverviewPanel extends StatelessWidget {
     };
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.surface.withValues(alpha: 0.74),
-        borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.8)),
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
@@ -64,7 +63,7 @@ class _MonitorOverviewPanel extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 4),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -73,7 +72,7 @@ class _MonitorOverviewPanel extends StatelessWidget {
                   _HealthBadge(
                     strings: strings,
                     connection: connections[i],
-                    seriesColor: _monitorSeriesColor(i),
+                    seriesColor: monitorSeriesColor(i),
                     health: monitor.healthFor(connections[i].id),
                     alert: alertsById[connections[i].id],
                   ),
@@ -87,7 +86,7 @@ class _MonitorOverviewPanel extends StatelessWidget {
               for (var i = 0; i < connections.length; i++)
                 _DiskUsageServerBlock(
                   connection: connections[i],
-                  color: _monitorSeriesColor(i),
+                  color: monitorSeriesColor(i),
                   disks: monitor.diskUsageFor(connections[i].id),
                 ),
             ],
@@ -133,7 +132,7 @@ class _DiskUsageServerBlock extends StatelessWidget {
                         disk.mount,
                         selectable: false,
                         maxLines: 1,
-                        style: const TextStyle(fontSize: 12),
+                        style: const TextStyle(fontSize: AppTextSize.metadata),
                       ),
                     ),
                     Expanded(
@@ -231,7 +230,10 @@ class _HealthBadge extends StatelessWidget {
                               detail,
                               selectable: false,
                               maxLines: 1,
-                              style: TextStyle(color: color, fontSize: 11),
+                              style: TextStyle(
+                                color: color,
+                                fontSize: AppTextSize.caption,
+                              ),
                             ),
                         ],
                       ),
@@ -245,4 +247,132 @@ class _HealthBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Explains the next explicit action without initiating a connection.
+class _MonitorResponsiveEmptyState extends StatelessWidget {
+  const _MonitorResponsiveEmptyState({
+    required this.strings,
+    this.selected = 0,
+    this.message,
+  });
+  final SystemAdminStrings strings;
+  final int selected;
+  final String? message;
+
+  /// Distinguish an idle selection from a running monitor with no target.
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ready = selected > 0;
+    final title =
+        message ??
+        (ready
+            ? _monitorText(
+                strings,
+                selected == 1
+                    ? '1 server selected'
+                    : '$selected servers selected',
+                '已选 $selected 台服务器',
+              )
+            : _monitorText(strings, 'Select servers to monitor', '选择要监控的服务器'));
+    final hint = ready
+        ? _monitorText(
+            strings,
+            'Start monitoring to see live resource usage.',
+            '点击「开始」查看 CPU、内存、磁盘和网络趋势。',
+          )
+        : _monitorText(
+            strings,
+            'Choose one or more servers, then start monitoring.',
+            '可多选服务器进行对比，点击「开始」后才会采样。',
+          );
+    return LayoutBuilder(
+      builder: (context, bounds) => Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 390),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (bounds.maxHeight >= 210) ...[
+                  ExcludeSemantics(
+                    child: CustomPaint(
+                      size: const Size(224, 80),
+                      painter: _MonitorPulse(theme.colorScheme.primary),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ],
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (message == null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    hint,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      height: 1.55,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Decorative pulse with no axis or values, separate from sampled metrics.
+class _MonitorPulse extends CustomPainter {
+  const _MonitorPulse(this.color);
+  final Color color;
+
+  /// Fade both ends of the trace into the page background.
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    final faint = color.withValues(alpha: 0);
+    final trace = Path()
+      ..moveTo(0, 46)
+      ..lineTo(63, 46)
+      ..lineTo(76, 35)
+      ..lineTo(89, 51)
+      ..lineTo(105, 9)
+      ..lineTo(122, 70)
+      ..lineTo(137, 34)
+      ..lineTo(148, 46)
+      ..lineTo(224, 46);
+    canvas.drawOval(
+      bounds,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [color.withValues(alpha: .12), faint],
+        ).createShader(bounds),
+    );
+    canvas.drawPath(
+      trace,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..strokeJoin = StrokeJoin.round
+        ..shader = LinearGradient(
+          colors: [faint, color, color, faint],
+        ).createShader(bounds),
+    );
+    canvas.drawCircle(const Offset(169, 46), 4, Paint()..color = color);
+  }
+
+  /// Only a theme change affects the idle illustration.
+  @override
+  bool shouldRepaint(_MonitorPulse oldDelegate) => oldDelegate.color != color;
 }

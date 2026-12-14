@@ -16,12 +16,14 @@ extension _AddEditAdvancedFields on _AddEditScreenState {
             segments: [
               const ButtonSegment(
                 value: TerminalLaunchMode.ssh,
+                // ui-consistency: allow raw-ui-copy: Canonical protocol name.
                 label: Text('SSH', maxLines: 1),
                 icon: Icon(Icons.terminal, size: 18),
               ),
               if (supportsTmux)
                 const ButtonSegment(
                   value: TerminalLaunchMode.tmux,
+                  // ui-consistency: allow raw-ui-copy: Canonical protocol and executable names.
                   label: Text('SSH + tmux', maxLines: 1),
                   icon: Icon(Icons.tab_rounded, size: 18),
                 ),
@@ -38,8 +40,7 @@ extension _AddEditAdvancedFields on _AddEditScreenState {
               : _launchMode == TerminalLaunchMode.tmux
               ? strings.tmuxModeDescription
               : strings.sshModeDescription,
-          style: TextStyle(
-            fontSize: 12,
+          style: context.typography.metadata.copyWith(
             color: Theme.of(
               context,
             ).colorScheme.onSurface.withValues(alpha: 0.62),
@@ -56,7 +57,9 @@ extension _AddEditAdvancedFields on _AddEditScreenState {
       children: [
         Text(
           strings.serverSystem,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          style: context.typography.bodyMedium.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
         ),
         const SizedBox(height: 8),
         SingleChildScrollView(
@@ -66,11 +69,13 @@ extension _AddEditAdvancedFields on _AddEditScreenState {
             segments: const [
               ButtonSegment(
                 value: ServerPlatform.linux,
+                // ui-consistency: allow raw-ui-copy: Canonical operating-system name.
                 label: Text('Linux', maxLines: 1),
                 icon: Icon(Icons.dns_outlined, size: 18),
               ),
               ButtonSegment(
                 value: ServerPlatform.windows,
+                // ui-consistency: allow raw-ui-copy: Canonical operating-system name.
                 label: Text('Windows', maxLines: 1),
                 icon: Icon(Icons.desktop_windows_outlined, size: 18),
               ),
@@ -91,8 +96,7 @@ extension _AddEditAdvancedFields on _AddEditScreenState {
           isWindows
               ? strings.windowsMonitoringDescription
               : strings.linuxMonitoringDescription,
-          style: TextStyle(
-            fontSize: 12,
+          style: context.typography.metadata.copyWith(
             color: Theme.of(
               context,
             ).colorScheme.onSurface.withValues(alpha: 0.62),
@@ -137,11 +141,94 @@ extension _AddEditAdvancedFields on _AddEditScreenState {
         title: Text(strings.keepAliveTitle),
         subtitle: Text(
           strings.keepAliveSubtitle,
-          style: const TextStyle(fontSize: 12),
+          style: context.typography.metadata,
         ),
         value: _keepAlive,
         onChanged: (value) => _updateState(() => _keepAlive = value),
       ),
+    );
+  }
+
+  /// Show interface choices only for routes that need them.
+  Widget _buildOutboundNetworkSelector(ConnectionStrings strings) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          strings.outboundNetwork,
+          style: AppTypography.of(context).sectionTitle,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SegmentedButton<SshOutboundNetworkMode>(
+            key: const ValueKey('connection-outbound-network-mode'),
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(
+                value: SshOutboundNetworkMode.followGlobal,
+                label: Text(strings.outboundFollowGlobal, maxLines: 1),
+              ),
+              ButtonSegment(
+                value: SshOutboundNetworkMode.system,
+                label: Text(strings.outboundSystem, maxLines: 1),
+              ),
+              ButtonSegment(
+                value: SshOutboundNetworkMode.directPhysical,
+                label: Text(strings.outboundDirectPhysical, maxLines: 1),
+              ),
+              ButtonSegment(
+                value: SshOutboundNetworkMode.specificInterface,
+                label: Text(strings.outboundSpecificInterface, maxLines: 1),
+              ),
+            ],
+            selected: {_outboundNetworkMode},
+            onSelectionChanged: (set) =>
+                _updateState(() => _outboundNetworkMode = set.first),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          strings.outboundNetworkHint,
+          style: AppTypography.of(context).metadata,
+        ),
+        if (_outboundNetworkMode ==
+            SshOutboundNetworkMode.specificInterface) ...[
+          const SizedBox(height: AppSpacing.sm),
+          if (_availableInterfaces.isNotEmpty)
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                for (final iface in _availableInterfaces)
+                  ChoiceChip(
+                    label: Text(iface.label),
+                    selected:
+                        _outboundInterfaceController.text.trim() == iface.name,
+                    onSelected: (_) => _updateState(
+                      () => _outboundInterfaceController.text = iface.name,
+                    ),
+                  ),
+              ],
+            ),
+          const SizedBox(height: AppSpacing.xs),
+          ShadInputFormField(
+            id: 'outboundInterfaceName',
+            controller: _outboundInterfaceController,
+            label: Text(strings.outboundInterfaceName),
+            placeholder: Text(strings.outboundInterfacePlaceholder),
+            validator: (value) {
+              if (_outboundNetworkMode !=
+                  SshOutboundNetworkMode.specificInterface) {
+                return null;
+              }
+              return value.trim().isEmpty
+                  ? strings.outboundInterfaceRequired
+                  : null;
+            },
+          ),
+        ],
+      ],
     );
   }
 }

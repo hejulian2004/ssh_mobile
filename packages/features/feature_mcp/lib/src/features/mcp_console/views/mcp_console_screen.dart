@@ -23,7 +23,7 @@ class McpConsoleScreen extends StatelessWidget {
     final viewModel = context.watch<McpConsoleViewModel>();
     final english = viewModel.isEnglish;
     final strings = McpStrings(english);
-    return Scaffold(
+    return AppWorkspaceScaffold(
       body: AppPageSurface(
         child: SafeArea(
           bottom: false,
@@ -84,7 +84,7 @@ class _Header extends StatelessWidget {
           ),
           Badge(
             isLabelVisible: viewModel.approvals.isNotEmpty,
-            label: Text('${viewModel.approvals.length}'),
+            label: Text(viewModel.approvals.length.toString()),
             child: IconButton(
               tooltip: english ? 'Approval queue' : '审批队列',
               onPressed: () => Navigator.of(context).push(
@@ -199,7 +199,9 @@ class _StatusCard extends StatelessWidget {
     final snapshot = viewModel.status;
     final colors = Theme.of(context).colorScheme;
     final running = snapshot.running;
-    final color = running ? Colors.green : colors.outline;
+    final color = running
+        ? AppStatusColors.of(context).success
+        : colors.outline;
     return AppSectionCard(
       key: const ValueKey('mcp-server-status-card'),
       title: english ? 'Server status' : '服务器状态',
@@ -223,7 +225,7 @@ class _StatusCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Text('${english ? 'Endpoint' : '端点'}: ${snapshot.url}'),
+          Text(_endpointLabel(english, snapshot.url)),
           if (snapshot.startedAt != null) ...[
             const SizedBox(height: 4),
             Text(
@@ -296,7 +298,7 @@ class _EndpointCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('${english ? 'Token' : 'Token'}: ${viewModel.maskedToken}'),
+          Text(_maskedTokenLabel(english, viewModel.maskedToken)),
           const SizedBox(height: 4),
           Text(
             english
@@ -563,7 +565,9 @@ class _PolicyChip extends StatelessWidget {
             : strings.mcpHidden,
       McpToolPolicyResult.blocked => strings.mcpBlocked,
     };
-    return Chip(label: Text(label, style: const TextStyle(fontSize: 11)));
+    return Chip(
+      label: Text(label, style: const TextStyle(fontSize: AppTextSize.caption)),
+    );
   }
 }
 
@@ -711,3 +715,11 @@ class _McpConsoleSkeleton extends StatelessWidget {
     );
   }
 }
+
+/// Format the MCP endpoint for display.
+String _endpointLabel(bool english, Object? url) =>
+    english ? 'Endpoint: $url' : '端点：$url';
+
+/// Show token status without exposing the full credential.
+String _maskedTokenLabel(bool english, String token) =>
+    english ? 'Token: $token' : '令牌：$token';

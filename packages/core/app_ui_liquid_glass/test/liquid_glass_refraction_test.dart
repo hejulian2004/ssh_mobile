@@ -224,7 +224,7 @@ void main() {
                   width: 240,
                   height: 96,
                   child: LiquidGlassPanel(
-                    radius: spec.barRadius,
+                    geometry: AppSurfaceGeometry(radius: spec.barRadius),
                     child: const SizedBox.expand(),
                   ),
                 ),

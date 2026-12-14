@@ -269,10 +269,12 @@ extension _LanPairingContent on _LanPairingScreenState {
                               ? null
                               : () => _submitPin(vm, strings),
                           child: _isLoading
-                              ? const AppLoadingIndicator(
+                              ? AppLoadingIndicator(
                                   size: 24,
                                   strokeWidth: 2.5,
-                                  color: Colors.white,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onPrimary,
                                 )
                               : const Text(
                                   '确认配对',

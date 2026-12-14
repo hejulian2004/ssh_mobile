@@ -371,14 +371,15 @@ void main() {
       expect(adapter.powerGuideSeen, isTrue);
       expect(adapter.secretCacheTtlOptionsMinutes, [1, 5, 15, 30, 60]);
 
-      final first = ConnectionConfig(
-        id: 'adapter-server-a',
-        name: 'Adapter A',
-        host: 'a.example.test',
-        username: 'tester',
-        password: 'pw-a',
-        privateKey: 'key-a',
-      );
+      final first =
+          ConnectionConfig(
+              id: 'adapter-server-a',
+              name: 'Adapter A',
+              host: 'a.example.test',
+              username: 'tester',
+            )
+            ..password = 'pw-a'
+            ..privateKey = 'key-a';
       final second = ConnectionConfig(
         id: 'adapter-server-b',
         name: 'Adapter B',

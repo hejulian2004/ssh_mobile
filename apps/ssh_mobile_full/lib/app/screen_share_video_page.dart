@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:app_ui/app_ui.dart';
 import 'package:feature_screen_share/feature_screen_share.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -178,7 +179,7 @@ final class _VideoPageState extends State<AppScreenShareVideoPage> {
   Widget _buildScaffold(BuildContext context, bool chinese, bool compact) {
     final immersive = _fullscreen || compact;
     return Scaffold(
-      backgroundColor: immersive ? Colors.black : Colors.transparent,
+      backgroundColor: immersive ? AppMediaColors.canvas : Colors.transparent,
       appBar: immersive
           ? null
           : AppBar(title: Text(chinese ? '屏幕共享' : 'Screen sharing')),
@@ -244,7 +245,7 @@ final class _VideoPageState extends State<AppScreenShareVideoPage> {
         size.width > 0 &&
         size.height > 0;
     return ColoredBox(
-      color: Colors.black,
+      color: AppMediaColors.canvas,
       child: Center(
         child: validSize
             ? AspectRatio(
@@ -322,14 +323,14 @@ final class _VideoPageState extends State<AppScreenShareVideoPage> {
           right: 16,
           child: SafeArea(
             child: Material(
-              color: Colors.black54,
+              color: AppMediaColors.overlay,
               borderRadius: BorderRadius.circular(12),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
                     tooltip: chinese ? '旋转画面' : 'Rotate view',
-                    color: Colors.white,
+                    color: AppMediaColors.foreground,
                     icon: const Icon(Icons.rotate_right),
                     onPressed: () => setState(() {
                       _quarterTurns = (_quarterTurns + 1) % 4;
@@ -340,7 +341,7 @@ final class _VideoPageState extends State<AppScreenShareVideoPage> {
                     tooltip: _fullscreen
                         ? (chinese ? '退出全屏' : 'Exit fullscreen')
                         : (chinese ? '全屏查看' : 'Enter fullscreen'),
-                    color: Colors.white,
+                    color: AppMediaColors.foreground,
                     icon: Icon(
                       _fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
                     ),
@@ -353,7 +354,7 @@ final class _VideoPageState extends State<AppScreenShareVideoPage> {
                   if (_fullscreen && widget.onStop != null)
                     IconButton(
                       tooltip: chinese ? '停止屏幕共享' : 'Stop screen share',
-                      color: Colors.white,
+                      color: AppMediaColors.foreground,
                       icon: const Icon(Icons.stop_circle_outlined),
                       onPressed: widget.onStop,
                     ),

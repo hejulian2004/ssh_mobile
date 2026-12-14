@@ -1,3 +1,4 @@
+import { pageCopy } from './telemetry-dashboard-page-copy';
 import { useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
@@ -107,9 +108,9 @@ export function TelemetryDashboardPage() {
     return (
       <div className="page page--narrow">
         <PageHeader
-          eyebrow="Telemetry / Overview"
-          title="数据埋点概览"
-          description="查看全端数据埋点、诊断日志及上报通道健康状态。"
+          eyebrow={pageCopy.eyebrow_Telemetry_Overview}
+          title={pageCopy.title_数据埋点概览}
+          description={pageCopy.description_查看全端数据埋点_诊断日志及上报通道健}
         />
         <ErrorState description={errorMsg} onRetry={() => void overviewQuery.refetch()} />
       </div>
@@ -129,12 +130,12 @@ export function TelemetryDashboardPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Telemetry / Overview"
-        title="数据埋点概览"
-        description="全端埋点数据指标、诊断日志与采集流水线运行状态。"
+        eyebrow={pageCopy.eyebrow_Telemetry_Overview}
+        title={pageCopy.title_数据埋点概览}
+        description={pageCopy.description_全端埋点数据指标_诊断日志与采集流水线}
         action={(
           <div className="dashboard-toolbar">
-            <div className="filter-group" role="group" aria-label="时间区间筛选">
+            <div className="filter-group" role="group" aria-label={pageCopy.aria_label_时间区间筛选}>
               {TIME_RANGES.map((tr) => (
                 <Button
                   key={tr.value}
@@ -150,13 +151,13 @@ export function TelemetryDashboardPage() {
             <form className="filter-channel-form" onSubmit={handleChannelSubmit}>
               <input
                 type="text"
-                aria-label="发布渠道 (releaseChannel)"
-                placeholder="发布渠道..."
+                aria-label={pageCopy.aria_label_发布渠道_releaseCha}
+                placeholder={pageCopy.placeholder_发布渠道}
                 value={releaseChannelDraft}
                 onChange={(event) => setReleaseChannelDraft(event.target.value)}
                 className="form-control"
               />
-              <Button type="submit" variant="quiet" aria-label="应用发布渠道筛选">
+              <Button type="submit" variant="quiet" aria-label={pageCopy.aria_label_应用发布渠道筛选}>
                 <Search size={15} aria-hidden="true" />
               </Button>
             </form>
@@ -166,54 +167,50 @@ export function TelemetryDashboardPage() {
               onClick={() => void overviewQuery.refetch()}
               loading={overviewQuery.isFetching}
             >
-              <RefreshCw size={15} aria-hidden="true" />
-              刷新
-            </Button>
+              <RefreshCw size={15} aria-hidden="true" />{pageCopy.Button_刷新}</Button>
           </div>
         )}
       />
 
       {overviewQuery.isError ? (
-        <InlineNotice tone="warning">
-          最近一次刷新失败，当前展示缓存数据。
-        </InlineNotice>
+        <InlineNotice tone="warning">{pageCopy.InlineNotice_最近一次刷新失败_当前展示缓存数据}</InlineNotice>
       ) : null}
 
       {/* Pipeline Health Banner */}
-      <section className="signal-card" aria-label="埋点通道健康状态">
+      <section className="signal-card" aria-label={pageCopy.aria_label_埋点通道健康状态}>
         <div className="section-heading">
           <div>
-            <p className="eyebrow">Ingest Pipeline Health</p>
-            <h2>流水线健康状态</h2>
+            <p className="eyebrow">{pageCopy.p_Ingest_Pipeline_Health}</p>
+            <h2>{pageCopy.h2_流水线健康状态}</h2>
           </div>
           <Badge tone={healthTone} dot>
             {health.status.toUpperCase()}
           </Badge>
         </div>
-        <div className="metric-grid" aria-label="流水线健康指标">
+        <div className="metric-grid" aria-label={pageCopy.aria_label_流水线健康指标}>
           <MetricTile
-            label="服务端 Ingest 平均延迟"
+            label={pageCopy.label_服务端_Ingest_平均延迟}
             value={health.serverIngestRequests > 0 ? `${health.serverIngestLatencyMs.toFixed(2)} ms` : 'No data'}
             detail={`服务启动以来，Service.IngestBatch 从调用到返回的平均耗时（含存储与诊断缓存更新；不含认证、解码、限流与过载拒绝）；${health.serverIngestRequests} 次调用`}
             accent={health.serverIngestLatencyMs < 20 ? 'teal' : 'amber'}
             mono
           />
           <MetricTile
-            label="服务端 Ingest P95 延迟"
+            label={pageCopy.label_服务端_Ingest_P95_延迟}
             value={health.serverIngestRequests > 0 ? `${health.serverIngestLatencyP95Ms.toFixed(2)} ms` : 'No data'}
-            detail="服务启动以来 Service.IngestBatch 调用耗时的 95 分位；单位为毫秒，延迟样本最多保留最近 1024 次"
+            detail={pageCopy.detail_服务启动以来_Service_IngestBatc_调用耗时的}
             accent={health.serverIngestLatencyP95Ms < 50 ? 'teal' : 'amber'}
             mono
           />
           <MetricTile
-            label="服务端 Ingest 错误率"
+            label={pageCopy.label_服务端_Ingest_错误率}
             value={formatRate(health.serverIngestErrorRate, health.serverIngestRequests, 2)}
             detail={`服务启动以来 Service.IngestBatch 返回 error 的调用数 ÷ 调用总数；不含认证、解码、限流与过载拒绝，单条 rejected ACK 不算服务错误；${health.serverIngestRequests} 次调用作为分母`}
             accent={health.serverIngestRequests > 0 && health.serverIngestErrorRate >= 0.01 ? 'coral' : 'teal'}
             mono
           />
           <MetricTile
-            label="Redis 诊断热缓存状态"
+            label={pageCopy.label_Redis_诊断热缓存状态}
             value={health.redisCacheStatus}
             detail={redisStatusDetail(health.redisCacheStatus)}
             accent={health.redisCacheStatus === 'active' ? 'teal' : 'amber'}
@@ -223,51 +220,51 @@ export function TelemetryDashboardPage() {
       </section>
 
       {/* KPI Cards Grid */}
-      <section className="dashboard-section" aria-label="埋点核心指标区块">
+      <section className="dashboard-section" aria-label={pageCopy.aria_label_埋点核心指标区块}>
         <div className="section-heading">
           <div>
-            <p className="eyebrow">Core Metrics</p>
-            <h2>业务与稳定性核心指标</h2>
+            <p className="eyebrow">{pageCopy.p_Core_Metrics}</p>
+            <h2>{pageCopy.h2_业务与稳定性核心指标}</h2>
           </div>
         </div>
-        <div className="metric-grid" aria-label="埋点核心指标">
+        <div className="metric-grid" aria-label={pageCopy.aria_label_埋点核心指标}>
           <MetricTile
-            label="上报事件总数"
+            label={pageCopy.label_上报事件总数}
             value={data.totalEvents}
-            detail="Analytics 记录总数（不等于业务操作成功率分母）"
+            detail={pageCopy.detail_Analytics_记录总数_不等于业务操作成功率}
             accent="teal"
             mono
           />
           <MetricTile
-            label="诊断日志总数"
+            label={pageCopy.label_诊断日志总数}
             value={data.totalDiagnostics}
-            detail="系统调试、链路追踪与异常日志"
+            detail={pageCopy.detail_系统调试_链路追踪与异常日志}
             accent="teal"
             mono
           />
           <MetricTile
-            label="活跃设备数"
+            label={pageCopy.label_活跃设备数}
             value={data.recentActiveDevices}
-            detail="当前时间窗口内活跃上报的客户端"
+            detail={pageCopy.detail_当前时间窗口内活跃上}
             accent="teal"
             mono
           />
           <MetricTile
-            label="异常与错误数"
+            label={pageCopy.label_异常与错误数}
             value={`${data.errorCount} (严重: ${data.criticalErrorCount})`}
             detail={`波及 ${data.affectedDevicesCount} 台设备`}
             accent={data.criticalErrorCount > 0 ? 'coral' : data.errorCount > 0 ? 'amber' : 'ink'}
             mono
           />
           <MetricTile
-            label="业务操作成功率"
+            label={pageCopy.label_业务操作成功率}
             value={formatRate(data.businessOperationSuccessRate, data.businessOperationDenominator, 1)}
             detail={`目录中 businessOperation=true 且 role 为 success/failure 的终结事件（无论 recordType）按 success ÷ (success + failure)；排除 started 与 businessOperation=false 的诊断/投递事件；${data.businessOperationSuccesses}/${data.businessOperationDenominator} 个终结操作成功`}
             accent={data.businessOperationDenominator > 0 && data.businessOperationSuccessRate < 0.99 ? 'coral' : 'teal'}
             mono
           />
           <MetricTile
-            label="无错误会话率"
+            label={pageCopy.label_无错误会话率}
             value={formatRate(data.errorFreeSessionRate, data.errorFreeSessionDenominator, 1)}
             detail={`全程无任何 error/critical 的会话占比；${data.errorFreeSessionSuccesses}/${data.errorFreeSessionDenominator} 个会话无错误`}
             accent={data.errorFreeSessionDenominator > 0 && data.errorFreeSessionRate < 0.95 ? 'amber' : 'teal'}
@@ -277,37 +274,37 @@ export function TelemetryDashboardPage() {
       </section>
 
       {/* Latency Percentiles */}
-      <section className="dashboard-section" aria-label="完成操作延迟分位区块">
+      <section className="dashboard-section" aria-label={pageCopy.aria_label_完成操作延迟分位区块}>
         <div className="section-heading">
           <div>
-            <p className="eyebrow">Completion Latency</p>
-            <h2>完成操作延迟分位</h2>
+            <p className="eyebrow">{pageCopy.p_Completion_Latency}</p>
+            <h2>{pageCopy.h2_完成操作延迟分位}</h2>
           </div>
         </div>
-        <div className="metric-grid" aria-label="完成操作延迟分位">
+        <div className="metric-grid" aria-label={pageCopy.h2_完成操作延迟分位}>
           <MetricTile
-            label="P50 中位延迟"
+            label={pageCopy.label_P50_中位延迟}
             value={formatLatency(data.latency?.p50Ms ?? 0)}
             detail={latencyDetailLabel(data.latency?.samples)}
             accent="teal"
             mono
           />
           <MetricTile
-            label="P95 延迟"
+            label={pageCopy.label_P95_延迟}
             value={formatLatency(data.latency?.p95Ms ?? 0)}
-            detail="95% 完成操作不超过该耗时"
+            detail={pageCopy.detail_95_完成操作不超过该耗时}
             accent={latencyAccent(data.latency?.p95Ms)}
             mono
           />
           <MetricTile
-            label="P99 延迟"
+            label={pageCopy.label_P99_延迟}
             value={formatLatency(data.latency?.p99Ms ?? 0)}
-            detail="99% 完成操作不超过该耗时"
+            detail={pageCopy.detail_99_完成操作不超过该耗时}
             accent={latencyAccent(data.latency?.p99Ms)}
             mono
           />
           <MetricTile
-            label="事件吞吐"
+            label={pageCopy.label_事件吞吐}
             value={formatThroughput(data.totalEvents, TIME_RANGE_SECONDS[timeRange] ?? TIME_RANGE_SECONDS.all)}
             detail={`${timeRange === 'all' ? '全部时间' : timeRange} 窗口内上报速率`}
             accent="teal"
@@ -317,39 +314,39 @@ export function TelemetryDashboardPage() {
       </section>
 
       {/* Delivery Delay */}
-      <section className="dashboard-section" aria-label="客户端投递延迟区块">
+      <section className="dashboard-section" aria-label={pageCopy.aria_label_客户端投递延迟区块}>
         <div className="section-heading">
           <div>
-            <p className="eyebrow">Delivery Delay</p>
-            <h2>客户端投递延迟</h2>
+            <p className="eyebrow">{pageCopy.p_Delivery_Delay}</p>
+            <h2>{pageCopy.h2_客户端投递延迟}</h2>
           </div>
         </div>
-        <div className="metric-grid" aria-label="客户端投递延迟">
+        <div className="metric-grid" aria-label={pageCopy.h2_客户端投递延迟}>
           <MetricTile
-            label="平均投递延迟"
+            label={pageCopy.label_平均投递延迟}
             value={formatObservedLatency(data.deliveryDelay.averageMs, data.deliveryDelay.samples)}
-            detail="receivedAt − occurredAt；未来 occurredAt 按 0 ms 计入样本，并单独计数时钟偏差"
+            detail={pageCopy.detail_receivedAt_occurredAt_未来_occurredAt}
             accent="teal"
             mono
           />
           <MetricTile
-            label="P50 投递延迟"
+            label={pageCopy.label_P50_投递延迟}
             value={formatObservedLatency(data.deliveryDelay.p50Ms, data.deliveryDelay.samples)}
             detail={`客户端事件到服务端接收的中位延迟；${data.deliveryDelay.samples} 个可测样本`}
             accent="teal"
             mono
           />
           <MetricTile
-            label="P95 投递延迟"
+            label={pageCopy.label_P95_投递延迟}
             value={formatObservedLatency(data.deliveryDelay.p95Ms, data.deliveryDelay.samples)}
-            detail="95% 可测事件的 receivedAt − occurredAt 不超过该值"
+            detail={pageCopy.detail_95_可测事件的_receivedAt_occurredAt}
             accent={latencyAccent(data.deliveryDelay.p95Ms)}
             mono
           />
           <MetricTile
-            label="未来时间戳样本"
+            label={pageCopy.label_未来时间戳样本}
             value={data.deliveryDelay.futureTimestampCount}
-            detail="occurredAt 晚于 receivedAt 的事件；延迟按 0 ms 计入统计"
+            detail={pageCopy.detail_occurredAt_晚于_receivedAt_的事件}
             accent={data.deliveryDelay.futureTimestampCount > 0 ? 'amber' : 'teal'}
             mono
           />
@@ -358,11 +355,11 @@ export function TelemetryDashboardPage() {
 
       {/* Trend Visualizer */}
       <div className="overview-grid dashboard-section">
-        <section className="panel" aria-label="事件量趋势面板">
+        <section className="panel" aria-label={pageCopy.aria_label_事件量趋势面板}>
           <div className="section-heading">
             <div>
-              <p className="eyebrow">Event Trend</p>
-              <h2>事件量趋势</h2>
+              <p className="eyebrow">{pageCopy.p_Event_Trend}</p>
+              <h2>{pageCopy.h2_事件量趋势}</h2>
             </div>
             <BarChart3 size={18} aria-hidden="true" className="section-heading__icon" />
           </div>
@@ -373,11 +370,11 @@ export function TelemetryDashboardPage() {
           />
         </section>
 
-        <section className="panel" aria-label="异常与错误趋势面板">
+        <section className="panel" aria-label={pageCopy.aria_label_异常与错误趋势面板}>
           <div className="section-heading">
             <div>
-              <p className="eyebrow">Error Trend</p>
-              <h2>异常与错误趋势</h2>
+              <p className="eyebrow">{pageCopy.p_Error_Trend}</p>
+              <h2>{pageCopy.h2_异常与错误趋势}</h2>
             </div>
             <AlertTriangle size={18} aria-hidden="true" className="section-heading__icon" />
           </div>
@@ -396,9 +393,9 @@ function DashboardSkeleton() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Telemetry / Overview"
-        title="数据埋点概览"
-        description="正在读取埋点数据指标及健康状态..."
+        eyebrow={pageCopy.eyebrow_Telemetry_Overview}
+        title={pageCopy.title_数据埋点概览}
+        description={pageCopy.description_正在读取埋点数据指标}
       />
       <section className="signal-card skeleton-card">
         <Skeleton className="skeleton-heading" />

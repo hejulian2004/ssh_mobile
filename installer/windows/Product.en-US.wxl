@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<WixLocalization Culture="en-us" xmlns="http://schemas.microsoft.com/wix/2006/localization">
+  <String Id="NewerVersionInstalled">A newer version of [ProductName] is already installed.</String>
+  <String Id="LanShareFirewallDescription">Allow SSH Mobile LAN sharing from the local subnet</String>
+</WixLocalization>

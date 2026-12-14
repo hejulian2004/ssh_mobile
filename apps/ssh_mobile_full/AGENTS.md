@@ -1,4 +1,4 @@
-最新更新时间：2026-10-29
+最新更新时间：2026-12-11
 
 # ssh_mobile_full 维护约束
 
@@ -32,6 +32,20 @@
   owned resources on Activity teardown, settle accepted channel calls, and
   discard late cache results. A failed or aborted write never reports success.
   Do not log document URIs, names, bytes, local paths, or provider exceptions.
+- Apple document pick, preview, and save use the `ssh_mobile/apple_documents`
+  channel (`AppleDocuments.swift` and `AppleDocumentStorage.swift`) owned by the
+  Full App Shell (`AppleDocumentsPage`). Native code issues opaque document IDs,
+  coordinates reads into an app-private temporary directory in bounded chunks,
+  rejects invalid filenames and non-regular files, releases grants and staged
+  copies on replace/close/failure, and clears abandoned staging on next launch.
+  Channel errors return stable codes without paths, names, or provider details.
+- macOS Finder SFTP integration uses the `ssh_mobile/macos_finder` channel
+  (`MacosFinderBridge.swift`, `FinderAuthorizationStore.swift`,
+  `SftpFileProviderExtension.swift`, `MacosFinderService`, `MacosFinderPage`).
+  Authorized File Provider domains are strictly read-only, scoped to one root
+  directory per server, skip symlinks, enforce SHA-256 host-key matching, store
+  credentials only in Keychain (never plain shared storage or logs), and revoke
+  immediately on removal, server deletion, or connection identity change.
 - `MonitoringWidgetAdapter` is an Android-only App Scope borrower of the public
   MonitoringService and Connection directory stream. Keep its single-flight,
   coalesced writes and native writer-session/sequence protection. No new Timer,

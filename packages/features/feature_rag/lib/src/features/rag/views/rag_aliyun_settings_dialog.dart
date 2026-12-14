@@ -1,3 +1,4 @@
+import 'package:app_ui/app_ui.dart' show AppDialog, AppTextSize;
 import 'package:material_ui/material_ui.dart';
 
 import 'rag_screen_strings.dart';
@@ -20,24 +21,27 @@ Future<void> showRagAliyunSettingsDialog({
   if (!context.mounted) return;
 
   try {
-    await showDialog(
+    await AppDialog.present(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
+        builder: (context, setState) => AppDialog.alert(
           title: Text(strings.aliyunSettings),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(strings.aliyunHint, style: const TextStyle(fontSize: 12)),
+                Text(
+                  strings.aliyunHint,
+                  style: const TextStyle(fontSize: AppTextSize.metadata),
+                ),
                 const SizedBox(height: 14),
                 TextField(
                   controller: controller,
                   obscureText: isObscured,
                   decoration: InputDecoration(
-                    labelText: 'Aliyun DashScope API Key',
-                    hintText: 'apiKey (e.g. sk-...)',
+                    labelText: strings.aliyunApiKey,
+                    hintText: strings.aliyunApiKeyExample,
                     suffixIcon: IconButton(
                       icon: Icon(
                         isObscured ? Icons.visibility : Icons.visibility_off,

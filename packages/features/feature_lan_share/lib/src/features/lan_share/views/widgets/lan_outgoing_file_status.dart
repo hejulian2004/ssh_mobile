@@ -1,3 +1,4 @@
+import 'package:app_ui/app_ui.dart' show AppTextSize;
 import 'dart:async';
 import 'dart:io';
 
@@ -42,7 +43,7 @@ class LanOutgoingFileStatus extends StatelessWidget {
           const SizedBox(width: 4),
           Text(
             strings.lanShareFailed,
-            style: TextStyle(fontSize: 11, color: foreground),
+            style: TextStyle(fontSize: AppTextSize.caption, color: foreground),
           ),
           if (canRetry) ...[
             const SizedBox(width: 4),
@@ -90,6 +91,7 @@ Future<void> retryOutgoingLanFile(
   final failure = result.failure!;
   ScaffoldMessenger.of(target.context).showSnackBar(
     SnackBar(
+      // ui-consistency: allow raw-ui-copy: Already localized notice joined to runtime failure detail.
       content: Text('${target.strings.lanShareFailed}: ${failure.message}'),
     ),
   );

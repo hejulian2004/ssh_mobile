@@ -177,46 +177,60 @@ class _SftpScreenState extends State<SftpScreen> {
                 ),
               ],
             )
-          : Column(
-              children: [
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 180),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  child: serversCollapsed
-                      ? Selector<SftpViewModel, _SftpConnectionStatusSnapshot>(
-                          key: const ValueKey('sftp-server-collapsed'),
-                          selector: (_, service) =>
-                              _SftpConnectionStatusSnapshot.from(
-                                service,
-                                selectedConnection?.id,
-                              ),
-                          builder: (context, status, _) =>
-                              _CollapsedMobileServerBar(
-                                selectedConnection: selectedConnection,
-                                busy: status.busy,
-                                connected: status.connected,
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                // Scaffold 已扣除软键盘高度，极矮横屏暂时收起服务器条，不改变选择或折叠偏好。
+                final keyboardCrowded =
+                    constraints.maxHeight < 260 &&
+                    View.of(context).viewInsets.bottom > 0;
+                return Column(
+                  children: [
+                    Offstage(
+                      offstage: keyboardCrowded,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        child: serversCollapsed
+                            ? Selector<
+                                SftpViewModel,
+                                _SftpConnectionStatusSnapshot
+                              >(
+                                key: const ValueKey('sftp-server-collapsed'),
+                                selector: (_, service) =>
+                                    _SftpConnectionStatusSnapshot.from(
+                                      service,
+                                      selectedConnection?.id,
+                                    ),
+                                builder: (context, status, _) =>
+                                    _CollapsedMobileServerBar(
+                                      selectedConnection: selectedConnection,
+                                      busy: status.busy,
+                                      connected: status.connected,
+                                      strings: strings,
+                                      onExpand: _expandServers,
+                                    ),
+                              )
+                            : _MobileServerStrip(
+                                key: const ValueKey('sftp-server-expanded'),
+                                connections: connections,
                                 strings: strings,
-                                onExpand: _expandServers,
+                                onCollapse: _collapseServers,
+                                onSelect: _connectServer,
                               ),
-                        )
-                      : _MobileServerStrip(
-                          key: const ValueKey('sftp-server-expanded'),
-                          connections: connections,
-                          strings: strings,
-                          onCollapse: _collapseServers,
-                          onSelect: _connectServer,
-                        ),
-                ),
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: Theme.of(context).colorScheme.outlineVariant,
-                ),
-                Expanded(
-                  child: _FilePane(strings: strings, sftp: sftp),
-                ),
-              ],
+                      ),
+                    ),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                    Expanded(
+                      child: _FilePane(strings: strings, sftp: sftp),
+                    ),
+                  ],
+                );
+              },
             ),
     );
   }

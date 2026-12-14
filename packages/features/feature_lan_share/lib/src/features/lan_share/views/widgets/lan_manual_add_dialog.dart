@@ -1,5 +1,6 @@
 // LAN Control Protocol V2 手动连接目标设备对话框。
 
+import 'package:app_ui/app_ui.dart' show AppDialog;
 import 'package:material_ui/material_ui.dart';
 
 /// 手动添加对话框的说明文案。
@@ -89,7 +90,7 @@ class _LanManualAddDialogState extends State<LanManualAddDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return AppDialog.alert(
       title: Text(widget.title),
       content: SingleChildScrollView(
         child: Column(

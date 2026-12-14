@@ -58,9 +58,8 @@ void main() {
             id: 'c1',
             name: 'Server A',
             host: '10.0.0.1',
-            port: 22,
             username: 'root',
-          ),
+          )..port = 22,
         ],
       );
       final adapter = AppSftpConnectionCatalogAdapter(viewModel);

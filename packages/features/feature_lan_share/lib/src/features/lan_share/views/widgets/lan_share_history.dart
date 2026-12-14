@@ -138,27 +138,27 @@ extension _LanShareHistory on _LanShareScreenState {
     LanShareViewModel vm,
     _ChatSession session,
   ) {
+    final statusColors = AppStatusColors.of(context);
+    final statusColor = session.isOnline
+        ? statusColors.success
+        : statusColors.neutral;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(
-            color: session.isOnline ? Colors.green : Colors.grey,
-            shape: BoxShape.circle,
-          ),
+          width: AppSpacing.sm,
+          height: AppSpacing.sm,
+          decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: AppSpacing.sm),
         Text(
-          session.isOnline ? '在线' : '离线',
-          style: TextStyle(
-            color: session.isOnline ? Colors.green : Colors.grey,
-            fontSize: 12,
+          session.isOnline ? strings.lanShareOnline : strings.lanShareOffline,
+          style: context.typography.metadata.copyWith(
+            color: statusColor,
             fontWeight: FontWeight.w600,
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.md),
         if (_activeDeleteDeviceId == session.deviceId) ...[
           IconButton(
             icon: const Icon(Icons.close_rounded),
@@ -172,7 +172,10 @@ extension _LanShareHistory on _LanShareScreenState {
           ),
           const SizedBox(width: 12),
           IconButton(
-            icon: const Icon(Icons.delete_forever_rounded, color: Colors.red),
+            icon: Icon(
+              Icons.delete_forever_rounded,
+              color: Theme.of(context).colorScheme.error,
+            ),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(),
             onPressed: () =>
@@ -202,7 +205,7 @@ extension _LanShareHistory on _LanShareScreenState {
   ) async {
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
         title: Text(strings.lanShareClearChatHistory),
         content: Text(strings.deleteConnectionConfirm),
         actions: [

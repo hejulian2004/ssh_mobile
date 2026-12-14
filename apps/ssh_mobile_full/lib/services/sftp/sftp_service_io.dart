@@ -88,56 +88,77 @@ class SftpService extends ChangeNotifier implements SftpClientAdapter {
   bool get hasActiveTransfer => _activeTransfer != null;
 
   SftpService({
-    required this._connectionRepository,
-    required this._credentialRepository,
-    required HostKeyRepository hostKeyRepository,
-    SftpPathHistoryStore? pathHistoryStore,
-    ssh_core.SshNativeStreamConnector? nativeStreamConnector,
-    this._peerIdResolver,
+    required ({
+      ConnectionRepository connectionRepository,
+      CredentialRepository credentialRepository,
+      HostKeyRepository hostKeyRepository,
+    })
+    repositories,
+    ({
+      ssh_core.SshNativeStreamConnector? nativeStreamConnector,
+      ssh_core.SshPeerIdResolver? peerIdResolver,
+      ssh_core.SshTcpSocketConnector? tcpSocketConnector,
+    })?
+    transport,
+    ({
+      SftpPathHistoryStore? pathHistoryStore,
+      TelemetryClient? telemetryClient,
+      Duration? telemetryFailureTimeout,
+    })?
+    options,
     SshClientFactory? clientFactory,
-    this.telemetryClient,
-    Duration telemetryFailureTimeout = _defaultTelemetryFailureTimeout,
-  }) : _pathHistoryStore = pathHistoryStore ?? InMemorySftpPathHistoryStore(),
+  }) : _connectionRepository = repositories.connectionRepository,
+       _credentialRepository = repositories.credentialRepository,
+       _peerIdResolver = transport?.peerIdResolver,
+       telemetryClient = options?.telemetryClient,
+       _pathHistoryStore =
+           options?.pathHistoryStore ?? InMemorySftpPathHistoryStore(),
        _telemetryFailureTimeout = _validateTelemetryFailureTimeout(
-         telemetryFailureTimeout,
+         options?.telemetryFailureTimeout ?? _defaultTelemetryFailureTimeout,
        ),
        _clientFactory =
            clientFactory ??
            SshClientFactory(
-             credentialRepository: _credentialRepository,
-             hostKeyRepository: hostKeyRepository,
+             credentialRepository: repositories.credentialRepository,
+             hostKeyRepository: repositories.hostKeyRepository,
              logger: AppLogService.instance,
-             nativeStreamConnector: nativeStreamConnector,
-             peerIdResolver: _peerIdResolver,
+             transport: transport,
            );
 
+  /// Attach a preconnected session without opening a network connection.
   @visibleForTesting
-  SftpService.forTesting(
-    this._connectionRepository,
-    this._credentialRepository,
-    HostKeyRepository hostKeyRepository, {
-    required ConnectionConfig connection,
-    required SftpClient sftpClient,
-    String currentPath = '.',
-    SftpPathHistoryStore? pathHistoryStore,
-    ssh_core.SshNativeStreamConnector? nativeStreamConnector,
-    this._peerIdResolver,
+  SftpService.forTesting({
+    required ({
+      ConnectionRepository connectionRepository,
+      CredentialRepository credentialRepository,
+      HostKeyRepository hostKeyRepository,
+    })
+    repositories,
+    required ({
+      ConnectionConfig connection,
+      SftpClient sftpClient,
+      String currentPath,
+    })
+    sessionData,
     SshClientFactory? clientFactory,
-    this.telemetryClient,
-    Duration telemetryFailureTimeout = _defaultTelemetryFailureTimeout,
-  }) : _pathHistoryStore = pathHistoryStore ?? InMemorySftpPathHistoryStore(),
+    ({TelemetryClient? telemetryClient, Duration? telemetryFailureTimeout})?
+    telemetry,
+  }) : _connectionRepository = repositories.connectionRepository,
+       _credentialRepository = repositories.credentialRepository,
+       _peerIdResolver = null,
+       telemetryClient = telemetry?.telemetryClient,
+       _pathHistoryStore = InMemorySftpPathHistoryStore(),
        _telemetryFailureTimeout = _validateTelemetryFailureTimeout(
-         telemetryFailureTimeout,
+         telemetry?.telemetryFailureTimeout ?? _defaultTelemetryFailureTimeout,
        ),
        _clientFactory =
            clientFactory ??
            SshClientFactory(
-             credentialRepository: _credentialRepository,
-             hostKeyRepository: hostKeyRepository,
+             credentialRepository: repositories.credentialRepository,
+             hostKeyRepository: repositories.hostKeyRepository,
              logger: AppLogService.instance,
-             nativeStreamConnector: nativeStreamConnector,
-             peerIdResolver: _peerIdResolver,
            ) {
+    final (:connection, :sftpClient, :currentPath) = sessionData;
     final session =
         _SftpSession(
             connectionId: connection.id,

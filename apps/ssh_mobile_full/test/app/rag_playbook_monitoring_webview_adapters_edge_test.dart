@@ -300,10 +300,12 @@ final class _FakeRagCapability extends ChangeNotifier
 final class _FakeMonitoringSshService extends SshService {
   _FakeMonitoringSshService(TestStorageAdapter storage)
     : super(
-        connectionRepository: storage.connectionRepository,
-        credentialRepository: storage.credentialRepository,
-        hostKeyRepository: storage.hostKeyRepository,
-        terminalMetadataStore: storage.terminalMetadataStore,
+        stores: (
+          connectionRepository: storage.connectionRepository,
+          credentialRepository: storage.credentialRepository,
+          hostKeyRepository: storage.hostKeyRepository,
+          terminalMetadataStore: storage.terminalMetadataStore,
+        ),
       );
 
   Future<void> _invokeCallback(SshHostKeyConfirmation? callback) async {

@@ -7,6 +7,28 @@ class _PlaybookStrings {
 
   bool get _en => language == PlaybookLanguage.en;
 
+  /// Localized name example.
+  String get nameExample => _en ? 'e.g. Deploy Web Service' : '例如：部署 Web 服务';
+
+  /// Localized description hint.
+  String get descriptionHint =>
+      _en ? 'Describe what this playbook does...' : '描述此剧本的用途…';
+
+  /// Localized step name example.
+  String get stepNameExample => _en ? 'e.g. Check system status' : '例如：检查系统状态';
+
+  /// Localized command example.
+  String get commandExample =>
+      _en ? 'e.g. systemctl status nginx' : '例如：systemctl status nginx';
+
+  /// Localized step description hint.
+  String get stepDescriptionHint =>
+      _en ? 'What does this step do?' : '此步骤会执行什么操作？';
+
+  /// Localized regex example.
+  String get regexExample =>
+      _en ? 'e.g. active \\(running\\)' : '例如：active \\(running\\)';
+
   String get title => _en ? 'Playbooks' : '运维剧本与AI编排';
   String get newPlaybook => _en ? 'New Playbook' : '新建剧本';
   String get editPlaybook => _en ? 'Edit Playbook' : '编辑剧本';

@@ -174,7 +174,10 @@ extension _AddEditFormFields on _AddEditScreenState {
           children: [
             Text(
               strings.sshPrivateKey,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: AppTextSize.bodyMedium,
+              ),
             ),
             TextButton.icon(
               icon: const Icon(Icons.paste_rounded, size: 16),
@@ -274,12 +277,16 @@ extension _AddEditFormFields on _AddEditScreenState {
     );
   }
 
-  Widget _editFormList(ConnectionStrings strings, _EditPageMetrics metrics) {
+  Widget _editFormList(
+    ConnectionStrings strings,
+    _EditPageMetrics metrics,
+    double top,
+  ) {
     return ListView(
       physics: _isLoadingSecrets ? const NeverScrollableScrollPhysics() : null,
       padding: EdgeInsets.fromLTRB(
         metrics.outerPadding,
-        14 * metrics.layoutScale,
+        top + 14 * metrics.layoutScale,
         metrics.outerPadding,
         24 * metrics.layoutScale,
       ),
@@ -453,6 +460,13 @@ extension _AddEditFormFields on _AddEditScreenState {
         ],
         const SizedBox(height: 12),
         _buildKeepAliveSwitch(strings),
+        if (!kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.macOS ||
+                defaultTargetPlatform == TargetPlatform.windows ||
+                defaultTargetPlatform == TargetPlatform.linux)) ...[
+          const SizedBox(height: AppSpacing.md),
+          _buildOutboundNetworkSelector(strings),
+        ],
       ],
     );
   }

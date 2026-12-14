@@ -69,9 +69,8 @@ class _ChatHistoryOverlay extends StatelessWidget {
                               excludeFromSemantics: true,
                               onTap: state._closeHistoryPanel,
                               child: ColoredBox(
-                                color: Colors.black.withValues(
-                                  alpha: 0.28 * progress,
-                                ),
+                                color: Theme.of(context).colorScheme.scrim
+                                    .withValues(alpha: 0.28 * progress),
                               ),
                             ),
                           ),

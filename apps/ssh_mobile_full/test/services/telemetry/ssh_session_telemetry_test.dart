@@ -165,13 +165,13 @@ Future<void> _addPasswordConnection(
 }) async {
   await storage.connectionRepository.addConnection(
     ConnectionConfig(
-      id: id,
-      name: 'Server',
-      host: '127.0.0.1',
-      port: 22,
-      username: 'tester',
-      authMethod: AuthMethod.password,
-    ),
+        id: id,
+        name: 'Server',
+        host: '127.0.0.1',
+        username: 'tester',
+      )
+      ..port = 22
+      ..authMethod = AuthMethod.password,
   );
   await storage.credentialRepository.saveCredentials(
     connectionId: id,

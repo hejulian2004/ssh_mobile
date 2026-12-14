@@ -15,6 +15,7 @@ import 'package:ssh_mobile/app/sftp_backend_adapters.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 import 'package:ssh_mobile/services/ssh_service.dart';
 
+import '../test_utils/renderer_golden.dart';
 import '../test_utils/ai_port_adapters.dart';
 import '../test_utils/test_storage_adapter.dart';
 
@@ -125,6 +126,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // Both renderers must disable sending when the composer is empty.
+    final send = tester.widget<IconButton>(
+      find.byKey(const ValueKey('chat-composer-send')),
+    );
+    expect(send.onPressed, isNull);
     expect(tester.takeException(), isNull);
   }
 
@@ -140,7 +146,7 @@ void main() {
       expect(find.byType(ai.LlmChatScreen), findsOneWidget);
       await expectLater(
         find.byType(ai.LlmChatScreen),
-        matchesGoldenFile('goldens/ai_desktop.png'),
+        matchesGoldenFile(rendererGolden('ai_desktop')),
       );
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -161,7 +167,7 @@ void main() {
       expect(find.byType(ai.LlmChatScreen), findsOneWidget);
       await expectLater(
         find.byType(ai.LlmChatScreen),
-        matchesGoldenFile('goldens/ai_mobile.png'),
+        matchesGoldenFile(rendererGolden('ai_mobile')),
       );
     } finally {
       debugDefaultTargetPlatformOverride = null;

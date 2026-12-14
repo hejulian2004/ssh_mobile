@@ -144,15 +144,7 @@ void main() {
               children: [
                 TextButton(
                   onPressed: () async {
-                    result = await showSshHostKeyDialog(
-                      context: context,
-                      name: request.connectionName,
-                      host: request.host,
-                      port: request.port,
-                      username: request.username,
-                      algorithm: request.algorithm,
-                      fingerprint: request.fingerprint,
-                    );
+                    result = await showSshHostKeyDialog(context, request);
                   },
                   child: const Text('open'),
                 ),
@@ -182,22 +174,22 @@ void main() {
 
     await tester.tap(find.text('open'));
     await tester.pump();
-    expect(find.text('信任主机密钥'), findsOneWidget);
+    expect(find.text('Trust host key'), findsOneWidget);
     expect(find.textContaining('user@example.test:22'), findsOneWidget);
     expect(find.textContaining('password'), findsNothing);
-    await tester.tap(find.text('拒绝'));
+    await tester.tap(find.text('Reject'));
     await tester.pump();
     expect(result, isFalse);
 
     await tester.tap(find.text('open'));
     await tester.pump();
-    await tester.tap(find.text('信任'));
+    await tester.tap(find.text('Trust'));
     await tester.pump();
     expect(result, isTrue);
 
     await tester.tap(find.text('adapt'));
     await tester.pump();
-    await tester.tap(find.text('信任'));
+    await tester.tap(find.text('Trust'));
     await tester.pump();
     expect(adapted, isTrue);
 

@@ -108,6 +108,8 @@ void main() {
   });
 
   testWidgets('network app shows the network transfer page', (tester) async {
+    tester.binding.platformDispatcher.localesTestValue = const [Locale('zh')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
     final network = _FakeNetworkRuntime();
     final runtime = await _open(network: network);
     final key = GlobalKey<NetworkTransportAppState>();

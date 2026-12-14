@@ -221,6 +221,29 @@ class $ConnectionTableTable extends ConnectionTable
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _outboundNetworkModeMeta =
+      const VerificationMeta('outboundNetworkMode');
+  @override
+  late final GeneratedColumn<String> outboundNetworkMode =
+      GeneratedColumn<String>(
+        'outbound_network_mode',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('follow_global'),
+      );
+  static const VerificationMeta _outboundInterfaceNameMeta =
+      const VerificationMeta('outboundInterfaceName');
+  @override
+  late final GeneratedColumn<String> outboundInterfaceName =
+      GeneratedColumn<String>(
+        'outbound_interface_name',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -277,6 +300,8 @@ class $ConnectionTableTable extends ConnectionTable
     jumpPort,
     jumpUsername,
     group,
+    outboundNetworkMode,
+    outboundInterfaceName,
     createdAt,
     updatedAt,
     sortOrder,
@@ -463,6 +488,24 @@ class $ConnectionTableTable extends ConnectionTable
         group.isAcceptableOrUnknown(data['group']!, _groupMeta),
       );
     }
+    if (data.containsKey('outbound_network_mode')) {
+      context.handle(
+        _outboundNetworkModeMeta,
+        outboundNetworkMode.isAcceptableOrUnknown(
+          data['outbound_network_mode']!,
+          _outboundNetworkModeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('outbound_interface_name')) {
+      context.handle(
+        _outboundInterfaceNameMeta,
+        outboundInterfaceName.isAcceptableOrUnknown(
+          data['outbound_interface_name']!,
+          _outboundInterfaceNameMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -574,6 +617,14 @@ class $ConnectionTableTable extends ConnectionTable
         DriftSqlType.string,
         data['${effectivePrefix}group'],
       ),
+      outboundNetworkMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}outbound_network_mode'],
+      )!,
+      outboundInterfaceName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}outbound_interface_name'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}created_at'],
@@ -631,6 +682,10 @@ class ConnectionTableData extends DataClass
   final String? jumpUsername;
   final String? group;
 
+  /// SSH 出站网络策略与指定物理网卡名称。
+  final String outboundNetworkMode;
+  final String? outboundInterfaceName;
+
   /// 创建/更新时间使用 UTC 毫秒，避免平台时区改变排序语义。
   final int createdAt;
   final int updatedAt;
@@ -658,6 +713,8 @@ class ConnectionTableData extends DataClass
     this.jumpPort,
     this.jumpUsername,
     this.group,
+    required this.outboundNetworkMode,
+    this.outboundInterfaceName,
     required this.createdAt,
     required this.updatedAt,
     required this.sortOrder,
@@ -698,6 +755,10 @@ class ConnectionTableData extends DataClass
     }
     if (!nullToAbsent || group != null) {
       map['group'] = Variable<String>(group);
+    }
+    map['outbound_network_mode'] = Variable<String>(outboundNetworkMode);
+    if (!nullToAbsent || outboundInterfaceName != null) {
+      map['outbound_interface_name'] = Variable<String>(outboundInterfaceName);
     }
     map['created_at'] = Variable<int>(createdAt);
     map['updated_at'] = Variable<int>(updatedAt);
@@ -741,6 +802,10 @@ class ConnectionTableData extends DataClass
       group: group == null && nullToAbsent
           ? const Value.absent()
           : Value(group),
+      outboundNetworkMode: Value(outboundNetworkMode),
+      outboundInterfaceName: outboundInterfaceName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(outboundInterfaceName),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
       sortOrder: Value(sortOrder),
@@ -777,6 +842,12 @@ class ConnectionTableData extends DataClass
       jumpPort: serializer.fromJson<int?>(json['jumpPort']),
       jumpUsername: serializer.fromJson<String?>(json['jumpUsername']),
       group: serializer.fromJson<String?>(json['group']),
+      outboundNetworkMode: serializer.fromJson<String>(
+        json['outboundNetworkMode'],
+      ),
+      outboundInterfaceName: serializer.fromJson<String?>(
+        json['outboundInterfaceName'],
+      ),
       createdAt: serializer.fromJson<int>(json['createdAt']),
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
@@ -806,6 +877,10 @@ class ConnectionTableData extends DataClass
       'jumpPort': serializer.toJson<int?>(jumpPort),
       'jumpUsername': serializer.toJson<String?>(jumpUsername),
       'group': serializer.toJson<String?>(group),
+      'outboundNetworkMode': serializer.toJson<String>(outboundNetworkMode),
+      'outboundInterfaceName': serializer.toJson<String?>(
+        outboundInterfaceName,
+      ),
       'createdAt': serializer.toJson<int>(createdAt),
       'updatedAt': serializer.toJson<int>(updatedAt),
       'sortOrder': serializer.toJson<int>(sortOrder),
@@ -833,6 +908,8 @@ class ConnectionTableData extends DataClass
     Value<int?> jumpPort = const Value.absent(),
     Value<String?> jumpUsername = const Value.absent(),
     Value<String?> group = const Value.absent(),
+    String? outboundNetworkMode,
+    Value<String?> outboundInterfaceName = const Value.absent(),
     int? createdAt,
     int? updatedAt,
     int? sortOrder,
@@ -863,6 +940,10 @@ class ConnectionTableData extends DataClass
     jumpPort: jumpPort.present ? jumpPort.value : this.jumpPort,
     jumpUsername: jumpUsername.present ? jumpUsername.value : this.jumpUsername,
     group: group.present ? group.value : this.group,
+    outboundNetworkMode: outboundNetworkMode ?? this.outboundNetworkMode,
+    outboundInterfaceName: outboundInterfaceName.present
+        ? outboundInterfaceName.value
+        : this.outboundInterfaceName,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     sortOrder: sortOrder ?? this.sortOrder,
@@ -911,6 +992,12 @@ class ConnectionTableData extends DataClass
           ? data.jumpUsername.value
           : this.jumpUsername,
       group: data.group.present ? data.group.value : this.group,
+      outboundNetworkMode: data.outboundNetworkMode.present
+          ? data.outboundNetworkMode.value
+          : this.outboundNetworkMode,
+      outboundInterfaceName: data.outboundInterfaceName.present
+          ? data.outboundInterfaceName.value
+          : this.outboundInterfaceName,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
@@ -940,6 +1027,8 @@ class ConnectionTableData extends DataClass
           ..write('jumpPort: $jumpPort, ')
           ..write('jumpUsername: $jumpUsername, ')
           ..write('group: $group, ')
+          ..write('outboundNetworkMode: $outboundNetworkMode, ')
+          ..write('outboundInterfaceName: $outboundInterfaceName, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('sortOrder: $sortOrder')
@@ -969,6 +1058,8 @@ class ConnectionTableData extends DataClass
     jumpPort,
     jumpUsername,
     group,
+    outboundNetworkMode,
+    outboundInterfaceName,
     createdAt,
     updatedAt,
     sortOrder,
@@ -997,6 +1088,8 @@ class ConnectionTableData extends DataClass
           other.jumpPort == this.jumpPort &&
           other.jumpUsername == this.jumpUsername &&
           other.group == this.group &&
+          other.outboundNetworkMode == this.outboundNetworkMode &&
+          other.outboundInterfaceName == this.outboundInterfaceName &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
           other.sortOrder == this.sortOrder);
@@ -1023,6 +1116,8 @@ class ConnectionTableCompanion extends UpdateCompanion<ConnectionTableData> {
   final Value<int?> jumpPort;
   final Value<String?> jumpUsername;
   final Value<String?> group;
+  final Value<String> outboundNetworkMode;
+  final Value<String?> outboundInterfaceName;
   final Value<int> createdAt;
   final Value<int> updatedAt;
   final Value<int> sortOrder;
@@ -1048,6 +1143,8 @@ class ConnectionTableCompanion extends UpdateCompanion<ConnectionTableData> {
     this.jumpPort = const Value.absent(),
     this.jumpUsername = const Value.absent(),
     this.group = const Value.absent(),
+    this.outboundNetworkMode = const Value.absent(),
+    this.outboundInterfaceName = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.sortOrder = const Value.absent(),
@@ -1074,6 +1171,8 @@ class ConnectionTableCompanion extends UpdateCompanion<ConnectionTableData> {
     this.jumpPort = const Value.absent(),
     this.jumpUsername = const Value.absent(),
     this.group = const Value.absent(),
+    this.outboundNetworkMode = const Value.absent(),
+    this.outboundInterfaceName = const Value.absent(),
     required int createdAt,
     required int updatedAt,
     this.sortOrder = const Value.absent(),
@@ -1114,6 +1213,8 @@ class ConnectionTableCompanion extends UpdateCompanion<ConnectionTableData> {
     Expression<int>? jumpPort,
     Expression<String>? jumpUsername,
     Expression<String>? group,
+    Expression<String>? outboundNetworkMode,
+    Expression<String>? outboundInterfaceName,
     Expression<int>? createdAt,
     Expression<int>? updatedAt,
     Expression<int>? sortOrder,
@@ -1142,6 +1243,10 @@ class ConnectionTableCompanion extends UpdateCompanion<ConnectionTableData> {
       if (jumpPort != null) 'jump_port': jumpPort,
       if (jumpUsername != null) 'jump_username': jumpUsername,
       if (group != null) 'group': group,
+      if (outboundNetworkMode != null)
+        'outbound_network_mode': outboundNetworkMode,
+      if (outboundInterfaceName != null)
+        'outbound_interface_name': outboundInterfaceName,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (sortOrder != null) 'sort_order': sortOrder,
@@ -1170,6 +1275,8 @@ class ConnectionTableCompanion extends UpdateCompanion<ConnectionTableData> {
     Value<int?>? jumpPort,
     Value<String?>? jumpUsername,
     Value<String?>? group,
+    Value<String>? outboundNetworkMode,
+    Value<String?>? outboundInterfaceName,
     Value<int>? createdAt,
     Value<int>? updatedAt,
     Value<int>? sortOrder,
@@ -1197,6 +1304,9 @@ class ConnectionTableCompanion extends UpdateCompanion<ConnectionTableData> {
       jumpPort: jumpPort ?? this.jumpPort,
       jumpUsername: jumpUsername ?? this.jumpUsername,
       group: group ?? this.group,
+      outboundNetworkMode: outboundNetworkMode ?? this.outboundNetworkMode,
+      outboundInterfaceName:
+          outboundInterfaceName ?? this.outboundInterfaceName,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       sortOrder: sortOrder ?? this.sortOrder,
@@ -1269,6 +1379,16 @@ class ConnectionTableCompanion extends UpdateCompanion<ConnectionTableData> {
     if (group.present) {
       map['group'] = Variable<String>(group.value);
     }
+    if (outboundNetworkMode.present) {
+      map['outbound_network_mode'] = Variable<String>(
+        outboundNetworkMode.value,
+      );
+    }
+    if (outboundInterfaceName.present) {
+      map['outbound_interface_name'] = Variable<String>(
+        outboundInterfaceName.value,
+      );
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<int>(createdAt.value);
     }
@@ -1307,6 +1427,8 @@ class ConnectionTableCompanion extends UpdateCompanion<ConnectionTableData> {
           ..write('jumpPort: $jumpPort, ')
           ..write('jumpUsername: $jumpUsername, ')
           ..write('group: $group, ')
+          ..write('outboundNetworkMode: $outboundNetworkMode, ')
+          ..write('outboundInterfaceName: $outboundInterfaceName, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('sortOrder: $sortOrder, ')
@@ -1354,6 +1476,8 @@ typedef $$ConnectionTableTableCreateCompanionBuilder =
       Value<int?> jumpPort,
       Value<String?> jumpUsername,
       Value<String?> group,
+      Value<String> outboundNetworkMode,
+      Value<String?> outboundInterfaceName,
       required int createdAt,
       required int updatedAt,
       Value<int> sortOrder,
@@ -1381,6 +1505,8 @@ typedef $$ConnectionTableTableUpdateCompanionBuilder =
       Value<int?> jumpPort,
       Value<String?> jumpUsername,
       Value<String?> group,
+      Value<String> outboundNetworkMode,
+      Value<String?> outboundInterfaceName,
       Value<int> createdAt,
       Value<int> updatedAt,
       Value<int> sortOrder,
@@ -1493,6 +1619,16 @@ class $$ConnectionTableTableFilterComposer
 
   ColumnFilters<String> get group => $composableBuilder(
     column: $table.group,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get outboundNetworkMode => $composableBuilder(
+    column: $table.outboundNetworkMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get outboundInterfaceName => $composableBuilder(
+    column: $table.outboundInterfaceName,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1621,6 +1757,16 @@ class $$ConnectionTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get outboundNetworkMode => $composableBuilder(
+    column: $table.outboundNetworkMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outboundInterfaceName => $composableBuilder(
+    column: $table.outboundInterfaceName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -1728,6 +1874,16 @@ class $$ConnectionTableTableAnnotationComposer
   GeneratedColumn<String> get group =>
       $composableBuilder(column: $table.group, builder: (column) => column);
 
+  GeneratedColumn<String> get outboundNetworkMode => $composableBuilder(
+    column: $table.outboundNetworkMode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get outboundInterfaceName => $composableBuilder(
+    column: $table.outboundInterfaceName,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -1795,6 +1951,8 @@ class $$ConnectionTableTableTableManager
                 Value<int?> jumpPort = const Value.absent(),
                 Value<String?> jumpUsername = const Value.absent(),
                 Value<String?> group = const Value.absent(),
+                Value<String> outboundNetworkMode = const Value.absent(),
+                Value<String?> outboundInterfaceName = const Value.absent(),
                 Value<int> createdAt = const Value.absent(),
                 Value<int> updatedAt = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
@@ -1820,6 +1978,8 @@ class $$ConnectionTableTableTableManager
                 jumpPort: jumpPort,
                 jumpUsername: jumpUsername,
                 group: group,
+                outboundNetworkMode: outboundNetworkMode,
+                outboundInterfaceName: outboundInterfaceName,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 sortOrder: sortOrder,
@@ -1847,6 +2007,8 @@ class $$ConnectionTableTableTableManager
                 Value<int?> jumpPort = const Value.absent(),
                 Value<String?> jumpUsername = const Value.absent(),
                 Value<String?> group = const Value.absent(),
+                Value<String> outboundNetworkMode = const Value.absent(),
+                Value<String?> outboundInterfaceName = const Value.absent(),
                 required int createdAt,
                 required int updatedAt,
                 Value<int> sortOrder = const Value.absent(),
@@ -1872,6 +2034,8 @@ class $$ConnectionTableTableTableManager
                 jumpPort: jumpPort,
                 jumpUsername: jumpUsername,
                 group: group,
+                outboundNetworkMode: outboundNetworkMode,
+                outboundInterfaceName: outboundInterfaceName,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 sortOrder: sortOrder,

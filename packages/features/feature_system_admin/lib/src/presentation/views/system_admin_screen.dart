@@ -1,7 +1,10 @@
+import 'monitor_series_palette.dart';
 // System Admin 页面主 Shell。
 //
 // 主页面组织七个管理 Tab 和按需激活逻辑；各 Tab 通过 part 文件保持
 // 原有 UI 行为，同时统一读取 Package 内的 Port/Route ViewModel。
+
+import 'system_admin_action_copy.dart';
 
 import 'dart:async';
 import 'dart:math';
@@ -684,9 +687,13 @@ class _RootRequiredTabWrapper extends StatelessWidget {
                       size: 36,
                       iconSize: 18,
                     ),
-                    title: const Text('Verifying root & sudo privileges'),
-                    subtitle: const Text(
-                      'Checking execution permissions on remote host...',
+                    title: Text(
+                      SystemAdminActionCopy.of(context).verifyPrivileges,
+                    ),
+                    subtitle: Text(
+                      SystemAdminActionCopy.of(
+                        context,
+                      ).checkingRemotePermissions,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -792,39 +799,6 @@ class _AdminEmptyState extends StatelessWidget {
   }
 }
 
-class _MonitorResponsiveEmptyState extends StatelessWidget {
-  final SystemAdminStrings strings;
-  final String? message;
-
-  const _MonitorResponsiveEmptyState({required this.strings, this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact =
-            constraints.maxHeight < 220 || constraints.maxWidth < 420;
-        return AppEmptyState(
-          icon: Icons.monitor_heart_outlined,
-          title: _monitorText(
-            strings,
-            'Select servers to monitor',
-            '选择要监控的服务器',
-          ),
-          message:
-              message ??
-              _monitorText(
-                strings,
-                'Select one or more servers, then start monitoring. Sampling stays silent until started.',
-                '可多选服务器，点击开始监控后才采样；未开始前保持静默。',
-              ),
-          compact: compact,
-        );
-      },
-    );
-  }
-}
-
 // Helpers
 String _serverSummary(
   SystemAdminStrings strings,
@@ -866,6 +840,12 @@ String _selectServerHint(
   }
 
   return desktop ? '请先在左侧选择要查看的$targetZh。' : '请先在上方选择要查看的$targetZh。';
+}
+
+/// 按主题描边的原始透明度衰减，避免把玻璃主题的细线加深为黑框。
+Color _adminListLine(ColorScheme scheme, double opacity) {
+  final line = scheme.outlineVariant;
+  return line.withValues(alpha: line.a * opacity);
 }
 
 /// 统一的系统管理列表容器，提供一致的 1px 微边框与表面底色。
@@ -910,10 +890,7 @@ class _AdminListSurface extends StatelessWidget {
       color: colorScheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-        side: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.8),
-          width: 1,
-        ),
+        side: BorderSide(color: _adminListLine(colorScheme, 0.8), width: 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: child,
@@ -966,20 +943,6 @@ String _healthLabel(SystemAdminStrings strings, ServerHealthLevel level) {
     ServerHealthLevel.critical => en ? 'Critical' : '危险',
     ServerHealthLevel.unknown => en ? 'No samples' : '暂无采样',
   };
-}
-
-Color _monitorSeriesColor(int index) {
-  const palette = [
-    Colors.blue,
-    Colors.teal,
-    Colors.deepOrange,
-    Colors.indigo,
-    Colors.pink,
-    Colors.green,
-    Colors.cyan,
-    Colors.brown,
-  ];
-  return palette[index % palette.length];
 }
 
 class _SystemAdminShellSnapshot {

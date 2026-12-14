@@ -60,14 +60,15 @@ void main() {
       expect(viewModel.connections, isEmpty);
       expect(viewModel.isLoading, isFalse);
 
-      final config = ConnectionConfig(
-        id: 'conn_1',
-        name: 'Test Server',
-        host: '127.0.0.1',
-        port: 22,
-        username: 'test',
-        authMethod: AuthMethod.password,
-      );
+      final config =
+          ConnectionConfig(
+              id: 'conn_1',
+              name: 'Test Server',
+              host: '127.0.0.1',
+              username: 'test',
+            )
+            ..port = 22
+            ..authMethod = AuthMethod.password;
       await storageService.addConnection(config);
 
       await viewModel.fetchConnections();
@@ -94,14 +95,15 @@ void main() {
           ),
         );
 
-        final config = ConnectionConfig(
-          id: 'conn_1',
-          name: 'Test Server',
-          host: '127.0.0.1',
-          port: 22,
-          username: 'test',
-          authMethod: AuthMethod.password,
-        );
+        final config =
+            ConnectionConfig(
+                id: 'conn_1',
+                name: 'Test Server',
+                host: '127.0.0.1',
+                username: 'test',
+              )
+              ..port = 22
+              ..authMethod = AuthMethod.password;
         await storageService.addConnection(config);
         await viewModel.fetchConnections();
         expect(viewModel.connections, hasLength(1));
@@ -130,22 +132,24 @@ void main() {
         ),
       );
 
-      final config1 = ConnectionConfig(
-        id: 'conn_1',
-        name: 'Server 1',
-        host: '127.0.0.1',
-        port: 22,
-        username: 'test',
-        authMethod: AuthMethod.password,
-      );
-      final config2 = ConnectionConfig(
-        id: 'conn_2',
-        name: 'Server 2',
-        host: '127.0.0.2',
-        port: 22,
-        username: 'test',
-        authMethod: AuthMethod.password,
-      );
+      final config1 =
+          ConnectionConfig(
+              id: 'conn_1',
+              name: 'Server 1',
+              host: '127.0.0.1',
+              username: 'test',
+            )
+            ..port = 22
+            ..authMethod = AuthMethod.password;
+      final config2 =
+          ConnectionConfig(
+              id: 'conn_2',
+              name: 'Server 2',
+              host: '127.0.0.2',
+              username: 'test',
+            )
+            ..port = 22
+            ..authMethod = AuthMethod.password;
       await storageService.addConnection(config1);
       await storageService.addConnection(config2);
       await viewModel.fetchConnections();

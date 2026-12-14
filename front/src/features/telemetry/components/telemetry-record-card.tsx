@@ -1,3 +1,4 @@
+import { pageCopy } from './telemetry-record-card-copy';
 import type { ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { Badge, Button, CodeBlock } from '../../../components/ui';
@@ -58,8 +59,7 @@ export function TelemetryRecordCard({
             {isDiagnostic ? record.feature : `v${record.eventVersion} · ${record.feature}`}
           </span>
           {record.releaseChannel ? (
-            <span className="record-card__meta">
-              channel: {record.releaseChannel}
+            <span className="record-card__meta">{pageCopy.span_channel}{record.releaseChannel}
             </span>
           ) : null}
           <span className="record-card__device type-mono">
@@ -91,20 +91,20 @@ export function TelemetryRecordCard({
           {isDiagnostic ? (
             <div className="metadata-grid">
               <div className="metadata-field">
-                <span className="metadata-field__label">Event ID / Trace:</span>
+                <span className="metadata-field__label">{pageCopy.span_Event_ID_Trace}</span>
                 <span className="metadata-field__value type-mono">{record.eventId} / {record.traceId}</span>
               </div>
               <div className="metadata-field">
-                <span className="metadata-field__label">Session / Device:</span>
+                <span className="metadata-field__label">{pageCopy.span_Session_Device}</span>
                 <span className="metadata-field__value type-mono">{record.sessionId} / {record.deviceId}</span>
               </div>
               <div className="metadata-field">
-                <span className="metadata-field__label">Platform / Version:</span>
+                <span className="metadata-field__label">{pageCopy.span_Platform_Version}</span>
                 <span className="metadata-field__value type-mono">{record.platform} ({record.appVersion}+{record.buildNumber})</span>
               </div>
               {record.releaseChannel ? (
                 <div className="metadata-field">
-                  <span className="metadata-field__label">Release Channel:</span>
+                  <span className="metadata-field__label">{pageCopy.span_Release_Channel}</span>
                   <span className="metadata-field__value type-mono">{record.releaseChannel}</span>
                 </div>
               ) : null}
@@ -112,26 +112,26 @@ export function TelemetryRecordCard({
           ) : (
             <div className="metadata-grid">
               <div className="metadata-field">
-                <span className="metadata-field__label">Event ID:</span>
+                <span className="metadata-field__label">{pageCopy.span_Event_ID}</span>
                 <span className="metadata-field__value type-mono">{record.eventId}</span>
               </div>
               <div className="metadata-field">
-                <span className="metadata-field__label">Session ID:</span>
+                <span className="metadata-field__label">{pageCopy.span_Session_ID}</span>
                 <span className="metadata-field__value type-mono">{record.sessionId}</span>
               </div>
               <div className="metadata-field">
-                <span className="metadata-field__label">Trace ID:</span>
+                <span className="metadata-field__label">{pageCopy.span_Trace_ID}</span>
                 <span className="metadata-field__value type-mono">{record.traceId}</span>
               </div>
               <div className="metadata-field">
-                <span className="metadata-field__label">App Version:</span>
+                <span className="metadata-field__label">{pageCopy.span_App_Version}</span>
                 <span className="metadata-field__value type-mono">
                   {record.appVersion} ({record.buildNumber}) / {record.platform}
                 </span>
               </div>
               {record.releaseChannel ? (
                 <div className="metadata-field">
-                  <span className="metadata-field__label">Release Channel:</span>
+                  <span className="metadata-field__label">{pageCopy.span_Release_Channel}</span>
                   <span className="metadata-field__value type-mono">{record.releaseChannel}</span>
                 </div>
               ) : null}
@@ -146,8 +146,7 @@ export function TelemetryRecordCard({
                     ? `Error Code: [${record.error.errorCode}]`
                     : `Error Details [${record.error.errorCode}]`}
                 </strong>
-                <span className="error-block__category">
-                  Category: {record.error.category}
+                <span className="error-block__category">{pageCopy.span_Category}{record.error.category}
                   {!isDiagnostic && record.error.terminalFailure ? ' (Terminal)' : ''}
                 </span>
               </div>
@@ -160,7 +159,7 @@ export function TelemetryRecordCard({
 
           {(!isDiagnostic || hasProperties) ? (
             <div className="metadata-field">
-              <span className="metadata-field__label">Properties Payload:</span>
+              <span className="metadata-field__label">{pageCopy.span_Properties_Payload}</span>
               <CodeBlock json>{JSON.stringify(record.properties, null, 2)}</CodeBlock>
             </div>
           ) : null}

@@ -57,8 +57,7 @@ final class FakeMonitoringConnectionCatalog
           name: connectionId,
           host: '$connectionId.example.test',
           username: 'monitor',
-          serverPlatform: platform ?? ServerPlatform.linux,
-        ),
+        )..serverPlatform = platform ?? ServerPlatform.linux,
       );
 
   @override

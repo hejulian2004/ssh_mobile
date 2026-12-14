@@ -55,11 +55,11 @@ extension _LanShareDevices on _LanShareScreenState {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Padding(
-                        padding: EdgeInsets.only(top: 2.0),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2.0),
                         child: Icon(
                           Icons.error_rounded,
-                          color: Colors.red,
+                          color: Theme.of(context).colorScheme.error,
                           size: 16,
                         ),
                       ),
@@ -68,7 +68,10 @@ extension _LanShareDevices on _LanShareScreenState {
                         child: Text(
                           strings.lanShareNoDevicesRefreshHint,
                           style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: Colors.red, height: 1.4),
+                              ?.copyWith(
+                                color: Theme.of(context).colorScheme.error,
+                                height: 1.4,
+                              ),
                         ),
                       ),
                     ],

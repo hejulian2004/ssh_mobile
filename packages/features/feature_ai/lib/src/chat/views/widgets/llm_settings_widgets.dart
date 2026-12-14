@@ -137,6 +137,36 @@ class _LlmApiConfigSection extends StatelessWidget {
     required this.onTimeoutSecondsChanged,
   });
 
+  /// Edit the model request timeout.
+  Widget _requestTimeoutField() => DropdownButtonFormField<int>(
+    initialValue: timeoutSeconds,
+    isExpanded: true,
+    decoration: InputDecoration(labelText: strings.requestTimeout),
+    items: [
+      for (final value in AiRequestTimeout.values)
+        DropdownMenuItem(
+          value: value,
+          child: Text(AiRequestTimeout.label(value)),
+        ),
+    ],
+    onChanged: saving ? null : onTimeoutSecondsChanged,
+  );
+
+  /// Edit the model context budget.
+  Widget _contextWindowField() => DropdownButtonFormField<int>(
+    initialValue: contextWindowTokens,
+    isExpanded: true,
+    decoration: InputDecoration(labelText: strings.contextWindow),
+    items: [
+      for (final value in AiContextWindowSize.values)
+        DropdownMenuItem(
+          value: value,
+          child: Text(AiContextWindowSize.label(value)),
+        ),
+    ],
+    onChanged: saving ? null : onContextWindowTokensChanged,
+  );
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -367,33 +397,9 @@ class _LlmApiConfigSection extends StatelessWidget {
               onChanged: saving ? null : onModelFallbackPolicyChanged,
             ),
             const SizedBox(height: 14),
-            DropdownButtonFormField<int>(
-              initialValue: contextWindowTokens,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Context window'),
-              items: [
-                for (final value in AiContextWindowSize.values)
-                  DropdownMenuItem(
-                    value: value,
-                    child: Text(AiContextWindowSize.label(value)),
-                  ),
-              ],
-              onChanged: saving ? null : onContextWindowTokensChanged,
-            ),
+            _contextWindowField(),
             const SizedBox(height: 14),
-            DropdownButtonFormField<int>(
-              initialValue: timeoutSeconds,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: strings.requestTimeout),
-              items: [
-                for (final value in AiRequestTimeout.values)
-                  DropdownMenuItem(
-                    value: value,
-                    child: Text(AiRequestTimeout.label(value)),
-                  ),
-              ],
-              onChanged: saving ? null : onTimeoutSecondsChanged,
-            ),
+            _requestTimeoutField(),
           ],
         ),
       ],
@@ -452,7 +458,7 @@ class _LlmAgentConfigSection extends StatelessWidget {
           decoration: InputDecoration(labelText: strings.multiAgentMaxAgents),
           items: [
             for (final value in AiMultiAgentMaxAgents.values)
-              DropdownMenuItem(value: value, child: Text('$value')),
+              DropdownMenuItem(value: value, child: Text(value.toString())),
           ],
           onChanged: saving || !multiAgentEnabled
               ? null
@@ -707,7 +713,7 @@ class _LlmSearchConfigSection extends StatelessWidget {
           decoration: InputDecoration(labelText: strings.webSearchMaxResults),
           items: [
             for (final value in AiWebSearchMaxResults.values)
-              DropdownMenuItem(value: value, child: Text('$value')),
+              DropdownMenuItem(value: value, child: Text(value.toString())),
           ],
           onChanged: saving || !webSearchEnabled
               ? null

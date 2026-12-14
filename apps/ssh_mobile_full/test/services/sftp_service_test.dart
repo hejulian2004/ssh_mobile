@@ -56,8 +56,7 @@ void main() {
         name: 'Server',
         host: 'peer-a',
         username: 'user',
-        authMethod: AuthMethod.password,
-      ),
+      )..authMethod = AuthMethod.password,
     );
     await storage.credentialRepository.saveCredentials(
       connectionId: connectionId,
@@ -65,11 +64,16 @@ void main() {
     );
     final connector = _ThrowingSshConnector();
     final nativeSftp = SftpService(
-      connectionRepository: storage.connectionRepository,
-      credentialRepository: storage.credentialRepository,
-      hostKeyRepository: storage.hostKeyRepository,
-      nativeStreamConnector: connector,
-      peerIdResolver: (config) => config.host,
+      repositories: (
+        connectionRepository: storage.connectionRepository,
+        credentialRepository: storage.credentialRepository,
+        hostKeyRepository: storage.hostKeyRepository,
+      ),
+      transport: (
+        nativeStreamConnector: connector,
+        peerIdResolver: (config) => config.host,
+        tcpSocketConnector: null,
+      ),
     );
     addTearDown(nativeSftp.dispose);
 
@@ -84,13 +88,13 @@ void main() {
     const connectionId = 'server-1';
     await storage.connectionRepository.addConnection(
       ConnectionConfig(
-        id: connectionId,
-        name: 'Server',
-        host: '127.0.0.1',
-        port: 1,
-        username: 'user',
-        authMethod: AuthMethod.password,
-      ),
+          id: connectionId,
+          name: 'Server',
+          host: '127.0.0.1',
+          username: 'user',
+        )
+        ..port = 1
+        ..authMethod = AuthMethod.password,
     );
     await storage.credentialRepository.saveCredentials(
       connectionId: connectionId,
@@ -98,12 +102,17 @@ void main() {
     );
     final connector = _ThrowingSshConnector();
     final nativeSftp = SftpService(
-      connectionRepository: storage.connectionRepository,
-      credentialRepository: storage.credentialRepository,
-      hostKeyRepository: storage.hostKeyRepository,
-      nativeStreamConnector: connector,
-      // 解析器返回 null → 回退到原始 TCP，不打开 native 流。
-      peerIdResolver: (_) => null,
+      repositories: (
+        connectionRepository: storage.connectionRepository,
+        credentialRepository: storage.credentialRepository,
+        hostKeyRepository: storage.hostKeyRepository,
+      ),
+      transport: (
+        nativeStreamConnector: connector,
+        // 解析器返回 null 时回退到原始 TCP，不打开 native 流。
+        peerIdResolver: (_) => null,
+        tcpSocketConnector: null,
+      ),
     );
     addTearDown(nativeSftp.dispose);
 

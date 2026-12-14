@@ -255,20 +255,24 @@ extension _LanPairingOutgoingConfirm on LanTransferService {
     final localInboundAccessToken = material.localInboundAccessToken;
     final stopwatch = material.stopwatch;
     final url = material.url;
-    final clients = _pairingHttpClients.putIfAbsent(device.deviceId, () => {});
+    final transports = _pairingTransports.putIfAbsent(
+      device.deviceId,
+      () => {},
+    );
     final confirmClient = await _createHttpClient(
       peerDeviceId: device.deviceId,
       expectedFingerprint: acceptedOffer.certFingerprint,
     );
-    clients.add(confirmClient);
+    final transport = _PairingTransport()..client = confirmClient;
+    transports.add(transport);
     var confirmSent = false;
     try {
       if (epoch != (_peerPairingEpochs[device.deviceId] ?? 0)) {
         return _cancelledPairing(device.deviceId);
       }
-      final request = await confirmClient
-          .postUrl(url)
-          .timeout(const Duration(seconds: 4));
+      final request = await transport.waitFor(
+        confirmClient.postUrl(url).timeout(const Duration(seconds: 4)),
+      );
       request.followRedirects = false;
       request.headers.contentType = ContentType.json;
       final credentialAssociatedData =
@@ -299,10 +303,10 @@ extension _LanPairingOutgoingConfirm on LanTransferService {
         }),
       );
       confirmSent = true;
-      final response = await request.close().timeout(
-        const Duration(seconds: 4),
+      final response = await transport.waitFor(
+        request.close().timeout(const Duration(seconds: 4)),
       );
-      final json = await readBoundedJsonResponse(response);
+      final json = await transport.waitFor(readBoundedJsonResponse(response));
       if (response.statusCode != HttpStatus.ok) {
         // Only an explicit proof failure drops the opposite direction.
         // A stale confirm leaves that proof in place on the peer.
@@ -421,7 +425,7 @@ extension _LanPairingOutgoingConfirm on LanTransferService {
       rethrow;
     } finally {
       confirmClient.close(force: true);
-      clients.remove(confirmClient);
+      transports.remove(transport);
     }
   }
 }

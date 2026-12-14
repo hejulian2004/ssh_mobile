@@ -212,7 +212,9 @@ void main() {
       credentials.protected = false;
       await editor.initialize();
       repository.current = repository.current!.copyWith(
-        username: 'replacement',
+        edit: (changes) {
+          changes.username = 'replacement';
+        },
       );
       await editor.setProtection(true);
       await editor.initialize();

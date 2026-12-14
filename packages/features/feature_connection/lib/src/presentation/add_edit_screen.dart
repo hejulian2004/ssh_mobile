@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
@@ -67,10 +69,14 @@ class _AddEditScreenState extends State<AddEditScreen>
   final _tmuxAutoDeleteController = TextEditingController(
     text: ConnectionUiTokens.defaultTmuxDeleteMinutesText,
   );
+  final _outboundInterfaceController = TextEditingController();
 
   AuthMethod _authMethod = AuthMethod.password;
   TerminalLaunchMode _launchMode = TerminalLaunchMode.ssh;
   ServerPlatform _serverPlatform = ServerPlatform.linux;
+  SshOutboundNetworkMode _outboundNetworkMode =
+      SshOutboundNetworkMode.followGlobal;
+  List<ConnectionOutboundInterface> _availableInterfaces = const [];
   bool _keepAlive = true;
   bool _obscurePassword = true;
   bool _isLoadingSecrets = false;
@@ -110,6 +116,19 @@ class _AddEditScreenState extends State<AddEditScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (isEditing) _loadExistingConfig();
+    _loadOutboundInterfaces();
+  }
+
+  /// Populate physical interface choices without changing the saved selection.
+  Future<void> _loadOutboundInterfaces() async {
+    final port = context.read<ConnectionOutboundNetworkPort?>();
+    if (port == null) return;
+    try {
+      final list = await port.listPhysicalInterfaces();
+      if (mounted) _updateState(() => _availableInterfaces = list);
+    } catch (_) {
+      // 网卡探测失败不影响正常编辑。
+    }
   }
 
   void _loadExistingConfig() {
@@ -135,6 +154,8 @@ class _AddEditScreenState extends State<AddEditScreen>
     _jumpHostController.text = config.jumpHost ?? '';
     _jumpPortController.text = config.jumpPort?.toString() ?? '22';
     _jumpUsernameController.text = config.jumpUsername ?? '';
+    _outboundNetworkMode = config.outboundNetworkMode;
+    _outboundInterfaceController.text = config.outboundInterfaceName ?? '';
 
     _jumpHostExpanded = config.jumpHost != null && config.jumpHost!.isNotEmpty;
     final minutes = _secondsToDisplayMinutes(config.tmuxAutoDeleteSeconds);
@@ -142,7 +163,8 @@ class _AddEditScreenState extends State<AddEditScreen>
         config.serverPlatform != ServerPlatform.linux ||
         config.launchMode != TerminalLaunchMode.tmux ||
         !config.keepAlive ||
-        minutes != 10;
+        minutes != 10 ||
+        config.outboundNetworkMode != SshOutboundNetworkMode.followGlobal;
 
     _loadSecrets(config.id);
   }
@@ -163,6 +185,7 @@ class _AddEditScreenState extends State<AddEditScreen>
     _jumpPortController.dispose();
     _jumpUsernameController.dispose();
     _tmuxAutoDeleteController.dispose();
+    _outboundInterfaceController.dispose();
     super.dispose();
   }
 
@@ -185,7 +208,7 @@ class _AddEditScreenState extends State<AddEditScreen>
     );
     final metrics = _editPageMetrics(context, isSaving: isSaving);
 
-    return Scaffold(
+    return AppScrollScaffold(
       appBar: AppPageAppBar(
         title: Text(isEditing ? strings.editConnection : strings.addConnection),
       ),
@@ -195,20 +218,18 @@ class _AddEditScreenState extends State<AddEditScreen>
         ),
         child: _stickyActionBar(strings, metrics),
       ),
-      body: ConnectionPageSurface(
-        child: Form(
-          key: _formKey,
-          child: AppSkeletonizer(
-            enabled: _isLoadingSecrets,
-            semanticsLabel: isEditing
-                ? strings.editConnection
-                : strings.addConnection,
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 800),
-                child: _editFormList(strings, metrics),
-              ),
+      bodyBuilder: (_, top) => Form(
+        key: _formKey,
+        child: AppSkeletonizer(
+          enabled: _isLoadingSecrets,
+          semanticsLabel: isEditing
+              ? strings.editConnection
+              : strings.addConnection,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 800),
+              child: _editFormList(strings, metrics, top),
             ),
           ),
         ),

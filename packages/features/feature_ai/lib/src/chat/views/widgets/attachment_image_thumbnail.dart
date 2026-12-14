@@ -171,10 +171,10 @@ class _AiAttachmentImagePreviewPage extends StatelessWidget {
         .toInt();
 
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: AppMediaColors.canvas,
       appBar: AppPageAppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
+        backgroundColor: AppMediaColors.canvas,
+        foregroundColor: AppMediaColors.foreground,
         title: Text(fileName, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       body: SafeArea(
@@ -193,7 +193,7 @@ class _AiAttachmentImagePreviewPage extends StatelessWidget {
                 child: const Icon(
                   Icons.broken_image_outlined,
                   size: 48,
-                  color: Colors.white70,
+                  color: AppMediaColors.foregroundMuted,
                 ),
               ),
             ),

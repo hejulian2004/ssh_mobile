@@ -629,11 +629,25 @@ final class _LegacyServerCatalogPort implements ai.AiServerCatalogPort {
       next = switch (entry.key) {
         'name' => next.copyWith(name: entry.value as String?),
         'host' => next.copyWith(host: entry.value as String?),
-        'port' => next.copyWith(port: (entry.value as num?)?.toInt()),
-        'username' => next.copyWith(username: entry.value as String?),
-        'group' => next.copyWith(group: entry.value as String?),
+        'port' => next.copyWith(
+          edit: (changes) {
+            changes.port = (entry.value as num?)?.toInt();
+          },
+        ),
+        'username' => next.copyWith(
+          edit: (changes) {
+            changes.username = entry.value as String?;
+          },
+        ),
+        'group' => next.copyWith(
+          edit: (changes) {
+            changes.group = entry.value as String?;
+          },
+        ),
         'tmuxAutoDeleteSeconds' => next.copyWith(
-          tmuxAutoDeleteSeconds: (entry.value as num?)?.toInt(),
+          edit: (changes) {
+            changes.tmuxAutoDeleteSeconds = (entry.value as num?)?.toInt();
+          },
         ),
         _ => next,
       };

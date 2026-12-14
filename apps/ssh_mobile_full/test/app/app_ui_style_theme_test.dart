@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart'
     show debugPrint, debugPrintSynchronously;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shadcn_ui/shadcn_ui.dart' show ShadTheme;
 import 'package:ssh_mobile/app/app_runtime.dart';
 import 'package:ssh_mobile/app/ssh_mobile_app.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
@@ -53,6 +54,27 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     debugPrint = debugPrintSynchronously;
   }
+
+  testWidgets('system dark glass uses matching Material and Shad surfaces', (
+    tester,
+  ) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await runtime.appSettings.setVisualStyle(AppVisualStyle.liquidGlass);
+    runtime.appSettings.setThemeMode(ThemeMode.system);
+    try {
+      final material = await shellTheme(tester);
+      final context = tester.element(find.byType(Scaffold).first);
+      expect(material.brightness, Brightness.dark);
+      expect(ShadTheme.of(context).brightness, material.brightness);
+      expect(
+        ShadTheme.of(context).colorScheme.popover,
+        material.popupMenuTheme.color,
+      );
+    } finally {
+      await disposeTree(tester);
+    }
+  });
 
   testWidgets('the legacy shell injects no redesigned component themes', (
     tester,

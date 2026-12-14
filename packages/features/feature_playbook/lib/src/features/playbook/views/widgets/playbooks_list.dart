@@ -23,7 +23,10 @@ extension _PlaybookScreenPlaybooksList on _PlaybookScreenState {
             const SizedBox(height: 16),
             Text(
               strings.emptyTitle,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                fontSize: AppTextSize.headline,
+                fontWeight: FontWeight.bold,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
@@ -166,10 +169,10 @@ extension _PlaybookScreenPlaybooksList on _PlaybookScreenState {
                               onTap:
                                   () {}, // Prevent tap bubble to parent InkWell
                               child: IconButton(
-                                icon: const Icon(
+                                icon: Icon(
                                   Icons.delete_outline_rounded,
                                   size: 18,
-                                  color: Colors.red,
+                                  color: Theme.of(context).colorScheme.error,
                                 ),
                                 visualDensity: VisualDensity.compact,
                                 padding: EdgeInsets.zero,
@@ -201,7 +204,7 @@ extension _PlaybookScreenPlaybooksList on _PlaybookScreenState {
   ) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
         title: Text(strings.deletePlaybook),
         content: Text(strings.deletePlaybookContent(playbook.name)),
         actions: [
@@ -210,7 +213,9 @@ extension _PlaybookScreenPlaybooksList on _PlaybookScreenState {
             child: Text(strings.cancel),
           ),
           TextButton(
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(ctx).colorScheme.error,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(strings.delete),
           ),

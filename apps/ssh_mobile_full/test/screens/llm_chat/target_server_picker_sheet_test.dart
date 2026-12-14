@@ -210,13 +210,8 @@ ConnectionConfig _connection({
   String username = 'admin',
   int port = 22,
 }) {
-  return ConnectionConfig(
-    id: id,
-    name: name,
-    host: host,
-    username: username,
-    port: port,
-  );
+  return ConnectionConfig(id: id, name: name, host: host, username: username)
+    ..port = port;
 }
 
 Widget _serverPickerHost({

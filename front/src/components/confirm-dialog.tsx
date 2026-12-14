@@ -1,3 +1,4 @@
+import { uiCopy } from './ui-copy';
 import { useEffect, useId, useRef } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { Button, IconButton } from './ui';
@@ -107,14 +108,14 @@ export function ConfirmDialog({
       >
         <div className="dialog__topline">
           <span className="dialog__icon"><AlertTriangle size={20} /></span>
-          <IconButton label="关闭对话框" onClick={onCancel} disabled={loading}>
+          <IconButton label={uiCopy.closeDialog} onClick={onCancel} disabled={loading}>
             <X size={17} />
           </IconButton>
         </div>
         <h2 id={titleId}>{title}</h2>
         <p id={descriptionId}>{description}</p>
         <div className="dialog__actions">
-          <Button variant="quiet" onClick={onCancel} disabled={loading}>取消</Button>
+          <Button variant="quiet" onClick={onCancel} disabled={loading}>{uiCopy.cancel}</Button>
           <Button variant={tone} loading={loading} onClick={onConfirm}>{confirmLabel}</Button>
         </div>
       </div>

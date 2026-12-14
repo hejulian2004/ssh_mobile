@@ -71,7 +71,7 @@ class LiquidGlassSpec {
     final dark = brightness == Brightness.dark;
 
     double auroraAlpha(double base) =>
-        (base * intensity.auroraAlphaScale).clamp(0.0, 1.0).toDouble();
+        (base * 0.52 * intensity.auroraAlphaScale).clamp(0.0, 1.0).toDouble();
 
     // 色斑取「明度阶梯」而不是调色板原色：黑白灰这类中性配色几乎没有色相差，
     // 而边缘透镜只有在真实的明暗边界上才弯得出东西。这里保留调色板的色相与饱和
@@ -91,7 +91,7 @@ class LiquidGlassSpec {
             : source.withValues(colorSpace: ui.ColorSpace.sRGB),
       );
       return hsl
-          .withSaturation((hsl.saturation * saturation).clamp(0.0, 1.0))
+          .withSaturation((hsl.saturation * saturation * 0.56).clamp(0.0, 1.0))
           .withLightness(lightness.clamp(0.0, 1.0))
           .toColor()
           .withValues(alpha: auroraAlpha(alpha));
@@ -129,25 +129,20 @@ class LiquidGlassSpec {
           ),
         ],
         pageVeil: Colors.white.withValues(alpha: intensity.contentVeilAlpha),
-        // 着色越薄越像玻璃，此时结构完全由「壁纸色渗透 + 清晰外缘 + 阴影」撑起，
-        // 所以发丝线与投影要相应加强，否则玻璃会糊成一片看不见边界。
-        //
-        // 浅色的 chrome 必须**接近无色**：玻璃不是灰色板。iOS 的玻璃浮在白页上就是
-        // 白的，身份靠边缘折射、发丝描边与投影，不靠把整块填灰（实测填到 0.22 α 时
-        // 底栏落在 L≈220，用户读到的是「灰色玻璃」而不是「透明玻璃」）。
+        // Near-neutral tint keeps labels readable even above dark scrolling rows.
         chromeTint: Color.lerp(
           Colors.white,
           colors.primary,
-          0.08,
-        )!.withValues(alpha: (0.05 * intensity.tintAlpha).clamp(0.0, 1.0)),
+          0.025,
+        )!.withValues(alpha: 0.64 + (intensity.tintAlpha - 0.8) * 0.28),
         cardTint: Color.lerp(
           Colors.white,
           colors.primary,
-          0.10,
-        )!.withValues(alpha: (0.76 * intensity.tintAlpha).clamp(0.0, 1.0)),
-        hairline: Colors.black.withValues(alpha: 0.16),
+          0.035,
+        )!.withValues(alpha: (0.96 * intensity.tintAlpha).clamp(0.0, 1.0)),
+        hairline: Colors.black.withValues(alpha: 0.11),
         rimHighlight: Colors.white.withValues(
-          alpha: (0.95 * intensity.specularAlpha).clamp(0.0, 1.0),
+          alpha: (0.46 * intensity.specularAlpha).clamp(0.0, 1.0),
         ),
         innerShadow: Colors.black.withValues(alpha: 0.06),
         // 浅色的投影要克制：blur 28 / offset 12 的软影在纯白页上会糊出一圈可见的灰带
@@ -207,21 +202,21 @@ class LiquidGlassSpec {
         const Color(0xFF1B1F2A),
         colors.primary,
         0.12,
-      )!.withValues(alpha: (0.42 * intensity.tintAlpha).clamp(0.0, 1.0)),
+      )!.withValues(alpha: 0.74 + (intensity.tintAlpha - 0.8) * 0.12),
       cardTint: Color.lerp(
         const Color(0xFF161A23),
         colors.primary,
         0.07,
-      )!.withValues(alpha: (0.60 * intensity.tintAlpha).clamp(0.0, 1.0)),
-      hairline: Colors.white.withValues(alpha: oledDark ? 0.14 : 0.20),
+      )!.withValues(alpha: (0.92 * intensity.tintAlpha).clamp(0.0, 1.0)),
+      hairline: Colors.white.withValues(alpha: oledDark ? 0.11 : 0.14),
       rimHighlight: Colors.white.withValues(
-        alpha: ((oledDark ? 0.22 : 0.34) * intensity.specularAlpha).clamp(
+        alpha: ((oledDark ? 0.16 : 0.23) * intensity.specularAlpha).clamp(
           0.0,
           1.0,
         ),
       ),
       innerShadow: Colors.black.withValues(alpha: oledDark ? 0.46 : 0.30),
-      shadowColor: Colors.black.withValues(alpha: oledDark ? 0.0 : 0.60),
+      shadowColor: Colors.black.withValues(alpha: oledDark ? 0.0 : 0.32),
       blurSigma: intensity.backdropSigma,
       refraction: intensity.refraction,
       cardRadius: _cardRadius,

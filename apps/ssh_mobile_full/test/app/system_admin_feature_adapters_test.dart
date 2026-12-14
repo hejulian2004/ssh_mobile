@@ -74,7 +74,11 @@ void main() {
         repository,
         connector: (_, confirmation) async {
           expect(confirmation, isNull);
-          repository.current = config.copyWith(port: config.port + 1);
+          repository.current = config.copyWith(
+            edit: (changes) {
+              changes.port = config.port + 1;
+            },
+          );
           return client;
         },
       );

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_spacing.dart';
 import '../theme/app_theme.dart';
+import 'app_surface.dart';
 
 /// 接入 [AppSurfaceStyle.appBarBackground] 接缝的标准顶栏。
 ///
@@ -293,5 +294,67 @@ class AppDrawerContainer extends StatelessWidget {
       );
     }
     return Drawer(width: width, child: child);
+  }
+}
+
+/// A route with scrolling content. Apply the supplied inset to the scrollable's
+/// content padding so its viewport can paint underneath the toolbar.
+class AppScrollScaffold extends StatelessWidget {
+  const AppScrollScaffold({
+    super.key,
+    required this.appBar,
+    required this.bodyBuilder,
+    this.bottomNavigationBar,
+  });
+
+  final AppPageAppBar appBar;
+  final Widget Function(BuildContext context, double topInset) bodyBuilder;
+  final Widget? bottomNavigationBar;
+
+  /// 把栏高折算到列表内容边距，避免遮挡第一项。
+  @override
+  Widget build(BuildContext context) {
+    final style = appSurfaceStyleOf(context);
+    final underlap = style?.scrollUnderBars ?? false;
+    return Scaffold(
+      extendBodyBehindAppBar: underlap,
+      appBar: appBar,
+      bottomNavigationBar: bottomNavigationBar,
+      body: Builder(
+        builder: (bodyContext) {
+          final top = underlap ? MediaQuery.paddingOf(bodyContext).top : 0.0;
+          final body = bodyBuilder(bodyContext, top);
+          // The scaffold already paints the route surface under translucent bars.
+          if (underlap) {
+            return style!.scaffoldBody(
+              bodyContext,
+              MediaQuery.removePadding(
+                context: bodyContext,
+                removeTop: true,
+                child: body,
+              ),
+            );
+          }
+          return AppPageSurface(child: body);
+        },
+      ),
+    );
+  }
+}
+
+/// The same workspace may be a retained tab or an independent route.
+class AppWorkspaceScaffold extends StatelessWidget {
+  const AppWorkspaceScaffold({super.key, required this.body});
+  final AppPageSurface body;
+
+  /// 同一路由的嵌入工作区复用外层底色。
+  @override
+  Widget build(BuildContext context) {
+    final style = appSurfaceStyleOf(context);
+    final embedded = style?.hasPageSurface(context) ?? false;
+    return Scaffold(
+      backgroundColor: embedded ? Colors.transparent : null,
+      body: style?.scaffoldBody(context, body) ?? body,
+    );
   }
 }

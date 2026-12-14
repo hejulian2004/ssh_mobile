@@ -130,9 +130,7 @@ class _UsersTabState extends State<_UsersTab>
                           separatorBuilder: (_, _) => Divider(
                             height: 1,
                             thickness: 1,
-                            color: widget.colorScheme.outlineVariant.withValues(
-                              alpha: 0.5,
-                            ),
+                            color: _adminListLine(widget.colorScheme, 0.5),
                           ),
                           itemBuilder: (context, index) {
                             final account = accounts[index];
@@ -249,7 +247,7 @@ class _UsersTabState extends State<_UsersTab>
     AppStrings strings,
     SystemAdminViewModel viewModel,
   ) {
-    showDialog(
+    AppDialog.present(
       context: context,
       builder: (context) =>
           _CreateUserDialog(viewModel: viewModel, strings: strings),
@@ -315,9 +313,9 @@ class _UserDetailActionsState extends State<_UserDetailActions> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _loadingSudo = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(SystemAdminActionCopy.of(context).failed(e))),
+      );
     }
   }
 
@@ -411,14 +409,14 @@ class _UserDetailActionsState extends State<_UserDetailActions> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(SystemAdminActionCopy.of(context).failed(e))),
+      );
     }
   }
 
   void _openPasswordDialog() {
-    showDialog(
+    AppDialog.present(
       context: context,
       builder: (context) => _ChangePasswordDialog(
         viewModel: widget.viewModel,
@@ -431,7 +429,7 @@ class _UserDetailActionsState extends State<_UserDetailActions> {
   void _openHomeExplorer() {
     final connId = widget.viewModel.selectedConnectionId;
     if (connId == null) return;
-    showDialog(
+    AppDialog.present(
       context: context,
       builder: (context) => _HomeDirectoryExplorerDialog(
         connectionId: connId,
@@ -442,7 +440,7 @@ class _UserDetailActionsState extends State<_UserDetailActions> {
   }
 
   void _openProcessesDialog() {
-    showDialog(
+    AppDialog.present(
       context: context,
       builder: (context) => _UserProcessesDialog(
         viewModel: widget.viewModel,
@@ -481,7 +479,8 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return AppDialog.alert(
+      // ui-consistency: allow raw-ui-copy: Already localized title and runtime username.
       title: Text('${widget.strings.changePasswordTitle} (${widget.username})'),
       content: TextField(
         controller: _controller,
@@ -521,9 +520,9 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(SystemAdminActionCopy.of(context).failed(e))),
+      );
     }
   }
 }
@@ -588,7 +587,7 @@ class _HomeDirectoryExplorerDialogState
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return AppDialog.alert(
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -647,7 +646,9 @@ class _HomeDirectoryExplorerDialogState
               dense: true,
               leading: Icon(
                 entry.isDirectory ? Icons.folder : Icons.insert_drive_file,
-                color: entry.isDirectory ? Colors.amber : colorScheme.primary,
+                color: entry.isDirectory
+                    ? colorScheme.tertiary
+                    : colorScheme.primary,
               ),
               title: Text(
                 entry.name,
@@ -667,7 +668,10 @@ class _HomeDirectoryExplorerDialogState
           children: [
             Icon(Icons.error_outline, color: colorScheme.error, size: 48),
             const SizedBox(height: 12),
-            Text('Error listing files:\n$_error', textAlign: TextAlign.center),
+            Text(
+              SystemAdminActionCopy.of(context).fileListError(_error),
+              textAlign: TextAlign.center,
+            ),
           ],
         ),
       );
@@ -693,7 +697,9 @@ class _HomeDirectoryExplorerDialogState
           dense: true,
           leading: Icon(
             entry.isDirectory ? Icons.folder : Icons.insert_drive_file,
-            color: entry.isDirectory ? Colors.amber : colorScheme.primary,
+            color: entry.isDirectory
+                ? colorScheme.tertiary
+                : colorScheme.primary,
           ),
           title: Text(
             entry.name,
@@ -713,21 +719,28 @@ class _HomeDirectoryExplorerDialogState
   }
 
   void _viewFileDetail(SftpEntry entry) {
-    showDialog(
+    AppDialog.present(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => AppDialog.alert(
         title: Text(entry.name),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Size: ${entry.sizeLabel}'),
+            Text(SystemAdminActionCopy.of(context).fileSize(entry.sizeLabel)),
             if (entry.modifiedLabel != null)
-              Text('Last Modified: ${entry.modifiedLabel}'),
+              Text(
+                SystemAdminActionCopy.of(
+                  context,
+                ).lastModified(entry.modifiedLabel!),
+              ),
             const SizedBox(height: 16),
             const Text(
               'Files can be full-edited, downloaded, or renamed from the SFTP tab.',
-              style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic),
+              style: TextStyle(
+                fontSize: AppTextSize.metadata,
+                fontStyle: FontStyle.italic,
+              ),
             ),
           ],
         ),
@@ -795,7 +808,8 @@ class _UserProcessesDialogState extends State<_UserProcessesDialog> {
     final processes = _loading ? _kPlaceholderUserProcesses : _processes;
     final totalMemoryMB = _loading ? 128.0 : _totalMemoryMB;
 
-    return AlertDialog(
+    return AppDialog.alert(
+      // ui-consistency: allow raw-ui-copy: Already localized title and runtime username.
       title: Text('${widget.strings.usageStats} (${widget.username})'),
       content: SizedBox(
         width: double.maxFinite,
@@ -864,9 +878,7 @@ class _UserProcessesDialogState extends State<_UserProcessesDialog> {
                                 AppTheme.radiusSmall,
                               ),
                               border: Border.all(
-                                color: colorScheme.outlineVariant.withValues(
-                                  alpha: 0.8,
-                                ),
+                                color: _adminListLine(colorScheme, 0.8),
                                 width: 1,
                               ),
                             ),
@@ -945,7 +957,7 @@ class _CreateUserDialogState extends State<_CreateUserDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return AppDialog.alert(
       title: Text(widget.strings.createUser),
       content: SingleChildScrollView(
         child: Column(
@@ -1010,9 +1022,9 @@ class _CreateUserDialogState extends State<_CreateUserDialog> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(SystemAdminActionCopy.of(context).failed(e))),
+      );
     }
   }
 }

@@ -37,6 +37,10 @@ final class AppAiSettingsAdapter extends ChangeNotifier
   @override
   bool get isEnglish => _settings.isEnglish;
 
+  /// 控制是否展示运行台账和诊断细节。
+  @override
+  bool get developerMode => _settings.developerMode;
+
   @override
   bool get ragEnabled => _settings.ragEnabled;
 

@@ -1,3 +1,5 @@
+import { uiCopy } from '../../components/ui-copy';
+import { deviceCopy } from './device-copy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, Filter, Globe2, Search, Server, ShieldOff, SlidersHorizontal, Wifi, X } from 'lucide-react';
@@ -60,11 +62,11 @@ export function DevicesPage() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.devices });
       if (!mountedRef.current) return;
       setSelectedDevice(null);
-      toast.push(`设备 ${deviceId} 已撤销注册。`, 'success');
+      toast.push(deviceCopy.revoked(deviceId), 'success');
     },
     onError: (error) => {
       if (!mountedRef.current || isAbortError(error)) return;
-      toast.push(error instanceof ApiRequestError ? error.message : '设备撤销失败。', 'error');
+      toast.push(error instanceof ApiRequestError ? error.message : deviceCopy.revokeFailed, 'error');
     },
   });
 
@@ -98,7 +100,7 @@ export function DevicesPage() {
   if (devicesQuery.isError && !devicesResponse) {
     return (
       <div className="page page--narrow">
-        <PageHeader eyebrow="Relay / Devices" title="设备管理" description="管理 Relay 中的已注册设备。" />
+        <PageHeader eyebrow={deviceCopy.eyebrow} title={deviceCopy.heading} description={deviceCopy.errorDescription} />
         <ErrorState
           description={devicesQuery.error instanceof ApiRequestError ? devicesQuery.error.message : undefined}
           onRetry={() => void devicesQuery.refetch()}
@@ -114,46 +116,46 @@ export function DevicesPage() {
   const refreshFailed = devicesQuery.isError;
   const refreshError = devicesQuery.error instanceof ApiRequestError
     ? devicesQuery.error.message
-    : '最近一次设备同步失败。';
+    : deviceCopy.refreshFailed;
 
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Relay / Devices"
-        title="设备管理"
-        description="查看设备注册信息、当前公网 IP / 端口和 Relay 连接状态。"
+        eyebrow={deviceCopy.eyebrow}
+        title={deviceCopy.heading}
+        description={deviceCopy.description}
         action={(
           <Button variant="outline" onClick={() => void devicesQuery.refetch()} loading={devicesQuery.isFetching}>
             <Wifi size={15} aria-hidden="true" />
-            刷新设备
+            {deviceCopy.refresh}
           </Button>
         )}
       />
 
       {!presenceAvailable ? (
-        <InlineNotice tone="warning">presence 服务异常，设备的在线状态暂不可用。</InlineNotice>
+        <InlineNotice tone="warning">{deviceCopy.presenceWarning}</InlineNotice>
       ) : null}
 
       {refreshFailed ? (
-        <InlineNotice tone="warning">{refreshError} 当前显示上次成功同步的数据。</InlineNotice>
+        <InlineNotice tone="warning">{deviceCopy.staleSnapshot(refreshError)}</InlineNotice>
       ) : null}
 
       <div className="list-toolbar">
         <label className="search-box">
           <Search size={17} aria-hidden="true" />
-          <span className="sr-only">搜索设备</span>
+          <span className="sr-only">{deviceCopy.search}</span>
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="搜索设备 ID 或平台"
+            placeholder={deviceCopy.searchPlaceholder}
           />
           {search ? (
-            <button type="button" className="search-box__clear" aria-label="清除搜索" onClick={() => setSearch('')}>
+            <button type="button" className="search-box__clear" aria-label={deviceCopy.clearSearch} onClick={() => setSearch('')}>
               <X size={15} />
             </button>
           ) : null}
         </label>
-        <div className="filter-group" aria-label="设备状态筛选">
+        <div className="filter-group" aria-label={deviceCopy.filterLabel}>
           <Filter size={15} aria-hidden="true" />
           {(['all', 'online', 'offline'] as DeviceFilter[]).map((value) => (
             <button
@@ -163,39 +165,39 @@ export function DevicesPage() {
               onClick={() => setFilter(value)}
               aria-pressed={effectiveFilter === value}
               disabled={!presenceAvailable && value !== 'all'}
-              title={!presenceAvailable && value !== 'all' ? '在线状态暂不可用' : undefined}
+              title={!presenceAvailable && value !== 'all' ? deviceCopy.presenceUnavailable : undefined}
             >
-              {value === 'all' ? '全部' : value === 'online' ? '在线' : '离线'}
+              {value === 'all' ? deviceCopy.all : value === 'online' ? uiCopy.online : uiCopy.offline}
             </button>
           ))}
         </div>
-        <span className="list-toolbar__count">显示 {devices.length} / {devicesResponse.total} 台</span>
+        <span className="list-toolbar__count">{deviceCopy.deviceCount(devices.length, devicesResponse.total)}</span>
       </div>
 
       <section className="table-panel">
         <div className="table-panel__head">
           <div>
-            <p className="eyebrow">Enrolled devices</p>
-            <h2>已注册设备</h2>
+            <p className="eyebrow">{deviceCopy.deviceListEyebrow}</p>
+            <h2>{deviceCopy.deviceListHeading}</h2>
           </div>
-          <Badge tone="neutral"><SlidersHorizontal size={13} /> Device protocol v2</Badge>
+          <Badge tone="neutral"><SlidersHorizontal size={13} /> {deviceCopy.protocolLabel}</Badge>
         </div>
         {devicesResponse.items.length === 0 ? (
-          <EmptyState title="还没有注册设备" description="使用当前 Enrollment Token 注册第一台设备。" icon={<ServerIcon />} />
+          <EmptyState title={deviceCopy.noDevices} description={deviceCopy.enrollFirstDevice} icon={<ServerIcon />} />
         ) : devices.length === 0 ? (
-          <EmptyState title="没有匹配设备" description="换一个设备 ID、平台或状态筛选条件。" icon={<Search size={21} />} />
+          <EmptyState title={deviceCopy.noResults} description={deviceCopy.changeFilters} icon={<Search size={21} />} />
         ) : (
           <div className="table-scroll">
             <table className="device-table">
               <thead>
                 <tr>
-                  <th scope="col">设备</th>
-                  <th scope="col">平台</th>
-                  <th scope="col">协议</th>
-                  <th scope="col">注册时间</th>
-                  <th scope="col">当前状态</th>
-                  <th scope="col">公网 IP / 端口</th>
-                  <th scope="col"><span className="sr-only">操作</span></th>
+                  <th scope="col">{deviceCopy.device}</th>
+                  <th scope="col">{deviceCopy.platform}</th>
+                  <th scope="col">{deviceCopy.protocol}</th>
+                  <th scope="col">{deviceCopy.enrolledAt}</th>
+                  <th scope="col">{deviceCopy.status}</th>
+                  <th scope="col">{deviceCopy.publicEndpoint}</th>
+                  <th scope="col"><span className="sr-only">{deviceCopy.action}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -205,7 +207,7 @@ export function DevicesPage() {
                   const knownOnline = presenceAvailable && device.online;
                   return (
                     <tr key={device.device_id}>
-                      <td data-label="设备">
+                      <td data-label={deviceCopy.device}>
                         <div className="device-cell">
                           <span className={`device-cell__icon${knownOnline ? ' device-cell__icon--online' : ''}`}><ServerIcon /></span>
                           <div>
@@ -214,25 +216,25 @@ export function DevicesPage() {
                           </div>
                         </div>
                       </td>
-                      <td data-label="平台"><Badge tone="neutral">{device.platform || 'unknown'}</Badge></td>
-                      <td data-label="协议"><span className="protocol-label"><Check size={14} /> v{device.protocol_version}</span></td>
-                      <td data-label="注册时间"><span className="muted-value">{formatDate(device.enrolled_at)}</span></td>
-                      <td data-label="当前状态"><ConnectionBadge online={knownOnline} available={presenceAvailable} /></td>
-                      <td data-label="公网 IP / 端口">
+                      <td data-label={deviceCopy.platform}><Badge tone="neutral">{device.platform || deviceCopy.unknownPlatform}</Badge></td>
+                      <td data-label={deviceCopy.protocol}><span className="protocol-label"><Check size={14} /> {deviceCopy.protocolVersion(device.protocol_version)}</span></td>
+                      <td data-label={deviceCopy.enrolledAt}><span className="muted-value">{formatDate(device.enrolled_at)}</span></td>
+                      <td data-label={deviceCopy.status}><ConnectionBadge online={knownOnline} available={presenceAvailable} /></td>
+                      <td data-label={deviceCopy.publicEndpoint}>
                         <DeviceEndpoint
                           address={device.remote_addr}
                           online={knownOnline}
                           available={presenceAvailable}
                         />
                       </td>
-                      <td data-label="操作" className="device-table__action">
+                      <td data-label={deviceCopy.action} className="device-table__action">
                         <Button
                           variant="danger"
-                          aria-label={`撤销设备 ${device.device_id}`}
+                          aria-label={deviceCopy.revokeDevice(device.device_id)}
                           onClick={() => setSelectedDevice(device)}
                         >
                           <ShieldOff size={14} />
-                          撤销
+                          {deviceCopy.revoke}
                         </Button>
                       </td>
                     </tr>
@@ -246,9 +248,9 @@ export function DevicesPage() {
 
       {selectedDevice ? (
         <ConfirmDialog
-          title="撤销设备注册？"
-          description={`设备 ${selectedDevice.device_id} 将从 Relay 注册表中移除；如果它在线，现有连接也会立即断开。`}
-          confirmLabel="撤销设备"
+          title={deviceCopy.revokeTitle}
+          description={deviceCopy.revokeDescription(selectedDevice.device_id)}
+          confirmLabel={deviceCopy.confirmRevoke}
           loading={revokeMutation.isPending}
           onCancel={() => setSelectedDevice(null)}
           onConfirm={() => revokeMutation.mutate(selectedDevice.device_id)}
@@ -268,16 +270,16 @@ function DeviceEndpoint({
   available: boolean;
 }) {
   if (!available) {
-    return <span className="device-endpoint device-endpoint--muted">不可用</span>;
+    return <span className="device-endpoint device-endpoint--muted">{deviceCopy.endpointUnavailable}</span>;
   }
   if (!online) {
-    return <span className="device-endpoint device-endpoint--muted">未连接</span>;
+    return <span className="device-endpoint device-endpoint--muted">{deviceCopy.notConnected}</span>;
   }
   if (!address) {
-    return <span className="device-endpoint device-endpoint--muted">未上报</span>;
+    return <span className="device-endpoint device-endpoint--muted">{deviceCopy.endpointMissing}</span>;
   }
   return (
-    <span className="device-endpoint" title={`当前公网地址 ${address}`}>
+    <span className="device-endpoint" title={deviceCopy.currentEndpoint(address)}>
       <Globe2 size={14} aria-hidden="true" />
       <span className="device-endpoint__value">{address}</span>
     </span>
@@ -287,7 +289,7 @@ function DeviceEndpoint({
 function DevicesSkeleton() {
   return (
     <div className="page">
-      <PageHeader eyebrow="Relay / Devices" title="设备管理" description="正在读取设备注册信息。" />
+      <PageHeader eyebrow={deviceCopy.eyebrow} title={deviceCopy.heading} description={deviceCopy.loading} />
       <section className="table-panel skeleton-table">
         <Skeleton className="skeleton-heading" />
         {Array.from({ length: 4 }, (_, index) => <Skeleton className="skeleton-row" key={index} />)}

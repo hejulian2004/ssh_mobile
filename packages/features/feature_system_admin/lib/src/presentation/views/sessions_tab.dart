@@ -82,7 +82,7 @@ class _SessionsTabState extends State<_SessionsTab>
               separatorBuilder: (_, _) => Divider(
                 height: 1,
                 thickness: 1,
-                color: widget.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                color: _adminListLine(widget.colorScheme, 0.5),
               ),
               itemBuilder: (context, index) {
                 final s = sessions[index];
@@ -166,9 +166,9 @@ class _SessionsTabState extends State<_SessionsTab>
         await widget.viewModel.killActiveSession(session.tty);
       } catch (e) {
         if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(SystemAdminActionCopy.of(context).failed(e))),
+        );
       }
     }
   }

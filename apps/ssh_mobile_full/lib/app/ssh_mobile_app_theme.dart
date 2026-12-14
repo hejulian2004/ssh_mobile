@@ -147,9 +147,17 @@ final class _SshMobileAppThemes {
   };
 
   /// 当前视觉设置下的 Shad 主题。
-  static ShadThemeData shadThemeFor(AppVisualSettingsSnapshot settings) {
-    final dark = settings.themeMode == ThemeMode.dark;
-    final glass = settings.visualStyle == AppVisualStyle.liquidGlass;
+  static ShadThemeData shadThemeFor(
+    BuildContext context,
+    AppVisualSettingsSnapshot settings,
+  ) {
+    final dark =
+        settings.themeMode == ThemeMode.dark ||
+        (settings.themeMode == ThemeMode.system &&
+            MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+    final glass =
+        settings.visualStyle == AppVisualStyle.liquidGlass &&
+        !MediaQuery.highContrastOf(context);
     final map = glass
         ? (dark ? shadGlassDarkThemes : shadGlassLightThemes)
         : (dark ? shadDarkThemes : shadLightThemes);
@@ -208,17 +216,23 @@ final class _SshMobileAppThemes {
       foreground: colors.onSurface,
       card: glassSpec?.cardTint ?? colors.surface,
       cardForeground: colors.onSurface,
-      popover: glassSpec?.sheetTint ?? colors.surface,
+      popover: glassSpec == null
+          ? colors.surface
+          : materialTheme.popupMenuTheme.color ?? colors.surface,
       popoverForeground: colors.onSurface,
       primary: colors.primary,
       primaryForeground: colors.onPrimary,
-      secondary: glassSpec?.cardTint ?? colors.surfaceContainer,
+      secondary: glassSpec == null
+          ? colors.surfaceContainer
+          : colors.surfaceContainerHigh,
       secondaryForeground: colors.onSurface,
-      muted: glassSpec?.pageVeil ?? colors.surfaceContainer,
+      muted: glassSpec == null
+          ? colors.surfaceContainer
+          : colors.surfaceContainerLow,
       mutedForeground: colors.onSurfaceVariant,
       accent: Color.alphaBlend(
         colors.primary.withValues(alpha: 0.14),
-        glassSpec?.cardTint ?? colors.surfaceContainer,
+        colors.surfaceContainer,
       ),
       accentForeground: colors.onSurface,
       border: glassSpec?.hairline ?? colors.outline,

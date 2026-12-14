@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'screen_share_annotation_codec.dart';
+import 'screen_share_annotation_palette.dart';
 import 'screen_share_annotation_session.dart';
 
 /// Receiver controls for one annotation session. The bar sits outside the video.
@@ -32,7 +33,7 @@ final class ScreenShareAnnotationToolbar extends StatelessWidget {
       builder: (context, _) {
         final ready = session.canPaint;
         return Material(
-          color: Colors.black54,
+          color: ScreenShareAnnotationPalette.toolbarSurface,
           borderRadius: BorderRadius.circular(12),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
@@ -58,15 +59,17 @@ final class ScreenShareAnnotationToolbar extends StatelessWidget {
       children: [
         IconButton(
           tooltip: chinese ? '标注' : 'Annotate',
-          color: painting ? Colors.amber : Colors.white,
+          color: painting
+              ? ScreenShareAnnotationPalette.selectedTool
+              : ScreenShareAnnotationPalette.toolbarForeground,
           onPressed: ready ? () => onPainting(!painting) : null,
           icon: const Icon(Icons.edit_outlined),
         ),
         IconButton(
           tooltip: chinese ? '画笔' : 'Pen',
           color: tool == ScreenShareAnnotationTool.pen
-              ? Colors.amber
-              : Colors.white,
+              ? ScreenShareAnnotationPalette.selectedTool
+              : ScreenShareAnnotationPalette.toolbarForeground,
           onPressed: canUseTool
               ? () => onTool(ScreenShareAnnotationTool.pen)
               : null,
@@ -75,8 +78,8 @@ final class ScreenShareAnnotationToolbar extends StatelessWidget {
         IconButton(
           tooltip: chinese ? '激光笔' : 'Laser',
           color: tool == ScreenShareAnnotationTool.laser
-              ? Colors.amber
-              : Colors.white,
+              ? ScreenShareAnnotationPalette.selectedTool
+              : ScreenShareAnnotationPalette.toolbarForeground,
           onPressed: canUseTool
               ? () => onTool(ScreenShareAnnotationTool.laser)
               : null,
@@ -84,13 +87,13 @@ final class ScreenShareAnnotationToolbar extends StatelessWidget {
         ),
         IconButton(
           tooltip: chinese ? '撤销' : 'Undo',
-          color: Colors.white,
+          color: ScreenShareAnnotationPalette.toolbarForeground,
           onPressed: canUseTool ? session.undo : null,
           icon: const Icon(Icons.undo),
         ),
         IconButton(
           tooltip: chinese ? '清空' : 'Clear',
-          color: Colors.white,
+          color: ScreenShareAnnotationPalette.toolbarForeground,
           onPressed: canUseTool ? session.clear : null,
           icon: const Icon(Icons.delete_outline),
         ),
@@ -108,7 +111,7 @@ final class ScreenShareAnnotationToolbar extends StatelessWidget {
             onPressed: ready ? () => onColor(entry) : null,
             icon: Icon(
               entry == color ? Icons.circle : Icons.circle_outlined,
-              color: _swatch(entry),
+              color: ScreenShareAnnotationPalette.swatch(entry),
             ),
           ),
       ],
@@ -126,7 +129,10 @@ final class ScreenShareAnnotationToolbar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
       child: Text(
         message,
-        style: const TextStyle(color: Colors.white, fontSize: 12),
+        style: const TextStyle(
+          color: ScreenShareAnnotationPalette.toolbarForeground,
+          fontSize: 12,
+        ),
       ),
     );
   }
@@ -139,10 +145,3 @@ String _colorLabel(ScreenShareAnnotationColor color, bool chinese) =>
       ScreenShareAnnotationColor.green => chinese ? '绿色' : 'Green',
       ScreenShareAnnotationColor.blue => chinese ? '蓝色' : 'Blue',
     };
-
-Color _swatch(ScreenShareAnnotationColor color) => switch (color) {
-  ScreenShareAnnotationColor.red => const Color(0xFFE53935),
-  ScreenShareAnnotationColor.amber => const Color(0xFFFFB300),
-  ScreenShareAnnotationColor.green => const Color(0xFF43A047),
-  ScreenShareAnnotationColor.blue => const Color(0xFF1E88E5),
-};

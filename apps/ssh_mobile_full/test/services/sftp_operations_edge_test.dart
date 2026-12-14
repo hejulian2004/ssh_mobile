@@ -43,12 +43,20 @@ void main() {
       expect(fixture.service.isConnectionBusy('missing-connection'), isFalse);
       expect(
         () => SftpService.forTesting(
-          fixture.storage.connectionRepository,
-          fixture.storage.credentialRepository,
-          fixture.storage.hostKeyRepository,
-          connection: fixture.connection,
-          sftpClient: fixture.remote,
-          telemetryFailureTimeout: const Duration(milliseconds: -1),
+          repositories: (
+            connectionRepository: fixture.storage.connectionRepository,
+            credentialRepository: fixture.storage.credentialRepository,
+            hostKeyRepository: fixture.storage.hostKeyRepository,
+          ),
+          sessionData: (
+            connection: fixture.connection,
+            sftpClient: fixture.remote,
+            currentPath: '.',
+          ),
+          telemetry: (
+            telemetryClient: null,
+            telemetryFailureTimeout: const Duration(milliseconds: -1),
+          ),
         ),
         throwsArgumentError,
       );

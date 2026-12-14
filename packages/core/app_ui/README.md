@@ -1,8 +1,14 @@
-最新更新时间：2026-12-11
+最新更新时间：2026-12-13
 
 # app_ui
 
 `app_ui` 是 SSH Mobile 的共享 UI 基础包，负责跨 Feature 复用的 Design System 令牌（Typography、Spacing、Status Colors、Radius）、响应式布局计算和无业务依赖的通用 Developer Tool 工作区 Widget（Surface、Toolbar、Dialog、BottomSheet、EmptyState、Loading）。
+
+## 界面接入
+
+使用 `AppTextSize` 选择字号，通过 `AppDialog.alert` 构建提示内容，由 `AppDialog.present<T>` 展示并返回用户选择。表面角色决定材质，`AppSurfaceGeometry` 表达圆角、底部贴边和面板内边距。
+
+`runConnectionProgress` 为新建窗口持有独立进度路由。调用方提供可取消的 `open` 与 `cancel`，取消按钮和系统返回共用同一回调。仅移除自己的进度框，保留当前页面。
 
 ## 边界
 
@@ -11,7 +17,9 @@
 - Feature 专属 Widget、业务模型、页面文案和状态逻辑继续留在所属 Feature。
 - `AppPageSurface`、`AppContentSurface`、`AppToolbar`、`AppDialog`、`AppConfirmDialog`、`AppErrorDialog`、`AppBottomSheet`、`AppEmptyState`、`AppLoadingIndicator`、`AppInlineProgress`、`AppSkeletonizer`、`AppCard` 家族（`AppCard` / `AppCardRow` / `AppStatusDot` / `AppEndpointText` / `AppMetaStrip` / `AppCardActions`）、`AppTypography`、`AppSpacing`、`AppStatusColors`、`AppTheme` 和响应式工具在此包统一维护。
 - `AppTheme` 的主题组合入口与控件级构建器分文件维护；两者仍属于同一个私有 library，公共主题 API 不变。
-- `AppSurfaceStyle` 是表面绘制的可选接缝（`pageSurface` / `cardSurface` / `barSurface` / `overlaySurface`），经 `AppSurfaceStyleExtension` 注入 `ThemeData.extensions`。默认无人注入时四个钩子都返回 `null`，组件按本包默认方式绘制；接缝被非空返回值接管时，布局、尺寸、触控热区与语义结构保持不变。本包不知道任何具体皮肤实现，也不依赖它们。
+- `AppSurfaceStyleExtension` 注入可选皮肤。`AppSurfaceStyle.surface` 按 `AppSurfaceRole` 请求底板，原有页面、卡片、栏和浮层方法保留兼容委托。返回 `null` 时由共享组件绘制默认底板。业务模块不依赖具体皮肤。
+- 标签页和独立路由可共用 `AppWorkspaceScaffold`。外层已经绘制同一路由的底板时，内层工作区保持透明。
+- 列表式设置和表单使用 `AppScrollScaffold`。将 `bodyBuilder` 提供的顶部间距加到列表内容的 padding，让首行可见且滚动时能经过顶栏下方。固定编辑区和终端保留自身的视口约束。
 
 ## New UI Page Checklist（新建 UI 页面规范检查清单）
 

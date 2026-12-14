@@ -298,6 +298,9 @@ job_architecture() {
   step 'Test CI workflow contract' dart run test/tool/ci_workflow_test.dart
   step 'Test CI production configuration' dart run test/tool/ci_production_config_test.dart
   step 'Check Dart file sizes and test roots' dart run tool/check_file_sizes.dart
+  step 'Test Flutter UI consistency checker' dart run test/tool/ui_consistency_check_test.dart
+  step 'Strict Flutter color and copy check' dart run tool/check_ui_consistency.dart --strict-values
+  step 'Check Flutter UI consistency baseline' dart run tool/check_ui_consistency.dart --check-baseline
   step 'Check telemetry contract generated' dart run tool/check_telemetry_contract_generated.dart
   step 'Test telemetry contract codegen' dart run test/tool/telemetry_contract_codegen_test.dart
   step 'Check architecture guard' dart run tool/architecture_check.dart

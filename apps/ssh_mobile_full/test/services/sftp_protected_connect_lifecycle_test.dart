@@ -21,10 +21,12 @@ void main() {
         MemorySftpClient()..setListing('.', const []),
       );
       final service = SftpService(
-        connectionRepository: storage.connectionRepository,
-        credentialRepository: credentials,
-        hostKeyRepository: storage.hostKeyRepository,
         clientFactory: factory,
+        repositories: (
+          connectionRepository: storage.connectionRepository,
+          credentialRepository: credentials,
+          hostKeyRepository: storage.hostKeyRepository,
+        ),
       );
       addTearDown(() {
         service.dispose();
@@ -54,10 +56,12 @@ void main() {
       final credentials = _BlockedProtectedCredentials();
       final factory = FakeSshClientFactory(MemorySftpClient());
       final service = SftpService(
-        connectionRepository: storage.connectionRepository,
-        credentialRepository: credentials,
-        hostKeyRepository: storage.hostKeyRepository,
         clientFactory: factory,
+        repositories: (
+          connectionRepository: storage.connectionRepository,
+          credentialRepository: credentials,
+          hostKeyRepository: storage.hostKeyRepository,
+        ),
       );
       service.dispose();
       addTearDown(storage.dispose);
@@ -84,10 +88,12 @@ void main() {
           MemorySftpClient()..setListing('.', const []),
         );
         final service = SftpService(
-          connectionRepository: storage.connectionRepository,
-          credentialRepository: credentials,
-          hostKeyRepository: storage.hostKeyRepository,
           clientFactory: factory,
+          repositories: (
+            connectionRepository: storage.connectionRepository,
+            credentialRepository: credentials,
+            hostKeyRepository: storage.hostKeyRepository,
+          ),
         );
         addTearDown(() async {
           await service.disconnectAll(notify: false);
@@ -132,10 +138,12 @@ void main() {
         MemorySftpClient()..setListing('.', const []),
       );
       final service = SftpService(
-        connectionRepository: storage.connectionRepository,
-        credentialRepository: credentials,
-        hostKeyRepository: storage.hostKeyRepository,
         clientFactory: factory,
+        repositories: (
+          connectionRepository: storage.connectionRepository,
+          credentialRepository: credentials,
+          hostKeyRepository: storage.hostKeyRepository,
+        ),
       );
       addTearDown(() {
         service.dispose();

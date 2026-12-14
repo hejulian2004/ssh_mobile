@@ -20,7 +20,7 @@ class _DeveloperLogPageState extends State<DeveloperLogPage> {
     final viewModel = context.watch<DeveloperLogViewModel>();
     final strings = DeveloperLogStrings(viewModel.language);
 
-    return Scaffold(
+    return AppWorkspaceScaffold(
       body: AppPageSurface(
         child: SafeArea(
           bottom: false,
@@ -483,16 +483,16 @@ class _LogEntryTileState extends State<_LogEntryTile> {
       case DeveloperLogLevel.platform:
         return colorScheme.error;
       case DeveloperLogLevel.warning:
-        return Colors.orange;
+        return AppStatusColors.of(context).warning;
       case DeveloperLogLevel.service:
         return colorScheme.secondary;
       case DeveloperLogLevel.debug:
-        return Colors.blueGrey;
+        return colorScheme.onSurfaceVariant;
       case DeveloperLogLevel.app:
         return colorScheme.primary;
       case DeveloperLogLevel.info:
       case DeveloperLogLevel.all:
-        return Colors.blue;
+        return AppStatusColors.of(context).info;
     }
   }
 }

@@ -2,14 +2,15 @@ part of '../home_screen.dart';
 
 final _kPlaceholderConnections = List.generate(
   3,
-  (i) => ConnectionConfig(
-    id: 'placeholder-server-$i',
-    name: 'Production Server ${i + 1}',
-    host: '192.168.1.${100 + i}',
-    port: 22,
-    username: 'admin',
-    group: 'Default',
-  ),
+  (i) =>
+      ConnectionConfig(
+          id: 'placeholder-server-$i',
+          name: 'Production Server ${i + 1}',
+          host: '192.168.1.${100 + i}',
+          username: 'admin',
+        )
+        ..port = 22
+        ..group = 'Default',
 );
 
 final class _ServerCardPresentation {
@@ -45,6 +46,19 @@ class ServerListPane extends StatefulWidget {
 
 class _ServerListPaneState extends State<ServerListPane> {
   bool _serverSelectionMode = false;
+  bool _searching = false;
+  bool _connectedOnly = false;
+  String _query = '';
+
+  /// 切换搜索栏并同步焦点，退出时恢复未筛选的服务器列表。
+  void _toggleSearch() {
+    setState(() {
+      _searching = !_searching;
+      _query = '';
+      _connectedOnly = false;
+    });
+  }
+
   final Set<String> _selectedServerIds = {};
   final Set<String> _expandedConnectionWindowIds = {};
 
@@ -98,7 +112,12 @@ class _ServerListPaneState extends State<ServerListPane> {
                 horizontalPadding,
                 8,
               ),
-              child: _buildOverviewHeader(context, connections, strings),
+              child: _buildOverviewHeader(
+                context,
+                connections,
+                strings,
+                canGrid: false,
+              ),
             ),
             Expanded(child: _ServerEmptyState(strings: strings)),
           ],
@@ -107,12 +126,38 @@ class _ServerListPaneState extends State<ServerListPane> {
     );
   }
 
+  /// Match the current query against display fields after filtering offline hosts.
+  bool _matchesServer(ConnectionConfig c, Set<String>? online) =>
+      (online == null || online.contains(c.id)) &&
+      (_query.isEmpty ||
+          [
+            c.name,
+            c.host,
+            c.username,
+            c.group ?? '',
+            c.port.toString(),
+          ].any((value) => value.toLowerCase().contains(_query)));
+
   Widget _buildConnectionList(
     BuildContext context,
     List<ConnectionConfig> connections,
     AppStrings strings, {
     bool isSkeleton = false,
   }) {
+    final all = connections;
+    final online = context.select<SshService, Set<String>?>(
+      (ssh) => _connectedOnly && !isSkeleton
+          ? {
+              for (final c in all)
+                if (ssh.serverOverviewSnapshot.forConnection(c.id).hasConnected)
+                  c.id,
+            }
+          : null,
+    );
+    final filtering = !isSkeleton && (_query.isNotEmpty || _connectedOnly);
+    if (filtering) {
+      connections = all.where((c) => _matchesServer(c, online)).toList();
+    }
     final layoutMode = context.select<AppSettings, String>(
       (settings) => settings.serverListLayoutMode,
     );
@@ -152,10 +197,77 @@ class _ServerListPaneState extends State<ServerListPane> {
                   horizontalPadding,
                   12,
                 ),
-                child: _buildOverviewHeader(context, connections, strings),
+                child: _buildOverviewHeader(
+                  context,
+                  all,
+                  strings,
+                  canGrid: supportsServerGridForWidth(constraints.maxWidth),
+                ),
               ),
+              if (_searching && !isSkeleton)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    0,
+                    horizontalPadding,
+                    8,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('server-query'),
+                          autofocus: true,
+                          enabled: !_serverSelectionMode,
+                          decoration: InputDecoration(
+                            hintText: strings.serverSearchHint,
+                            hintMaxLines: 1,
+                            prefixIcon: const Icon(Icons.search),
+                          ),
+                          onChanged: (text) => setState(
+                            () => _query = text.trim().toLowerCase(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      FilterChip(
+                        key: const ValueKey('server-connected'),
+                        selected: _connectedOnly,
+                        backgroundColor: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerLow,
+                        selectedColor: Theme.of(
+                          context,
+                        ).colorScheme.primaryContainer,
+                        checkmarkColor: Theme.of(
+                          context,
+                        ).colorScheme.onPrimaryContainer,
+                        label: Text(
+                          strings.connected,
+                          style: TextStyle(
+                            color: _connectedOnly
+                                ? Theme.of(
+                                    context,
+                                  ).colorScheme.onPrimaryContainer
+                                : Theme.of(context).colorScheme.onSurface,
+                          ),
+                        ),
+                        onSelected: _serverSelectionMode
+                            ? null
+                            : (value) => setState(() => _connectedOnly = value),
+                      ),
+                    ],
+                  ),
+                ),
               Expanded(
-                child: isGrid
+                child: connections.isEmpty
+                    ? Center(
+                        child: Text(
+                          strings.serversNotFound,
+                          key: const ValueKey('server-no-match'),
+                        ),
+                      )
+                    : isGrid
                     ? GridView.builder(
                         padding: EdgeInsets.fromLTRB(
                           horizontalPadding,
@@ -186,7 +298,7 @@ class _ServerListPaneState extends State<ServerListPane> {
                           ),
                         ),
                       )
-                    : isSkeleton
+                    : isSkeleton || filtering
                     ? ListView.builder(
                         padding: EdgeInsets.fromLTRB(
                           horizontalPadding,
@@ -279,29 +391,39 @@ class _ServerListPaneState extends State<ServerListPane> {
             ? SshConnectionOverview.empty
             : ssh.serverOverviewSnapshot.forConnection(conn.id),
         builder: (context, sessionSummary, _) => _ServerConnectionCard(
-          conn: conn,
-          sessionSummary: sessionSummary,
-          strings: strings,
-          connIndex: connIndex,
-          isSelected: isSelected,
-          serverSelectionMode: _serverSelectionMode,
-          windowsExpanded: windowsExpanded,
-          isGrid: isGrid,
-          onTap: !_serverSelectionMode
-              ? () => _openNewTerminal(context, conn)
-              : () => _toggleServerSelection(conn.id),
-          onLongPress: () {
-            if (!_serverSelectionMode) {
-              _updateState(() {
-                _serverSelectionMode = true;
-                _selectedServerIds.add(conn.id);
-              });
-            }
-          },
-          onSelectedChanged: (_) => _toggleServerSelection(conn.id),
-          onOpenNewTerminal: () => _openNewTerminal(context, conn),
-          onToggleConnectionWindows: () => _toggleConnectionWindows(conn.id),
-          onAction: (action) => _handleAction(context, conn, action),
+          server: (
+            conn: conn,
+            sessionSummary: sessionSummary,
+            strings: strings,
+          ),
+          layout: (
+            connIndex: connIndex,
+            reorderable: !_searching && !isSkeleton && !isGrid,
+            windowsExpanded: windowsExpanded,
+            isGrid: isGrid,
+          ),
+          selection: (
+            isSelected: isSelected,
+            serverSelectionMode: _serverSelectionMode,
+            onSelectedChanged: (_) => _toggleServerSelection(conn.id),
+          ),
+          actions: (
+            onTap: !_serverSelectionMode
+                ? () => _openNewTerminal(context, conn)
+                : () => _toggleServerSelection(conn.id),
+            onLongPress: () {
+              if (!_serverSelectionMode) {
+                if (_searching) _toggleSearch();
+                _updateState(() {
+                  _serverSelectionMode = true;
+                  _selectedServerIds.add(conn.id);
+                });
+              }
+            },
+            onOpenNewTerminal: () => _openNewTerminal(context, conn),
+            onToggleConnectionWindows: () => _toggleConnectionWindows(conn.id),
+            onAction: (action) => _handleAction(context, conn, action),
+          ),
         ),
       ),
     );
@@ -324,27 +446,31 @@ class _ServerListPaneState extends State<ServerListPane> {
     final connectionVm = context.read<ConnectionViewModel>();
     final strings = AppStrings(context.read<AppSettings>().language);
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      useSafeArea: false,
-      builder: (ctx) => ConnectionProgressDialog(
-        title: strings.connectingTo(conn.name),
-        message: strings.establishingConnection,
+    final attempt = app_core.OperationCancellation();
+    final sessionId = await runConnectionProgress(
+      context,
+      title: strings.connectingTo(conn.name),
+      message: strings.establishingConnection,
+      attempt: (
+        cancel: attempt.cancel,
+        open: () => attempt.run<String?>(() async {
+          await waitForConnectionProgressFrame();
+          if (!context.mounted || attempt.isCancelled) return null;
+          return connectionVm.openTerminalSession(
+            conn.id,
+            windowName,
+            onUnknownHostKey: (request) async {
+              if (!context.mounted || attempt.isCancelled) return false;
+              return context.read<ConnectionUiAdapter>().confirmHostKey(
+                context,
+                request,
+              );
+            },
+          );
+        }),
       ),
     );
-
-    await waitForConnectionProgressFrame();
-    if (!context.mounted) return;
-
-    final sessionId = await connectionVm.openTerminalSession(
-      conn.id,
-      windowName,
-      onUnknownHostKey: (request) =>
-          context.read<ConnectionUiAdapter>().confirmHostKey(context, request),
-    );
-    if (!context.mounted) return;
-    Navigator.of(context).pop();
+    if (!context.mounted || attempt.isCancelled) return;
 
     if (sessionId != null) {
       Navigator.pushNamed(
@@ -386,6 +512,19 @@ class _ServerListPaneState extends State<ServerListPane> {
           arguments: AppConnectionEditRouteArguments(
             connectionId: conn.id,
             viewModel: context.read<ConnectionViewModel>(),
+          ),
+        );
+        break;
+      case 'finder':
+        final strings = AppStrings(context.read<AppSettings>().language);
+        final credentials = context.read<CredentialRepository>();
+        Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => MacosFinderPage(
+              config: conn,
+              strings: strings,
+              credentialRepository: credentials,
+            ),
           ),
         );
         break;
@@ -464,8 +603,9 @@ class _ServerListPaneState extends State<ServerListPane> {
   Widget _buildOverviewHeader(
     BuildContext context,
     List<ConnectionConfig> connections,
-    AppStrings strings,
-  ) {
+    AppStrings strings, {
+    required bool canGrid,
+  }) {
     final activeCount = connections.length;
     final colorScheme = Theme.of(context).colorScheme;
     final subtitle = strings.language == AppLanguage.en
@@ -477,7 +617,14 @@ class _ServerListPaneState extends State<ServerListPane> {
     final layoutMode = context.select<AppSettings, String>(
       (settings) => settings.serverListLayoutMode,
     );
+    final search = IconButton(
+      key: const ValueKey('server-search'),
+      tooltip: _searching ? strings.close : strings.serverSearchHint,
+      icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded),
+      onPressed: _toggleSearch,
+    );
     final layoutMenu = PopupMenuButton<String>(
+      key: const ValueKey('server-layout'),
       tooltip: strings.serverListLayout,
       icon: Icon(
         layoutMode == 'grid' ? Icons.grid_view_rounded : Icons.list_rounded,
@@ -505,7 +652,8 @@ class _ServerListPaneState extends State<ServerListPane> {
       trailing = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          layoutMenu,
+          if (activeCount > 0) search,
+          if (canGrid && activeCount > 0) layoutMenu,
           FilledButton.icon(
             onPressed: () => Navigator.pushNamed(
               context,
@@ -521,7 +669,8 @@ class _ServerListPaneState extends State<ServerListPane> {
       trailing = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          layoutMenu,
+          if (activeCount > 0) search,
+          if (canGrid && activeCount > 0) layoutMenu,
           IconButton.filledTonal(
             onPressed: () => const OpenSettingsNotification().dispatch(context),
             tooltip: strings.settings,
@@ -536,7 +685,7 @@ class _ServerListPaneState extends State<ServerListPane> {
         ],
       );
     } else {
-      trailing = layoutMenu;
+      trailing = null;
     }
 
     return AppPageHeader(

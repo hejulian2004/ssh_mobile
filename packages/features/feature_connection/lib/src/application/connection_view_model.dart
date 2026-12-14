@@ -1,6 +1,7 @@
 import 'dart:convert';
 // ignore_for_file: prefer_initializing_formals
 
+import 'package:app_core/app_core.dart' show OperationCancellation;
 import 'package:flutter/foundation.dart';
 import 'package:connection_core/connection_core.dart';
 
@@ -42,6 +43,15 @@ class ConnectionViewModel extends ChangeNotifier {
   bool _isLoading = false;
   bool _isSaving = false;
   bool _isVerifying = false;
+  OperationCancellation? _verification;
+
+  /// 仅允许中断验证阶段。开始写入后，持久化协调器负责提交或回滚。
+  void cancelVerification() {
+    if (!_isVerifying || _disposed) return;
+    _beginOperation();
+    notifyListeners();
+  }
+
   String? _errorMessage;
   bool _disposed = false;
   int _operationGeneration = 0;
@@ -237,6 +247,8 @@ class ConnectionViewModel extends ChangeNotifier {
   int? _beginOperation() {
     if (_disposed) return null;
     _operationGeneration++;
+    _verification?.cancel();
+    _verification = null;
     // 新操作接管 Route 状态，旧操作的 finally 不能再清理这些标志。
     _isLoading = false;
     _isSaving = false;
@@ -256,6 +268,7 @@ class ConnectionViewModel extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _operationGeneration++;
+    _verification?.cancel();
     super.dispose();
   }
 
@@ -265,30 +278,32 @@ class ConnectionViewModel extends ChangeNotifier {
     required String? privateKey,
   }) {
     return ConnectionConfig(
-      id: config.id,
-      name: config.name,
-      host: config.host,
-      port: config.port,
-      username: config.username,
-      password: password,
-      privateKey: privateKey,
-      authMethod: config.authMethod,
-      terminalWidth: config.terminalWidth,
-      terminalHeight: config.terminalHeight,
-      keepAlive: config.keepAlive,
-      keepAliveInterval: config.keepAliveInterval,
-      launchMode: config.launchMode,
-      serverPlatform: config.serverPlatform,
-      tmuxAutoDeleteSeconds: config.tmuxAutoDeleteSeconds,
-      hostKeyFingerprint: config.hostKeyFingerprint,
-      hostKeyAlgorithm: config.hostKeyAlgorithm,
-      hostKeyTrustedAt: config.hostKeyTrustedAt,
-      createdAt: config.createdAt,
-      updatedAt: config.updatedAt,
-      jumpHost: config.jumpHost,
-      jumpPort: config.jumpPort,
-      jumpUsername: config.jumpUsername,
-      group: config.group,
-    );
+        id: config.id,
+        name: config.name,
+        host: config.host,
+        username: config.username,
+      )
+      ..port = config.port
+      ..password = password
+      ..privateKey = privateKey
+      ..authMethod = config.authMethod
+      ..terminalWidth = config.terminalWidth
+      ..terminalHeight = config.terminalHeight
+      ..keepAlive = config.keepAlive
+      ..keepAliveInterval = config.keepAliveInterval
+      ..launchMode = config.launchMode
+      ..serverPlatform = config.serverPlatform
+      ..tmuxAutoDeleteSeconds = config.tmuxAutoDeleteSeconds
+      ..hostKeyFingerprint = config.hostKeyFingerprint
+      ..hostKeyAlgorithm = config.hostKeyAlgorithm
+      ..hostKeyTrustedAt = config.hostKeyTrustedAt
+      ..createdAt = config.createdAt
+      ..updatedAt = config.updatedAt
+      ..jumpHost = config.jumpHost
+      ..jumpPort = config.jumpPort
+      ..jumpUsername = config.jumpUsername
+      ..group = config.group
+      ..outboundNetworkMode = config.outboundNetworkMode
+      ..outboundInterfaceName = config.outboundInterfaceName;
   }
 }

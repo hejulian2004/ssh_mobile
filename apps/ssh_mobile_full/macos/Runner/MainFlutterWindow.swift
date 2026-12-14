@@ -9,6 +9,12 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    let documentsRegistrar = flutterViewController.registrar(forPlugin: "AppleDocuments")
+    AppleDocuments.register(messenger: documentsRegistrar.messenger, window: self)
+    let finderRegistrar = flutterViewController.registrar(forPlugin: "MacosFinderBridge")
+    MacosFinderBridge.register(messenger: finderRegistrar.messenger)
+    let directSocketRegistrar = flutterViewController.registrar(forPlugin: "MacosDirectSocketBridge")
+    MacosDirectSocketBridge.register(messenger: directSocketRegistrar.messenger)
 #if compiler(>=6.2)
     if #available(macOS 26.0, *) {
       let registrar = flutterViewController.registrar(forPlugin: AppleGlassNavigationFactory.name)
