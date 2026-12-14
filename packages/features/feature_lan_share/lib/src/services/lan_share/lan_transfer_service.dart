@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
 
+import '../../domain/lan_nearby.dart';
 import 'lan_security_service.dart';
 import 'lan_network_models.dart';
 import 'lan_pairing_crypto.dart';
@@ -19,6 +20,7 @@ import 'lan_storage_service.dart';
 import 'lan_transfer_protocol.dart';
 import 'package:network_sdk/network_sdk.dart';
 
+part 'lan_nearby_control.dart';
 part 'lan_transfer_client.dart';
 part 'lan_transfer_http_routes.dart';
 part 'lan_transfer_peer_routes.dart';
@@ -48,6 +50,11 @@ class LanTransferService {
   ];
   static const int chunkSize = 512 * 1024; // 512 KB 流式缓冲区。
 
+  /// Supplies a nonce only while the local user is visible.
+  String? Function()? nearbyNonce;
+
+  // Transient TLS continuity for the exact endpoint selected by the user.
+  final _nearbyPins = Expando<String>();
   final String currentDeviceId;
   final LanSecurityService securityService;
   final LanStorageService storageService;
@@ -389,44 +396,6 @@ class LanTransferService {
   @visibleForTesting
   void registerActiveWebSocketForTesting(String deviceId, WebSocket socket) {
     _registerActiveWebSocket(deviceId, socket);
-  }
-
-  Future<HttpClient> _createHttpClient({
-    String? peerDeviceId,
-    String? expectedFingerprint,
-    bool allowUntrusted = false,
-  }) async {
-    final storedFingerprint = peerDeviceId == null
-        ? null
-        : await securityService.getPeerCertificateFingerprint(peerDeviceId);
-    final providedFingerprint = expectedFingerprint?.trim().toLowerCase();
-    if (providedFingerprint != null &&
-        providedFingerprint.isNotEmpty &&
-        !RegExp(r'^[0-9a-f]{64}$').hasMatch(providedFingerprint)) {
-      throw const FormatException('Invalid LAN certificate fingerprint');
-    }
-    if (storedFingerprint != null &&
-        providedFingerprint != null &&
-        providedFingerprint.isNotEmpty &&
-        storedFingerprint.toLowerCase() != providedFingerprint) {
-      throw const FormatException('LAN certificate fingerprint changed');
-    }
-    final pinnedFingerprint =
-        storedFingerprint?.toLowerCase() ??
-        (providedFingerprint?.isNotEmpty == true ? providedFingerprint : null);
-    // 使用空信任库，确保每张证书都会到达回调。
-    // 否则链到系统或企业 CA 的证书可能绕过应用层指纹固定。
-    final client = HttpClient(context: SecurityContext(withTrustedRoots: false))
-      ..connectionTimeout = const Duration(seconds: 4)
-      ..idleTimeout = const Duration(seconds: 15)
-      ..findProxy = (_) => 'DIRECT';
-    client.badCertificateCallback = (cert, host, port) {
-      if (pinnedFingerprint == null) {
-        return allowUntrusted;
-      }
-      return crypto.sha256.convert(cert.der).toString() == pinnedFingerprint;
-    };
-    return client;
   }
 
   /// 手动分发 Web Share 服务传入的 LanMessage。

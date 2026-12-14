@@ -144,7 +144,7 @@ jobs:
           fi
           # 四端原生构建（Android/iOS/macOS/Windows）仅在 main 基线、全量兜底
           # 或原生/平台/构建配置变更时触发；纯 Dart/UI PR 跳过以缩短反馈周期。
-          platform_build_path_pattern='^(apps/ssh_mobile_full/(android|ios|macos|windows)/|packages/infrastructure/(android_server_widgets|realtime_media|realtime_media_android|realtime_media_windows|ssh_mobile_network_native)/|native/|pubspec(\.yaml|\.lock)$)'
+          platform_build_path_pattern='^(apps/ssh_mobile_full/(android|ios|macos|windows)/|packages/infrastructure/(android_server_widgets|nearby_bluetooth|realtime_media|realtime_media_android|realtime_media_windows|ssh_mobile_network_native)/|native/|pubspec(\.yaml|\.lock)$)'
           platform_build=false
           if [[ "$full_run" == true || "$GITHUB_REF" == "refs/heads/main" ]]; then
             platform_build=true
@@ -895,21 +895,21 @@ jobs:
         run: |
           case '${{ matrix.shard_index }}' in
             0) scopes='--scope=android_server_widgets' ;;
-            *) scopes='--scope=app_core --scope=app_diagnostics --scope=app_ui --scope=app_ui_liquid_glass --scope=connection_core --scope=ssh_core' ;;
+            *) scopes='--scope=app_core --scope=app_diagnostics --scope=app_ui --scope=app_ui_liquid_glass --scope=connection_core --scope=nearby_bluetooth --scope=ssh_core' ;;
           esac
           dart run melos run format $scopes
       - name: Analyze core packages
         run: |
           case '${{ matrix.shard_index }}' in
             0) scopes='--scope=android_server_widgets' ;;
-            *) scopes='--scope=app_core --scope=app_diagnostics --scope=app_ui --scope=app_ui_liquid_glass --scope=connection_core --scope=ssh_core' ;;
+            *) scopes='--scope=app_core --scope=app_diagnostics --scope=app_ui --scope=app_ui_liquid_glass --scope=connection_core --scope=nearby_bluetooth --scope=ssh_core' ;;
           esac
           dart run melos run analyze $scopes
       - name: Test core packages
         if: matrix.shard_index == 1
         run: >-
           dart run melos run test --scope=app_core --scope=app_diagnostics
-          --scope=app_ui --scope=app_ui_liquid_glass --scope=connection_core --scope=ssh_core
+          --scope=app_ui --scope=app_ui_liquid_glass --scope=connection_core --scope=nearby_bluetooth --scope=ssh_core
 
       - name: Measure Android widget Dart coverage
         if: matrix.shard_index == 0

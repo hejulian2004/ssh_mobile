@@ -8,6 +8,9 @@ export 'src/data/database/lan_share_database.dart';
 export 'src/data/repositories/lan_share_history_repository.dart';
 export 'src/domain/lan_share_ports.dart';
 export 'src/domain/lan_discovery_bridge.dart';
+export 'src/domain/lan_nearby.dart';
+export 'src/services/lan_share/lan_nearby_coordinator.dart';
+export 'src/services/lan_share/lan_nearby_network.dart';
 export 'src/features/lan_share/lan_share_feature_scope.dart';
 export 'src/features/lan_share/services/lan_relay_coordinator.dart'
     show LanRelayStatus;

@@ -256,6 +256,7 @@ extension LanPairingClient on LanTransferService {
         .toList(growable: false);
     final stopwatch = Stopwatch()..start();
     final beginClient = await _createHttpClient(
+      expectedFingerprint: _nearbyPins[device],
       peerDeviceId: device.deviceId,
       allowUntrusted: true,
     );

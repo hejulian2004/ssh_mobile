@@ -33,8 +33,8 @@ mixin _AppNetworkTransferStrings on _AppLanguageStrings {
   String screenShareOffer(String peer) =>
       _en ? 'Peer $peer wants to share a screen.' : '设备 $peer 请求共享屏幕。';
 
-  // ── Network Transfer (Formerly LAN Share) ──
-  String get lanShare => _en ? 'Network Transfer' : '网络传输';
+  /// Shared title for the navigation item and Share page.
+  String get lanShare => _en ? 'Share' : '分享';
 
   /// Localized network incoming transfer title.
   String get networkIncomingTransferTitle =>
@@ -82,7 +82,7 @@ mixin _AppNetworkTransferStrings on _AppLanguageStrings {
 
   /// Localized LAN share initialization failed label.
   String get lanShareInitializationFailed =>
-      _en ? 'LAN Quick Share failed to initialize.' : '局域网快传初始化失败。';
+      _en ? 'Share failed to initialize.' : '分享初始化失败。';
 
   /// Localized LAN share web share label.
   String get lanShareWebShare => _en ? 'Web Share' : '网页快传';
@@ -309,7 +309,7 @@ mixin _AppNetworkTransferStrings on _AppLanguageStrings {
   String get lanShareDeviceList => _en ? 'Devices' : '设备列表';
 
   /// Localized LAN share settings label.
-  String get lanShareSettings => _en ? 'LAN Share Settings' : '局域网共享设置';
+  String get lanShareSettings => _en ? 'Share Settings' : '分享设置';
 
   /// Localized LAN device alias label.
   String get lanDeviceAlias => _en ? 'Device alias / name' : '设备昵称 / 名称';

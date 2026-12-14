@@ -39,6 +39,8 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
 
   /// 停止 Feature listener/discovery 活动但保留 App-owned network runtime。
   Future<void> deactivateReceiver() async {
+    await nearby?.stop();
+    await nearby?.network?.stop();
     if (!_receiverActive) return;
     await _viewModel?.shutdown();
     await _transferService?.stopListening();
@@ -79,6 +81,7 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
         ownsRuntime: false,
         pairingRequestPublisher: publishPairingRequest,
       );
+      if (nearby case final owner?) viewModel.bindNearby(owner);
       if (_receiverActive) await viewModel.initialize();
       if (_disposed) {
         throw StateError('LAN receiver coordinator is disposed.');
@@ -146,6 +149,7 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
             onPairingCommitted: _registerNewlyPairedPeer,
             discoveryBridge: discoveryBridge,
           );
+      if (nearby != null) transfer.nearbyNonce = () => nearby?.activeNonce;
       final configuredTransfer = transfer;
       configuredTransfer.onPairingCommitted ??= _registerNewlyPairedPeer;
       transfer = configuredTransfer;
@@ -317,6 +321,7 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
     final transferService = _transferService;
     final discoveryService = _discoveryService;
     final relayCoordinator = _relayCoordinator;
+    await attempt(() => nearby?.stop());
     await attempt(() => viewModel?.shutdown());
     await attempt(() => viewModel?.dispose());
     _viewModel = null;

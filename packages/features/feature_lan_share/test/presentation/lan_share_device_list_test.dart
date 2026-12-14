@@ -10,7 +10,197 @@ import 'package:app_ui/app_ui.dart';
 
 import '../fakes/lan_share_test_fakes.dart';
 
+/// Exercises the LAN page with and without a platform radio.
 void main() {
+  testWidgets(
+    'nearby requires explicit opt-in and leaves ordinary cards usable',
+    (tester) async {
+      final vm = _ViewModel();
+      final settings = _Settings();
+      addTearDown(vm.dispose);
+      addTearDown(settings.dispose);
+      await _pump(tester, vm, settings);
+      expect(find.text('Share'), findsOneWidget);
+      expect(find.text('Bluetooth'), findsNothing);
+      expect(find.byIcon(Icons.sync_rounded), findsOneWidget);
+      vm.nearby = LanNearbyCoordinator(_IdleRadio());
+      vm.startConnecting('other');
+      await tester.pump();
+      expect(find.byIcon(Icons.sync_rounded), findsNothing);
+      expect(find.text('Bluetooth'), findsOneWidget);
+      expect(find.text('Hotspot'), findsOneWidget);
+      expect(find.byType(AppSectionCard), findsNothing);
+      expect(find.text('Wi-Fi / LAN'), findsOneWidget);
+      expect(find.textContaining('2 min'), findsOneWidget);
+      await tester.tap(find.text('Wi-Fi / LAN'));
+      await tester.pump();
+      expect(vm.isScanning, isFalse);
+      expect(vm.nearby!.remaining, 0);
+      await tester.tap(find.text('Wi-Fi / LAN'));
+      await tester.pump();
+      expect(vm.isScanning, isTrue);
+      expect(find.text('New phone'), findsOneWidget);
+      expect(vm.nearby!.remaining, 0);
+      await tester.tap(find.byTooltip('Temporary hotspot'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Join it on the other device'),
+        findsOneWidget,
+      );
+      expect(find.text('Create hotspot'), findsNothing);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await vm.nearby!.close();
+    },
+  );
+  testWidgets('discovery controls stay together on a narrow screen', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 650);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final owner = LanNearbyCoordinator(_IdleRadio());
+    final vm = _ViewModel()..nearby = owner;
+    final settings = _Settings();
+    addTearDown(vm.dispose);
+    addTearDown(settings.dispose);
+    await _pump(tester, vm, settings);
+    final wifi = tester.getCenter(find.text('Wi-Fi / LAN'));
+    final bluetooth = tester.getCenter(find.text('Bluetooth'));
+    expect(wifi.dy, closeTo(bluetooth.dy, 1));
+    expect(find.byTooltip('Temporary hotspot').hitTestable(), findsOneWidget);
+    expect(find.text('Hotspot'), findsNothing);
+    expect(find.text('Phone').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await owner.close();
+  });
+
+  testWidgets('nearby indicators keep trust separate and stop on app hide', (
+    tester,
+  ) async {
+    final vm = _ViewModel();
+    final settings = _Settings();
+    vm.pendingAddressRefresh = Future.value({});
+    final radio = _PanelRadio();
+    final owner = LanNearbyCoordinator(radio);
+    vm.nearby = owner;
+    addTearDown(vm.dispose);
+    addTearDown(settings.dispose);
+    await _pump(tester, vm, settings);
+
+    /// Provide bounded GATT values without valid LAN endpoints.
+    NearbyDescriptor hint(String id) => NearbyDescriptor.create(
+      identity: (deviceId: id, fingerprint: 'a' * 64),
+      profile: (alias: 'Visitor', os: 'android'),
+      addresses: [],
+      port: 53317,
+    );
+    await owner.start(() async => hint('self'));
+    radio.eventsController.add(hint('paired').encode());
+    radio.eventsController.add(hint('unknown').encode());
+    await tester.pump();
+    expect(find.text('Visitor'), findsOneWidget);
+    expect(find.text('Nearby via Bluetooth'), findsOneWidget);
+    expect(find.textContaining('2:00'), findsOneWidget);
+    final list = find.ancestor(
+      of: find.text('Visitor'),
+      matching: find.byType(ListView),
+    );
+    expect(list, findsOneWidget);
+    expect(
+      find.descendant(of: list, matching: find.text('Phone')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Visitor'));
+    await tester.pump();
+    expect(find.textContaining('Nearby but unreachable'), findsOneWidget);
+    await tester.tap(find.text('Bluetooth'));
+    expect(vm.isScanning, isTrue);
+    await tester.pump();
+    expect(find.text('Visitor'), findsNothing);
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    vm.peers.clear();
+    await vm.stopScanning();
+    await owner.start(() async => hint('self'));
+    await tester.pump();
+    expect(find.text('Looking for nearby devices'), findsOneWidget);
+    expect(find.text('Radar stopped'), findsNothing);
+    radio.eventsController.add(hint('unknown').encode());
+    await tester.pump();
+    expect(find.text('Visitor'), findsOneWidget);
+    expect(find.text('No devices'), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    expect(owner.activeNonce, isNull);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await owner.close();
+  });
+  testWidgets(
+    'hotspot is opt-in and credentials are hidden after leaving the foreground',
+    (tester) async {
+      final vm = _ViewModel();
+      final settings = _Settings();
+      final network = LanNearbyNetworkCoordinator(_Hotspot());
+      final owner = LanNearbyCoordinator(_IdleRadio(), network: network);
+      vm.nearby = owner;
+      addTearDown(vm.dispose);
+      addTearDown(settings.dispose);
+      await _pump(tester, vm, settings);
+      await tester.tap(find.byTooltip('Temporary hotspot'));
+      await tester.pumpAndSettle();
+      expect(network.lease, isNull);
+      await tester.tap(find.text('Create hotspot'));
+      await tester.pumpAndSettle();
+      expect(find.text('Test network'), findsOneWidget);
+      expect(find.text('fixture-only'), findsNothing);
+      await tester.tap(find.text('Show password'));
+      await tester.pump();
+      expect(find.text('fixture-only'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(find.text('fixture-only'), findsNothing);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hotspot on'), findsOneWidget);
+      expect(find.text('Test network'), findsNothing);
+      await tester.tap(find.text('Hotspot on'));
+      await tester.pumpAndSettle();
+      expect(find.text('fixture-only'), findsNothing);
+      vm.messages.add(
+        _message('paired').copyWith(status: LanTransferStatus.transferring),
+      );
+      await tester.pump(const Duration(minutes: 10));
+      expect(network.lease, isNotNull);
+      vm.messages.clear();
+      await tester.pump(const Duration(minutes: 10));
+      expect(network.lease, isNull);
+      await tester.tap(find.text('Create hotspot'));
+      await tester.pumpAndSettle();
+      expect(network.lease, isNotNull);
+      await tester.tap(find.text('Stop hotspot'));
+      await tester.pumpAndSettle();
+      expect(network.lease, isNull);
+      await tester.tap(find.text('Create hotspot'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Hotspot unavailable'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+      // Stream.empty cancellation schedules completion on the root zone.
+      final closed = owner.close();
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      await closed;
+    },
+  );
   testWidgets(
     'device page offers termination while its invitation is connecting',
     (tester) async {
@@ -312,7 +502,7 @@ final class _Strings extends Fake implements LanShareStrings {
   @override
   String get lanRouteRelay => 'Relay';
   @override
-  String get lanShare => 'Network transfer';
+  String get lanShare => 'Share';
   @override
   String get lanShareDeviceList => 'Devices';
   @override
@@ -338,7 +528,55 @@ final class _Settings extends ChangeNotifier implements LanShareSettingsPort {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// In-memory foreground radio.
+class _PanelRadio implements LanShareNearbyDiscoveryPort {
+  final eventsController = StreamController<Uint8List>.broadcast(sync: true);
+
+  /// Provide synthetic discoveries.
+  @override
+  Stream<Uint8List> get events => eventsController.stream;
+
+  /// No system permissions in widget tests.
+  @override
+  Future<void> start(Uint8List descriptor) async {}
+
+  /// No retained handles.
+  @override
+  Future<void> stop() async {}
+
+  /// Shutdown after the last screen unmounts.
+  @override
+  Future<void> close() => eventsController.close();
+}
+
+/// Isolated hotspot reservation.
+class _Hotspot implements LanShareNearbyNetworkPort {
+  /// Simulate the system returning a temporary network.
+  @override
+  Future<NearbyNetworkLease> create(int id) async {
+    if (id > 2) throw NearbyIssue.unavailable;
+    return NearbyNetworkLease(id, 'Test network', 'fixture-only');
+  }
+
+  /// No external network to dispose.
+  @override
+  Future<void> release(int id) async {}
+
+  /// No platform interruptions for this user action test.
+  @override
+  Stream<int> get interruptions => const Stream.empty();
+}
+
+/// Unused platform calls must fail this test.
+class _IdleRadio extends Fake implements LanShareNearbyDiscoveryPort {
+  /// No hardware was acquired.
+  @override
+  Future<void> close() async {}
+}
+
 final class _ViewModel extends ChangeNotifier implements LanShareViewModel {
+  @override
+  LanNearbyCoordinator? nearby;
   final Set<String> connecting = {};
   final List<String> cancelled = [];
   void startConnecting(String peerId) {

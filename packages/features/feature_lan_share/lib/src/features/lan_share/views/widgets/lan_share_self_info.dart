@@ -53,62 +53,51 @@ class LanSelfDeviceInfoBar extends StatelessWidget {
     final colors = theme.colorScheme;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: colors.primaryContainer.withValues(alpha: 0.28),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: colors.primary.withValues(alpha: 0.18)),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.perm_device_info_rounded,
-              size: 16,
-              color: colors.primary.withValues(alpha: 0.75),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: InkWell(
-                onTap: onSelect,
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 4,
-                    horizontal: 4,
-                  ),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: FutureBuilder<Map<String, String>>(
-                      future: interfaces,
-                      builder: _addressLine,
-                    ),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          Icon(
+            Icons.perm_device_info_rounded,
+            size: 16,
+            color: colors.primary.withValues(alpha: 0.75),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: InkWell(
+              onTap: onSelect,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: FutureBuilder<Map<String, String>>(
+                    future: interfaces,
+                    builder: _addressLine,
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: 4),
-            InkWell(
-              onTap: refreshing ? null : onRefresh,
-              borderRadius: BorderRadius.circular(8),
-              child: Padding(
-                padding: const EdgeInsets.all(6),
-                child: refreshing
-                    ? AppLoadingIndicator(
-                        size: 14,
-                        strokeWidth: 1.5,
-                        color: colors.primary.withValues(alpha: 0.7),
-                      )
-                    : Icon(
-                        Icons.refresh_rounded,
-                        size: 16,
-                        color: colors.primary.withValues(alpha: 0.6),
-                      ),
-              ),
+          ),
+          const SizedBox(width: 4),
+          InkWell(
+            onTap: refreshing ? null : onRefresh,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: refreshing
+                  ? AppLoadingIndicator(
+                      size: 14,
+                      strokeWidth: 1.5,
+                      color: colors.primary.withValues(alpha: 0.7),
+                    )
+                  : Icon(
+                      Icons.refresh_rounded,
+                      size: 16,
+                      color: colors.primary.withValues(alpha: 0.6),
+                    ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

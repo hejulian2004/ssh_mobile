@@ -11,6 +11,9 @@ import '../data/database/lan_share_database.dart';
 import '../data/repositories/lan_share_history_repository.dart';
 import '../domain/lan_share_ports.dart';
 import '../domain/lan_discovery_bridge.dart';
+import '../domain/lan_nearby.dart';
+import '../services/lan_share/lan_nearby_network.dart';
+import '../services/lan_share/lan_nearby_coordinator.dart';
 import '../features/lan_share/services/lan_receiver_coordinator.dart';
 import '../services/lan_share/lan_peer_trust.dart';
 
@@ -38,6 +41,7 @@ final class LanShareModule implements AppModule {
   LanShareNetworkIdentityPort? _networkIdentity;
   LanShareNetworkAccessPort? _networkAccess;
   LanShareLocalAddressSelectionPort? _localAddressSelectionPort;
+  LanNearbyCoordinator? _nearby;
   LanShareDiscoveryBridgePort? _discoveryBridge;
   BootstrapClient? _bootstrapClient;
   LanShareNetworkRuntimePort? _networkRuntime;
@@ -91,6 +95,14 @@ final class LanShareModule implements AppModule {
     _localAddressSelectionPort = context
         .require<LanShareLocalAddressSelectionPort>();
     _bootstrapClient = context.require<BootstrapClient>();
+    final radio = context.maybeGet<LanShareNearbyDiscoveryPort>();
+    if (radio != null) {
+      final network = context.maybeGet<LanShareNearbyNetworkPort>();
+      _nearby = LanNearbyCoordinator(
+        radio,
+        network: network == null ? null : LanNearbyNetworkCoordinator(network),
+      );
+    }
     _discoveryBridge = context.maybeGet<LanShareDiscoveryBridgePort>();
     _networkRuntime = context.require<LanShareNetworkRuntimePort>();
     _receiverEnabled = _configuredReceiverEnabled ?? _settings!.receiverEnabled;
@@ -149,6 +161,7 @@ final class LanShareModule implements AppModule {
         peerTrustStore: peerTrustStore,
         startReceiverOnInitialization: receiverEnabled,
       );
+      if (_nearby case final owner?) coordinator.bindNearby(owner);
       _state = ModuleState.initialized;
     } catch (_) {
       await database?.dispose();
@@ -209,6 +222,9 @@ final class LanShareModule implements AppModule {
       } else {
         await _discoveryBridge?.close();
       }
+    });
+    await attempt(() async {
+      await _nearby?.close();
     });
     await attempt(() async {
       await _database?.dispose();

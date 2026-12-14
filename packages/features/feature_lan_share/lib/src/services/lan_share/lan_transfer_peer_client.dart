@@ -122,8 +122,10 @@ extension LanTransferPeerClient on LanTransferService {
     final attempt = _PairingInviteAttempt();
     _pairingInviteAttempts[targetDevice.deviceId] = attempt;
     try {
+      final pin = _nearbyPins[targetDevice];
       final url = _lanEndpoint(targetDevice, '/api/lan/pairing_invite');
       final client = await _createHttpClient(
+        expectedFingerprint: pin,
         peerDeviceId: targetDevice.deviceId,
         allowUntrusted: true,
       );
@@ -173,6 +175,12 @@ extension LanTransferPeerClient on LanTransferService {
         );
       }
       final remoteDeviceId = _requirePairingEndpointDeviceId(json);
+      if (pin != null && remoteDeviceId != targetDevice.deviceId) {
+        return _pairingInviteFailure(
+          targetDevice,
+          NetworkErrorCode.authenticationFailed,
+        );
+      }
       return NetworkSuccess(
         LanPairingEndpoint(
           remoteDeviceId: remoteDeviceId,

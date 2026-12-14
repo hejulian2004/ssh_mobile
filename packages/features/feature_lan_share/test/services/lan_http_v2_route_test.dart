@@ -7,7 +7,37 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:feature_lan_share/feature_lan_share.dart';
 
+/// Verifies authenticated LAN and bounded nearby control routes.
 void main() {
+  test('nearby identity is only returned for this visible nonce', () async {
+    final service = LanTransferService(
+      currentDeviceId: 'local',
+      securityService: LanSecurityService(
+        appOwnedX25519PrivateSeed: Uint8List(32),
+      ),
+      storageService: LanStorageService(),
+    );
+    addTearDown(service.close);
+    String? nonce;
+    service.nearbyNonce = () => nonce;
+
+    /// Exercise the public handler without a real network.
+    Future<_Response> getIdentity() async {
+      final request = _BodyRequest('/api/lan/nearby', 'GET', []);
+      request.headers.set('x-nearby-nonce', 'current');
+      service.handleHttpRequest(request);
+      await request.response.closed.future.timeout(const Duration(seconds: 1));
+      return request.response;
+    }
+
+    expect((await getIdentity()).statusCode, 404);
+    nonce = 'current';
+    expect(jsonDecode((await getIdentity()).body.toString()), {
+      'deviceId': 'local',
+    });
+    nonce = 'rotated';
+    expect((await getIdentity()).statusCode, 404);
+  });
   test(
     'authenticated content routes preserve E2EE and sender identity',
     () async {
