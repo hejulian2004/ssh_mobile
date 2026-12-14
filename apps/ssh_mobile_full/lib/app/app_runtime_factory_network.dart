@@ -49,16 +49,11 @@ extension _AppRuntimeFactoryNetwork on _AppRuntimeFactoryContext {
               isWindows: Platform.isWindows,
             ),
         BootstrapClient: bootstrapClient,
-        if (nearbyEnabled &&
-            (Platform.isWindows ||
-                Platform.isAndroid ||
-                Platform.isIOS ||
-                Platform.isMacOS))
-          feature_lan_share.LanShareNearbyDiscoveryPort: AppLanNearbyAdapter(),
-        if (nearbyEnabled &&
-            hotspotEnabled &&
-            (Platform.isAndroid || Platform.isWindows))
-          feature_lan_share.LanShareNearbyNetworkPort: AppNearbyNetwork(),
+        ...createLanNearbyPorts(
+          operatingSystem: Platform.operatingSystem,
+          enabled: nearbyEnabled,
+          hotspotEnabled: hotspotEnabled,
+        ),
         if (Platform.isWindows)
           feature_lan_share.LanShareDiscoveryBridgePort:
               AppLanEmulatorDiscovery(

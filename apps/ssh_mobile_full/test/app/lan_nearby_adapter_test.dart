@@ -7,6 +7,35 @@ import 'package:ssh_mobile/app/lan_nearby_adapter.dart';
 /// Simulates permission denial without invoking radios.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  for (final os in ['android', 'windows', 'ios', 'macos', 'linux', 'unknown']) {
+    test('nearby registration respects both feature flags on $os', () async {
+      for (final enabled in [false, true]) {
+        for (final hotspot in [false, true]) {
+          final ports = createLanNearbyPorts(
+            operatingSystem: os,
+            enabled: enabled,
+            hotspotEnabled: hotspot,
+          );
+          final discovery = ports[LanShareNearbyDiscoveryPort];
+          final canDiscover =
+              enabled && {'android', 'windows', 'ios', 'macos'}.contains(os);
+          final canHost =
+              canDiscover && hotspot && {'android', 'windows'}.contains(os);
+          expect(ports, hasLength((canDiscover ? 1 : 0) + (canHost ? 1 : 0)));
+          expect(
+            discovery,
+            canDiscover ? isA<LanShareNearbyDiscoveryPort>() : isNull,
+          );
+          expect(
+            ports[LanShareNearbyNetworkPort],
+            canHost ? isA<LanShareNearbyNetworkPort>() : isNull,
+          );
+          if (discovery is LanShareNearbyDiscoveryPort) await discovery.close();
+        }
+      }
+    });
+  }
+
   test(
     'platform hotspot loss is associated with the correct reservation',
     () async {

@@ -4,6 +4,25 @@ import 'package:feature_lan_share/feature_lan_share.dart';
 import 'package:flutter/services.dart';
 import 'package:nearby_bluetooth/nearby_bluetooth.dart';
 
+/// Register only the optional ports the target platform can provide.
+/// Constructing the adapters does not start discovery or request permissions.
+Map<Type, Object> createLanNearbyPorts({
+  required String operatingSystem,
+  required bool enabled,
+  required bool hotspotEnabled,
+}) {
+  if (!enabled) return const {};
+  final canHost = operatingSystem == 'android' || operatingSystem == 'windows';
+  if (!canHost && operatingSystem != 'ios' && operatingSystem != 'macos') {
+    return const {};
+  }
+  return {
+    LanShareNearbyDiscoveryPort: AppLanNearbyAdapter(),
+    if (hotspotEnabled && canHost)
+      LanShareNearbyNetworkPort: AppNearbyNetwork(),
+  };
+}
+
 /// Keeps native channel details and permission codes out of LAN Share.
 final class AppLanNearbyAdapter implements LanShareNearbyDiscoveryPort {
   final _radio = NearbyBluetooth();
