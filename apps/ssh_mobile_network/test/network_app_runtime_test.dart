@@ -127,7 +127,7 @@ void main() {
     expect(find.byType(LanShareScreen), findsOneWidget);
     expect(find.byType(NetworkIncomingTransferHost), findsOneWidget);
     expect(find.byType(LanPairingNavigationHost), findsOneWidget);
-    expect(find.text('网络传输'), findsWidgets);
+    expect(find.text('分享'), findsWidgets);
     expect(find.text('设备列表'), findsWidgets);
     expect(find.text('传输历史'), findsWidgets);
     expect(find.text('启动运行时'), findsNothing);

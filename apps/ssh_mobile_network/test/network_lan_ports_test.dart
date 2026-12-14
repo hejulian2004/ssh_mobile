@@ -41,11 +41,13 @@ void main() {
     final english = _read(const NetworkLanStrings(LanShareLanguage.en));
     expect(chinese.values, everyElement(isNotEmpty));
     expect(english.values, everyElement(isNotEmpty));
-    expect(chinese['lanShare'], '网络传输');
-    expect(english['lanShare'], 'Network Transfer');
+    expect(chinese['lanShare'], '分享');
+    expect(english['lanShare'], 'Share');
+    expect(chinese['lanShareSettings'], '分享设置');
+    expect(english['lanShareSettings'], 'Share Settings');
     expect(chinese['lanShareDeviceList'], '设备列表');
     expect(chinese['lanShareTransferHistory'], '传输历史');
-    expect(chinese['lanShareInitializationFailed'], '局域网快传初始化失败。');
+    expect(chinese['lanShareInitializationFailed'], '分享初始化失败。');
     expect(chinese['isEnglish'], 'false');
     expect(english['isEnglish'], 'true');
     expect(chinese['retry'], '重试');
@@ -122,7 +124,7 @@ void main() {
     await ignored.ensureLanIdentity();
     expect(ignored.relayEndpoint, isEmpty);
     expect(ignored.isEnglish, isTrue);
-    expect(ignored.strings.lanShare, 'Network Transfer');
+    expect(ignored.strings.lanShare, 'Share');
     ignored.dispose();
   });
 

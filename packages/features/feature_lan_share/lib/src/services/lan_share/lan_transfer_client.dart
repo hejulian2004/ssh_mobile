@@ -5,6 +5,45 @@
 part of 'lan_transfer_service.dart';
 
 extension LanTransferClientApi on LanTransferService {
+  /// Only trust the exact expected certificate, except for pre-pairing challenges.
+  Future<HttpClient> _createHttpClient({
+    String? peerDeviceId,
+    String? expectedFingerprint,
+    bool allowUntrusted = false,
+  }) async {
+    final storedFingerprint = peerDeviceId == null
+        ? null
+        : await securityService.getPeerCertificateFingerprint(peerDeviceId);
+    final providedFingerprint = expectedFingerprint?.trim().toLowerCase();
+    if (providedFingerprint != null &&
+        providedFingerprint.isNotEmpty &&
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(providedFingerprint)) {
+      throw const FormatException('Invalid LAN certificate fingerprint');
+    }
+    if (storedFingerprint != null &&
+        providedFingerprint != null &&
+        providedFingerprint.isNotEmpty &&
+        storedFingerprint.toLowerCase() != providedFingerprint) {
+      throw const FormatException('LAN certificate fingerprint changed');
+    }
+    final pinnedFingerprint =
+        storedFingerprint?.toLowerCase() ??
+        (providedFingerprint?.isNotEmpty == true ? providedFingerprint : null);
+    // 使用空信任库，确保每张证书都会到达回调。
+    // 否则链到系统或企业 CA 的证书可能绕过应用层指纹固定。
+    final client = HttpClient(context: SecurityContext(withTrustedRoots: false))
+      ..connectionTimeout = const Duration(seconds: 4)
+      ..idleTimeout = const Duration(seconds: 15)
+      ..findProxy = (_) => 'DIRECT';
+    client.badCertificateCallback = (cert, host, port) {
+      if (pinnedFingerprint == null) {
+        return allowUntrusted;
+      }
+      return crypto.sha256.convert(cert.der).toString() == pinnedFingerprint;
+    };
+    return client;
+  }
+
   Uri _lanEndpoint(LanDiscoveredPeer device, String path) {
     device = resolvePeer(device);
     final rawHost = device.ip.trim();

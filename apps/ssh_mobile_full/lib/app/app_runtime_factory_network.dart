@@ -22,6 +22,8 @@ final class _LanShareNetworkRuntimeAdapter
 /// Configures the shared Network V2 facade and registers the LAN module.
 extension _AppRuntimeFactoryNetwork on _AppRuntimeFactoryContext {
   Future<void> _prepareNetworkResources() async {
+    const nearbyEnabled = bool.fromEnvironment('LAN_NEARBY');
+    const hotspotEnabled = bool.fromEnvironment('LAN_NEARBY_HOTSPOT');
     lanShareSettingsAdapter = AppLanShareSettingsAdapter(appSettings);
     cleanup.add(
       lanShareSettingsAdapter.dispose,
@@ -47,6 +49,16 @@ extension _AppRuntimeFactoryNetwork on _AppRuntimeFactoryContext {
               isWindows: Platform.isWindows,
             ),
         BootstrapClient: bootstrapClient,
+        if (nearbyEnabled &&
+            (Platform.isWindows ||
+                Platform.isAndroid ||
+                Platform.isIOS ||
+                Platform.isMacOS))
+          feature_lan_share.LanShareNearbyDiscoveryPort: AppLanNearbyAdapter(),
+        if (nearbyEnabled &&
+            hotspotEnabled &&
+            (Platform.isAndroid || Platform.isWindows))
+          feature_lan_share.LanShareNearbyNetworkPort: AppNearbyNetwork(),
         if (Platform.isWindows)
           feature_lan_share.LanShareDiscoveryBridgePort:
               AppLanEmulatorDiscovery(

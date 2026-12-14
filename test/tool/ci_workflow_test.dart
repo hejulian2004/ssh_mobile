@@ -420,7 +420,7 @@ void main() {
     r'^\s+- ((?:apps|packages)/[^\s]+)$',
     multiLine: true,
   ).allMatches(pubspec).map((match) => match.group(1)!).toList();
-  _expect(workspaceMembers.length == 33, 'Workspace Member 数量发生漂移');
+  _expect(workspaceMembers.length == 34, 'Workspace Member 数量发生漂移');
   for (final member in workspaceMembers) {
     _expect(
       Directory('${root.path}/$member').existsSync(),
@@ -551,6 +551,7 @@ const _corePackageNames = <String>[
   'app_ui_liquid_glass',
   'connection_core',
   'ssh_core',
+  'nearby_bluetooth',
 ];
 
 const _featurePackageNames = <String>[

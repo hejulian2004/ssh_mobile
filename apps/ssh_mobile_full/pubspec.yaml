@@ -11,6 +11,8 @@ resolution: workspace
 
 dependencies:
   material_ui: ^1.0.0
+  nearby_bluetooth:
+    path: ../../packages/infrastructure/nearby_bluetooth
   android_server_widgets:
     path: ../../packages/infrastructure/android_server_widgets
   app_diagnostics:

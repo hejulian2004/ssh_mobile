@@ -8,6 +8,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   disk_space_2
   flutter_secure_storage_windows
   gal
+  nearby_bluetooth
   nsd_windows
   permission_handler_windows
   realtime_media_windows

@@ -43,7 +43,7 @@ function JobNative{
 # 各 shard 的包 scope 互不相交，Flutter/Dart 只写所属包的 .dart_tool 与 build
 # 产物，并行分片之间没有共享可写路径（文件锁安全）。
 function SdkShardScopes([int]$Shard){if($Shard-eq0){@('network_sdk','network_transport')}else{@('realtime_media','ssh_mobile_network_native')}}
-function CoreShardScopes([int]$Shard){if($Shard-eq0){@('android_server_widgets')}else{@('app_core','app_diagnostics','app_ui','app_ui_liquid_glass','connection_core','ssh_core')}}
+function CoreShardScopes([int]$Shard){if($Shard-eq0){@('android_server_widgets')}else{@('app_core','app_diagnostics','app_ui','app_ui_liquid_glass','connection_core','nearby_bluetooth','ssh_core')}}
 function FeaturesShardScopes([int]$Shard){switch($Shard){0{@('feature_lan_share')}1{@('feature_connection','feature_mcp','feature_playbook','feature_webview')}2{@('feature_ai','feature_sftp','feature_system_admin','feature_screen_share')}default{@('feature_rag','feature_monitoring','feature_developer','feature_terminal')}}}
 function JobSdk([int]$Shard) {
   if (-not (Need @('dart','flutter'))) { exit $gap }

@@ -3,6 +3,8 @@
 
 import 'dart:async';
 import 'dart:io';
+import '../../../services/lan_share/lan_nearby_coordinator.dart';
+import '../../../domain/lan_nearby.dart';
 import 'package:drift/drift.dart';
 
 import 'package:flutter/foundation.dart';
@@ -24,6 +26,7 @@ import '../notifications/lan_system_notification.dart';
 import 'package:network_sdk/network_sdk.dart';
 
 part 'lan_share_viewmodel_network.dart';
+part 'lan_share_viewmodel_nearby.dart';
 part 'lan_share_viewmodel_history.dart';
 part 'lan_share_viewmodel_presence.dart';
 part 'lan_share_viewmodel_lifecycle.dart';
@@ -33,6 +36,11 @@ part 'lan_share_viewmodel_documents.dart';
 /// 功能范围内的 LAN 状态、命令编排与历史记录外观。
 class LanShareViewModel extends ChangeNotifier {
   final LanDiscoveryService discoveryService;
+  LanNearbyCoordinator? _nearby;
+
+  /// The receiver lends foreground discovery to the shared view model.
+  LanNearbyCoordinator? get nearby => _nearby;
+
   final LanSecurityService securityService;
   final LanStorageService storageService;
   final LanTransferService transferService;

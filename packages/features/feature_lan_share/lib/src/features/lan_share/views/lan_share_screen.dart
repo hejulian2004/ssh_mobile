@@ -22,6 +22,11 @@ import 'widgets/lan_manual_add_dialog.dart';
 import 'widgets/lan_peer_device_card.dart';
 import 'widgets/lan_share_self_info.dart';
 import '../../../domain/lan_device_strings.dart';
+import '../../../domain/lan_nearby.dart';
+import '../../../services/lan_share/lan_nearby_coordinator.dart';
+
+part 'widgets/lan_nearby_devices.dart';
+part 'widgets/lan_nearby_network_dialog.dart';
 
 part 'widgets/lan_share_dialogs.dart';
 
@@ -51,8 +56,16 @@ class _LanShareScreenState extends State<LanShareScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    _tabController.addListener(_stopHiddenRadio);
     _localIpsFuture = Future<Map<String, String>>.value(const {});
     unawaited(_initShareHandler());
+  }
+
+  /// History never keeps the radio visible.
+  void _stopHiddenRadio() {
+    if (mounted && _tabController.index != 0) {
+      unawaited(context.read<LanShareViewModel>().nearby?.stop());
+    }
   }
 
   @override
@@ -186,20 +199,22 @@ class _LanShareScreenState extends State<LanShareScreen>
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                       child: AppPageHeader(
                         title: strings.lanShare,
-                        subtitleWidget: OverflowScrollText(
-                          vm.isScanning
-                              ? strings.lanShareRadarHint
-                              : (vm.peerStates.isEmpty
-                                    ? strings.lanShareNoDevicesRefreshHint
-                                    : strings.lanShareRadarStoppedHint),
-                          selectable: false,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
-                        ),
+                        subtitleWidget: vm.nearby == null
+                            ? OverflowScrollText(
+                                vm.isScanning
+                                    ? strings.lanShareRadarHint
+                                    : (vm.peerStates.isEmpty
+                                          ? strings.lanShareNoDevicesRefreshHint
+                                          : strings.lanShareRadarStoppedHint),
+                                selectable: false,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
+                              )
+                            : null,
                         icon: Icons.radar_rounded,
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -226,26 +241,27 @@ class _LanShareScreenState extends State<LanShareScreen>
                               onPressed: () =>
                                   _toggleWebShareDialog(context, strings, vm),
                             ),
-                            IconButton(
-                              icon: Icon(
-                                vm.isScanning
-                                    ? Icons.sync_rounded
-                                    : Icons.sync_disabled_rounded,
-                                color: vm.isScanning
-                                    ? Theme.of(context).colorScheme.primary
-                                    : null,
+                            if (vm.nearby == null)
+                              IconButton(
+                                icon: Icon(
+                                  vm.isScanning
+                                      ? Icons.sync_rounded
+                                      : Icons.sync_disabled_rounded,
+                                  color: vm.isScanning
+                                      ? Theme.of(context).colorScheme.primary
+                                      : null,
+                                ),
+                                tooltip: vm.isScanning
+                                    ? strings.lanShareScanning
+                                    : strings.lanShareScan,
+                                onPressed: () {
+                                  if (vm.isScanning) {
+                                    vm.stopScanning();
+                                  } else {
+                                    vm.startScanning();
+                                  }
+                                },
                               ),
-                              tooltip: vm.isScanning
-                                  ? strings.lanShareScanning
-                                  : strings.lanShareScan,
-                              onPressed: () {
-                                if (vm.isScanning) {
-                                  vm.stopScanning();
-                                } else {
-                                  vm.startScanning();
-                                }
-                              },
-                            ),
                             PopupMenuButton<String>(
                               tooltip: strings.moreActions,
                               icon: const Icon(Icons.more_vert_rounded),

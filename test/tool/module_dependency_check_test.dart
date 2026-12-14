@@ -9,12 +9,21 @@ void main() {
   stdout.writeln('Module dependency checker tests passed.');
 }
 
+/// 核对实际成员和跨层生产依赖。
 void _testCurrentRepositoryPasses() {
   final report = ModuleDependencyAuditor(
     repositoryRoot: Directory.current,
   ).audit();
   _expect(report.isValid, '当前 workspace 不应有依赖违规：${report.violations}');
-  _expect(report.packages.length == 30, '应审计根 workspace 的 30 个成员。');
+  _expect(report.packages.length == 34, '应审计根 workspace 的 34 个成员。');
+  final nearbyOwners = report.edges
+      .where((edge) => edge.target.name == 'nearby_bluetooth')
+      .map((edge) => edge.source.name)
+      .toList();
+  _expect(
+    nearbyOwners.length == 1 && nearbyOwners.single == 'ssh_mobile',
+    '只有完整版组合根可以依赖附近分享平台插件。',
+  );
   final diagnostics = report.packages.singleWhere(
     (package) => package.name == 'app_diagnostics',
   );

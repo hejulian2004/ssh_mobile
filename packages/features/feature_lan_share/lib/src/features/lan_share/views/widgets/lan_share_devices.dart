@@ -6,108 +6,61 @@ extension _LanShareDevices on _LanShareScreenState {
     LanShareStrings strings,
     LanShareViewModel vm,
   ) {
+    final owner = vm.nearby;
+    if (owner == null) return _lanCards(strings, vm);
+    return _NearbyDevices(
+      vm: vm,
+      strings: strings,
+      content: (results) => _lanCards(strings, vm, nearby: results),
+      open: (peer) {
+        if (vm.peerStateFor(peer.deviceId)?.isTrusted == true) {
+          _openChat(context, peer.deviceId, peer.alias);
+        } else {
+          unawaited(_requestPairingWithFeedback(context, vm, peer, strings));
+        }
+      },
+    );
+  }
+
+  /// Reuse the existing device chat after a pinned TLS observation.
+  void _openChat(BuildContext context, String id, String alias) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LanShareFeatureScope(
+          child: LanChatScreen(targetDeviceId: id, initialAlias: alias),
+        ),
+      ),
+    );
+  }
+
+  /// Ordinary LAN cards retain their ordering and explicit unpair controls.
+  Widget _lanCards(
+    LanShareStrings strings,
+    LanShareViewModel vm, {
+    _NearbyResults? nearby,
+  }) {
     final peers = vm.peerStates;
-    if (peers.isEmpty) {
-      if (vm.isScanning) {
-        return AppEmptyState(
-          icon: Icons.radar_rounded,
-          title: strings.lanShareNoDevices,
-          message: strings.lanShareRadarHint,
-        );
-      } else if (vm.lastScanError != null) {
-        return Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: Container(
-              margin: const EdgeInsets.all(16),
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: Theme.of(context).colorScheme.outlineVariant,
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primaryContainer,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.wifi_off_rounded,
-                      color: Theme.of(context).colorScheme.onPrimaryContainer,
-                      size: 28,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    strings.lanShareNoDevices,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2.0),
-                        child: Icon(
-                          Icons.error_rounded,
-                          color: Theme.of(context).colorScheme.error,
-                          size: 16,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          strings.lanShareNoDevicesRefreshHint,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(context).colorScheme.error,
-                                height: 1.4,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: () => vm.startScanning(),
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: Text(strings.isEnglish ? 'Rescan' : '重新搜索'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      } else {
-        return AppEmptyState(
-          icon: Icons.radar_rounded,
-          title: strings.lanShareNoDevices,
-          message: strings.lanShareRadarStoppedHint,
-        );
-      }
+    final other = nearby?.other ?? const <NearbyDescriptor>[];
+    if (peers.isEmpty && other.isEmpty) {
+      return _emptyDiscovery(strings, vm);
     }
 
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: peers.length,
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+      separatorBuilder: (_, _) => const Divider(height: 1, indent: 52),
+      itemCount: peers.length + other.length,
       itemBuilder: (context, index) {
-        final state = peers[index];
+        if (index < other.length) {
+          final hint = other[index];
+          return _nearbyCard(strings, hint, nearby!);
+        }
+        final state = peers[index - other.length];
+        final hint = nearby?.linked[state.peerId];
         final device = state.discovery;
-        return Padding(
+        return Provider<NearbyDescriptor?>.value(
           key: ValueKey(state.peerId),
-          padding: const EdgeInsets.only(bottom: 12),
+          value: hint,
           child: LanPeerDeviceCard(
             peer: state,
             strings: strings,
@@ -130,18 +83,13 @@ extension _LanShareDevices on _LanShareScreenState {
                   }
                 : null,
             onTap: () async {
-              if (state.isTrusted) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => LanShareFeatureScope(
-                      child: LanChatScreen(
-                        targetDeviceId: state.peerId,
-                        initialAlias: state.displayAlias,
-                      ),
-                    ),
-                  ),
-                );
+              if (state.isTrusted &&
+                  device == null &&
+                  hint != null &&
+                  nearby != null) {
+                nearby.select(hint);
+              } else if (state.isTrusted) {
+                _openChat(context, state.peerId, state.displayAlias);
               } else if (device != null) {
                 await _requestPairingWithFeedback(context, vm, device, strings);
               }
@@ -149,6 +97,60 @@ extension _LanShareDevices on _LanShareScreenState {
           ),
         );
       },
+    );
+  }
+
+  /// Explain the current discovery state and offer a retry on LAN errors.
+  Widget _emptyDiscovery(LanShareStrings strings, LanShareViewModel vm) {
+    final owner = vm.nearby;
+    if (owner != null && (owner.remaining > 0 || owner.starting)) {
+      return AppEmptyState(
+        icon: Icons.bluetooth_searching_rounded,
+        title: strings.nearbySearching,
+        message: strings.nearbyOtherDevice,
+      );
+    }
+    final failed = !vm.isScanning && vm.lastScanError != null;
+    final message = switch ((failed, vm.isScanning)) {
+      (true, _) => strings.localScanFailed,
+      (_, false) =>
+        owner == null
+            ? strings.lanShareRadarStoppedHint
+            : strings.discoveryPaused,
+      _ => owner == null ? strings.lanShareRadarHint : strings.localScanHint,
+    };
+    return AppEmptyState(
+      icon: failed ? Icons.wifi_off_rounded : Icons.radar_rounded,
+      title: strings.lanShareNoDevices,
+      message: message,
+      action: failed
+          ? TextButton.icon(
+              onPressed: () => vm.startScanning(),
+              icon: const Icon(Icons.refresh_rounded),
+              label: Text(strings.localRetry),
+            )
+          : null,
+    );
+  }
+
+  /// Unverified observations share the list geometry without online or trust badges.
+  Widget _nearbyCard(
+    LanShareStrings strings,
+    NearbyDescriptor hint,
+    _NearbyResults results,
+  ) {
+    final waiting = identical(results.pending, hint);
+    return InkWell(
+      key: ValueKey(hint.nonce),
+      borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+      onTap: results.pending == null ? () => results.select(hint) : null,
+      child: LanDeviceRow(
+        device: (name: hint.alias, icon: Icons.bluetooth_rounded),
+        details: Text(strings.deviceNetworkLabel(hint.os)),
+        trailing: waiting
+            ? const AppLoadingIndicator(size: 18, strokeWidth: 2)
+            : const Icon(Icons.chevron_right_rounded),
+      ),
     );
   }
 }

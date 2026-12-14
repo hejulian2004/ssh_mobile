@@ -54,7 +54,9 @@ extension LanTransferHttpRoutes on LanTransferService {
 
   Future<void> _dispatchLanHttp(HttpRequest request, String path) async {
     final method = request.method;
-    if (method == 'POST' && path == '/api/lan/handshake') {
+    if (method == 'GET' && path == '/api/lan/nearby') {
+      await _handleNearby(request);
+    } else if (method == 'POST' && path == '/api/lan/handshake') {
       await _handleSecureHandshakeRequest(request);
     } else if (method == 'GET' && path == '/api/lan/ws') {
       await _handleWebSocketUpgrade(request);
