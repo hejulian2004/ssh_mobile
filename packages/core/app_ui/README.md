@@ -1,4 +1,4 @@
-最新更新时间：2026-12-13
+最新更新时间：2026-12-15
 
 # app_ui
 
@@ -14,6 +14,7 @@
 
 - 只依赖 Flutter 与 UI 组件库，不依赖任何 Feature、数据库、SSH、网络或应用服务。
 - 通过 `lib/app_ui.dart` 暴露公共 API，调用方不得引用 `lib/src/`。
+- `AppDesktopSubmit` 只处理子树内获得焦点的桌面文本输入框。主键盘或数字键盘回车触发调用方的提交动作，Shift 或 Ctrl 加回车可在多行输入框中换行。输入法组词期间保留系统按键处理。
 - Feature 专属 Widget、业务模型、页面文案和状态逻辑继续留在所属 Feature。
 - `AppPageSurface`、`AppContentSurface`、`AppToolbar`、`AppDialog`、`AppConfirmDialog`、`AppErrorDialog`、`AppBottomSheet`、`AppEmptyState`、`AppLoadingIndicator`、`AppInlineProgress`、`AppSkeletonizer`、`AppCard` 家族（`AppCard` / `AppCardRow` / `AppStatusDot` / `AppEndpointText` / `AppMetaStrip` / `AppCardActions`）、`AppTypography`、`AppSpacing`、`AppStatusColors`、`AppTheme` 和响应式工具在此包统一维护。
 - `AppTheme` 的主题组合入口与控件级构建器分文件维护；两者仍属于同一个私有 library，公共主题 API 不变。

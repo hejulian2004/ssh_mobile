@@ -80,6 +80,7 @@ class _AddEditScreenState extends State<AddEditScreen>
   bool _keepAlive = true;
   bool _obscurePassword = true;
   bool _isLoadingSecrets = false;
+  bool _showValidation = false;
   bool _jumpHostExpanded = false;
   bool _advancedOptionsExpanded = false;
   ConnectionCredentialEditor? _credentialEditor;
@@ -218,18 +219,24 @@ class _AddEditScreenState extends State<AddEditScreen>
         ),
         child: _stickyActionBar(strings, metrics),
       ),
-      bodyBuilder: (_, top) => Form(
-        key: _formKey,
-        child: AppSkeletonizer(
-          enabled: _isLoadingSecrets,
-          semanticsLabel: isEditing
-              ? strings.editConnection
-              : strings.addConnection,
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 800),
-              child: _editFormList(strings, metrics, top),
+      bodyBuilder: (_, top) => AppDesktopSubmit(
+        onSubmit: _save,
+        child: Form(
+          key: _formKey,
+          autovalidateMode: _showValidation
+              ? AutovalidateMode.always
+              : AutovalidateMode.disabled,
+          child: AppSkeletonizer(
+            enabled: _isLoadingSecrets,
+            semanticsLabel: isEditing
+                ? strings.editConnection
+                : strings.addConnection,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 800),
+                child: _editFormList(strings, metrics, top),
+              ),
             ),
           ),
         ),

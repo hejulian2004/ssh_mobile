@@ -280,7 +280,6 @@ class _ChatComposerState extends State<_ChatComposer> {
                     _buildInputSurface(
                       colorScheme: colorScheme,
                       strings: strings,
-                      state: state,
                       sending: snapshot.sending,
                     ),
                   ],
@@ -539,7 +538,6 @@ class _ChatComposerState extends State<_ChatComposer> {
   Widget _buildInputSurface({
     required ColorScheme colorScheme,
     required AiStrings strings,
-    required _LlmChatScreenBodyState state,
     required bool sending,
   }) {
     return Container(
@@ -585,30 +583,33 @@ class _ChatComposerState extends State<_ChatComposer> {
               },
             ),
           Expanded(
-            child: TextField(
-              key: const ValueKey<String>('chat-composer-input'),
-              controller: widget.inputController,
-              focusNode: widget.inputFocusNode,
-              minLines: 1,
-              maxLines: 4,
-              textInputAction: TextInputAction.newline,
-              decoration: InputDecoration(
-                isCollapsed: true,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                hintText: strings.composerHint,
-                hintMaxLines: 1,
-                hintStyle: TextStyle(
-                  color: colorScheme.onSurfaceVariant,
-                  overflow: TextOverflow.ellipsis,
+            child: AppDesktopSubmit(
+              onSubmit: widget.onSubmit,
+              child: TextField(
+                key: const ValueKey<String>('chat-composer-input'),
+                controller: widget.inputController,
+                focusNode: widget.inputFocusNode,
+                minLines: 1,
+                maxLines: 4,
+                textInputAction: TextInputAction.newline,
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                  hintText: strings.composerHint,
+                  hintMaxLines: 1,
+                  hintStyle: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
+                onSubmitted: isDesktopInputPlatform()
+                    ? null
+                    : (_) => widget.onSubmit(),
               ),
-              onSubmitted: state._isDesktopPlatform
-                  ? null
-                  : (_) => widget.onSubmit(),
             ),
           ),
           Padding(

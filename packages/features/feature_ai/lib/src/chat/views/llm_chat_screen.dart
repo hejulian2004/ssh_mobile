@@ -12,7 +12,6 @@ import 'package:feature_playbook/feature_playbook.dart';
 import 'package:app_core/app_core.dart' as app_core;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'package:feature_ai/src/chat/viewmodels/ai_chat_viewmodel.dart';
@@ -383,7 +382,7 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
       _inputController.text = widget.presentation.initialText!;
     }
     _checkPendingDiagnosticPrompt();
-    _inputFocusNode = FocusNode(onKeyEvent: _handleInputKeyEvent);
+    _inputFocusNode = FocusNode();
     _inputFocusNode.addListener(_onInputFocusChanged);
     _historySlideController =
         AnimationController(
@@ -824,43 +823,6 @@ class _LlmChatScreenBodyState extends State<_LlmChatScreenBody>
         value: viewModel,
         child: PromptCustomizerDialog(strings: strings),
       ),
-    );
-  }
-
-  KeyEventResult _handleInputKeyEvent(FocusNode node, KeyEvent event) {
-    if (!_isDesktopPlatform || event is! KeyDownEvent) {
-      return KeyEventResult.ignored;
-    }
-    final isEnter =
-        event.logicalKey == LogicalKeyboardKey.enter ||
-        event.logicalKey == LogicalKeyboardKey.numpadEnter;
-    if (!isEnter) return KeyEventResult.ignored;
-
-    if (HardwareKeyboard.instance.isControlPressed) {
-      _insertInputNewline();
-    } else {
-      final strings = AiStrings(context.read<AppSettings>().language);
-      unawaited(_send(context, strings));
-    }
-    return KeyEventResult.handled;
-  }
-
-  bool get _isDesktopPlatform {
-    return defaultTargetPlatform == TargetPlatform.windows ||
-        defaultTargetPlatform == TargetPlatform.macOS;
-  }
-
-  void _insertInputNewline() {
-    final value = _inputController.value;
-    final text = value.text;
-    final selection = value.selection;
-    final start = selection.isValid ? selection.start : text.length;
-    final end = selection.isValid ? selection.end : text.length;
-    final nextText = text.replaceRange(start, end, '\n');
-    _inputController.value = TextEditingValue(
-      text: nextText,
-      selection: TextSelection.collapsed(offset: start + 1),
-      composing: TextRange.empty,
     );
   }
 
