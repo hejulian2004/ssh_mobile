@@ -1,10 +1,11 @@
 #ifndef RUNNER_INPUT_SHARING_ENVIRONMENT_H_
 #define RUNNER_INPUT_SHARING_ENVIRONMENT_H_
 
+// Flutter headers include windows.h before this header. winsock2.h belongs
+// in the .cpp files that need it, and only before that first windows.h.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
-#include <winsock2.h>
 #include <windows.h>
 
 #include <cstdint>

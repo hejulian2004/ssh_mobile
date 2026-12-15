@@ -1,7 +1,12 @@
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
 #include "input_sharing_environment.h"
 
 #include <iphlpapi.h>
-#include <ws2tcpip.h>
 
 #include <algorithm>
 #include <utility>

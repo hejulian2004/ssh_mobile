@@ -1,3 +1,5 @@
+#include <winsock2.h>
+
 #include "input_sharing_channel.h"
 
 #include <flutter/standard_method_codec.h>
