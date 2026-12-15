@@ -1,7 +1,10 @@
 #ifndef RUNNER_INPUT_SHARING_CHANNEL_H_
 #define RUNNER_INPUT_SHARING_CHANNEL_H_
 
+#include <flutter/encodable_value.h>
 #include <flutter/method_channel.h>
+
+#include <memory>
 
 #include "input_sharing_session.h"
 
@@ -10,10 +13,10 @@ class InputSharingChannel {
   InputSharingChannel(HWND window, flutter::BinaryMessenger* messenger);
   ~InputSharingChannel();
   bool HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
+  bool HideWhileSharing();
 
  private:
   bool Attach(const flutter::EncodableMap& args);
-  bool HideWhileSharing();
   void UpdateTray();
   void Close();
   void Release(bool reopen);
