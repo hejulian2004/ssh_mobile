@@ -11,7 +11,10 @@ abstract interface class AppInputSharingBackend {
   Future<String?> pairing(String peerId, {required bool activate});
   Future<bool> prepareDirect(String peerId, String pairing);
   Future<bool> permitted();
-  Future<bool> requestPermission();
+
+  /// Kinds still closed. Each value opens one system settings list.
+  Future<List<String>> missingPermissions();
+  Future<bool> requestPermission(String kind);
   Future<List<CollaborationDisplay>> displays();
   Future<AppInputSharingSlot?> attach(
     String peerId,
@@ -82,11 +85,13 @@ final class AppInputSharingCoordinator extends ChangeNotifier
       layout: authorized ? saved?.layout : null,
       authorized: authorized,
       permitted: await _backend.permitted(),
+      missing: await _backend.missingPermissions(),
     );
   });
 
   @override
-  Future<bool> requestPermission() => _backend.requestPermission();
+  Future<bool> requestPermission(String kind) =>
+      _backend.requestPermission(kind);
 
   Future<void> restore() => _ignore(
     _serial<void>(() async {

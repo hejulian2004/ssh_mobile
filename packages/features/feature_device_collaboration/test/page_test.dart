@@ -38,10 +38,43 @@ void main() {
     expect(port.layout?.shortcuts, CollaborationShortcuts.physical);
     expect(find.text('Start'), findsOneWidget);
   });
+
+  testWidgets('each missing input permission opens its own settings page', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final port = _Port()
+      ..permitted = false
+      ..missing = ['listen', 'post'];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CollaborationPage(
+          port: port,
+          peerId: 'peer',
+          peerName: 'Windows Desktop',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Input Monitoring'), findsOneWidget);
+    expect(find.text('Accessibility'), findsOneWidget);
+    await tester.tap(find.text('Input Monitoring'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Accessibility'));
+    await tester.pumpAndSettle();
+    expect(port.permissionRequests, ['listen', 'post']);
+  });
 }
 
 final class _Port extends ChangeNotifier implements CollaborationPort {
   CollaborationLayout? layout;
+  bool permitted = true;
+  List<String> missing = const [];
+  final permissionRequests = <String>[];
 
   @override
   CollaborationPhase phaseFor(String peerId) => CollaborationPhase.off;
@@ -53,11 +86,15 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
     ],
     layout: layout,
     authorized: layout != null,
-    permitted: true,
+    permitted: permitted,
+    missing: missing,
   );
 
   @override
-  Future<bool> requestPermission() async => true;
+  Future<bool> requestPermission(String kind) async {
+    permissionRequests.add(kind);
+    return permitted;
+  }
 
   @override
   Future<CollaborationResult> authorize(

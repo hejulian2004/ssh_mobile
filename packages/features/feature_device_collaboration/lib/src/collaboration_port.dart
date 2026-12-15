@@ -29,6 +29,7 @@ typedef CollaborationSettings = ({
   CollaborationLayout? layout,
   bool authorized,
   bool permitted,
+  List<String> missing,
 });
 
 /// Borrowed App-wide operation. The route only listens and passes explicit
@@ -36,7 +37,7 @@ typedef CollaborationSettings = ({
 abstract interface class CollaborationPort implements Listenable {
   CollaborationPhase phaseFor(String peerId);
   Future<CollaborationSettings> settings(String peerId);
-  Future<bool> requestPermission();
+  Future<bool> requestPermission(String kind);
   Future<CollaborationResult> authorize(
     String peerId,
     CollaborationLayout layout,

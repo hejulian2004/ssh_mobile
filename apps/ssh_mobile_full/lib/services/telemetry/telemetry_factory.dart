@@ -12,6 +12,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:feature_lan_share/feature_lan_share.dart' as lan;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:network_sdk/network_sdk.dart' as sdk;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'build_metadata_provider.dart';
 import 'drift_telemetry_storage.dart';
@@ -39,6 +40,9 @@ final class RelayTelemetryEnrollmentProvider
            const FlutterSecureStorage(
              mOptions: MacOsOptions(usesDataProtectionKeychain: false),
            );
+
+  static const _hasPersistedSecretPrefKey =
+      'telemetry.has_persisted_device_secret';
 
   final lan.LanRelayEnrollmentPort _relayEnrollment;
   final String? expectedDeviceId;
@@ -140,6 +144,7 @@ final class RelayTelemetryEnrollmentProvider
       throw ArgumentError('Invalid telemetry secret.');
     }
     await _secureStorage.write(key: telemetryDeviceSecretKey, value: secret);
+    await _writePresenceHint(await _readPreferences(), true);
   }
 
   /// Removes the telemetry secret when the Relay enrollment gate closes.
@@ -147,8 +152,34 @@ final class RelayTelemetryEnrollmentProvider
   /// The secret is scoped to the Relay attestation. Retaining it after a user
   /// clears or loses enrollment could bind a later endpoint to stale identity
   /// material, so the App Shell explicitly clears it on disable.
-  Future<void> clearPersistedSecret() =>
-      _secureStorage.delete(key: telemetryDeviceSecretKey);
+  Future<void> clearPersistedSecret() async {
+    final prefs = await _readPreferences();
+    if (prefs?.getBool(_hasPersistedSecretPrefKey) == false) return;
+    await _secureStorage.delete(key: telemetryDeviceSecretKey);
+    await _writePresenceHint(prefs, false);
+  }
+
+  /// Returns shared preferences when available, or `null` if unavailable.
+  Future<SharedPreferences?> _readPreferences() async {
+    try {
+      return await SharedPreferences.getInstance();
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Records the non-secret presence hint without failing secret operations.
+  Future<void> _writePresenceHint(
+    SharedPreferences? prefs,
+    bool present,
+  ) async {
+    if (prefs == null) return;
+    try {
+      await prefs.setBool(_hasPersistedSecretPrefKey, present);
+    } on Object {
+      // Presence hint is best-effort; secure storage remains authoritative.
+    }
+  }
 
   String _newNonce() {
     final random = Random.secure();

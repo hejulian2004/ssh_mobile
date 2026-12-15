@@ -2,6 +2,7 @@ import 'package:app_ui/app_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'collaboration_layout.dart';
+import 'collaboration_permission_rows.dart';
 import 'collaboration_port.dart';
 import 'display_arrangement.dart';
 
@@ -159,10 +160,12 @@ class _CollaborationPageState extends State<CollaborationPage> {
             action: _allowButton(settings, layout),
           ),
         ],
-        if (!settings.permitted) ...[
-          const SizedBox(height: 16),
-          _permissionTile(),
-        ],
+        CollaborationPermissionRows(
+          settings: settings,
+          busy: _busy,
+          onOpen: _requestAccess,
+          onRefresh: _reload,
+        ),
         const SizedBox(height: 16),
         _displayField(settings, layout, active),
         if (layout == null)
@@ -271,33 +274,13 @@ class _CollaborationPageState extends State<CollaborationPage> {
     _ => false,
   };
 
-  Widget _permissionTile() {
-    return ListTile(
-      tileColor: Theme.of(context).colorScheme.secondaryContainer,
-      leading: const Icon(Icons.lock_open_outlined),
-      title: Text(label('允许系统输入权限', 'Allow system input access')),
-      subtitle: Text(
-        label(
-          '开启系统输入权限，返回这里刷新。',
-          'Grant input access in your system settings, then refresh.',
-        ),
-      ),
-      trailing: IconButton(
-        tooltip: label('刷新', 'Refresh'),
-        onPressed: _busy ? null : () => _reload(),
-        icon: const Icon(Icons.refresh),
-      ),
-      onTap: _busy ? null : () => _requestAccess(),
-    );
-  }
-
   Future<void> _reload() => _run(() async {
     await _load(keepDraft: true);
     return CollaborationResult.ok;
   });
 
-  Future<void> _requestAccess() => _run(() async {
-    await widget.port.requestPermission();
+  Future<void> _requestAccess(String kind) => _run(() async {
+    await widget.port.requestPermission(kind);
     await _load(keepDraft: true);
     return CollaborationResult.ok;
   });

@@ -65,7 +65,9 @@ final class MacInputSharingBridge: NSObject {
           "y": Int(display.rect.minY), "width": Int(display.rect.width), "height": Int(display.rect.height)]
       })
     case "permitted": result(MacInputSharingEnvironment.permitted)
-    case "requestPermission": result(MacInputSharingEnvironment.request())
+    case "missingPermissions": result(MacInputSharingEnvironment.missing())
+    case "requestPermission":
+      result(MacInputSharingEnvironment.request(call.arguments as? String ?? ""))
     case "attach": result(attach(arguments))
     case "status": result(owner == 0 ? -1 : Int(abi?.status(owner) ?? -1))
     case "start": result(owner != 0 && abi?.start(owner) == true)

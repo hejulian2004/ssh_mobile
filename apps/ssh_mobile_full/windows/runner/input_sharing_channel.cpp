@@ -136,6 +136,10 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
         });
       }
       result->Success(EncodableValue(std::move(values)));
+    } else if (method == "missingPermissions") {
+      EncodableList values;
+      if (!IsInputSharingDesktop()) values.emplace_back(EncodableValue("desktop"));
+      result->Success(EncodableValue(std::move(values)));
     } else if (method == "permitted" || method == "requestPermission") {
       result->Success(EncodableValue(IsInputSharingDesktop()));
     } else if (method == "attach") {

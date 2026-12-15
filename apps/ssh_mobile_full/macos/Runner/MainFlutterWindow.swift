@@ -19,6 +19,8 @@ class MainFlutterWindow: NSWindow {
     MacosFinderBridge.register(messenger: finderRegistrar.messenger)
     let directSocketRegistrar = flutterViewController.registrar(forPlugin: "MacosDirectSocketBridge")
     MacosDirectSocketBridge.register(messenger: directSocketRegistrar.messenger)
+    let vaultKeyRegistrar = flutterViewController.registrar(forPlugin: "MacosVaultKey")
+    MacosVaultKey.register(messenger: vaultKeyRegistrar.messenger)
 #if compiler(>=6.2)
     if #available(macOS 26.0, *) {
       let registrar = flutterViewController.registrar(forPlugin: AppleGlassNavigationFactory.name)

@@ -4,9 +4,69 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:network_transport/network_transport.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_runtime.dart';
 import 'input_sharing_coordinator.dart';
+
+/// Persists the desktop input-sharing grant behind a non-secret presence hint
+/// so cold starts with no saved grant avoid unlocking platform keychains.
+final class DesktopInputSharingGrantStore {
+  const DesktopInputSharingGrantStore({
+    this._storage = const FlutterSecureStorage(),
+  });
+
+  static const _storageKey = 'desktop_input_sharing_grant_v1';
+  static const _hasGrantPrefKey = 'desktop_input_sharing.has_grant';
+
+  final FlutterSecureStorage _storage;
+
+  /// Reads the saved grant, skipping secure storage when absence is cached.
+  Future<String?> load() async {
+    final prefs = await _readPreferences();
+    if (prefs?.getBool(_hasGrantPrefKey) == false) return null;
+    final value = await _storage.read(key: _storageKey);
+    if (value == null || value.isEmpty) {
+      await _writePresenceHint(prefs, false);
+    }
+    return value;
+  }
+
+  /// Saves or deletes the grant and updates the non-secret presence hint.
+  Future<void> save(String? value) async {
+    final prefs = await _readPreferences();
+    if (value == null) {
+      if (prefs?.getBool(_hasGrantPrefKey) == false) return;
+      await _storage.delete(key: _storageKey);
+      await _writePresenceHint(prefs, false);
+      return;
+    }
+    await _storage.write(key: _storageKey, value: value);
+    await _writePresenceHint(prefs, true);
+  }
+
+  /// Returns shared preferences when available, or `null` on failure.
+  Future<SharedPreferences?> _readPreferences() async {
+    try {
+      return await SharedPreferences.getInstance();
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Records the non-secret presence hint without failing grant operations.
+  Future<void> _writePresenceHint(
+    SharedPreferences? prefs,
+    bool present,
+  ) async {
+    if (prefs == null) return;
+    try {
+      await prefs.setBool(_hasGrantPrefKey, present);
+    } on Object {
+      // Presence hint is best-effort; secure storage remains authoritative.
+    }
+  }
+}
 
 final class AppInputSharingDesktop implements AppInputSharingBackend {
   AppInputSharingDesktop(AppRuntime runtime)
@@ -20,20 +80,17 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
 
   final lan.LanReceiverCoordinator _lan;
   final NetworkRuntime _runtime;
-  static const _storage = FlutterSecureStorage();
-  static const _storageKey = 'desktop_input_sharing_grant_v1';
+  static const _grantStore = DesktopInputSharingGrantStore();
   static const _channel = MethodChannel('ssh_mobile/input_sharing');
 
   @override
   Stream<void> get pairingChanges => _lan.inputSharingTrustChanges;
 
   @override
-  Future<String?> load() => _storage.read(key: _storageKey);
+  Future<String?> load() => _grantStore.load();
 
   @override
-  Future<void> save(String? value) => value == null
-      ? _storage.delete(key: _storageKey)
-      : _storage.write(key: _storageKey, value: value);
+  Future<void> save(String? value) => _grantStore.save(value);
 
   @override
   Future<String?> pairing(String peerId, {required bool activate}) async {
@@ -57,8 +114,30 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
   @override
   Future<bool> permitted() => _flag('permitted');
 
+  /// Kinds still closed on this desktop. An empty list means none are missing.
   @override
-  Future<bool> requestPermission() => _flag('requestPermission');
+  Future<List<String>> missingPermissions() async {
+    try {
+      return await _channel.invokeListMethod<String>('missingPermissions') ??
+          const [];
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  @override
+  Future<bool> requestPermission(String kind) async {
+    try {
+      return await _channel.invokeMethod<bool>('requestPermission', kind) ==
+          true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
 
   Future<bool> _flag(String method) async {
     try {

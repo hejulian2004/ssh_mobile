@@ -36,14 +36,36 @@ enum MacInputSharingEnvironment {
       && info["CGSSessionScreenIsLocked"] as? Bool != true
   }
 
-  static func request() -> Bool {
-    let listen = CGRequestListenEventAccess()
-    let post = CGRequestPostEventAccess()
-    if !post {
+  /// One entry for each grant that is still closed, so the page can open
+  /// that list on its own. macOS 13 through 27 still accept these anchors.
+  /// A grant applies only after the app is opened again.
+  static func missing() -> [String] {
+    var items: [String] = []
+    if !CGPreflightListenEventAccess() { items.append("listen") }
+    if !CGPreflightPostEventAccess() { items.append("post") }
+    return items
+  }
+
+  static func request(_ kind: String) -> Bool {
+    switch kind {
+    case "listen":
+      _ = CGRequestListenEventAccess()
+      openSettings("Privacy_ListenEvent")
+    case "post":
+      _ = CGRequestPostEventAccess()
       let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
       _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+      openSettings("Privacy_Accessibility")
+    default:
+      break
     }
-    return listen && post
+    return permitted
+  }
+
+  static func openSettings(_ anchor: String) {
+    let raw = "x-apple.systempreferences:com.apple.preference.security?\(anchor)"
+    guard let url = URL(string: raw) else { return }
+    _ = NSWorkspace.shared.open(url)
   }
 
   static func networks() -> [Int32] {

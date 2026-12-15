@@ -111,8 +111,13 @@ class _Backend implements AppInputSharingBackend {
   Future<bool> prepareDirect(String peerId, String pairing) async => route;
   @override
   Future<bool> permitted() async => allowed;
+
+  /// One closed kind while the fake desktop has not granted input access.
   @override
-  Future<bool> requestPermission() async => allowed;
+  Future<List<String>> missingPermissions() async =>
+      allowed ? const [] : const ['listen'];
+  @override
+  Future<bool> requestPermission(String kind) async => allowed;
   @override
   Future<List<CollaborationDisplay>> displays() async => [
     if (connected)

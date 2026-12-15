@@ -21,13 +21,16 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
-		A47B00000000000000000003 /* MacInputSharingBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47A00000000000000000003 /* MacInputSharingBridge.swift */; };
-		A47B00000000000000000002 /* MacInputInjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47A00000000000000000002 /* MacInputInjection.swift */; };
-		A47B00000000000000000001 /* MacInputSharingEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47A00000000000000000001 /* MacInputSharingEnvironment.swift */; };
+		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
+		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
+		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
+		33CC10F32044A3C60003C045 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F22044A3C60003C045 /* Assets.xcassets */; };
+		33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F42044A3C60003C045 /* MainMenu.xib */; };
+		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
+		6BD6B8F1CD013A1A70200001 /* AppleDocuments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD6B8F1CD013A1A70100001 /* AppleDocuments.swift */; };
+		6BD6B8F1CD013A1A70200002 /* AppleDocumentStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD6B8F1CD013A1A70100002 /* AppleDocumentStorage.swift */; };
 		6BD6B8F1CD013A1A70200003 /* AppleDocumentStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD6B8F1CD013A1A70100003 /* AppleDocumentStorageTests.swift */; };
 		6BD6B8F1CD013A1A70200004 /* AppleDocumentStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD6B8F1CD013A1A70100002 /* AppleDocumentStorage.swift */; };
-		6BD6B8F1CD013A1A70200002 /* AppleDocumentStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD6B8F1CD013A1A70100002 /* AppleDocumentStorage.swift */; };
-		6BD6B8F1CD013A1A70200001 /* AppleDocuments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD6B8F1CD013A1A70100001 /* AppleDocuments.swift */; };
 		7CE7C9F2DE024B2B80200001 /* FinderSftpModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100001 /* FinderSftpModels.swift */; };
 		7CE7C9F2DE024B2B80200002 /* FinderAuthorizationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100002 /* FinderAuthorizationStore.swift */; };
 		7CE7C9F2DE024B2B80200003 /* FinderSftpClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100003 /* FinderSftpClient.swift */; };
@@ -39,14 +42,12 @@
 		7CE7C9F2DE024B2B80200009 /* FinderSftpClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100003 /* FinderSftpClient.swift */; };
 		7CE7C9F2DE024B2B80200010 /* SftpFileProviderExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100004 /* SftpFileProviderExtension.swift */; };
 		7CE7C9F2DE024B2B80200011 /* MacosDirectSocketBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100011 /* MacosDirectSocketBridge.swift */; };
-		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
-		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
-		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
-		33CC10F32044A3C60003C045 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F22044A3C60003C045 /* Assets.xcassets */; };
-		33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F42044A3C60003C045 /* MainMenu.xib */; };
-		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
+		7CE7C9F2DE024B2B80200012 /* MacosVaultKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100012 /* MacosVaultKey.swift */; };
 		814C9D292DD01D47000552DC /* AppleGlassNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 814C9D282DD01D47000552DC /* AppleGlassNavigation.swift */; };
 		9BDBBBE47D64B30480B02733 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3D8CCCA38664A458E3F46CF1 /* Pods_Runner.framework */; };
+		A47B00000000000000000001 /* MacInputSharingEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47A00000000000000000001 /* MacInputSharingEnvironment.swift */; };
+		A47B00000000000000000002 /* MacInputInjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47A00000000000000000002 /* MacInputInjection.swift */; };
+		A47B00000000000000000003 /* MacInputSharingBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47A00000000000000000003 /* MacInputSharingBridge.swift */; };
 		EF0C38843F40AAED64C52426 /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 35CEFD7FB481388B7EA1238C /* Pods_RunnerTests.framework */; };
 /* End PBXBuildFile section */
 
@@ -81,19 +82,6 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		A47A00000000000000000003 /* MacInputSharingBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacInputSharingBridge.swift; sourceTree = "<group>"; };
-		A47A00000000000000000002 /* MacInputInjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacInputInjection.swift; sourceTree = "<group>"; };
-		A47A00000000000000000001 /* MacInputSharingEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacInputSharingEnvironment.swift; sourceTree = "<group>"; };
-		6BD6B8F1CD013A1A70100003 /* AppleDocumentStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleDocumentStorageTests.swift; path = ../apple/tests/AppleDocumentStorageTests.swift; sourceTree = SOURCE_ROOT; };
-		6BD6B8F1CD013A1A70100002 /* AppleDocumentStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleDocumentStorage.swift; path = ../apple/AppleDocumentStorage.swift; sourceTree = SOURCE_ROOT; };
-		6BD6B8F1CD013A1A70100001 /* AppleDocuments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleDocuments.swift; path = ../apple/AppleDocuments.swift; sourceTree = SOURCE_ROOT; };
-		7CE7C9F2DE024B2B80100001 /* FinderSftpModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FinderSftpModels.swift; path = FinderSftp/FinderSftpModels.swift; sourceTree = SOURCE_ROOT; };
-		7CE7C9F2DE024B2B80100002 /* FinderAuthorizationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FinderAuthorizationStore.swift; path = FinderSftp/FinderAuthorizationStore.swift; sourceTree = SOURCE_ROOT; };
-		7CE7C9F2DE024B2B80100003 /* FinderSftpClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FinderSftpClient.swift; path = FinderSftp/FinderSftpClient.swift; sourceTree = SOURCE_ROOT; };
-		7CE7C9F2DE024B2B80100004 /* SftpFileProviderExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SftpFileProviderExtension.swift; path = FinderSftp/SftpFileProviderExtension.swift; sourceTree = SOURCE_ROOT; };
-		7CE7C9F2DE024B2B80100005 /* MacosFinderBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MacosFinderBridge.swift; path = Runner/MacosFinderBridge.swift; sourceTree = SOURCE_ROOT; };
-		7CE7C9F2DE024B2B80100006 /* FinderSftpTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FinderSftpTests.swift; path = RunnerTests/FinderSftpTests.swift; sourceTree = SOURCE_ROOT; };
-		7CE7C9F2DE024B2B80100011 /* MacosDirectSocketBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MacosDirectSocketBridge.swift; path = Runner/MacosDirectSocketBridge.swift; sourceTree = SOURCE_ROOT; };
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		333000ED22D3DE5D00554162 /* Warnings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Warnings.xcconfig; sourceTree = "<group>"; };
@@ -112,11 +100,25 @@
 		33E5194F232828860026EE4D /* AppInfo.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = AppInfo.xcconfig; sourceTree = "<group>"; };
 		35CEFD7FB481388B7EA1238C /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		3D8CCCA38664A458E3F46CF1 /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		6BD6B8F1CD013A1A70100001 /* AppleDocuments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleDocuments.swift; path = ../apple/AppleDocuments.swift; sourceTree = SOURCE_ROOT; };
+		6BD6B8F1CD013A1A70100002 /* AppleDocumentStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleDocumentStorage.swift; path = ../apple/AppleDocumentStorage.swift; sourceTree = SOURCE_ROOT; };
+		6BD6B8F1CD013A1A70100003 /* AppleDocumentStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleDocumentStorageTests.swift; path = ../apple/tests/AppleDocumentStorageTests.swift; sourceTree = SOURCE_ROOT; };
 		6ED48970894DDD70BEA178B3 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
+		7CE7C9F2DE024B2B80100001 /* FinderSftpModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FinderSftpModels.swift; path = FinderSftp/FinderSftpModels.swift; sourceTree = SOURCE_ROOT; };
+		7CE7C9F2DE024B2B80100002 /* FinderAuthorizationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FinderAuthorizationStore.swift; path = FinderSftp/FinderAuthorizationStore.swift; sourceTree = SOURCE_ROOT; };
+		7CE7C9F2DE024B2B80100003 /* FinderSftpClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FinderSftpClient.swift; path = FinderSftp/FinderSftpClient.swift; sourceTree = SOURCE_ROOT; };
+		7CE7C9F2DE024B2B80100004 /* SftpFileProviderExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SftpFileProviderExtension.swift; path = FinderSftp/SftpFileProviderExtension.swift; sourceTree = SOURCE_ROOT; };
+		7CE7C9F2DE024B2B80100005 /* MacosFinderBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MacosFinderBridge.swift; path = Runner/MacosFinderBridge.swift; sourceTree = SOURCE_ROOT; };
+		7CE7C9F2DE024B2B80100006 /* FinderSftpTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FinderSftpTests.swift; path = RunnerTests/FinderSftpTests.swift; sourceTree = SOURCE_ROOT; };
+		7CE7C9F2DE024B2B80100011 /* MacosDirectSocketBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MacosDirectSocketBridge.swift; path = Runner/MacosDirectSocketBridge.swift; sourceTree = SOURCE_ROOT; };
+		7CE7C9F2DE024B2B80100012 /* MacosVaultKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MacosVaultKey.swift; path = Runner/MacosVaultKey.swift; sourceTree = SOURCE_ROOT; };
 		7E3BE2B0A18AE165B8097A50 /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
 		814C9D282DD01D47000552DC /* AppleGlassNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleGlassNavigation.swift; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
+		A47A00000000000000000001 /* MacInputSharingEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacInputSharingEnvironment.swift; sourceTree = "<group>"; };
+		A47A00000000000000000002 /* MacInputInjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacInputInjection.swift; sourceTree = "<group>"; };
+		A47A00000000000000000003 /* MacInputSharingBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacInputSharingBridge.swift; sourceTree = "<group>"; };
 		B0C0C19DD1C7DAF956C2E283 /* Pods-RunnerTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release.xcconfig"; sourceTree = "<group>"; };
 		C4C4845C0DDD0059252C7C45 /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		DF93B293EA954DD73E565D0E /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
@@ -221,6 +223,7 @@
 				7CE7C9F2DE024B2B80100004 /* SftpFileProviderExtension.swift */,
 				7CE7C9F2DE024B2B80100005 /* MacosFinderBridge.swift */,
 				7CE7C9F2DE024B2B80100011 /* MacosDirectSocketBridge.swift */,
+				7CE7C9F2DE024B2B80100012 /* MacosVaultKey.swift */,
 				A47A00000000000000000003 /* MacInputSharingBridge.swift */,
 				A47A00000000000000000002 /* MacInputInjection.swift */,
 				A47A00000000000000000001 /* MacInputSharingEnvironment.swift */,
@@ -500,6 +503,7 @@
 				7CE7C9F2DE024B2B80200004 /* SftpFileProviderExtension.swift in Sources */,
 				7CE7C9F2DE024B2B80200005 /* MacosFinderBridge.swift in Sources */,
 				7CE7C9F2DE024B2B80200011 /* MacosDirectSocketBridge.swift in Sources */,
+				7CE7C9F2DE024B2B80200012 /* MacosVaultKey.swift in Sources */,
 				A47B00000000000000000003 /* MacInputSharingBridge.swift in Sources */,
 				A47B00000000000000000002 /* MacInputInjection.swift in Sources */,
 				A47B00000000000000000001 /* MacInputSharingEnvironment.swift in Sources */,
