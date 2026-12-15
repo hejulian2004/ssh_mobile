@@ -95,3 +95,7 @@ ssh_mobile_telemetry_codegen_*/
 
 # Widget Preview related
 .widget_preview/
+
+# Local macOS developer signing overrides and tool-only lockfiles.
+apps/ssh_mobile_full/macos/Runner/Configs/LocalSigning.xcconfig
+third_party/xterm/example/pubspec.lock
