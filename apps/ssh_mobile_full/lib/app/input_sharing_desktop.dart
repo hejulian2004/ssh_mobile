@@ -117,6 +117,10 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
             ...layout.toJson(),
             'owner': lease.token,
             'keys': _physicalKeyMap(),
+            'allowedNetworks': [
+              for (final network in _lan.appSettings.allowedNetworks)
+                network.cidr,
+            ],
           }) ==
           true;
       return attached ? _DesktopSlot(lease) : null;

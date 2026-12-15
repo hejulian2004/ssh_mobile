@@ -76,6 +76,8 @@ extension LanDiscoveryPeerOperations on LanDiscoveryService {
         address.address == '0.0.0.0') {
       return null;
     }
+    final allowed = shareAddressAllowed;
+    if (allowed != null && !allowed(address.address)) return null;
     return address.address;
   }
 

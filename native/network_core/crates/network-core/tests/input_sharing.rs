@@ -88,7 +88,10 @@ fn rejects_invalid_or_fully_blocked_layouts() {
     assert_eq!(layout.entry(Edge::Left, 32768), None);
 }
 
-use network_core::input_sharing::{FocusMode, InputFocus, LocalNetwork};
+use network_core::input_sharing::{
+    allows_input_endpoint, AllowedPrefix, FocusMode, InputFocus, LocalNetwork,
+};
+use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 fn focus(controller: bool) -> InputFocus {
@@ -174,6 +177,100 @@ fn firewall_scope_accepts_only_on_link_private_unicast() {
     }
     assert!(LocalNetwork::new(0xc0a80115, 0).is_none());
     assert!(LocalNetwork::new(0x08080808, 24).is_none());
+}
+
+#[test]
+fn firewall_accepts_configured_private_prefixes_and_the_pinned_endpoint() {
+    let home = [LocalNetwork::new(0xc0a80115, 24).unwrap()];
+    let campus = [AllowedPrefix::new(0xac10_0000, 12).unwrap()];
+    let pinned: IpAddr = "10.2.2.2".parse().unwrap();
+    assert!(allows_input_endpoint(
+        &home,
+        &campus,
+        "172.16.8.8".parse().unwrap(),
+        pinned,
+    ));
+    assert!(allows_input_endpoint(
+        &home,
+        &campus,
+        "172.31.0.1".parse().unwrap(),
+        pinned,
+    ));
+    assert!(!allows_input_endpoint(
+        &home,
+        &[],
+        "172.16.8.8".parse().unwrap(),
+        pinned,
+    ));
+    assert!(allows_input_endpoint(&home, &[], pinned, pinned));
+    assert!(!allows_input_endpoint(
+        &home,
+        &campus,
+        "10.2.2.3".parse().unwrap(),
+        pinned,
+    ));
+    assert!(!allows_input_endpoint(
+        &home,
+        &campus,
+        "172.15.1.1".parse().unwrap(),
+        "172.15.1.1".parse().unwrap(),
+    ));
+    assert!(!allows_input_endpoint(
+        &home,
+        &[],
+        "1.1.1.1".parse().unwrap(),
+        "1.1.1.1".parse().unwrap(),
+    ));
+    assert!(!allows_input_endpoint(
+        &home,
+        &[],
+        "100.64.1.1".parse().unwrap(),
+        "100.64.1.1".parse().unwrap(),
+    ));
+    let adapter: IpAddr = "192.168.1.21".parse().unwrap();
+    assert!(!allows_input_endpoint(&home, &campus, adapter, adapter));
+    assert!(allows_input_endpoint(
+        &home,
+        &[],
+        "192.168.1.94".parse().unwrap(),
+        pinned,
+    ));
+    assert!(!allows_input_endpoint(
+        &home,
+        &campus,
+        "192.168.2.1".parse().unwrap(),
+        pinned,
+    ));
+    let own_172 = [LocalNetwork::new(0xac10_0001, 16).unwrap()];
+    assert!(!allows_input_endpoint(
+        &own_172,
+        &campus,
+        "172.16.0.1".parse().unwrap(),
+        "172.16.0.1".parse().unwrap(),
+    ));
+    assert!(allows_input_endpoint(
+        &own_172,
+        &campus,
+        "172.17.1.1".parse().unwrap(),
+        pinned,
+    ));
+    assert!(!allows_input_endpoint(
+        &own_172,
+        &[],
+        "172.17.1.1".parse().unwrap(),
+        pinned,
+    ));
+    assert!(!allows_input_endpoint(
+        &[],
+        &campus,
+        "172.16.8.8".parse().unwrap(),
+        pinned,
+    ));
+    assert!(AllowedPrefix::new(0, 0).is_none());
+    assert!(AllowedPrefix::new(0x0a00_0000, 7).is_none());
+    assert!(AllowedPrefix::new(0x0a00_0001, 8).is_none());
+    assert!(AllowedPrefix::new(0x6440_0000, 10).is_none());
+    assert!(AllowedPrefix::new(0xc0a8_0000, 15).is_none());
 }
 
 #[test]

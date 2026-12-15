@@ -57,8 +57,16 @@ impl RouteBinding {
     }
 
     async fn valid(&self, state: &RuntimeState, owner: &InputOwner) -> bool {
+        let pinned = {
+            let peers = state.peers.read().await;
+            peers.get(&owner.peer.id).and_then(|config| config.endpoint)
+        };
+        let allowed = match pinned {
+            Some(pinned) => owner.allows_endpoint(self.address.ip(), pinned.ip()),
+            None => owner.allows(self.address.ip()),
+        };
         carrier_address(&self.carrier) == Some(self.address)
-            && owner.allows(self.address.ip())
+            && allowed
             && owner.approved(state).await
             && state
                 .route_is_authorized(&owner.peer.id, RouteTopology::Direct)
@@ -103,7 +111,9 @@ pub(super) async fn start(state: Arc<RuntimeState>, attempt: Attempt) {
                 .await
                 .get(peer)
                 .and_then(|config| config.endpoint);
-            let Some(address) = address.filter(|address| attempt.owner.allows(address.ip())) else {
+            let Some(address) =
+                address.filter(|address| attempt.owner.allows_endpoint(address.ip(), address.ip()))
+            else {
                 return;
             };
             let result = ConnectivityAttemptCoordinator::new(Arc::clone(&state))

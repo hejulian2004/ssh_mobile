@@ -23,7 +23,28 @@ fn opaque_input_owner_is_exclusive_validated_and_revoked_on_runtime_stop() {
         0,
         1920,
         1080,
+        1,
         192_168_001_u32 as i32,
+        24,
+        0,
+    ];
+    let public_extra = [
+        1,
+        0,
+        65535,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1920,
+        1080,
+        1,
+        0xc0a80109_u32 as i32,
+        24,
+        1,
+        0x01010100_u32 as i32,
         24,
     ];
     let configured = [
@@ -38,8 +59,12 @@ fn opaque_input_owner_is_exclusive_validated_and_revoked_on_runtime_stop() {
         0,
         1920,
         1080,
+        1,
         0xc0a80109_u32 as i32,
         24,
+        1,
+        0xac100000_u32 as i32,
+        12,
     ];
     unsafe {
         assert_eq!(ssh_net_runtime_create(&mut runtime), 0);
@@ -59,6 +84,11 @@ fn opaque_input_owner_is_exclusive_validated_and_revoked_on_runtime_stop() {
             owner,
             settings.as_ptr(),
             settings.len()
+        ));
+        assert!(!ssh_net_input_attach(
+            owner,
+            public_extra.as_ptr(),
+            public_extra.len()
         ));
         assert!(ssh_net_input_attach(
             owner,

@@ -112,12 +112,14 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
       final deviceAlias = appSettings.lanDeviceAlias;
       discovery =
           discoveryServiceOverride ??
-          LanDiscoveryService(
-            currentDeviceId: deviceId,
-            currentDeviceAlias: deviceAlias,
-            localAddressSelectionPort: localAddressSelectionPort,
-            discoveryBridge: discoveryBridge,
-          );
+          (LanDiscoveryService(
+              currentDeviceId: deviceId,
+              currentDeviceAlias: deviceAlias,
+              localAddressSelectionPort: localAddressSelectionPort,
+              discoveryBridge: discoveryBridge,
+            )
+            ..shareAddressAllowed = (address) =>
+                _shareAddressAllowed(appSettings, address));
       // Network identity belongs to App Scope and is needed by LAN security
       // even when this Feature's listener/runtime activation is disabled.
       // `initializeNetwork` only gates native capability/listener borrowing.
@@ -140,15 +142,17 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
       );
       transfer =
           transferServiceOverride ??
-          LanTransferService(
-            currentDeviceId: deviceId,
-            securityService: security,
-            storageService: lanStorage,
-            networkIdentityPublicKeyProvider: () async => identity.publicKey,
-            nativeTransferPortProvider: () => networkRuntime.boundLocalPort,
-            onPairingCommitted: _registerNewlyPairedPeer,
-            discoveryBridge: discoveryBridge,
-          );
+          (LanTransferService(
+              currentDeviceId: deviceId,
+              securityService: security,
+              storageService: lanStorage,
+              networkIdentityPublicKeyProvider: () async => identity.publicKey,
+              nativeTransferPortProvider: () => networkRuntime.boundLocalPort,
+              onPairingCommitted: _registerNewlyPairedPeer,
+              discoveryBridge: discoveryBridge,
+            )
+            ..shareAddressAllowed = (address) =>
+                _shareAddressAllowed(appSettings, address));
       if (nearby != null) transfer.nearbyNonce = () => nearby?.activeNonce;
       final configuredTransfer = transfer;
       configuredTransfer.onPairingCommitted ??= _registerNewlyPairedPeer;
@@ -243,7 +247,7 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
       networkFacade: facade,
       policyPort: peerRegistry,
       storageService: storage,
-    );
+    )..allowedNetworks = () => appSettings.allowedNetworks;
     await _bindNativeOfferStream(_nativeTransferCoordinator!);
     final discoveredPeers = discovery.currentDiscoveredPeers;
     if (discoveredPeers.isNotEmpty) {
@@ -358,6 +362,13 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
       Error.throwWithStackTrace(firstError!, firstStackTrace!);
     }
   }
+}
+
+/// Re-reads the saved allowlist so a settings edit applies on the next lookup.
+bool _shareAddressAllowed(LanShareSettingsPort settings, String address) {
+  return settings.allowedNetworks.any(
+    (network) => network.containsHost(address),
+  );
 }
 
 /// 将 App Scope Runtime 端口收窄为 Relay Owner 可借用的单一能力。

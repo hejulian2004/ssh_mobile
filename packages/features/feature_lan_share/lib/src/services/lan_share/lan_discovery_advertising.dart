@@ -300,6 +300,9 @@ extension LanDiscoveryAdvertisingOperations on LanDiscoveryService {
     String ip,
   ) {
     if (!_isPrivateIPv4(ip)) return;
+    // A removed prefix is not probed. Null keeps today's private-/24 probe.
+    final allowed = shareAddressAllowed;
+    if (allowed != null && !allowed(ip)) return;
     final parts = ip.split('.');
     if (parts.length != 4) return;
     final prefix = '${parts[0]}.${parts[1]}.${parts[2]}';

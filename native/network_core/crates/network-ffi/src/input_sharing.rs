@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use network_core::input_sharing::{
-    DesktopOs, Edge, InputOwner, InputPeer, Layout, LocalNetwork, Rect, ShortcutMode,
+    AllowedPrefix, DesktopOs, Edge, InputOwner, InputPeer, Layout, LocalNetwork, Rect, ShortcutMode,
 };
 
 use crate::{SshNetRuntime, SshNetRuntimeHandle};
@@ -124,47 +124,79 @@ pub unsafe extern "C" fn ssh_net_input_next(owner: u64, output: *mut i32) -> boo
 /// # Safety
 /// words is readable for count i32 values. Format: edge, span low/high,
 /// shortcut mode, local desktop, selected index, display count, display rects
-/// (x/y/w/h), IPv4/prefix pairs.
+/// (x/y/w/h), adapter count, adapter IPv4/prefix pairs, extra count, extra
+/// network/prefix pairs. An invalid pair fails the whole attach.
 #[no_mangle]
 pub unsafe extern "C" fn ssh_net_input_attach(owner: u64, words: *const i32, count: usize) -> bool {
-    if words.is_null() || !(13..=135).contains(&count) {
+    if words.is_null() || !(15..=153).contains(&count) {
         return false;
     }
     with_owner(owner, false, |owner| {
         let words = unsafe { std::slice::from_raw_parts(words, count) };
-        let Some((layout, networks, platform, shortcuts)) = settings(words) else {
+        let Some((layout, networks, allowed, platform, shortcuts)) = settings(words) else {
             return false;
         };
-        owner.attach(layout, networks, platform, shortcuts)
+        owner.attach(layout, networks, allowed, platform, shortcuts)
     })
 }
 
-fn settings(words: &[i32]) -> Option<(Layout, Vec<LocalNetwork>, DesktopOs, ShortcutMode)> {
+/// Layout, adapter networks, user prefixes, desktop, and shortcut mode.
+type AttachSettings = (
+    Layout,
+    Vec<LocalNetwork>,
+    Vec<AllowedPrefix>,
+    DesktopOs,
+    ShortcutMode,
+);
+
+/// Parse adapter networks and the user allowlist. Trailing or short words fail.
+fn settings(words: &[i32]) -> Option<AttachSettings> {
     let edge = Edge::try_from(words[0]).ok()?;
     let low = u16::try_from(words[1]).ok()?;
     let high = u16::try_from(words[2]).ok()?;
     let shortcuts = ShortcutMode::try_from(words[3]).ok()?;
     let platform = DesktopOs::try_from(words[4]).ok()?;
     let selected = usize::try_from(words[5]).ok()?;
-    let count = usize::try_from(words[6]).ok()?;
-    if !(1..=16).contains(&count) || 7 + count * 4 >= words.len() {
+    let displays = usize::try_from(words[6]).ok()?;
+    if !(1..=16).contains(&displays) {
         return None;
     }
-    let (rects, networks) = words[7..].split_at(count * 4);
-    if networks.len() % 2 != 0 {
+    let rect_end = 7 + displays * 4;
+    if words.len() < rect_end + 2 {
         return None;
     }
-    let rects = rects
+    let rects = words[7..rect_end]
         .chunks_exact(4)
-        .map(|r| Rect::new(r[0], r[1], r[2], r[3]))
+        .map(|rect| Rect::new(rect[0], rect[1], rect[2], rect[3]))
         .collect::<Option<Vec<_>>>()?;
-    let networks = networks
+    let adapter_count = usize::try_from(words[rect_end]).ok()?;
+    if !(1..=32).contains(&adapter_count) {
+        return None;
+    }
+    let adapter_end = rect_end + 1 + adapter_count * 2;
+    if words.len() < adapter_end + 1 {
+        return None;
+    }
+    let networks = words[rect_end + 1..adapter_end]
         .chunks_exact(2)
-        .filter_map(|n| LocalNetwork::new(n[0] as u32, u8::try_from(n[1]).ok()?))
-        .collect();
+        .map(|pair| LocalNetwork::new(pair[0] as u32, u8::try_from(pair[1]).ok()?))
+        .collect::<Option<Vec<_>>>()?;
+    let extra_count = usize::try_from(words[adapter_end]).ok()?;
+    if extra_count > 8 {
+        return None;
+    }
+    let extra_end = adapter_end + 1 + extra_count * 2;
+    if words.len() != extra_end {
+        return None;
+    }
+    let allowed = words[adapter_end + 1..extra_end]
+        .chunks_exact(2)
+        .map(|pair| AllowedPrefix::new(pair[0] as u32, u8::try_from(pair[1]).ok()?))
+        .collect::<Option<Vec<_>>>()?;
     Some((
         Layout::new(rects, selected, edge, low, high)?,
         networks,
+        allowed,
         platform,
         shortcuts,
     ))

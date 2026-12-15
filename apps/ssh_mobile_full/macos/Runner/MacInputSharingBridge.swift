@@ -79,6 +79,50 @@ final class MacInputSharingBridge: NSObject {
     }
   }
 
+  /// Count plus network/prefix words. Nil when a prefix is not an aligned private network.
+  private func allowedNetworkWords(_ value: Any?) -> [Int32]? {
+    guard let values = value as? [String], values.count <= 8 else { return nil }
+    var words = [Int32(values.count)]
+    for cidr in values {
+      guard let pair = Self.parseAllowedPrefix(cidr) else { return nil }
+      words.append(contentsOf: pair)
+    }
+    return words
+  }
+
+  /// Host-order IPv4 word and prefix length for one CIDR, or nil when it is rejected.
+  private static func parseAllowedPrefix(_ raw: String) -> [Int32]? {
+    let text = raw.trimmingCharacters(in: .whitespaces)
+    let parts = text.split(separator: "/", omittingEmptySubsequences: false)
+    guard parts.count == 2, let prefix = Int(parts[1]), (8...32).contains(prefix),
+      parts[1] == Substring(String(prefix))
+    else { return nil }
+    let octets = parts[0].split(separator: ".", omittingEmptySubsequences: false)
+    guard octets.count == 4 else { return nil }
+    var ip: UInt32 = 0
+    for octetText in octets {
+      guard let octet = Int(octetText), (0...255).contains(octet),
+        octetText == Substring(String(octet))
+      else { return nil }
+      ip = (ip << 8) | UInt32(octet)
+    }
+    let mask: UInt32 = prefix == 32 ? .max : (.max << UInt32(32 - prefix))
+    if ip & ~mask != 0 { return nil }
+    let last = ip | ~mask
+    guard let start = Self.privateClass(ip), start == Self.privateClass(last) else { return nil }
+    return [Int32(bitPattern: ip), Int32(prefix)]
+  }
+
+  /// 10, 172, or 192 when the address is inside one private class.
+  private static func privateClass(_ ip: UInt32) -> Int? {
+    let first = Int((ip >> 24) & 0xFF)
+    let second = Int((ip >> 16) & 0xFF)
+    if first == 10 { return 10 }
+    if first == 172 && (16...31).contains(second) { return 172 }
+    if first == 192 && second == 168 { return 192 }
+    return nil
+  }
+
   private func attach(_ arguments: [String: Any]) -> Bool {
     guard owner == 0, MacInputSharingEnvironment.permitted, MacInputSharingEnvironment.usableDesktop,
       let token = (arguments["owner"] as? NSNumber)?.uint64Value, token > 0,
@@ -110,10 +154,13 @@ final class MacInputSharingBridge: NSObject {
       let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
     else { return false }
     let shortcuts = (arguments["shortcuts"] as? NSNumber)?.int32Value ?? 1
-    guard shortcuts == 0 || shortcuts == 1 else { return false }
+    guard shortcuts == 0 || shortcuts == 1,
+      networks.count.isMultiple(of: 2),
+      let extras = allowedNetworkWords(arguments["allowedNetworks"])
+    else { return false }
     let words = [edge, low, high, shortcuts, 1, Int32(selected), Int32(displays.count)] + displays.flatMap {
       [Int32($0.rect.minX), Int32($0.rect.minY), Int32($0.rect.width), Int32($0.rect.height)]
-    } + networks
+    } + [Int32(networks.count / 2)] + networks + extras
     guard words.withUnsafeBufferPointer({ native.attach(token, $0.baseAddress, $0.count) }) else {
       CFMachPortInvalidate(tap)
       return false

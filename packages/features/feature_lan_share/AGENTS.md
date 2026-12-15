@@ -1,4 +1,4 @@
-最新更新时间：2026-12-14
+最新更新时间：2026-12-15
 
 # feature_lan_share 维护约束
 
@@ -37,6 +37,12 @@
   reconfigures App Facade/NetworkRuntime/native handle. `LanRelayCoordinator`
   owns endpoint observation, enrollment/refresh, Relay subscriptions and bounded
   retry timers through `LanRelay*Port` only.
+- `LanShareSettingsPort.allowedNetworks` is the user-edited private IPv4
+  allowlist for the whole share feature. Empty or corrupt storage uses
+  `10.0.0.0/8`, `172.16.0.0/12`, and `192.168.0.0/16`. A saved prefix is aligned,
+  length 8..=32, wholly inside one of those classes, and the list holds 1 to 8
+  unique prefixes. This is not a subnet scan. Link-local input and an already
+  paired private endpoint stay with their existing owners.
 - Screen sharing is a peer-scoped secondary action on the device chat header.
   Use the public `LanShareScreenSharePort`; never import `feature_screen_share`,
   access the TrustStore from App Shell, or replace the existing device-tap Chat

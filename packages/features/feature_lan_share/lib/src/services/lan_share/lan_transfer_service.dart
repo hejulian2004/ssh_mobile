@@ -133,6 +133,12 @@ class LanTransferService {
 
   final LanShareDiscoveryBridgePort? discoveryBridge;
 
+  /// When set, nearby resolution skips addresses outside the share allowlist.
+  ///
+  /// Null keeps the structural private-IPv4 check. Production assigns this
+  /// only on the real service, never on a test double.
+  bool Function(String address)? shareAddressAllowed;
+
   /// Resolves only live, platform-owned local port mappings.
   LanDiscoveredPeer resolvePeer(LanDiscoveredPeer peer) =>
       discoveryBridge?.routePeer(peer) ?? peer;

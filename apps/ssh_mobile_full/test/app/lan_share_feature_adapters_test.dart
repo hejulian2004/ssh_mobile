@@ -41,6 +41,22 @@ void main() {
       await adapter.setLanDeviceAlias('Laptop');
       await adapter.setRelayEndpoint('https://relay2.example.test');
       await adapter.setRelayServer(host: 'relay2.example.test', port: 8443);
+      expect(adapter.allowedNetworks.map((network) => network.cidr), [
+        '10.0.0.0/8',
+        '172.16.0.0/12',
+        '192.168.0.0/16',
+      ]);
+      expect(
+        await adapter.setAllowedNetworks([
+          lan.LanAllowedNetwork.tryParse('10.1.0.0/16')!,
+        ]),
+        isTrue,
+      );
+      expect(settings.lanAllowedNetworks, '10.1.0.0/16');
+      expect(
+        await adapter.setAllowedNetworks(const <lan.LanAllowedNetwork>[]),
+        isFalse,
+      );
 
       expect(settings.lanAliases, <String>['Laptop']);
       expect(settings.relayEndpoints, <String>['https://relay2.example.test']);

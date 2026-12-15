@@ -81,7 +81,13 @@ void main() {
     await tester.tap(find.byIcon(Icons.hub_outlined));
     await _pumpSettingsRoute(tester);
 
-    expect(find.byType(TextField), findsNWidgets(3));
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      findsNWidgets(3),
+    );
     expect(tester.takeException(), isNull);
 
     // Close the route before teardown so its controllers and listeners are
@@ -118,8 +124,12 @@ void main() {
       await tester.tap(find.byIcon(Icons.drive_file_rename_outline_rounded));
       await _pumpSettingsRoute(tester);
 
-      expect(find.byType(TextField), findsOneWidget);
-      await tester.enterText(find.byType(TextField), 'My New Device');
+      final aliasField = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      expect(aliasField, findsOneWidget);
+      await tester.enterText(aliasField, 'My New Device');
       await tester.tap(find.text(settings.strings.save));
       await tester.pump(const Duration(milliseconds: 50));
       await _pumpSettingsRoute(tester);

@@ -11,7 +11,7 @@ pub use keymap::{DesktopOs, ShortcutMode};
 pub use layout::{Edge, Layout, Rect};
 
 pub use focus::{FocusMode, InputFocus};
-pub use scope::LocalNetwork;
+pub use scope::{allows_input_endpoint, AllowedPrefix, LocalNetwork};
 
 mod link;
 mod owner;

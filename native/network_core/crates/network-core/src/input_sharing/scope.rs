@@ -35,8 +35,103 @@ impl LocalNetwork {
             && address & self.mask == network
             && (self.mask == u32::MAX - 1 || (address != network && address != broadcast))
     }
+
+    /// Report whether `address` is this adapter's own IPv4 address.
+    pub fn is_self(self, address: IpAddr) -> bool {
+        canonical_v4(address).is_some_and(|ip| u32::from(ip) == self.address)
+    }
+}
+
+/// One user-configured private prefix. This is not an adapter network.
+///
+/// The prefix must be aligned and lie wholly inside one RFC1918 class.
+/// Link-local and carrier-grade NAT stay out of this list.
+#[derive(Clone, Copy)]
+pub struct AllowedPrefix {
+    network: u32,
+    mask: u32,
+}
+
+impl AllowedPrefix {
+    /// Build a prefix from a network address and a length of 8..=32.
+    pub fn new(network: u32, prefix: u8) -> Option<Self> {
+        if !(8..=32).contains(&prefix) {
+            return None;
+        }
+        let mask = u32::MAX << (32 - u32::from(prefix));
+        if network & !mask != 0 {
+            return None;
+        }
+        let last = network | !mask;
+        if !same_private_class(network, last) {
+            return None;
+        }
+        Some(Self { network, mask })
+    }
+
+    /// True when `address` falls inside this prefix, including the network address.
+    pub fn contains(self, address: IpAddr) -> bool {
+        canonical_v4(address).is_some_and(|ip| u32::from(ip) & self.mask == self.network)
+    }
+}
+
+/// Accept an input peer on the local prefix, inside `allowed`, or at the exact pinned private endpoint.
+///
+/// `pinned` is the paired device's stored direct address. An empty adapter
+/// list fails closed. Public addresses and this adapter's own address stay
+/// rejected even when a configured prefix would otherwise contain them.
+pub fn allows_input_endpoint(
+    networks: &[LocalNetwork],
+    allowed: &[AllowedPrefix],
+    address: IpAddr,
+    pinned: IpAddr,
+) -> bool {
+    if networks.is_empty() {
+        return false;
+    }
+    if networks.iter().any(|network| network.allows(address)) {
+        return true;
+    }
+    let Some(address_v4) = canonical_v4(address) else {
+        return false;
+    };
+    let not_self = networks.iter().all(|network| !network.is_self(address));
+    if not_self && allowed.iter().any(|prefix| prefix.contains(address)) {
+        return true;
+    }
+    let Some(pinned_v4) = canonical_v4(pinned) else {
+        return false;
+    };
+    address_v4 == pinned_v4 && pinned_private_unicast(address_v4) && not_self
+}
+
+/// True when both ends of a prefix share one RFC1918 class.
+fn same_private_class(start: u32, end: u32) -> bool {
+    private_class(start).is_some_and(|class| private_class(end) == Some(class))
+}
+
+/// `10`, `172`, or `192` for the three private classes, otherwise none.
+fn private_class(ip: u32) -> Option<u8> {
+    match ip.to_be_bytes() {
+        [10, ..] => Some(10),
+        [172, second, ..] if (16..=31).contains(&second) => Some(172),
+        [192, 168, ..] => Some(192),
+        _ => None,
+    }
+}
+
+/// Private and link-local unicast only. Shared CGNAT space such as Tailscale stays out.
+fn pinned_private_unicast(ip: Ipv4Addr) -> bool {
+    !ip.is_unspecified() && !ip.is_broadcast() && !ip.is_multicast() && private_unicast(ip)
 }
 
 fn private_unicast(ip: Ipv4Addr) -> bool {
     ip.is_private() || ip.is_link_local()
+}
+
+fn canonical_v4(address: IpAddr) -> Option<Ipv4Addr> {
+    match address {
+        IpAddr::V4(ip) => Some(ip),
+        IpAddr::V6(ip) => ip.to_ipv4_mapped(),
+    }
 }

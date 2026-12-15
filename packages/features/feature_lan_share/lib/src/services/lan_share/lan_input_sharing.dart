@@ -30,7 +30,9 @@ extension LanInputSharingControl on LanNativeTransferCoordinator {
     }
     final resolved = _transferService.resolvePeer(discovery);
     final address = InternetAddress.tryParse(resolved.ip);
-    if (address == null || !_inputAddress(address)) return false;
+    if (address == null || !_inputAddress(address, allowedNetworks?.call())) {
+      return false;
+    }
     final result = await _fetchCapabilities(resolved, trust);
     if (result is! NetworkSuccess<_NativeCapability> ||
         result.data.desktopInputVersion !=
@@ -89,15 +91,19 @@ LanInputSharingGrant _inputGrant(LanPeerTrustRecord trust) {
   return LanInputSharingGrant._(trust.deviceId, pairing, keys);
 }
 
-bool _inputAddress(InternetAddress address) {
+/// Link-local stays eligible for input. A null list keeps today's private check.
+bool _inputAddress(InternetAddress address, List<LanAllowedNetwork>? allowed) {
   if (address.type != InternetAddressType.IPv4 ||
       address.isLoopback ||
       address.isMulticast) {
     return false;
   }
   final bytes = address.rawAddress;
-  return bytes[0] == 10 ||
-      (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) ||
-      (bytes[0] == 192 && bytes[1] == 168) ||
-      (bytes[0] == 169 && bytes[1] == 254);
+  if (bytes[0] == 169 && bytes[1] == 254) return true;
+  if (allowed == null) {
+    return bytes[0] == 10 ||
+        (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) ||
+        (bytes[0] == 192 && bytes[1] == 168);
+  }
+  return allowed.any((network) => network.contains(address));
 }

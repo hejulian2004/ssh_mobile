@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:network_sdk/network_sdk.dart';
 
+import '../../domain/lan_allowed_network.dart';
 import 'lan_peer_trust.dart';
 import 'lan_network_models.dart';
 import 'lan_share_models.dart';
@@ -62,6 +63,12 @@ final class LanNativeTransferCoordinator {
 
   /// Time after which an unanswered incoming offer is rejected.
   final Duration offerTimeout;
+
+  /// Share allowlist consulted when choosing an input peer.
+  ///
+  /// Null keeps the historical private-IPv4 check. Production assigns the
+  /// current settings list so an edit applies on the next prepare.
+  List<LanAllowedNetwork> Function()? allowedNetworks;
 
   final _incomingOffers = StreamController<IncomingTransferOffer>.broadcast();
   final _events = StreamController<SdkEvent>.broadcast();

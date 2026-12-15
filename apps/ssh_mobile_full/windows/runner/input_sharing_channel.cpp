@@ -7,9 +7,12 @@
 #include <wtsapi32.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <limits>
 #include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace {
 using flutter::EncodableList;
@@ -30,6 +33,79 @@ int64_t Integer(const EncodableValue* value) {
     if (const auto* integer = std::get_if<int64_t>(value)) return *integer;
   }
   return -1;
+}
+
+int PrivateClass(uint32_t ip) {
+  const int first = static_cast<int>((ip >> 24) & 0xFF);
+  const int second = static_cast<int>((ip >> 16) & 0xFF);
+  if (first == 10) return 10;
+  if (first == 172 && second >= 16 && second <= 31) return 172;
+  if (first == 192 && second == 168) return 192;
+  return 0;
+}
+
+// One aligned private prefix. A public or unaligned value fails the attach.
+std::optional<std::pair<int32_t, int32_t>> ParseAllowedPrefix(const std::string& raw) {
+  std::string text = raw;
+  while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.erase(text.begin());
+  while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) text.pop_back();
+  const auto slash = text.find('/');
+  if (slash == std::string::npos || text.find('/', slash + 1) != std::string::npos) return std::nullopt;
+  const auto address = text.substr(0, slash);
+  const auto prefix_text = text.substr(slash + 1);
+  if (prefix_text.empty() || prefix_text.size() > 2) return std::nullopt;
+  if (prefix_text.size() > 1 && prefix_text[0] == '0') return std::nullopt;
+  int prefix = 0;
+  for (const char ch : prefix_text) {
+    if (ch < '0' || ch > '9') return std::nullopt;
+    prefix = prefix * 10 + (ch - '0');
+  }
+  if (prefix < 8 || prefix > 32) return std::nullopt;
+  uint32_t ip = 0;
+  int octets = 0;
+  std::string part;
+  for (size_t i = 0; i <= address.size(); ++i) {
+    if (i == address.size() || address[i] == '.') {
+      if (octets == 4 || part.empty() || part.size() > 3) return std::nullopt;
+      if (part.size() > 1 && part[0] == '0') return std::nullopt;
+      int octet = 0;
+      for (const char ch : part) {
+        if (ch < '0' || ch > '9') return std::nullopt;
+        octet = octet * 10 + (ch - '0');
+      }
+      if (octet > 255) return std::nullopt;
+      ip = (ip << 8) | static_cast<uint32_t>(octet);
+      ++octets;
+      part.clear();
+    } else {
+      part.push_back(address[i]);
+    }
+  }
+  if (octets != 4) return std::nullopt;
+  const uint32_t mask = prefix == 32 ? 0xFFFFFFFFu : (0xFFFFFFFFu << (32 - prefix));
+  if ((ip & ~mask) != 0) return std::nullopt;
+  const uint32_t last = ip | ~mask;
+  const int klass = PrivateClass(ip);
+  if (klass == 0 || klass != PrivateClass(last)) return std::nullopt;
+  return std::make_pair(static_cast<int32_t>(ip), prefix);
+}
+
+// Count word followed by network/prefix pairs. Missing or invalid text fails closed.
+std::optional<std::vector<int32_t>> AllowedNetworkWords(const EncodableMap& args) {
+  const auto* value = Value(args, "allowedNetworks");
+  const auto* list = value ? std::get_if<EncodableList>(value) : nullptr;
+  if (!list || list->size() > 8) return std::nullopt;
+  std::vector<int32_t> words;
+  words.push_back(static_cast<int32_t>(list->size()));
+  for (const auto& item : *list) {
+    const auto* text = std::get_if<std::string>(&item);
+    if (!text) return std::nullopt;
+    const auto pair = ParseAllowedPrefix(*text);
+    if (!pair) return std::nullopt;
+    words.push_back(pair->first);
+    words.push_back(pair->second);
+  }
+  return words;
 }
 
 NOTIFYICONDATAW Tray(HWND window) {
@@ -130,7 +206,12 @@ bool InputSharingChannel::Attach(const EncodableMap& args) {
     const auto& rect = display.rect;
     settings.insert(settings.end(), {rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top});
   }
+  if (networks.size() % 2 != 0 || networks.size() > 64) return false;
+  settings.push_back(static_cast<int32_t>(networks.size() / 2));
   settings.insert(settings.end(), networks.begin(), networks.end());
+  const auto extras = AllowedNetworkWords(args);
+  if (!extras) return false;
+  settings.insert(settings.end(), extras->begin(), extras->end());
   auto session = std::make_unique<WindowsInputSharingSession>(static_cast<uint64_t>(token), api,
       std::move(settings), std::move(displays), std::move(networks), std::move(usages));
   if (!session->Attach()) return false;

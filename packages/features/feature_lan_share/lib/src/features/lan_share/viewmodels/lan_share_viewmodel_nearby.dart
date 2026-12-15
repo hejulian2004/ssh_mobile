@@ -25,7 +25,13 @@ extension LanShareNearbyActions on LanShareViewModel {
           alias: appSettings.lanDeviceAlias,
           os: Platform.operatingSystem,
         ),
-        addresses: (await localIpInterfaces()).keys,
+        // isLocal still rejects malformed payloads. This list only chooses
+        // which of this device's own addresses the window may publish.
+        addresses: (await localIpInterfaces()).keys.where((address) {
+          return appSettings.allowedNetworks.any(
+            (network) => network.containsHost(address),
+          );
+        }),
         port: transferService.activePort,
       );
     });

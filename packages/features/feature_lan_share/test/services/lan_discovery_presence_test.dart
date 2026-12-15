@@ -5,6 +5,15 @@ import 'dart:io';
 import 'package:nsd/nsd.dart' as nsd;
 
 void main() {
+  test('mDNS service type fits the DNS-SD label limit', () {
+    expect(
+      RegExp(
+        r'^_[a-zA-Z0-9-]{1,15}\._(tcp|udp)$',
+      ).hasMatch(LanDiscoveryService.serviceType),
+      isTrue,
+    );
+  });
+
   test('mDNS uses resolved IPv4 instead of a canonical hostname', () async {
     final service = _NsdDiscovery();
     addTearDown(service.close);

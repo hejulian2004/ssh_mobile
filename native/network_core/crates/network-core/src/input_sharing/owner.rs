@@ -7,7 +7,8 @@ use network_protocol::E2eePolicy;
 use crate::runtime::{NetworkRuntime, RuntimeState, RUNTIME_RUNNING};
 
 use super::{
-    frame::Frame, link, DesktopOs, FocusMode, InputFocus, Layout, LocalNetwork, ShortcutMode,
+    allows_input_endpoint, frame::Frame, link, AllowedPrefix, DesktopOs, FocusMode, InputFocus,
+    Layout, LocalNetwork, ShortcutMode,
 };
 
 const DESKTOP_TIMEOUT: Duration = Duration::from_millis(500);
@@ -27,6 +28,7 @@ struct State {
     closed: bool,
     focus: Option<InputFocus>,
     networks: Vec<LocalNetwork>,
+    allowed: Vec<AllowedPrefix>,
     last_desktop_tick: Option<Instant>,
     next: u64,
     link: Option<u64>,
@@ -82,21 +84,32 @@ pub(crate) fn stop_runtime_owner(state: &RuntimeState) {
 
 impl InputOwner {
     /// Layout and local network prefixes come from the native desktop adapter.
+    /// Stores adapter prefixes separately from the user allowlist.
+    ///
+    /// User prefixes take effect on the next attach. An adapter recheck compares
+    /// only the stored adapter list.
     pub fn attach(
         &self,
         layout: Layout,
         networks: Vec<LocalNetwork>,
+        allowed: Vec<AllowedPrefix>,
         platform: DesktopOs,
         shortcuts: ShortcutMode,
     ) -> bool {
         let mut state = self.state.lock().expect("input owner");
-        if state.closed || state.focus.is_some() || networks.is_empty() || networks.len() > 32 {
+        if state.closed
+            || state.focus.is_some()
+            || networks.is_empty()
+            || networks.len() > 32
+            || allowed.len() > 8
+        {
             return false;
         }
         let mut focus = InputFocus::new(layout);
         focus.use_shortcuts(platform, shortcuts);
         state.focus = Some(focus);
         state.networks = networks;
+        state.allowed = allowed;
         state.last_desktop_tick = Some(Instant::now());
         true
     }
@@ -198,6 +211,12 @@ impl InputOwner {
     pub(crate) fn allows(&self, addr: IpAddr) -> bool {
         let state = self.state.lock().expect("input owner");
         !state.closed && state.networks.iter().any(|network| network.allows(addr))
+    }
+
+    /// On-link addresses use [`allows`]. Configured prefixes and the exact pinned private endpoint are also accepted.
+    pub(crate) fn allows_endpoint(&self, addr: IpAddr, pinned: IpAddr) -> bool {
+        let state = self.state.lock().expect("input owner");
+        !state.closed && allows_input_endpoint(&state.networks, &state.allowed, addr, pinned)
     }
 
     pub(crate) async fn approved(&self, state: &RuntimeState) -> bool {

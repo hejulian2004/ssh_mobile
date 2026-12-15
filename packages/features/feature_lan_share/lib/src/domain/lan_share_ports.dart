@@ -7,8 +7,10 @@ import 'package:flutter/foundation.dart';
 
 import 'package:network_sdk/network_sdk.dart';
 
+import 'lan_allowed_network.dart';
 import 'lan_relay_ports.dart';
 
+export 'lan_allowed_network.dart';
 export 'lan_document_access.dart';
 export 'lan_relay_ports.dart';
 
@@ -169,6 +171,18 @@ abstract interface class LanShareSettingsPort
 
   /// 按主机和端口保存 Relay origin。
   Future<void> setRelayServer({required String host, required int port});
+
+  /// Private prefixes this device may use for LAN share.
+  ///
+  /// Empty storage is [LanAllowedNetwork.defaults]. Link-local input stays
+  /// outside this list.
+  List<LanAllowedNetwork> get allowedNetworks;
+
+  /// Saves [networks] when it contains 1 to 8 unique private prefixes.
+  ///
+  /// Returns false and leaves storage unchanged when [networks] is empty,
+  /// too long, or contains a duplicate.
+  Future<bool> setAllowedNetworks(List<LanAllowedNetwork> networks);
 }
 
 /// LAN Share UI 所需的最小本地化文案集合。

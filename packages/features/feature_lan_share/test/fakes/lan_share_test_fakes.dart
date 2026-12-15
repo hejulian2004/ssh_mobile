@@ -104,6 +104,24 @@ final class FakeLanShareSettings extends ChangeNotifier
     required String host,
     required int port,
   }) async {}
+
+  List<LanAllowedNetwork> _allowedNetworks = List.of(
+    LanAllowedNetwork.defaults,
+  );
+
+  /// Current allowlist, defaulting to the three private ranges.
+  @override
+  List<LanAllowedNetwork> get allowedNetworks =>
+      List.unmodifiable(_allowedNetworks);
+
+  /// Saves a valid allowlist and reports whether the list was accepted.
+  @override
+  Future<bool> setAllowedNetworks(List<LanAllowedNetwork> networks) async {
+    if (!LanAllowedNetwork.accepts(networks)) return false;
+    _allowedNetworks = List.of(networks);
+    notifyListeners();
+    return true;
+  }
 }
 
 final class FakeLanShareLogger implements LanShareLoggerPort {
