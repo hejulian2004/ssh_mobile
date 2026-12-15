@@ -93,6 +93,19 @@ final class ScriptedPairingViewModel extends Fake implements LanShareViewModel {
   final ScriptedPairingTransfer transfer;
   final Set<VoidCallback> _listeners = {};
   final FakeLanDiscoveryService discovery = FakeLanDiscoveryService();
+  final sent = <(String, String)>[];
+  NetworkResult<void> sendResult = const NetworkSuccess(null);
+
+  /// 记录收件设备和正文，用预设结果模拟发送成功或拒绝。
+  @override
+  Future<NetworkResult<void>> sendText(
+    LanDiscoveredPeer peer,
+    String text,
+  ) async {
+    sent.add((peer.deviceId, text));
+    return sendResult;
+  }
+
   int authCalls = 0;
   int cancelCalls = 0;
   Future<NetworkResult<LanPairingHandshakeProgress>>? pendingResult;

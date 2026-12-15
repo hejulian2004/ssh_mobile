@@ -1,6 +1,10 @@
 part of 'add_edit_screen.dart';
 
 extension _AddEditActions on _AddEditScreenState {
+  /// 回车和保存按钮共用凭据解锁及编辑权限检查。
+  bool get _canSubmitCredentials =>
+      !_credentialsLocked && _credentialEditor?.canSubmit != false;
+
   Widget _stickyActionBar(ConnectionStrings strings, _EditPageMetrics metrics) {
     final colorScheme = Theme.of(context).colorScheme;
     final labelTypography = context.typography.sectionTitle;
@@ -8,14 +12,10 @@ extension _AddEditActions on _AddEditScreenState {
     final isVerifying = context.select<ConnectionViewModel, bool>(
       (vm) => vm.isVerifying,
     );
+    final canSave = !isSaving && !_isLoadingSecrets && _canSubmitCredentials;
     final label = isSaving
         ? (isVerifying && !kIsWeb ? strings.verifyingSsh : strings.saving)
         : strings.verifyAndSave;
-    final canSave =
-        !isSaving &&
-        !_isLoadingSecrets &&
-        !_credentialsLocked &&
-        _credentialEditor?.canSubmit != false;
     return Container(
       decoration: BoxDecoration(
         color: colorScheme.surface,
@@ -90,16 +90,57 @@ extension _AddEditActions on _AddEditScreenState {
     );
   }
 
+  /// 动态切换认证方式会改变字段注册次序，按页面顺序定位首个错误。
+  bool _validateForm() {
+    final invalid = _formKey.currentState!.validateGranularly();
+    if (invalid.isEmpty) return true;
+    final fields = {
+      for (final field in invalid.whereType<ShadFormBuilderInputState>())
+        field.effectiveId: field,
+    };
+    const order = [
+      'name',
+      'host',
+      'port',
+      'username',
+      'password',
+      'privateKey',
+      'jumpPort',
+      'tmuxAutoDelete',
+      'outboundInterfaceName',
+    ];
+    final first = order.map((id) => fields[id]).nonNulls.firstOrNull;
+    _updateState(() {
+      _showValidation = true;
+      if (first?.effectiveId == 'jumpPort') _jumpHostExpanded = true;
+      if (first?.effectiveId == 'tmuxAutoDelete' ||
+          first?.effectiveId == 'outboundInterfaceName') {
+        _advancedOptionsExpanded = true;
+      }
+    });
+    // 展开分组和绘制错误文案后，再按完整字段高度滚动。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || first == null || !first.mounted || !first.hasError) {
+        return;
+      }
+      first.focus();
+      Scrollable.ensureVisible(first.context, alignment: 0.5);
+    });
+    return false;
+  }
+
   Future<void> _save() async {
     final editor = _credentialEditor;
-    if (_isLoadingSecrets || editor?.canSubmit == false) {
+    final connectionViewModel = context.read<ConnectionViewModel>();
+    // 提交中的结构可能已写入，重复回车不能用旧目标复核并锁定本次凭据。
+    if (connectionViewModel.isSaving || _isLoadingSecrets) return;
+    if (!_canSubmitCredentials) {
       if (editor?.isAccessCurrent == false) editor?.lock();
       return;
     }
-    if (!_formKey.currentState!.validate()) return;
+    if (!_validateForm()) return;
     final accessLease = editor?.captureSubmissionAccess();
 
-    final connectionViewModel = context.read<ConnectionViewModel>();
     final uiAdapter = context.read<ConnectionUiAdapter?>();
 
     ConnectionConfig? config;

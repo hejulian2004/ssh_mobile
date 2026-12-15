@@ -491,6 +491,25 @@ class _LanChatScreenState extends State<LanChatScreen> {
     );
   }
 
+  /// 回车与点击发送共用在线状态检查和加密失败提示。
+  Future<void> _sendChatText(
+    BuildContext context,
+    LanShareStrings strings,
+    LanShareViewModel vm,
+    LanPeerViewState? peerState,
+  ) async {
+    final device = peerState?.discovery;
+    if (peerState?.isOnline != true || device == null) return;
+    final text = _textController.text.trim();
+    if (text.isEmpty) return;
+    _textController.clear();
+    final result = await lanUiIgnored(vm.sendText(device, text));
+    if (result.failure?.kind == LanUiFailureKind.authenticationFailed &&
+        context.mounted) {
+      _showE2ENotSupportedError(context, strings);
+    }
+  }
+
   Widget _buildConversationComposer(
     BuildContext context,
     LanShareStrings strings,
@@ -540,6 +559,10 @@ class _LanChatScreenState extends State<LanChatScreen> {
         ),
       );
     }
+
+    /// 两个发送入口使用同一份会话状态。
+    Future<void> sendText() => _sendChatText(context, strings, vm, peerState);
+
     return AppComposerContainer(
       padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
       child: Row(
@@ -569,26 +592,29 @@ class _LanChatScreenState extends State<LanChatScreen> {
                 borderRadius: BorderRadius.circular(24.0),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: TextField(
-                controller: _textController,
-                enabled: isOnline,
-                minLines: 1,
-                maxLines: 4,
-                keyboardType: TextInputType.multiline,
-                textInputAction: TextInputAction.newline,
-                decoration: InputDecoration(
-                  hintText: isOnline
-                      ? strings.lanShareChatInputHint
-                      : (strings.isEnglish
-                            ? 'Text unavailable offline'
-                            : '文本消息仅局域网内可用'),
-                  filled: false,
-                  fillColor: Colors.transparent,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 8.0),
+              child: AppDesktopSubmit(
+                onSubmit: sendText,
+                child: TextField(
+                  controller: _textController,
+                  enabled: isOnline,
+                  minLines: 1,
+                  maxLines: 4,
+                  keyboardType: TextInputType.multiline,
+                  textInputAction: TextInputAction.newline,
+                  decoration: InputDecoration(
+                    hintText: isOnline
+                        ? strings.lanShareChatInputHint
+                        : (strings.isEnglish
+                              ? 'Text unavailable offline'
+                              : '文本消息仅局域网内可用'),
+                    filled: false,
+                    fillColor: Colors.transparent,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 8.0),
+                  ),
                 ),
               ),
             ),
@@ -598,22 +624,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
             color: isOnline
                 ? Theme.of(context).colorScheme.primary
                 : Theme.of(context).disabledColor,
-            onPressed: isOnline && onlineDevice != null
-                ? () async {
-                    final val = _textController.text.trim();
-                    if (val.isNotEmpty) {
-                      _textController.clear();
-                      final result = await lanUiIgnored(
-                        vm.sendText(onlineDevice, val),
-                      );
-                      if (result.failure?.kind ==
-                              LanUiFailureKind.authenticationFailed &&
-                          context.mounted) {
-                        _showE2ENotSupportedError(context, strings);
-                      }
-                    }
-                  }
-                : null,
+            onPressed: isOnline && onlineDevice != null ? sendText : null,
           ),
         ],
       ),

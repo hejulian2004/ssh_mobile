@@ -217,38 +217,41 @@ extension _LanPairingContent on _LanPairingScreenState {
                       const SizedBox(height: 20),
 
                       // Custom 6-Digit PIN Field
-                      TextField(
-                        controller: _pinController,
-                        keyboardType: TextInputType.number,
-                        maxLength: 6,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 8.0,
-                        ),
-                        decoration: InputDecoration(
-                          hintText: '••••••',
-                          hintStyle: TextStyle(
-                            color: colors.onSurfaceVariant.withValues(
-                              alpha: 0.3,
+                      AppDesktopSubmit(
+                        onSubmit: () => _submitPin(vm, strings),
+                        child: TextField(
+                          controller: _pinController,
+                          keyboardType: TextInputType.number,
+                          maxLength: 6,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 8.0,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: '••••••',
+                            hintStyle: TextStyle(
+                              color: colors.onSurfaceVariant.withValues(
+                                alpha: 0.3,
+                              ),
+                              letterSpacing: 4.0,
                             ),
-                            letterSpacing: 4.0,
+                            counterText: '',
+                            errorText: _errorMessage,
+                            errorMaxLines: 2,
+                            filled: true,
+                            fillColor: colors.surfaceContainer,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 16.0,
+                              horizontal: 8.0,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide.none,
+                            ),
                           ),
-                          counterText: '',
-                          errorText: _errorMessage,
-                          errorMaxLines: 2,
-                          filled: true,
-                          fillColor: colors.surfaceContainer,
-                          contentPadding: const EdgeInsets.symmetric(
-                            vertical: 16.0,
-                            horizontal: 8.0,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide.none,
-                          ),
+                          enabled: !_isLoading,
                         ),
-                        enabled: !_isLoading,
                       ),
                       const SizedBox(height: 24),
 

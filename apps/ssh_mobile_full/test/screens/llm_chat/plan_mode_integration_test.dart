@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:feature_playbook/feature_playbook.dart';
 import 'dart:async';
 import '../../test_utils/ai_port_adapters.dart';
@@ -47,6 +48,22 @@ void main() {
       await tester.runAsync(harness.dispose);
     });
   }
+
+  testWidgets('desktop Enter submits a composer command on Linux', (
+    tester,
+  ) async {
+    final harness = await createHarness(tester);
+    registerHarnessCleanup(tester, harness);
+    await tester.pumpWidget(harness.app(advisor: _HealthyAdvisor()));
+    await tester.pumpAndSettle();
+    final input = find.byKey(const ValueKey<String>('chat-composer-input'));
+    await tester.enterText(input, '/compact');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 200));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
   testWidgets('missing API key opens LLM settings exactly once', (
     tester,

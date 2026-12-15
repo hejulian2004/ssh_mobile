@@ -71,7 +71,8 @@ final class ConnectionStrings extends ChangeNotifier {
       _en ? '192.168.1.1 or example.com' : '192.168.1.1 或 example.com';
   String get enterHostAddress => _en ? 'Enter host address' : '请输入主机地址';
   String get port => _en ? 'Port' : '端口';
-  String get invalidPort => _en ? 'Invalid port' : '无效端口';
+  String get invalidPort =>
+      _en ? 'Enter a port number between 1 and 65535' : '请输入 1 到 65535 之间的端口号';
   String get username => _en ? 'Username' : '用户名';
   String get enterUsername => _en ? 'Enter username' : '请输入用户名';
   String get password => _en ? 'Password' : '密码';
