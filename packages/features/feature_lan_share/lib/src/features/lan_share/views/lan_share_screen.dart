@@ -56,16 +56,8 @@ class _LanShareScreenState extends State<LanShareScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    _tabController.addListener(_stopHiddenRadio);
     _localIpsFuture = Future<Map<String, String>>.value(const {});
     unawaited(_initShareHandler());
-  }
-
-  /// History never keeps the radio visible.
-  void _stopHiddenRadio() {
-    if (mounted && _tabController.index != 0) {
-      unawaited(context.read<LanShareViewModel>().nearby?.stop());
-    }
   }
 
   @override

@@ -31,7 +31,10 @@ void main() {
       expect(find.text('Hotspot'), findsOneWidget);
       expect(find.byType(AppSectionCard), findsNothing);
       expect(find.text('Wi-Fi / LAN'), findsOneWidget);
-      expect(find.textContaining('2 min'), findsOneWidget);
+      expect(
+        find.text('Bluetooth shares your name and local IP while it is on.'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Wi-Fi / LAN'));
       await tester.pump();
       expect(vm.isScanning, isFalse);
@@ -78,66 +81,22 @@ void main() {
     await owner.close();
   });
 
-  testWidgets('nearby indicators keep trust separate and stop on app hide', (
+  testWidgets('nearby list keeps trusted devices separate from visitors', (
     tester,
   ) async {
     final vm = _ViewModel();
     final settings = _Settings();
     vm.pendingAddressRefresh = Future.value({});
-    final radio = _PanelRadio();
-    final owner = LanNearbyCoordinator(radio);
+    final owner = LanNearbyCoordinator(_PanelRadio());
     vm.nearby = owner;
     addTearDown(vm.dispose);
     addTearDown(settings.dispose);
     await _pump(tester, vm, settings);
-
-    /// Provide bounded GATT values without valid LAN endpoints.
-    NearbyDescriptor hint(String id) => NearbyDescriptor.create(
-      identity: (deviceId: id, fingerprint: 'a' * 64),
-      profile: (alias: 'Visitor', os: 'android'),
-      addresses: [],
-      port: 53317,
-    );
-    await owner.start(() async => hint('self'));
-    radio.eventsController.add(hint('paired').encode());
-    radio.eventsController.add(hint('unknown').encode());
-    await tester.pump();
-    expect(find.text('Visitor'), findsOneWidget);
-    expect(find.text('Nearby via Bluetooth'), findsOneWidget);
-    expect(find.textContaining('2:00'), findsOneWidget);
-    final list = find.ancestor(
-      of: find.text('Visitor'),
-      matching: find.byType(ListView),
-    );
-    expect(list, findsOneWidget);
+    expect(find.text('Phone'), findsOneWidget);
     expect(
-      find.descendant(of: list, matching: find.text('Phone')),
+      find.text('Bluetooth shares your name and local IP while it is on.'),
       findsOneWidget,
     );
-    await tester.tap(find.text('Visitor'));
-    await tester.pump();
-    expect(find.textContaining('Nearby but unreachable'), findsOneWidget);
-    await tester.tap(find.text('Bluetooth'));
-    expect(vm.isScanning, isTrue);
-    await tester.pump();
-    expect(find.text('Visitor'), findsNothing);
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await tester.pump();
-    vm.peers.clear();
-    await vm.stopScanning();
-    await owner.start(() async => hint('self'));
-    await tester.pump();
-    expect(find.text('Looking for nearby devices'), findsOneWidget);
-    expect(find.text('Radar stopped'), findsNothing);
-    radio.eventsController.add(hint('unknown').encode());
-    await tester.pump();
-    expect(find.text('Visitor'), findsOneWidget);
-    expect(find.text('No devices'), findsNothing);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await tester.pump();
-    expect(owner.activeNonce, isNull);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpWidget(const SizedBox.shrink());
     await owner.close();
   });

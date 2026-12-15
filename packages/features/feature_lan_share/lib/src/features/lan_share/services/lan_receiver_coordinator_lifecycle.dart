@@ -30,6 +30,7 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
       await _startReceiverRuntime();
       final vm = await ensureViewModel();
       await vm.initialize();
+      unawaited(vm.startNearby());
       _receiverActive = true;
       _notifyListeners();
     } finally {

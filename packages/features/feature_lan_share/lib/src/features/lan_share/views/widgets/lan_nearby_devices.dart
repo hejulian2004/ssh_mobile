@@ -30,48 +30,9 @@ class _NearbyDevices extends StatefulWidget {
   State<_NearbyDevices> createState() => _NearbyDevicesState();
 }
 
-class _NearbyDevicesState extends State<_NearbyDevices>
-    with WidgetsBindingObserver {
+class _NearbyDevicesState extends State<_NearbyDevices> {
   NearbyDescriptor? _pending;
   NearbyIssue? _error;
-
-  /// Listen only while the device tab is mounted.
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  /// System permission dialogs may briefly mark a visible app inactive.
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.detached) {
-      unawaited(widget.owner.stop());
-    }
-  }
-
-  /// Stop when navigation covers the list even if Flutter keeps it mounted.
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (ModalRoute.isCurrentOf(context) == false) {
-      final owner = widget.owner;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        unawaited(owner.stop());
-      });
-    }
-  }
-
-  /// Release the discovery window without notifying descendants mid-unmount.
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    final owner = widget.owner;
-    scheduleMicrotask(owner.stop);
-    super.dispose();
-  }
 
   /// Resolve only on selection and ignore completions after stop or navigation.
   Future<void> _select(NearbyDescriptor hint) async {

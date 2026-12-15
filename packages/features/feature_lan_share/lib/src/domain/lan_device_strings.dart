@@ -80,19 +80,15 @@ extension LanNearbyStrings on LanShareStrings {
   /// Does not imply reachability.
   String get nearbyOnly => isEnglish ? 'Nearby via Bluetooth' : '蓝牙发现';
 
-  /// Explain visibility before enabling it and show the remaining time while active.
+  /// Explain that Bluetooth stays on until the user turns it off.
   String nearbyStatus(int seconds, bool starting) {
     if (starting) return isEnglish ? 'Starting Bluetooth…' : '正在开启蓝牙…';
     if (seconds > 0) {
-      final time =
-          '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
-      return isEnglish
-          ? 'Visible for $time · Tap Bluetooth to stop'
-          : '蓝牙可见 $time · 再次点按即可停止';
+      return isEnglish ? 'Bluetooth is on' : '蓝牙已开启';
     }
     return isEnglish
-        ? 'Bluetooth shares your name and local IP for 2 min.'
-        : '蓝牙发现开启后，本机名称和 IP 可见 2 分钟。';
+        ? 'Bluetooth shares your name and local IP while it is on.'
+        : '蓝牙开启后持续广播本机名称和 IP。';
   }
 
   /// Map stable platform and endpoint outcomes to user actions.
