@@ -51,12 +51,16 @@ void main() {
       ..setListing('/other', [_remoteFile('other.txt', size: 4)]);
     final storage = _NoopStorageService();
     final service = SftpService.forTesting(
-      storage.connectionRepository,
-      storage.credentialRepository,
-      storage.hostKeyRepository,
-      connection: connection,
-      sftpClient: remote,
-      currentPath: '/srv',
+      repositories: (
+        connectionRepository: storage.connectionRepository,
+        credentialRepository: storage.credentialRepository,
+        hostKeyRepository: storage.hostKeyRepository,
+      ),
+      sessionData: (
+        connection: connection,
+        sftpClient: remote,
+        currentPath: '/srv',
+      ),
     );
     addTearDown(() {
       service.dispose();
@@ -113,12 +117,16 @@ void main() {
       ..setListing('/srv', [_remoteFile('old.txt', size: 3)]);
     final storage = _NoopStorageService();
     final service = SftpService.forTesting(
-      storage.connectionRepository,
-      storage.credentialRepository,
-      storage.hostKeyRepository,
-      connection: connection,
-      sftpClient: remote,
-      currentPath: '/srv',
+      repositories: (
+        connectionRepository: storage.connectionRepository,
+        credentialRepository: storage.credentialRepository,
+        hostKeyRepository: storage.hostKeyRepository,
+      ),
+      sessionData: (
+        connection: connection,
+        sftpClient: remote,
+        currentPath: '/srv',
+      ),
     );
     addTearDown(() {
       service.dispose();

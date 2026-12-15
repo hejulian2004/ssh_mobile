@@ -1,7 +1,9 @@
+// Regression coverage for SSH shell strings.
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssh_mobile_ssh/app/ssh_shell_strings.dart';
 
+/// Exercise SSH shell strings behavior and failure cases.
 void main() {
   test('shell fallback messages are available in Chinese and English', () {
     const chinese = SshShellStrings(Locale('zh'));

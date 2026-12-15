@@ -363,8 +363,7 @@ ConnectionConfig _config({
   name: name,
   host: 'server-a.example.test',
   username: 'root',
-  serverPlatform: serverPlatform,
-);
+)..serverPlatform = serverPlatform;
 
 AppAiServerCatalogAdapter _catalogAdapter({
   required _FakeConnectionRepository repository,

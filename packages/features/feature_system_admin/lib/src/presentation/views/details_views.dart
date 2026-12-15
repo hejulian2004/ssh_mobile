@@ -781,13 +781,12 @@ class _ServerSnapshotLoadingSkeleton extends StatelessWidget {
     final borderSide = BorderSide(color: colorScheme.outlineVariant);
     final connection = connections.isNotEmpty
         ? connections.first
-        : ConnectionConfig(
+        : (ConnectionConfig(
             id: 'placeholder',
             name: 'Production-Primary-Node',
             host: '10.0.0.12',
-            port: 22,
             username: 'root',
-          );
+          )..port = 22);
 
     return AppSkeletonizer.zone(
       enabled: true,

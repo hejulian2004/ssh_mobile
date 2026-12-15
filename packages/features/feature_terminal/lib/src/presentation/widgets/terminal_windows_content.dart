@@ -268,15 +268,16 @@ extension _TerminalWindowsContent on _TerminalWindowsPageState {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        subtitle,
-                        maxLines: compact ? 2 : 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
+                      if (sessions.isNotEmpty || viewModel.selectionMode) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          subtitle,
+                          maxLines: compact ? 2 : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colorScheme.onSurfaceVariant),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
@@ -332,7 +333,13 @@ extension _TerminalWindowsContent on _TerminalWindowsPageState {
                   ],
           );
 
-          if (compact) {
+          final singleAction =
+              !viewModel.selectionMode && page.connectionId == null;
+          final inlineHistory =
+              singleAction &&
+              constraints.maxWidth >= 280 &&
+              MediaQuery.textScalerOf(context).scale(1) <= 1.3;
+          if (compact && !inlineHistory) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

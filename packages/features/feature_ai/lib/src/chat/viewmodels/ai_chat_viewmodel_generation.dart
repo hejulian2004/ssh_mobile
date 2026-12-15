@@ -29,6 +29,7 @@ extension AiChatGenerationActions on AiChatViewModel {
     if (chat == null ||
         id == null ||
         session == null ||
+        !cloudConsent ||
         _closing ||
         _sending ||
         _chatMutationLocked)

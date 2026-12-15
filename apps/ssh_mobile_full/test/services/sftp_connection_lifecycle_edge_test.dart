@@ -23,10 +23,12 @@ void main() {
       final remote = MemorySftpClient()..setListing('.', const []);
       final factory = FakeSshClientFactory(remote);
       final service = SftpService(
-        connectionRepository: storage.connectionRepository,
-        credentialRepository: storage.credentialRepository,
-        hostKeyRepository: storage.hostKeyRepository,
         clientFactory: factory,
+        repositories: (
+          connectionRepository: storage.connectionRepository,
+          credentialRepository: storage.credentialRepository,
+          hostKeyRepository: storage.hostKeyRepository,
+        ),
       );
       addTearDown(() {
         service.dispose();
@@ -55,10 +57,12 @@ void main() {
     final remote = MemorySftpClient()..setListing('.', const []);
     final factory = _DelayedSshClientFactory(remote);
     final service = SftpService(
-      connectionRepository: storage.connectionRepository,
-      credentialRepository: storage.credentialRepository,
-      hostKeyRepository: storage.hostKeyRepository,
       clientFactory: factory,
+      repositories: (
+        connectionRepository: storage.connectionRepository,
+        credentialRepository: storage.credentialRepository,
+        hostKeyRepository: storage.hostKeyRepository,
+      ),
     );
     addTearDown(() {
       service.dispose();
@@ -84,10 +88,12 @@ void main() {
       final remote = MemorySftpClient();
       final factory = _DelayedSshClientFactory(remote);
       final service = SftpService(
-        connectionRepository: storage.connectionRepository,
-        credentialRepository: storage.credentialRepository,
-        hostKeyRepository: storage.hostKeyRepository,
         clientFactory: factory,
+        repositories: (
+          connectionRepository: storage.connectionRepository,
+          credentialRepository: storage.credentialRepository,
+          hostKeyRepository: storage.hostKeyRepository,
+        ),
       );
       addTearDown(() {
         service.dispose();
@@ -113,10 +119,12 @@ void main() {
       await storage.connectionRepository.addConnection(connection);
       final factory = _DelayedSftpClientFactory();
       final service = SftpService(
-        connectionRepository: storage.connectionRepository,
-        credentialRepository: storage.credentialRepository,
-        hostKeyRepository: storage.hostKeyRepository,
         clientFactory: factory,
+        repositories: (
+          connectionRepository: storage.connectionRepository,
+          credentialRepository: storage.credentialRepository,
+          hostKeyRepository: storage.hostKeyRepository,
+        ),
       );
       addTearDown(() {
         service.dispose();

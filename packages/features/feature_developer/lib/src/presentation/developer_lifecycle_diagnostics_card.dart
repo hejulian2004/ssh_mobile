@@ -1,3 +1,4 @@
+import 'package:app_ui/app_ui.dart' show AppTextSize;
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/developer_diagnostics_models.dart';
@@ -27,7 +28,10 @@ final class DeveloperLifecycleDiagnosticsCard extends StatelessWidget {
                 SizedBox(width: 8),
                 Text(
                   'Lifecycle Diagnostics',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    fontSize: AppTextSize.body,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),

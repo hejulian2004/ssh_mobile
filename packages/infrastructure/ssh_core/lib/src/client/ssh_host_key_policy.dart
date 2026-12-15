@@ -74,6 +74,7 @@ class SshHostKeyPolicy {
     required Uint8List md5Fingerprint,
   }) async {
     await validateTarget?.call(null);
+    if (OperationCancellation.current?.isCancelled == true) return false;
     final fingerprint = formatMd5Fingerprint(md5Fingerprint);
     final trustedFingerprint = normalizeFingerprint(config.hostKeyFingerprint);
     final trustedAlgorithm = _nonEmpty(config.hostKeyAlgorithm);
@@ -144,6 +145,7 @@ class SshHostKeyPolicy {
     // 用户确认可能长期挂起。确认旧 Host Key 不能批准已经变更的目标或凭据。
     await validateTarget?.call(null);
 
+    if (OperationCancellation.current?.isCancelled == true) return false;
     final trustedAt = _now().toUtc();
     // 先持久化独立快照，再更新调用方对象。数据库/安全存储失败时，调用方仍
     // 保持未信任状态，后续重试不能命中上方的已信任快速路径。

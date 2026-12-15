@@ -23,7 +23,7 @@ class McpConsoleScreen extends StatelessWidget {
     final viewModel = context.watch<McpConsoleViewModel>();
     final english = viewModel.isEnglish;
     final strings = McpStrings(english);
-    return Scaffold(
+    return AppWorkspaceScaffold(
       body: AppPageSurface(
         child: SafeArea(
           bottom: false,
@@ -565,7 +565,9 @@ class _PolicyChip extends StatelessWidget {
             : strings.mcpHidden,
       McpToolPolicyResult.blocked => strings.mcpBlocked,
     };
-    return Chip(label: Text(label, style: const TextStyle(fontSize: 11)));
+    return Chip(
+      label: Text(label, style: const TextStyle(fontSize: AppTextSize.caption)),
+    );
   }
 }
 
@@ -714,8 +716,10 @@ class _McpConsoleSkeleton extends StatelessWidget {
   }
 }
 
+/// Format the MCP endpoint for display.
 String _endpointLabel(bool english, Object? url) =>
     english ? 'Endpoint: $url' : '端点：$url';
 
+/// Show token status without exposing the full credential.
 String _maskedTokenLabel(bool english, String token) =>
     english ? 'Token: $token' : '令牌：$token';

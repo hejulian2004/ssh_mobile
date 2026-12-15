@@ -24,6 +24,7 @@ class ChatTodoPanel extends StatefulWidget {
 
 class _ChatTodoPanelState extends State<ChatTodoPanel> {
   final Set<String> _expandedStepIds = {};
+  bool _showCompletedSteps = false;
 
   @override
   void didUpdateWidget(covariant ChatTodoPanel oldWidget) {
@@ -51,6 +52,46 @@ class _ChatTodoPanelState extends State<ChatTodoPanel> {
         .length;
     final allDone = total > 0 && done == total;
 
+    final collapsible =
+        allDone &&
+        widget.message.todoSteps.every(
+          (step) => step.status == StepStatus.success,
+        );
+    final heading = Row(
+      children: [
+        Icon(
+          collapsible ? Icons.task_alt_rounded : Icons.assignment_outlined,
+          size: 18,
+          color: collapsible ? statusColors.success : colorScheme.primary,
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Text(
+            widget.strings.todoTitle,
+            style: typography.bodyMedium.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+        Text(
+          '$done/$total',
+          style: typography.caption.copyWith(
+            fontWeight: FontWeight.w700,
+            color: allDone
+                ? statusColors.success
+                : colorScheme.onSurfaceVariant,
+          ),
+        ),
+        if (collapsible) ...[
+          const SizedBox(width: AppSpacing.xs),
+          Icon(
+            _showCompletedSteps
+                ? Icons.expand_less_rounded
+                : Icons.expand_more_rounded,
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ],
+      ],
+    );
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -61,45 +102,38 @@ class _ChatTodoPanelState extends State<ChatTodoPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(
-                Icons.assignment_outlined,
-                size: 16,
-                color: colorScheme.primary,
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  widget.strings.todoTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: typography.bodyMedium.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+          if (collapsible)
+            Semantics(
+              expanded: _showCompletedSteps,
+              button: true,
+              child: InkWell(
+                key: const ValueKey('completed-plan-toggle'),
+                onTap: () =>
+                    setState(() => _showCompletedSteps = !_showCompletedSteps),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: heading,
                 ),
               ),
-              Text(
-                '$done/$total',
-                style: typography.caption.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: allDone
-                      ? statusColors.success
-                      : colorScheme.onSurfaceVariant,
-                ),
+            )
+          else
+            heading,
+          if (!collapsible || _showCompletedSteps) ...[
+            const SizedBox(height: AppSpacing.xs),
+            for (
+              var index = 0;
+              index < widget.message.todoSteps.length;
+              index++
+            )
+              _buildStepRow(
+                context,
+                widget.message.todoSteps[index],
+                currentStepId,
+                colorScheme,
+                isFirst: index == 0,
+                isLast: index == widget.message.todoSteps.length - 1,
               ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          for (var index = 0; index < widget.message.todoSteps.length; index++)
-            _buildStepRow(
-              context,
-              widget.message.todoSteps[index],
-              currentStepId,
-              colorScheme,
-              isFirst: index == 0,
-              isLast: index == widget.message.todoSteps.length - 1,
-            ),
+          ],
         ],
       ),
     );

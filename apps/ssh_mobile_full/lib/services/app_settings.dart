@@ -212,7 +212,11 @@ class AppSettings extends ChangeNotifier {
   bool get oledDark => _oledDark;
   AppColorPalette get colorPalette => _colorPalette;
   AppVisualStyle get visualStyle => _visualStyle;
+
+  /// Read the global SSH route preference.
   SshOutboundNetworkMode get sshOutboundNetworkMode => _sshOutboundNetworkMode;
+
+  /// Read the preferred interface for explicitly bound SSH sessions.
   String? get sshOutboundInterfaceName => _sshOutboundInterfaceName;
 
   AppUiStyle get uiStyle => _uiStyle;
@@ -871,6 +875,7 @@ class AppSettings extends ChangeNotifier {
     );
   }
 
+  /// Persist the SSH routing mode and associated interface together.
   Future<void> setSshOutboundNetwork({
     required SshOutboundNetworkMode mode,
     String? interfaceName,

@@ -181,9 +181,11 @@ void main() {
       () async {
         final storage = TestStorageAdapter();
         final service = SftpService(
-          connectionRepository: storage.connectionRepository,
-          credentialRepository: storage.credentialRepository,
-          hostKeyRepository: storage.hostKeyRepository,
+          repositories: (
+            connectionRepository: storage.connectionRepository,
+            credentialRepository: storage.credentialRepository,
+            hostKeyRepository: storage.hostKeyRepository,
+          ),
         );
         addTearDown(() {
           service.dispose();
@@ -472,9 +474,11 @@ void main() {
     test('uploadBytes without a session is a safe no-op', () async {
       final storage = TestStorageAdapter();
       final service = SftpService(
-        connectionRepository: storage.connectionRepository,
-        credentialRepository: storage.credentialRepository,
-        hostKeyRepository: storage.hostKeyRepository,
+        repositories: (
+          connectionRepository: storage.connectionRepository,
+          credentialRepository: storage.credentialRepository,
+          hostKeyRepository: storage.hostKeyRepository,
+        ),
       );
       addTearDown(() {
         service.dispose();

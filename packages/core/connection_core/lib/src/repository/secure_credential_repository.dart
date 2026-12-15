@@ -62,6 +62,7 @@ final class FlutterSecureStorageClient implements SecureStorageClient {
     }
   }
 
+  /// Identify the macOS entitlement failure without masking other errors.
   static bool _isMacosMissingEntitlement(PlatformException error) {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.macOS) return false;
     return error.details == -34018 ||

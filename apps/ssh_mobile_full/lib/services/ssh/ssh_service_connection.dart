@@ -105,7 +105,9 @@ extension _SshServiceConnection on SshService {
     SshHostKeyConfirmation? onUnknownHostKey,
   }) async {
     final runtimeTarget = await _resolveRuntimeTarget(connectionId, sessionId);
-    if (runtimeTarget == null || _shutdownRequested) return;
+    if (runtimeTarget == null || _shutdownRequested || _openingCancelled) {
+      return;
+    }
     final plan = _sessionConnectPlan(runtimeTarget);
     final resolvedName = await _acceptedDisplayName(
       sessionId: sessionId,
@@ -113,7 +115,7 @@ extension _SshServiceConnection on SshService {
       config: plan.config,
       requestedName: displayName,
     );
-    if (resolvedName == null) return;
+    if (resolvedName == null || _openingCancelled) return;
     final session = _ensureSessionRecord(
       sessionId,
       connectionId,
@@ -122,6 +124,7 @@ extension _SshServiceConnection on SshService {
     );
     if (await _rejectWebSession(session, connectionId, plan.config)) return;
     if (await _awaitInFlightConnect(session)) return;
+    if (_openingCancelled) return;
     final armed = await _armConnectingSession(session, runtimeTarget, plan);
     try {
       await _runArmedConnect(
@@ -136,8 +139,10 @@ extension _SshServiceConnection on SshService {
     } on _SshServiceClosing {
       _completePendingConnect(sessionId);
     } on TimeoutException {
+      if (_openingCancelled) return;
       await _failConnectTimedOut(session, connectionId, plan.config);
     } catch (e, stackTrace) {
+      if (_openingCancelled) return;
       await _failConnectAttempt(
         session,
         _ConnectFailure(
@@ -306,7 +311,9 @@ extension _SshServiceConnection on SshService {
   ) async {
     // Allow UI to render the connecting state and connection dialog entrance
     await Future<void>.delayed(const Duration(milliseconds: 16));
-    if (_shutdownRequested) throw const _SshServiceClosing();
+    if (_shutdownRequested || _openingCancelled) {
+      throw const _SshServiceClosing();
+    }
     _assignTmuxSessionName(context.session, armed.launchMode);
     if (context.plan.usesBackgroundService) {
       await _connectWithBackgroundService(context, armed);
@@ -315,26 +322,6 @@ extension _SshServiceConnection on SshService {
     }
     await armed.completer.future.timeout(const Duration(seconds: 30));
     if (_shutdownRequested) throw const _SshServiceClosing();
-  }
-
-  void _assignTmuxSessionName(
-    SshSession session,
-    TerminalLaunchMode launchMode,
-  ) {
-    if (launchMode == TerminalLaunchMode.tmux) {
-      session.tmuxSessionName ??= _uniqueTmuxSessionName(
-        _tmuxSessionNameForSession(session),
-        exceptSessionId: session.id,
-      );
-    } else {
-      session.tmuxSessionName = null;
-    }
-    if (session.tmuxSessionName != null) {
-      AppLogService.instance.info(
-        'Using tmux session',
-        details: 'sessionId=${session.id} tmux=${session.tmuxSessionName}',
-      );
-    }
   }
 
   Future<void> _connectWithBackgroundService(
@@ -356,6 +343,7 @@ extension _SshServiceConnection on SshService {
         ),
       );
     }
+    if (_openingCancelled) throw const _SshServiceClosing();
     await BackgroundServiceManager.start(
       connectionName: _notificationSummary(),
       showConnectionName: _appSettings?.showServerNamesInNotifications ?? false,
@@ -364,6 +352,7 @@ extension _SshServiceConnection on SshService {
     await Future<void>.delayed(const Duration(milliseconds: 16));
     if (_shutdownRequested) throw const _SshServiceClosing();
     await context.runtimeTarget.validateCurrent(config);
+    if (_openingCancelled) throw const _SshServiceClosing();
     _backgroundService.invoke(
       'sshConnect',
       _backgroundConnectPayload(context, armed),
@@ -408,7 +397,9 @@ extension _SshServiceConnection on SshService {
   ) async {
     // Allow UI rendering before initiating local cryptographic handshake
     await Future<void>.delayed(const Duration(milliseconds: 16));
-    if (_shutdownRequested) throw const _SshServiceClosing();
+    if (_shutdownRequested || _openingCancelled) {
+      throw const _SshServiceClosing();
+    }
     final config = context.plan.config;
     await _connectLocalSession(
       _LocalSessionConnectRequest(

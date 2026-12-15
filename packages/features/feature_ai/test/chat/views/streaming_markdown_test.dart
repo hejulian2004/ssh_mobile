@@ -14,13 +14,17 @@ void main() {
     final ports = _UnusedPorts();
     final settings = _Settings();
     final viewModel = AiChatViewModel(
-      storageService: ports,
-      sshService: ports,
-      sftpService: ports,
-      performanceMonitorService: ports,
-      playbookService: ports,
-      ragService: ports,
-      appSettings: settings,
+      workspace: (
+        storageService: ports,
+        playbookService: ports,
+        ragService: ports,
+        appSettings: settings,
+      ),
+      host: (
+        sshService: ports,
+        sftpService: ports,
+        performanceMonitorService: ports,
+      ),
     );
     final completed = List.filled(
       55,
@@ -33,7 +37,8 @@ void main() {
     addTearDown(settings.dispose);
     addTearDown(viewModel.dispose);
 
-    await tester.pumpWidget(
+    /// 按指定内容重建流式消息，复用同一测试视图。
+    Future<void> render(List<AiMessageTrace> traces) => tester.pumpWidget(
       MultiProvider(
         providers: [
           ChangeNotifierProvider<AiChatViewModel>.value(value: viewModel),
@@ -47,6 +52,7 @@ void main() {
                   role: 'assistant',
                   text: '',
                   createdAt: DateTime.utc(2026),
+                  traces: traces,
                 ),
                 chatId: 'fixture',
                 index: 0,
@@ -58,14 +64,17 @@ void main() {
         ),
       ),
     );
+    await render([]);
     await tester.pump(const Duration(milliseconds: 350));
     final markdown = find.byType(GptMarkdown);
     expect(tester.widgetList<GptMarkdown>(markdown), hasLength(2));
     final prefix = tester.widget<GptMarkdown>(markdown.first);
     final tail = tester.widget<GptMarkdown>(markdown.last);
 
-    status.value = 'Still working';
+    expect(find.text('Working'), findsNothing);
+    status.value = 'Running internal_tool...';
     await tester.pump();
+    expect(find.textContaining('internal_tool'), findsNothing);
     expect(tester.widget<GptMarkdown>(markdown.last), same(tail));
     text.value += 'Published tail';
     await tester.pump();
@@ -74,6 +83,38 @@ void main() {
       tester.widget<GptMarkdown>(markdown.last).data,
       contains('Published tail'),
     );
+    text.value = '';
+    await tester.pump();
+    expect(find.text('Working on your request…'), findsOneWidget);
+    final request = AiMessageTrace.create(
+      kind: 'tool_request',
+      title: 'internal_tool',
+      content: '{}',
+    );
+    await render([request]);
+    expect(find.text('Running tools…'), findsOneWidget);
+    expect(find.textContaining('internal_tool'), findsNothing);
+    final result = AiMessageTrace.create(
+      kind: 'tool_result',
+      title: 'internal_tool',
+      content: '{}',
+    );
+    await render([request, result]);
+    expect(find.text('Reviewing results…'), findsOneWidget);
+    await render([
+      request,
+      result,
+      AiMessageTrace.create(
+        kind: 'agent_run_summary',
+        title: 'internal_summary',
+        content: '{"finalOutcome":"approvalRejected"}',
+      ),
+    ]);
+    expect(find.textContaining('Execution stopped.'), findsOneWidget);
+    expect(find.textContaining('internal_summary'), findsNothing);
+    settings.enableDiagnostics();
+    await tester.pump();
+    expect(find.text('Running internal_tool...'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
@@ -82,6 +123,14 @@ void main() {
 final class _Settings extends ChangeNotifier implements AiSettingsPort {
   @override
   AppLanguage get language => AppLanguage.en;
+  @override
+  bool developerMode = false;
+
+  /// 触发诊断开关变更，验证现有消息同步刷新。
+  void enableDiagnostics() {
+    developerMode = true;
+    notifyListeners();
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

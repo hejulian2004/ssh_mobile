@@ -143,13 +143,49 @@ extension _SshServiceSessionActions on SshService {
     }
   }
 
+  /// 仅新建窗口的调用链持有取消信号，既有窗口不共享该状态。
+  bool get _openingCancelled =>
+      OperationCancellation.current?.isCancelled == true;
+
+  /// 为本次终端分配可恢复的 tmux 名称，不修改其他会话元数据。
+  void _assignTmuxSessionName(
+    SshSession session,
+    TerminalLaunchMode launchMode,
+  ) {
+    if (launchMode == TerminalLaunchMode.tmux) {
+      session.tmuxSessionName ??= _uniqueTmuxSessionName(
+        _tmuxSessionNameForSession(session),
+        exceptSessionId: session.id,
+      );
+    } else {
+      session.tmuxSessionName = null;
+    }
+    if (session.tmuxSessionName != null) {
+      AppLogService.instance.info(
+        'Using tmux session',
+        details: 'sessionId=${session.id} tmux=${session.tmuxSessionName}',
+      );
+    }
+  }
+
   Future<String?> _openSession(
     String connectionId, {
     String? displayName,
     SshHostKeyConfirmation? onUnknownHostKey,
   }) async {
     await ensureInitialized();
+    final attempt = OperationCancellation.current;
+    if (attempt?.isCancelled == true) return null;
     final sessionId = _createSessionId(connectionId);
+    // 只清理本次分配的窗口，不能结束远端 tmux 或影响同服务器的其他会话。
+    attempt?.onCancel(() {
+      if (_sessions.containsKey(sessionId)) {
+        _schedulePersistence(
+          () => _disconnectSession(sessionId, destroyTmux: false),
+          description: 'Failed to release cancelled SSH window',
+        );
+      }
+    });
     AppLogService.instance.info(
       'Opening SSH session',
       details: 'connectionId=$connectionId sessionId=$sessionId',
@@ -160,6 +196,7 @@ extension _SshServiceSessionActions on SshService {
       displayName: displayName,
       onUnknownHostKey: onUnknownHostKey,
     );
+    if (attempt?.isCancelled == true) return null;
     final session = _sessions[sessionId];
     if (session?.isConnected == true) return sessionId;
 

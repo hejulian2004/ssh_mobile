@@ -28,6 +28,7 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: AppPageAppBar(title: Text(strings.cardGallery)),
       body: AppPageSurface(
         child: SafeArea(
           child: CustomScrollView(
@@ -38,11 +39,6 @@ class _CardGalleryScreenState extends State<CardGalleryScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        strings.cardGallery,
-                        style: context.typography.pageTitle,
-                      ),
-                      const SizedBox(height: 4),
                       Text(
                         strings.cardGalleryHint,
                         style: context.typography.metadata.copyWith(

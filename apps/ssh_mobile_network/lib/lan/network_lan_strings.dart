@@ -1,4 +1,4 @@
-// Network Transfer copy used by the LAN page. Defaults to Chinese.
+// Share page copy for the network app. Defaults to Chinese.
 
 import 'package:feature_lan_share/feature_lan_share.dart';
 
@@ -144,8 +144,10 @@ final class NetworkLanStrings implements LanShareStrings {
   String get lanRouteRelay => _en ? 'Relay' : '中继';
   @override
   String get lanRouteUnknown => _en ? 'Route pending' : '路线待定';
+
+  /// Share page title.
   @override
-  String get lanShare => _en ? 'Network Transfer' : '网络传输';
+  String get lanShare => _en ? 'Share' : '分享';
   @override
   String get lanShareChatInputHint => _en ? 'Type a message...' : '输入消息...';
   @override
@@ -178,9 +180,11 @@ final class NetworkLanStrings implements LanShareStrings {
       : '解除配对后将无法发消息直到重新认证。历史记录会保留。';
   @override
   String get lanShareForgetDevice => _en ? 'Forget Device' : '忘记设备';
+
+  /// Failure to initialize sharing.
   @override
   String get lanShareInitializationFailed =>
-      _en ? 'LAN Quick Share failed to initialize.' : '局域网快传初始化失败。';
+      _en ? 'Share failed to initialize.' : '分享初始化失败。';
   @override
   String get lanShareInvalidAddress => _en ? 'Invalid IP address' : '无效的 IP 地址';
   @override
@@ -259,8 +263,10 @@ final class NetworkLanStrings implements LanShareStrings {
   String get lanShareSelectVideo => _en ? 'Select Video' : '选择视频';
   @override
   String get lanShareSendToNearby => _en ? 'Send to nearby device' : '发送至附近设备';
+
+  /// Settings entry and page title.
   @override
-  String get lanShareSettings => _en ? 'LAN Share Settings' : '局域网共享设置';
+  String get lanShareSettings => _en ? 'Share Settings' : '分享设置';
   @override
   String get lanShareTransferHistory => _en ? 'Transfer History' : '传输历史';
   @override

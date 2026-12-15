@@ -90,6 +90,28 @@ void main() {
         contains('Error'),
       );
 
+      await tester.longPress(
+        find.text('Production shell with a long session name'),
+      );
+      await tester.pumpAndSettle();
+      final details = find.byType(AppDialog);
+      expect(
+        find.descendant(
+          of: details,
+          matching: find.text('deployment@prod.example.com:2222'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: details,
+          matching: find.text('Production shell with a long session name'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
       await tester.tap(find.byKey(const ValueKey('terminal-switch-window')));
       expect(switchCalls, 1);
 

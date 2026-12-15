@@ -258,7 +258,7 @@ sdk_shard_scopes() {
 core_shard_scopes() {
   case "$1" in
     0) printf '%s\n' android_server_widgets ;;
-    *) printf '%s\n' app_core app_diagnostics app_ui app_ui_liquid_glass connection_core ssh_core ;;
+    *) printf '%s\n' app_core app_diagnostics app_ui app_ui_liquid_glass connection_core nearby_bluetooth ssh_core ;;
   esac
 }
 

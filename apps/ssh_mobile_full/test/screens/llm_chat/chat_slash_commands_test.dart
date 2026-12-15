@@ -286,9 +286,11 @@ Widget _slashPanelApp({
       body: Align(
         alignment: Alignment.topCenter,
         child: ChatSlashCommandsPanel(
-          inputController: controller,
+          input: (
+            inputController: controller,
+            onStateChanged: onStateChanged ?? () {},
+          ),
           strings: strings,
-          onStateChanged: onStateChanged ?? () {},
         ),
       ),
     ),

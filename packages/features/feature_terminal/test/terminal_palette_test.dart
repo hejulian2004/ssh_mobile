@@ -1,8 +1,10 @@
+// Regression coverage for terminal palette.
 import 'dart:ui';
 
 import 'package:feature_terminal/src/presentation/terminal_palette.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// Exercise terminal palette behavior and failure cases.
 void main() {
   test(
     'keeps the fixed terminal palette families and default OLED fallback',

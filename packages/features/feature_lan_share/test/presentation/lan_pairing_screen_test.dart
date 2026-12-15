@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:feature_lan_share/feature_lan_share.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,70 @@ import 'package:network_sdk/network_sdk.dart';
 import '../fakes/lan_pairing_test_harness.dart';
 
 void main() {
+  testWidgets('desktop Enter checks the PIN, pairs, then sends in chat', (
+    tester,
+  ) async {
+    final harness = LanPairingTestHarness();
+    addTearDown(harness.dispose);
+    harness.viewModel.nextResult = const NetworkSuccess(
+      LanPairingHandshakeProgress.paired,
+    );
+    await harness.pump(tester);
+    final input = find.byType(TextField);
+    await tester.enterText(input, '123');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(tester.widget<TextField>(input).decoration!.errorText, isNotEmpty);
+    expect(harness.viewModel.authCalls, 0);
+
+    await tester.enterText(input, '123456');
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(harness.viewModel.authCalls, 1);
+    expect(find.byType(LanChatScreen), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    final chatInput = find.descendant(
+      of: find.byType(LanChatScreen),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(chatInput, '  ');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(harness.viewModel.sent, isEmpty);
+    await tester.enterText(chatInput, ' First');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    final controller = tester.widget<TextField>(chatInput).controller!;
+    expect(controller.text, ' First\n');
+    expect(harness.viewModel.sent, isEmpty);
+    await tester.enterText(chatInput, '${controller.text}Second ');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(harness.viewModel.sent, [('peer-1', 'First\nSecond')]);
+    expect(controller.text, isEmpty);
+
+    harness.viewModel.sendResult = const NetworkFailure(
+      NetworkError(
+        code: NetworkErrorCode.authenticationFailed,
+        message: 'Denied',
+        operation: NetworkOperation.send,
+      ),
+    );
+    await tester.enterText(chatInput, 'Blocked');
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'The peer does not support end-to-end encryption. The message was blocked.',
+      ),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets('one verified PIN stays on the pairing page', (tester) async {
     final harness = LanPairingTestHarness();
     addTearDown(harness.dispose);

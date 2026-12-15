@@ -34,6 +34,8 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
       sshOutboundNetworkService.dispose,
       priority: _CleanupPriority.ssh,
     );
+
+    /// Apply application defaults when resolving the connection route.
     Future<SSHSocket> connectOutboundTcp(
       connection_core.ConnectionConfig config, {
       required Duration timeout,
@@ -44,14 +46,18 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
       globalInterfaceName: appSettings.sshOutboundInterfaceName,
     );
     sshService = SshService(
-      connectionRepository: runtimeConnectionRepository,
-      credentialRepository: runtimeCredentialRepository,
-      hostKeyRepository: runtimeHostKeyRepository,
-      terminalMetadataStore: terminalMetadataStore,
-      appSettings: appSettings,
-      nativeStreamConnector: sshNativeStreamConnector,
-      peerIdResolver: _resolvePeerIdForConfig,
-      tcpSocketConnector: connectOutboundTcp,
+      stores: (
+        connectionRepository: runtimeConnectionRepository,
+        credentialRepository: runtimeCredentialRepository,
+        hostKeyRepository: runtimeHostKeyRepository,
+        terminalMetadataStore: terminalMetadataStore,
+      ),
+      transport: (
+        nativeStreamConnector: sshNativeStreamConnector,
+        peerIdResolver: _resolvePeerIdForConfig,
+        tcpSocketConnector: connectOutboundTcp,
+      ),
+      environment: (appSettings: appSettings, telemetryClient: null),
     );
     terminalSshManager = AppTerminalSshSessionManager(sshService);
     cleanup.add(terminalSshManager.close, priority: _CleanupPriority.ssh);
@@ -126,18 +132,22 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
     );
 
     sftpService = SftpService(
-      connectionRepository: runtimeConnectionRepository,
-      credentialRepository: runtimeCredentialRepository,
-      hostKeyRepository: runtimeHostKeyRepository,
-      nativeStreamConnector: sshNativeStreamConnector,
-      peerIdResolver: _resolvePeerIdForConfig,
-      tcpSocketConnector: (config, {required timeout}) =>
-          sshOutboundNetworkService.connectSocket(
-            config,
-            timeout: timeout,
-            globalMode: appSettings.sshOutboundNetworkMode,
-            globalInterfaceName: appSettings.sshOutboundInterfaceName,
-          ),
+      repositories: (
+        connectionRepository: runtimeConnectionRepository,
+        credentialRepository: runtimeCredentialRepository,
+        hostKeyRepository: runtimeHostKeyRepository,
+      ),
+      transport: (
+        nativeStreamConnector: sshNativeStreamConnector,
+        peerIdResolver: _resolvePeerIdForConfig,
+        tcpSocketConnector: (config, {required timeout}) =>
+            sshOutboundNetworkService.connectSocket(
+              config,
+              timeout: timeout,
+              globalMode: appSettings.sshOutboundNetworkMode,
+              globalInterfaceName: appSettings.sshOutboundInterfaceName,
+            ),
+      ),
     );
     cleanup.add(sftpService.dispose, priority: _CleanupPriority.sftp);
 
@@ -239,22 +249,33 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
         feature_ai.AiLoggerPort: aiLoggerAdapter,
       }),
     );
+    final gateway = await AppCloudAgentGateway.load(
+      runtimeNetworkIdentityService,
+    );
+    cleanup.add(gateway.dispose, priority: _CleanupPriority.adapter);
     aiChatRuntimeFactory = feature_ai.AiChatRuntimeFactory(
-      cloudSession: AppCloudAgentService.configured(
-        runtimeNetworkIdentityService,
+      workspace: (
+        storageService: aiStorageAdapter,
+        playbookService: playbookModule.service,
+        ragService: aiRagCapability,
+        appSettings: aiSettingsAdapter,
       ),
-      storageService: aiStorageAdapter,
-      sshService: aiSshAdapter,
-      sftpService: aiSftpAdapter,
-      performanceMonitorService: aiMonitoringAdapter,
-      playbookService: playbookModule.service,
-      ragService: aiRagCapability,
-      appSettings: aiSettingsAdapter,
-      clientSystemToolService: aiClientSystemAdapter,
-      clientHealthAdvisor: aiHealthAdapter,
-      clientWebViewService: aiWebViewAdapter,
-      serverCatalogService: aiServerCatalogAdapter,
-      serverDiagnosticsService: aiServerDiagnosticsAdapter,
+      host: (
+        sshService: aiSshAdapter,
+        sftpService: aiSftpAdapter,
+        performanceMonitorService: aiMonitoringAdapter,
+      ),
+      client: (
+        clientSystemToolService: aiClientSystemAdapter,
+        clientHealthAdvisor: aiHealthAdapter,
+        clientWebViewService: aiWebViewAdapter,
+      ),
+      services: (
+        cloudGateway: gateway,
+        traceRepository: null,
+        serverCatalogService: aiServerCatalogAdapter,
+        serverDiagnosticsService: aiServerDiagnosticsAdapter,
+      ),
     );
     StartupInstrumentation.instance.recordMark('mod_ai_ready');
   }

@@ -2,6 +2,11 @@
 
 # ssh_mobile_full 维护约束
 
+- Inject `nearby_bluetooth` only via the optional LAN ports and Full build flags.
+  Plugin registration must never request permissions or enable a radio.
+  Keep platform failures redacted and credentials out of storage, clipboard and
+  diagnostics. Verify both an enabled Full build and the no-port network shell.
+
 ## App Scope contract
 
 - `AppRuntimeFactory` is the sole composition root for App identity,

@@ -20,7 +20,7 @@ class _DeveloperLogPageState extends State<DeveloperLogPage> {
     final viewModel = context.watch<DeveloperLogViewModel>();
     final strings = DeveloperLogStrings(viewModel.language);
 
-    return Scaffold(
+    return AppWorkspaceScaffold(
       body: AppPageSurface(
         child: SafeArea(
           bottom: false,

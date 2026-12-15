@@ -3,6 +3,36 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets(
+    'shared alert preserves modal dismissal policy and typed results',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: Text('host'))),
+      );
+      final result = AppDialog.present<bool>(
+        context: tester.element(find.text('host')),
+        barrierDismissible: false,
+        builder: (context) => AppDialog.alert(
+          title: const Text('Review'),
+          content: const Text('Target'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Accept'),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(1, 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Target'), findsOneWidget);
+      await tester.tap(find.text('Accept'));
+      await tester.pumpAndSettle();
+      expect(await result, isTrue);
+    },
+  );
+
   testWidgets('AppConfirmDialog renders title, content and handles actions', (
     tester,
   ) async {

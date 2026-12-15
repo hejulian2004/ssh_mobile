@@ -12,6 +12,11 @@ import 'package:provider/provider.dart';
 import '../fakes/lan_share_test_fakes.dart';
 
 void main() {
+  /// 分别验证两种语言下的端到端加密拒绝提示。
+  String encryptionRejection(bool english) => english
+      ? 'The peer does not support end-to-end encryption. The message was blocked.'
+      : '对方不支持端到端加密，已拒绝发送。';
+
   for (final selection in <(IconData, String)>[
     (Icons.photo_library_rounded, 'image/*'),
     (Icons.video_library_rounded, 'video/*'),
@@ -79,21 +84,23 @@ void main() {
     }
   }
 
-  testWidgets(
-    'authentication failure uses the existing E2E rejection message',
-    (tester) async {
-      final harness = _Harness()
-        ..viewModel.error = const NetworkError(
-          code: NetworkErrorCode.authenticationFailed,
-          message: 'Denied',
-          operation: NetworkOperation.sendFile,
-        );
-      addTearDown(harness.dispose);
-      await harness.pump(tester);
-      await harness.choose(tester, Icons.photo_library_rounded);
-      expect(find.text('对方不支持端对端加密，已拒绝发送'), findsOneWidget);
-    },
-  );
+  for (final english in [true, false]) {
+    testWidgets(
+      'authentication failure uses the existing E2E rejection message (english: $english)',
+      (tester) async {
+        final harness = _Harness(english: english)
+          ..viewModel.error = const NetworkError(
+            code: NetworkErrorCode.authenticationFailed,
+            message: 'Denied',
+            operation: NetworkOperation.sendFile,
+          );
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.choose(tester, Icons.photo_library_rounded);
+        expect(find.text(encryptionRejection(english)), findsOneWidget);
+      },
+    );
+  }
 
   for (final selection in <(IconData, FileType)>[
     (Icons.photo_library_rounded, FileType.image),
@@ -176,29 +183,36 @@ void main() {
     });
   }
 
-  testWidgets('clipboard authentication failures keep the E2E guard', (
-    tester,
-  ) async {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-          if (call.method == 'Clipboard.getData') return {'text': 'fixture'};
-          return null;
-        });
-    addTearDown(
-      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(SystemChannels.platform, null),
+  for (final english in [true, false]) {
+    testWidgets(
+      'clipboard authentication failures keep the E2E guard (english: $english)',
+      (tester) async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+              if (call.method == 'Clipboard.getData') {
+                return {'text': 'fixture'};
+              }
+              return null;
+            });
+        addTearDown(
+          () => TestDefaultBinaryMessengerBinding
+              .instance
+              .defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        final harness = _Harness(english: english)
+          ..viewModel.error = const NetworkError(
+            code: NetworkErrorCode.authenticationFailed,
+            message: 'Denied',
+            operation: NetworkOperation.sendFile,
+          );
+        addTearDown(harness.dispose);
+        await harness.pump(tester);
+        await harness.choose(tester, Icons.content_paste_rounded);
+        expect(find.text(encryptionRejection(english)), findsOneWidget);
+      },
     );
-    final harness = _Harness()
-      ..viewModel.error = const NetworkError(
-        code: NetworkErrorCode.authenticationFailed,
-        message: 'Denied',
-        operation: NetworkOperation.sendFile,
-      );
-    addTearDown(harness.dispose);
-    await harness.pump(tester);
-    await harness.choose(tester, Icons.content_paste_rounded);
-    expect(find.text('对方不支持端对端加密，已拒绝发送'), findsOneWidget);
-  });
+  }
 }
 
 final class _Harness {

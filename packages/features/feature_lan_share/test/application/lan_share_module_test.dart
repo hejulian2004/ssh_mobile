@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:network_sdk/network_sdk.dart';
 
+/// Exercise optional nearby ownership alongside LAN lifecycle.
 void main() {
   test(
     'disabled receiver initializes without starting network services',
@@ -20,6 +21,8 @@ void main() {
       final networkAccess = _FakeNetworkAccessPort();
       final networkRuntime = _FakeNetworkRuntime();
       final bridge = _ColdBridge();
+      final radio = _ColdRadio();
+      final hotspot = _Reservation();
       const addressSelector = LanShareSingleCandidateLocalAddressSelection();
       final module = LanShareModule(
         receiverEnabled: false,
@@ -37,6 +40,8 @@ void main() {
           BootstrapClient: _FakeBootstrapClient(),
           LanShareNetworkRuntimePort: networkRuntime,
           LanShareDiscoveryBridgePort: bridge,
+          LanShareNearbyDiscoveryPort: radio,
+          LanShareNearbyNetworkPort: hotspot,
         }),
       );
       await module.initialize();
@@ -53,7 +58,14 @@ void main() {
       expect(networkAccess.borrowCalls, 0);
       expect(networkRuntime.ensureCalls, 0);
 
+      final nearby = module.coordinator.nearby!;
+      expect(nearby.remaining, 0);
+      expect(hotspot.released, isEmpty);
+      await nearby.network!.create();
+      expect(nearby.network!.lease, isNotNull);
       await module.deactivate();
+      expect(hotspot.released, [1]);
+      expect(nearby.network!.lease, isNull);
       expect(module.state, ModuleState.inactive);
       await module.dispose();
       expect(module.state, ModuleState.disposed);
@@ -61,6 +73,8 @@ void main() {
       expect(bridge.closed, 1);
       await module.dispose();
       expect(bridge.closed, 1);
+      expect(radio.closed, 1);
+      expect(hotspot.released, [1]);
     },
   );
 
@@ -70,6 +84,37 @@ void main() {
     await expectLater(module.initialize(), throwsStateError);
     expect(module.state, ModuleState.registered);
   });
+}
+
+/// Fail on any implicit discovery or permission request.
+final class _ColdRadio extends Fake implements LanShareNearbyDiscoveryPort {
+  int closed = 0;
+
+  /// Track final adapter disposal independently from visibility.
+  @override
+  Future<void> close() async {
+    closed++;
+  }
+}
+
+/// A network can be requested while the receiver is disabled.
+final class _Reservation implements LanShareNearbyNetworkPort {
+  final released = <int>[];
+
+  /// Simulate an explicit reservation.
+  @override
+  Future<NearbyNetworkLease> create(int id) async =>
+      NearbyNetworkLease(id, 'fixture', 'fixture-only');
+
+  /// Observe the exact reservation's lifetime.
+  @override
+  Future<void> release(int id) async {
+    released.add(id);
+  }
+
+  /// No hardware interruptions in this test.
+  @override
+  Stream<int> get interruptions => const Stream.empty();
 }
 
 final class _ColdBridge implements LanShareDiscoveryBridgePort {

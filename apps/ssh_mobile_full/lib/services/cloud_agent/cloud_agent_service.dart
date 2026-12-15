@@ -26,10 +26,13 @@ final class AppCloudAgentService implements CloudAgentSession {
   static String _key(Uri uri) =>
       'agent.access.${base64Url.encode(utf8.encode(uri.origin))}';
 
-  static AppCloudAgentService? configured(NetworkIdentityService identity) {
-    const url = String.fromEnvironment('AGENT_GATEWAY_URL');
-    if (url.isEmpty) return null;
-    final uri = Uri.parse(url);
+  /// 存在进行中的云端操作时禁止替换会话。
+  bool get busy => _starting.isNotEmpty;
+
+  factory AppCloudAgentService.forOrigin(
+    NetworkIdentityService identity,
+    Uri uri,
+  ) {
     return AppCloudAgentService(
       gatewayBaseUri: uri,
       identity: identity,
@@ -127,9 +130,12 @@ final class AppCloudAgentService implements CloudAgentSession {
       keyPair: key,
     );
     final url = gatewayBaseUri.resolve('/v3/agent/ws').replace(scheme: 'wss');
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
     try {
       return await WebSocket.connect(
         url.toString(),
+        customClient: client,
         headers: {
           'Authorization': 'Bearer $token',
           'X-Device-Id': base64Url.encode(bundle.ed25519PublicKey),
@@ -142,6 +148,8 @@ final class AppCloudAgentService implements CloudAgentSession {
       );
     } on WebSocketException {
       throw StateError('Cloud connection failed');
+    } finally {
+      client.close();
     }
   }
 

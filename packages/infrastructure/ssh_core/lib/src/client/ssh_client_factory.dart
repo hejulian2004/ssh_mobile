@@ -52,23 +52,31 @@ class SshClientFactory {
     required this.credentialRepository,
     required this.hostKeyRepository,
     required this.logger,
-    this.nativeStreamConnector,
-    this.peerIdResolver,
-    this.tcpSocketConnector,
+    this.transport,
   });
+
+  /// Native and TCP routes share a single, immutable connection policy.
+  final ({
+    SshNativeStreamConnector? nativeStreamConnector,
+    SshPeerIdResolver? peerIdResolver,
+    SshTcpSocketConnector? tcpSocketConnector,
+  })?
+  transport;
 
   final CredentialRepository credentialRepository;
   final HostKeyRepository hostKeyRepository;
   final AppLogger logger;
 
   /// 可选的 native ReliableStream 连接器；null 表示不启用 native 传输。
-  final SshNativeStreamConnector? nativeStreamConnector;
+  SshNativeStreamConnector? get nativeStreamConnector =>
+      transport?.nativeStreamConnector;
 
   /// 可选的对端绑定解析器；仅在 [nativeStreamConnector] 非空时使用。
-  final SshPeerIdResolver? peerIdResolver;
+  SshPeerIdResolver? get peerIdResolver => transport?.peerIdResolver;
 
   /// 可选的自定义 TCP 连接器；null 时回退到标准 `SSHSocket.connect`。
-  final SshTcpSocketConnector? tcpSocketConnector;
+  SshTcpSocketConnector? get tcpSocketConnector =>
+      transport?.tcpSocketConnector;
 
   static final RegExp _passwordPromptPattern = RegExp(
     r'password|passwd|passphrase|pass phrase|密码|口令|密碼|passwort|'
@@ -213,6 +221,7 @@ class SshClientFactory {
     }
   }
 
+  /// Use the injected route when available and propagate connection failures.
   Future<SSHSocket> _openTcpSocket(
     ConnectionConfig config, {
     required Duration timeout,
@@ -231,6 +240,22 @@ class SshClientFactory {
     String? peerId,
     String? traceId,
   }) async {
+    final attempt = OperationCancellation.current;
+    if (attempt?.isCancelled == true) throw StateError('SSH opening cancelled');
+    final socket = await _dialSocket(config, timeout, peerId, traceId);
+    // 在握手开始前接管迟到的客户端专用通道，绝不关闭共享连接器。
+    attempt?.onCancel(socket.destroy);
+    if (attempt?.isCancelled == true) throw StateError('SSH opening cancelled');
+    return socket;
+  }
+
+  /// 保留原有出站策略和可靠流路由，取消由外层统一处理。
+  Future<SSHSocket> _dialSocket(
+    ConnectionConfig config,
+    Duration timeout,
+    String? peerId,
+    String? traceId,
+  ) async {
     final connector = nativeStreamConnector;
     if (connector == null) {
       return _openTcpSocket(config, timeout: timeout);

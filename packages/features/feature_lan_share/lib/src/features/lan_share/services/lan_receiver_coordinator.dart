@@ -4,6 +4,7 @@
 // 生命周期、观察、传输策略实现位于同一 library 的 part 文件中。
 
 import 'dart:async';
+import '../../../services/lan_share/lan_nearby_coordinator.dart';
 
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
@@ -85,6 +86,18 @@ final class LanReceiverCoordinator extends ChangeNotifier {
   /// App-selected route-aware Automatic local IPv4 selector.
   final LanShareLocalAddressSelectionPort localAddressSelectionPort;
   final LanShareDiscoveryBridgePort? discoveryBridge;
+  LanNearbyCoordinator? _nearby;
+
+  /// The module lends its foreground radio for this receiver's lifetime.
+  LanNearbyCoordinator? get nearby => _nearby;
+
+  /// Reject replacement after initialization or during shutdown.
+  void bindNearby(LanNearbyCoordinator owner) {
+    if (_nearby != null || _initFuture != null || _initialized || _disposed) {
+      throw StateError('Invalid nearby binding');
+    }
+    _nearby = owner;
+  }
 
   /// Module-owned atomic trust store. The Coordinator only consumes it and
   /// never treats discovery/reachability as trust.

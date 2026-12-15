@@ -1,3 +1,4 @@
+// Client support for apple documents page.
 import 'dart:async';
 
 import 'package:app_ui/app_ui.dart';
@@ -12,8 +13,10 @@ class AppleDocumentsPage extends StatefulWidget {
 
   final AppStrings strings;
 
+  /// Localize the navigation entry.
   static String title(AppStrings strings) => strings.isEnglish ? 'Files' : '文件';
 
+  /// Keep asynchronous page operations scoped to this route.
   @override
   State<AppleDocumentsPage> createState() => _AppleDocumentsPageState();
 }
@@ -29,9 +32,11 @@ class _AppleDocumentsPageState extends State<AppleDocumentsPage> {
   bool _busy = false;
   String? _status;
 
+  /// Select page copy using the current application language.
   String _text(String english, String chinese) =>
       widget.strings.isEnglish ? english : chinese;
 
+  /// Release the active platform document handle.
   Future<void> _release(_Document? document) async {
     if (document == null) return;
     try {
@@ -43,6 +48,7 @@ class _AppleDocumentsPageState extends State<AppleDocumentsPage> {
     }
   }
 
+  /// Serialize page actions and present failures in the current route.
   Future<void> _run(Future<void> Function() operation, String failure) async {
     if (_busy) return;
     setState(() {
@@ -71,6 +77,7 @@ class _AppleDocumentsPageState extends State<AppleDocumentsPage> {
     }
   }
 
+  /// Request a document through the system picker.
   Future<void> _open(int limitMiB) => _run(() async {
     final result = await _channel.invokeMapMethod<String, Object?>(
       'openDocument',
@@ -87,6 +94,7 @@ class _AppleDocumentsPageState extends State<AppleDocumentsPage> {
     await _release(previous);
   }, _text('Could not open the file. Try again.', '无法打开文件，请重试。'));
 
+  /// Edit the maximum document preview size.
   Future<void> _configureLimit(SharedPreferences prefs, int current) async {
     final form = GlobalKey<FormState>();
     var value = current.toString();
@@ -138,11 +146,13 @@ class _AppleDocumentsPageState extends State<AppleDocumentsPage> {
     }, _text('Could not save the limit. Try again.', '无法保存文件大小上限，请重试。'));
   }
 
+  /// Show the selected document within the configured size limit.
   Future<void> _preview(_Document document) => _run(
     () => _channel.invokeMethod<void>('previewDocument', document.id),
     _text('Could not preview the file. Try again.', '无法预览文件，请重试。'),
   );
 
+  /// Export a copy through the platform document picker.
   Future<void> _save(_Document document) => _run(() async {
     final saved = await _channel.invokeMethod<bool>('saveCopy', document.id);
     if (saved == true && mounted) {
@@ -150,12 +160,14 @@ class _AppleDocumentsPageState extends State<AppleDocumentsPage> {
     }
   }, _text('Could not save the copy. Try again.', '无法保存副本，请重试。'));
 
+  /// Release owned resources when the owner is removed.
   @override
   void dispose() {
     if (!_busy) unawaited(_release(_document));
     super.dispose();
   }
 
+  /// Render current settings and available actions.
   @override
   Widget build(BuildContext context) {
     final document = _document;

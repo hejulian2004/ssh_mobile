@@ -160,10 +160,12 @@ final class TestSshService extends SshService {
   /// 使用独立内存仓库创建真实 SSH Service；[connection] 供显示名解析。
   TestSshService({ConnectionConfig? connection})
     : super(
-        connectionRepository: _TestConnectionRepository(connection),
-        credentialRepository: _TestCredentialRepository(),
-        hostKeyRepository: _TestHostKeyRepository(),
-        terminalMetadataStore: TerminalSessionMetadataStore(),
+        stores: (
+          connectionRepository: _TestConnectionRepository(connection),
+          credentialRepository: _TestCredentialRepository(),
+          hostKeyRepository: _TestHostKeyRepository(),
+          terminalMetadataStore: TerminalSessionMetadataStore(),
+        ),
       );
 }
 

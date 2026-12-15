@@ -190,7 +190,7 @@ class _ChatToolTile extends StatelessWidget {
                   ),
                   child: isBusy
                       ? const Padding(
-                          padding: EdgeInsets.all(9),
+                          padding: AppSpacing.insetsSm,
                           child: AppLoadingIndicator(size: 18, strokeWidth: 2),
                         )
                       : Icon(

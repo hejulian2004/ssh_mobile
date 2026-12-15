@@ -48,7 +48,7 @@ extension _SshMobileAppRoutes on _SshMobileAppState {
     return ScrollConfiguration(
       behavior: const ShadScrollBehavior(),
       child: ShadTheme(
-        data: _SshMobileAppThemes.shadThemeFor(visualSettings),
+        data: _SshMobileAppThemes.shadThemeFor(context, visualSettings),
         child: ShadMouseAreaSurface(
           child: ShadMouseCursorProvider(
             child: MaterialApp(

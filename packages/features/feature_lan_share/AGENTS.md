@@ -1,6 +1,13 @@
-最新更新时间：2026-10-29
+最新更新时间：2026-12-14
 
 # feature_lan_share 维护约束
+
+- Keep foreground BLE observations optional, bounded and separate from LAN
+  discovery, online state and trust. Never infer authorization from GATT data.
+  Preserve the selected TLS certificate through invitation and PIN verification.
+  Release the radio when leaving the devices page. Keep the independently
+  acquired hotspot alive only under its module lease. No platform imports,
+  persisted radio identifiers, password logs or BLE payload transfer here.
 
 ## Boundary and ownership
 

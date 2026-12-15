@@ -35,6 +35,9 @@ class _MetricChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
+    final latest = !expanded && connections.length == 1
+        ? samplesByConnection[connections.first.id]?.lastOrNull
+        : null;
     Widget? expandedContent;
     if (expanded) {
       final start = _oldestVisibleSampleTime();
@@ -69,14 +72,25 @@ class _MetricChart extends StatelessWidget {
             isCurved: false,
             barWidth: 2,
             color: color,
-            dotData: const FlDotData(show: false),
-            belowBarData: BarAreaData(show: false),
+            dotData: FlDotData(show: cachedSeries.spots.length == 1),
+            belowBarData: BarAreaData(
+              show: connections.length == 1,
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  color.withValues(alpha: .20),
+                  color.withValues(alpha: .015),
+                ],
+              ),
+            ),
           ),
         );
         latestLabels.add(
           _LegendLabel(
             color: color,
-            text: '${connection.name} ${cachedSeries.latestText}',
+            text: connection.name,
+            reading: cachedSeries.latestText,
           ),
         );
       }
@@ -88,9 +102,8 @@ class _MetricChart extends StatelessWidget {
       expandedContent = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 8),
           SizedBox(
-            height: 26,
+            height: max(32, MediaQuery.textScalerOf(context).scale(28)),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: latestLabels.length,
@@ -156,10 +169,7 @@ class _MetricChart extends StatelessWidget {
                       ),
                     ),
                   ),
-                  borderData: FlBorderData(
-                    show: true,
-                    border: Border.all(color: colorScheme.outlineVariant),
-                  ),
+                  borderData: FlBorderData(show: false),
                   lineBarsData: series,
                 ),
                 duration: Duration.zero,
@@ -171,42 +181,52 @@ class _MetricChart extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
       decoration: BoxDecoration(
         color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           InkWell(
             onTap: onToggle,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
                   ),
-                ),
-                Text(
-                  unit,
-                  style: TextStyle(
-                    color: colorScheme.onSurfaceVariant,
-                    fontSize: 11,
+                  Flexible(
+                    child: Text(
+                      latest == null ? unit : latestTextFor(latest),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: latest == null
+                          ? Theme.of(context).textTheme.labelMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            )
+                          : Theme.of(context).textTheme.titleLarge?.copyWith(
+                              color: colorScheme.onSurface,
+                              fontWeight: FontWeight.w700,
+                            ),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                Icon(
-                  expanded
-                      ? Icons.expand_less_rounded
-                      : Icons.expand_more_rounded,
-                  size: 20,
-                ),
-              ],
+                  const SizedBox(width: 6),
+                  Icon(
+                    expanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    size: 20,
+                  ),
+                ],
+              ),
             ),
           ),
           ?expandedContent,
@@ -409,7 +429,8 @@ class _LegendLabel extends StatelessWidget {
   final Color color;
   final String text;
 
-  const _LegendLabel({required this.color, required this.text});
+  final String? reading;
+  const _LegendLabel({required this.color, required this.text, this.reading});
 
   @override
   Widget build(BuildContext context) {
@@ -426,8 +447,20 @@ class _LegendLabel extends StatelessWidget {
         ),
         const SizedBox(width: 4),
         Flexible(
-          child: Text(
-            text,
+          child: Text.rich(
+            TextSpan(
+              text: text,
+              children: [
+                if (reading != null)
+                  TextSpan(
+                    text: ' $reading',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+              ],
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(

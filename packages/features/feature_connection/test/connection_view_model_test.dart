@@ -610,6 +610,48 @@ void main() {
     },
   );
 
+  test(
+    'cancel releases verification immediately and ignores a late result',
+    () async {
+      final gate = Completer<ConnectionVerificationResult>();
+      final repository = _FakeConnectionRepository();
+      final verification = _FakeVerificationPort(
+        const ConnectionVerificationResult(),
+        responses: [gate.future],
+      );
+      final vm = ConnectionViewModel(
+        connectionRepository: repository,
+        credentialRepository: _FakeCredentialRepository(),
+        hostKeyRepository: repository,
+        runtimePort: _FakeRuntimePort(),
+        verificationPort: verification,
+      );
+      addTearDown(vm.dispose);
+      final request = ConnectionSaveRequest(
+        config: _connection('cancel-attempt'),
+        isEditing: false,
+        credentials: ConnectionSaveCredentials(
+          password: 'fixture',
+          privateKey: null,
+        ),
+        confirmation: ConnectionSaveConfirmation(disconnect: (_) async => true),
+      );
+      final pending = vm.verifyAndSaveConnection(request);
+      await Future<void>.delayed(Duration.zero);
+      expect(verification.calls, 1);
+      vm.cancelVerification();
+      expect(await pending.timeout(const Duration(seconds: 1)), isFalse);
+      expect(vm.isSaving, isFalse);
+      expect(vm.isVerifying, isFalse);
+      expect(repository.connections, isEmpty);
+      expect(await vm.verifyAndSaveConnection(request), isTrue);
+      gate.completeError(StateError('late transport error'));
+      await Future<void>.delayed(Duration.zero);
+      expect(repository.connections, hasLength(1));
+      expect(vm.errorMessage, isNull);
+    },
+  );
+
   test('does not publish verify or save completion after dispose', () async {
     final verificationGate = Completer<ConnectionVerificationResult>();
     final repository = _FakeConnectionRepository();

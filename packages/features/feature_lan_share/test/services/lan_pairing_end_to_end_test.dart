@@ -83,7 +83,7 @@ void main() {
             expiresAt: DateTime.now().add(const Duration(minutes: 1)),
           );
       final pending = _runWithRealHttpClient(invite);
-      await accepted.future;
+      await _waitForTlsStart(await accepted.future);
       expect(
         (await invite() as NetworkFailure<LanPairingEndpoint>).error.code,
         NetworkErrorCode.invalidState,
@@ -126,7 +126,9 @@ void main() {
         (duplicate as NetworkFailure<LanPairingHandshakeProgress>).error.code,
         NetworkErrorCode.invalidState,
       );
-      await accepted.future.timeout(const Duration(seconds: 5));
+      await _waitForTlsStart(
+        await accepted.future.timeout(const Duration(seconds: 5)),
+      );
       service.cancelPairingAuthentication('remote');
       expect(
         (await pending.timeout(const Duration(seconds: 1))
@@ -476,6 +478,16 @@ void main() {
     expect(await db.lanHistoryDao.getAllRecords(), isEmpty);
     expect(await securityA.peerTrustStore.read('device-b'), isNotNull);
   });
+}
+
+/// 等待客户端已进入 TLS 握手，避免在 TCP 建连刚完成时取消而漏测。
+Future<void> _waitForTlsStart(Socket socket) async {
+  final started = Completer<void>();
+  final subscription = socket.listen((data) {
+    if (data.isNotEmpty && !started.isCompleted) started.complete();
+  });
+  addTearDown(subscription.cancel);
+  await started.future.timeout(const Duration(seconds: 5));
 }
 
 Future<T> _runWithRealHttpClient<T>(Future<T> Function() action) {

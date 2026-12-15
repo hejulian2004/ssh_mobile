@@ -173,7 +173,12 @@ void _registerAiToolCoreTests() {
 
     final current = storage.getConnection('server-1')!;
     await storage.updateConnection(
-      current.copyWith(host: 'replacement.example.com', port: 2222),
+      current.copyWith(
+        host: 'replacement.example.com',
+        edit: (changes) {
+          changes.port = 2222;
+        },
+      ),
     );
 
     expect(await tools.isApprovalTargetCurrent(request), isFalse);
@@ -204,7 +209,12 @@ void _registerAiToolCoreTests() {
       original.id: ssh_core.SshTargetBinding.fromConfig(original),
     });
     await storage.updateConnection(
-      original.copyWith(host: 'replacement.example.com', port: 2222),
+      original.copyWith(
+        host: 'replacement.example.com',
+        edit: (changes) {
+          changes.port = 2222;
+        },
+      ),
     );
 
     final result =
@@ -249,7 +259,12 @@ void _registerAiToolCoreTests() {
       });
       await provider.started.future;
       await storage.updateConnection(
-        original.copyWith(host: 'replacement.example.com', port: 2222),
+        original.copyWith(
+          host: 'replacement.example.com',
+          edit: (changes) {
+            changes.port = 2222;
+          },
+        ),
       );
       provider.release.complete();
 
@@ -695,7 +710,13 @@ void _registerAiToolCoreTests() {
       );
       expect(approval, isNotNull);
       final current = storage.getConnection('server-1')!;
-      await storage.updateConnection(current.copyWith(group: 'User edit'));
+      await storage.updateConnection(
+        current.copyWith(
+          edit: (changes) {
+            changes.group = 'User edit';
+          },
+        ),
+      );
 
       expect(await tools.isApprovalTargetCurrent(approval!), isFalse);
       final decoded =

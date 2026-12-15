@@ -1,6 +1,8 @@
 import 'package:app_ui/app_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import '../../../../domain/lan_nearby.dart';
 
 import '../../../../domain/lan_device_strings.dart';
 import '../../../../domain/lan_share_ports.dart';
@@ -33,6 +35,7 @@ class _LanPeerDeviceCardState extends State<LanPeerDeviceCard> {
 
   @override
   Widget build(BuildContext context) {
+    final nearby = context.watch<NearbyDescriptor?>() != null;
     final peer = widget.peer;
     final strings = widget.strings;
     final onTap = widget.isConnecting ? null : widget.onTap;
@@ -78,16 +81,16 @@ class _LanPeerDeviceCardState extends State<LanPeerDeviceCard> {
             onTap: onTap,
             onLongPress: unpair,
             onSecondaryTap: unpair,
-            child: AppSectionCard(
-              title: peer.displayAlias,
-              subtitle: peer.discovery == null
-                  ? null
-                  : '${peer.discovery!.ip} · ${peer.discovery!.os}',
-              icon: switch (peer.deviceType) {
-                LanDeviceType.mobile => Icons.smartphone_rounded,
-                LanDeviceType.webBrowser => Icons.language_rounded,
-                LanDeviceType.desktop => Icons.desktop_windows_rounded,
-              },
+            behavior: HitTestBehavior.opaque,
+            child: LanDeviceRow(
+              device: (
+                name: peer.displayAlias,
+                icon: switch (peer.deviceType) {
+                  LanDeviceType.mobile => Icons.smartphone_rounded,
+                  LanDeviceType.webBrowser => Icons.language_rounded,
+                  LanDeviceType.desktop => Icons.desktop_windows_rounded,
+                },
+              ),
               trailing: unpair == null
                   ? null
                   : IconButton(
@@ -95,8 +98,7 @@ class _LanPeerDeviceCardState extends State<LanPeerDeviceCard> {
                       onPressed: unpair,
                       icon: const Icon(Icons.more_horiz_rounded),
                     ),
-              contentGap: 8,
-              child: Column(
+              details: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (widget.isConnecting)
@@ -105,7 +107,7 @@ class _LanPeerDeviceCardState extends State<LanPeerDeviceCard> {
                         const SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: AppLoadingIndicator(size: 16, strokeWidth: 2),
                         ),
                         const SizedBox(width: 8),
                         Expanded(child: Text(strings.lanDeviceConnecting)),
@@ -163,18 +165,85 @@ class _LanPeerDeviceCardState extends State<LanPeerDeviceCard> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${strings.lanDeviceLastOnline}: $time',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
+                  const SizedBox(height: 3),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 2,
+                    children: [
+                      if (nearby) Text(strings.nearbyOnly),
+                      if (peer.discovery case final discovery?)
+                        Text(
+                          strings.deviceNetworkLabel(
+                            discovery.os,
+                            ip: discovery.ip,
+                          ),
+                        ),
+                      Text(strings.deviceSeenLabel(time)),
+                    ],
                   ),
                 ],
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A single row layout for LAN devices and unverified Bluetooth sightings.
+class LanDeviceRow extends StatelessWidget {
+  const LanDeviceRow({
+    super.key,
+    required this.device,
+    required this.details,
+    required this.trailing,
+  });
+
+  final ({String name, IconData icon}) device;
+  final Widget details;
+  final Widget? trailing;
+
+  /// Keep names prominent and allow metadata to wrap at larger text scales.
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 20,
+            foregroundColor: colors.primary,
+            backgroundColor: colors.primaryContainer.withValues(alpha: 0.42),
+            child: Icon(device.icon, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  device.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                DefaultTextStyle(
+                  style: theme.textTheme.bodySmall!.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                  child: details,
+                ),
+              ],
+            ),
+          ),
+          ?trailing,
+        ],
       ),
     );
   }
@@ -192,7 +261,7 @@ Future<bool> confirmLanPeerUnpair(
 ) async =>
     await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => AppDialog.alert(
         title: Text(strings.lanDeviceUnpairTitle),
         // ui-consistency: allow raw-ui-copy: Dynamic peer name and already localized confirmation.
         content: Text('${peer.displayAlias}\n\n${strings.lanDeviceUnpairHint}'),

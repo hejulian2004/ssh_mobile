@@ -1,6 +1,23 @@
-最新更新时间：2026-11-28
+最新更新时间：2026-12-14
 
 # feature_lan_share
+
+## 附近分享
+
+`LanShareModule` 可接收 `LanShareNearbyDiscoveryPort` 和可选的
+`LanShareNearbyNetworkPort`。未注入发现端口时仅提供局域网扫描。
+注入后，两个发现开关并排显示，结果共用一个列表。仅已验证的设备合并附近标记。
+点「蓝牙发现」后，
+设备页借用一次最长 120 秒的扫描与广播窗口。离开设备页或应用进入后台即停止。
+仅保留最近 30 秒内最多 32 个候选。临时热点由模块另行管理，发现结束后可继续传输。
+
+广播只使用服务 UUID。附近设备可通过只读 GATT 读取临时标识、关联摘要、显示名、
+系统类型、最多四个私网 IPv4 和 HTTPS 控制端口。选择后才向候选地址发送带本次
+nonce 的 `GET /api/lan/nearby`。响应中的设备 ID 和 TLS 证书必须匹配关联摘要。
+已配对设备还要通过存储的证书和本地直连授权校验，新设备继续走双向 PIN。
+附近标记不会授予信任或令设备上线。切换 Wi-Fi 后需要重新开启蓝牙发现。
+
+回归入口为 `flutter test test/services/lan_nearby_control_test.dart test/services/lan_nearby_test.dart test/services/lan_nearby_network_test.dart test/presentation/lan_share_device_list_test.dart`。
 
 收到并成功保存的文字或剪贴板消息，以及传入文件申请和传入传输的终态，会发布不含正文和路径的通知事件。Feature 不调用系统通知插件；App 决定是否展示，点击不会自动接受传输。
 

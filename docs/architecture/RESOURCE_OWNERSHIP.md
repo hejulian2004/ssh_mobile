@@ -1,4 +1,4 @@
-最新更新时间：2026-10-29
+最新更新时间：2026-12-14
 
 # 资源 Owner 审计
 
@@ -8,6 +8,7 @@
 
 | Resource | Owner | Scope | Release |
 | --- | --- | --- | --- |
+| 操作取消信号 | 验证连接的 ViewModel 或新建窗口的调用方 | 一次尝试 | `OperationCancellation` 在完成后解除清理回调。取消时各资源持有方只释放对应的拨号、验证客户端和本次窗口，不销毁共享连接或远端 tmux |
 | AppLogger | `AppRuntime` → `AppLogService` | App | `dispose` last; cancels UI notification timer; does not close the log DB |
 | AppLogDatabase | binder via `AppLogService.setDatabase` (not closed by `AppLogService.dispose`) | App | `detachDatabase` drains writes, then `dispose` closes Drift handle (idempotent) |
 | AppSettings | `AppRuntime` | App | `dispose` cancels listeners and pending work |
@@ -70,6 +71,8 @@
 | SystemAdminService | `AppSystemAdminModuleScope` → `SystemAdminModule` | Route Module | cancel commands, then `dispose` |
 | WebViewService | `AppRuntime` → `ClientWebViewService` | App | `dispose` chat sessions and controllers |
 | MCP HTTP Server | `McpModule` → `McpServerController` | App Module | `stop` server and pending approvals |
+| Nearby BLE discovery | `LanShareModule` → `LanNearbyCoordinator` | Explicit foreground devices-page window | Invalidate nonce and observations on tab/route exit, background, expiry or deactivation. Stop exact radio generation, cancel subscription, close adapter on module disposal |
+| Temporary hotspot | `LanNearbyNetworkCoordinator` → Full platform adapter | User-requested reservation | Cancel pending creation on dismissal. Clear credentials and release exact reservation on stop, loss, idle check, receiver deactivation or module disposal. Leave system-managed networks alone |
 | LAN Receiver | `LanShareModule` → `LanReceiverCoordinator` | App Module | deactivate receiver, close HTTP/WS/Discovery/Transfer resources and borrowed Facade subscriptions; never stop/destroy App NetworkRuntime/native handle |
 | LAN pairing invitation/PIN HTTP clients | `LanTransferService` | Peer attempt | reject duplicate attempts, force-close on termination/unpair/final close, drain outstanding work and invalidate late results; no trust revocation or shared Runtime release on termination |
 | Local Android Emulator discovery bridge | App-injected `AppLanEmulatorDiscovery`, activated by Receiver Discovery | LAN advertising generation | cancel polling/per-emulator subscriptions, drain in-flight ADB commands and observations, close each owned UDP socket, then delete only its exact console TCP/UDP redirections; never remove existing ADB forwards or stop emulators/ADB server |

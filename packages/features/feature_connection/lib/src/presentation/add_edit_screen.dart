@@ -80,6 +80,7 @@ class _AddEditScreenState extends State<AddEditScreen>
   bool _keepAlive = true;
   bool _obscurePassword = true;
   bool _isLoadingSecrets = false;
+  bool _showValidation = false;
   bool _jumpHostExpanded = false;
   bool _advancedOptionsExpanded = false;
   ConnectionCredentialEditor? _credentialEditor;
@@ -119,6 +120,7 @@ class _AddEditScreenState extends State<AddEditScreen>
     _loadOutboundInterfaces();
   }
 
+  /// Populate physical interface choices without changing the saved selection.
   Future<void> _loadOutboundInterfaces() async {
     final port = context.read<ConnectionOutboundNetworkPort?>();
     if (port == null) return;
@@ -207,7 +209,7 @@ class _AddEditScreenState extends State<AddEditScreen>
     );
     final metrics = _editPageMetrics(context, isSaving: isSaving);
 
-    return Scaffold(
+    return AppScrollScaffold(
       appBar: AppPageAppBar(
         title: Text(isEditing ? strings.editConnection : strings.addConnection),
       ),
@@ -217,9 +219,13 @@ class _AddEditScreenState extends State<AddEditScreen>
         ),
         child: _stickyActionBar(strings, metrics),
       ),
-      body: ConnectionPageSurface(
+      bodyBuilder: (_, top) => AppDesktopSubmit(
+        onSubmit: _save,
         child: Form(
           key: _formKey,
+          autovalidateMode: _showValidation
+              ? AutovalidateMode.always
+              : AutovalidateMode.disabled,
           child: AppSkeletonizer(
             enabled: _isLoadingSecrets,
             semanticsLabel: isEditing
@@ -229,7 +235,7 @@ class _AddEditScreenState extends State<AddEditScreen>
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 800),
-                child: _editFormList(strings, metrics),
+                child: _editFormList(strings, metrics, top),
               ),
             ),
           ),

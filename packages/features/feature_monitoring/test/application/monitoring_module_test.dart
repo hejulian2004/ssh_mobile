@@ -138,8 +138,7 @@ ssh_core.SshTargetBinding _binding(String host) =>
         name: 'Server 1',
         host: host,
         username: 'monitor',
-        serverPlatform: ServerPlatform.windows,
-      ),
+      )..serverPlatform = ServerPlatform.windows,
     );
 
 ssh_core.RemoteCommandResult _windowsResult({required double cpuPercent}) =>

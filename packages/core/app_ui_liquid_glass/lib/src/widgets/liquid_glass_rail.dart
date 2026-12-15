@@ -1,3 +1,4 @@
+import 'package:app_ui/app_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../liquid_glass_theme.dart';
@@ -27,11 +28,8 @@ class LiquidGlassRail extends StatelessWidget {
     return Padding(
       padding: margin,
       child: LiquidGlassPanel(
-        radius: radius ?? spec.barRadius,
-        blur: true,
-        refraction: true,
-        elevated: true,
-        tintOverride: spec.chromeTint,
+        geometry: AppSurfaceGeometry(radius: radius ?? spec.barRadius),
+        finish: GlassFinish(tintOverride: spec.chromeTint),
         child: child,
       ),
     );

@@ -73,6 +73,7 @@ final class ConnectionOutboundInterface {
 
 /// 可选的物理网卡查询 Port，由 App Shell 注入给连接编辑页。
 abstract interface class ConnectionOutboundNetworkPort {
+  /// Enumerate available physical adapters for the connection editor.
   Future<List<ConnectionOutboundInterface>> listPhysicalInterfaces();
 }
 

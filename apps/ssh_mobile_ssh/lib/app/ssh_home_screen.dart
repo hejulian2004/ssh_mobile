@@ -2,6 +2,7 @@
 //
 // 列表只展示非敏感端点。点击后由 App Scope 终端能力建立直接 TCP 会话。
 
+import 'package:app_ui/app_ui.dart' show AppLoadingIndicator;
 import 'dart:async';
 
 import 'package:feature_connection/feature_connection.dart';
@@ -54,7 +55,7 @@ class _SshHomeScreenState extends State<SshHomeScreen> {
         label: Text(connectionStrings.addConnection),
       ),
       body: !_loaded
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppLoadingIndicator(size: 36, strokeWidth: 4))
           : connections.isEmpty
           ? Center(
               child: Text(

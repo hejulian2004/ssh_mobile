@@ -124,7 +124,11 @@ void main() {
         credentialRepository: _FakeCredentialRepository(),
         hostKeyRepository: _FakeHostKeyRepository(),
         logger: _FakeLogger(),
-        nativeStreamConnector: connector,
+        transport: (
+          nativeStreamConnector: connector,
+          peerIdResolver: null,
+          tcpSocketConnector: null,
+        ),
       );
       await expectLater(
         factory.connectClient(
@@ -133,8 +137,7 @@ void main() {
             name: 'Public fixture',
             host: 'fixture.example.invalid',
             username: 'fixture',
-            authMethod: AuthMethod.password,
-          ),
+          )..authMethod = AuthMethod.password,
           credentials: const SshCredentials(
             password: 'public-fixture',
             privateKey: null,
@@ -161,15 +164,18 @@ void main() {
           credentialRepository: _FakeCredentialRepository(),
           hostKeyRepository: _FakeHostKeyRepository(),
           logger: _FakeLogger(),
-          nativeStreamConnector: connector,
+          transport: (
+            nativeStreamConnector: connector,
+            peerIdResolver: null,
+            tcpSocketConnector: null,
+          ),
         );
         final config = ConnectionConfig(
           id: 'id',
           name: 'server',
           host: 'example.com',
           username: 'user',
-          authMethod: AuthMethod.password,
-        );
+        )..authMethod = AuthMethod.password;
 
         await expectLater(
           factory.connectClient(
@@ -193,16 +199,21 @@ void main() {
           credentialRepository: _FakeCredentialRepository(),
           hostKeyRepository: _FakeHostKeyRepository(),
           logger: _FakeLogger(),
-          nativeStreamConnector: connector,
+          transport: (
+            nativeStreamConnector: connector,
+            peerIdResolver: null,
+            tcpSocketConnector: null,
+          ),
         );
-        final config = ConnectionConfig(
-          id: 'id',
-          name: 'server',
-          host: '127.0.0.1',
-          port: 1,
-          username: 'user',
-          authMethod: AuthMethod.password,
-        );
+        final config =
+            ConnectionConfig(
+                id: 'id',
+                name: 'server',
+                host: '127.0.0.1',
+                username: 'user',
+              )
+              ..port = 1
+              ..authMethod = AuthMethod.password;
 
         await expectLater(
           factory.connectClient(
@@ -255,13 +266,12 @@ void main() {
       'exposes the entered password to the password auth callback',
       () async {
         final options = SshClientFactory.buildAuthOptions(
-          config: ConnectionConfig(
+          config: (ConnectionConfig(
             id: 'connection-a',
             name: 'server',
             host: 'example.com',
             username: 'alice',
-            authMethod: AuthMethod.password,
-          ),
+          )..authMethod = AuthMethod.password),
           credentials: const SshCredentials(
             password: 'secret with spaces',
             privateKey: null,
@@ -274,14 +284,15 @@ void main() {
     );
 
     test('target binding excludes secrets and detects route edits', () {
-      final config = ConnectionConfig(
-        id: 'connection-a',
-        name: 'Server A',
-        host: 'EXAMPLE.com',
-        username: 'root',
-        password: 'secret',
-        privateKey: 'private-key',
-      );
+      final config =
+          ConnectionConfig(
+              id: 'connection-a',
+              name: 'Server A',
+              host: 'EXAMPLE.com',
+              username: 'root',
+            )
+            ..password = 'secret'
+            ..privateKey = 'private-key';
       final binding = SshTargetBinding.fromConfig(config);
       expect(binding.fingerprint, isNot(contains('secret')));
       expect(binding.config.password, isNull);

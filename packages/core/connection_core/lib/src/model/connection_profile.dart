@@ -14,6 +14,32 @@ String requireCanonicalConnectionId(String connectionId) {
   return connectionId;
 }
 
+/// Sparse edits for one copy operation. Null fields retain the source value.
+/// Credential edits apply only to runtime configs and are never serialized.
+final class ConnectionEdits {
+  int? port;
+  String? username;
+  String? password;
+  String? privateKey;
+  AuthMethod? authMethod;
+  int? terminalWidth;
+  int? terminalHeight;
+  bool? keepAlive;
+  int? keepAliveInterval;
+  TerminalLaunchMode? launchMode;
+  ServerPlatform? serverPlatform;
+  int? tmuxAutoDeleteSeconds;
+  String? hostKeyFingerprint;
+  String? hostKeyAlgorithm;
+  DateTime? hostKeyTrustedAt;
+  String? jumpHost;
+  int? jumpPort;
+  String? jumpUsername;
+  String? group;
+  SshOutboundNetworkMode? outboundNetworkMode;
+  String? outboundInterfaceName;
+}
+
 /// 不含密码和私钥的 Connection 结构模型。
 ///
 /// 它是 Connection 数据库和跨模块契约的基础类型。字段保持可变是为了兼容
@@ -50,30 +76,20 @@ class ConnectionProfile {
     required String id,
     required this.name,
     required this.host,
-    this.port = 22,
     required this.username,
-    this.authMethod = AuthMethod.password,
-    this.terminalWidth = 80,
-    this.terminalHeight = 24,
-    this.keepAlive = true,
-    this.keepAliveInterval = 3,
-    this.launchMode = TerminalLaunchMode.ssh,
-    this.serverPlatform = ServerPlatform.linux,
-    this.tmuxAutoDeleteSeconds = 600,
-    DateTime? createdAt,
-    DateTime? updatedAt,
-    this.hostKeyFingerprint,
-    this.hostKeyAlgorithm,
-    this.hostKeyTrustedAt,
-    this.jumpHost,
-    this.jumpPort,
-    this.jumpUsername,
-    this.group,
-    this.outboundNetworkMode = SshOutboundNetworkMode.followGlobal,
-    this.outboundInterfaceName,
   }) : id = requireCanonicalConnectionId(id),
-       createdAt = createdAt ?? DateTime.now(),
-       updatedAt = updatedAt ?? DateTime.now();
+       port = 22,
+       authMethod = AuthMethod.password,
+       terminalWidth = 80,
+       terminalHeight = 24,
+       keepAlive = true,
+       keepAliveInterval = 3,
+       launchMode = TerminalLaunchMode.ssh,
+       serverPlatform = ServerPlatform.linux,
+       tmuxAutoDeleteSeconds = 600,
+       createdAt = DateTime.now(),
+       updatedAt = DateTime.now(),
+       outboundNetworkMode = SshOutboundNetworkMode.followGlobal;
 
   /// 将非敏感字段编码为稳定结构；刻意不包含凭据字段。
   Map<String, dynamic> toJson() {
@@ -114,44 +130,40 @@ class ConnectionProfile {
       json['launchMode'] as String?,
     );
     return ConnectionProfile(
-      id: json['id'] as String,
-      name: json['name'] as String,
-      host: json['host'] as String,
-      port: (json['port'] as num?)?.toInt() ?? 22,
-      username: json['username'] as String,
-      authMethod: AuthMethod.fromName(json['authMethod'] as String?),
-      terminalWidth: (json['terminalWidth'] as num?)?.toInt() ?? 80,
-      terminalHeight: (json['terminalHeight'] as num?)?.toInt() ?? 24,
-      keepAlive: json['keepAlive'] as bool? ?? true,
-      keepAliveInterval: (json['keepAliveInterval'] as num?)?.toInt() ?? 3,
-      launchMode:
-          serverPlatform == ServerPlatform.windows &&
-              launchMode == TerminalLaunchMode.tmux
-          ? TerminalLaunchMode.ssh
-          : launchMode,
-      serverPlatform: serverPlatform,
-      tmuxAutoDeleteSeconds:
-          (json['tmuxAutoDeleteSeconds'] as num?)?.toInt() ?? 600,
-      hostKeyFingerprint: json['hostKeyFingerprint'] as String?,
-      hostKeyAlgorithm: json['hostKeyAlgorithm'] as String?,
-      hostKeyTrustedAt: DateTime.tryParse(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        host: json['host'] as String,
+        username: json['username'] as String,
+      )
+      ..port = (json['port'] as num?)?.toInt() ?? 22
+      ..authMethod = AuthMethod.fromName(json['authMethod'] as String?)
+      ..terminalWidth = (json['terminalWidth'] as num?)?.toInt() ?? 80
+      ..terminalHeight = (json['terminalHeight'] as num?)?.toInt() ?? 24
+      ..keepAlive = json['keepAlive'] as bool? ?? true
+      ..keepAliveInterval = (json['keepAliveInterval'] as num?)?.toInt() ?? 3
+      ..launchMode = _supportedMode(serverPlatform, launchMode)
+      ..serverPlatform = serverPlatform
+      ..tmuxAutoDeleteSeconds =
+          (json['tmuxAutoDeleteSeconds'] as num?)?.toInt() ?? 600
+      ..hostKeyFingerprint = json['hostKeyFingerprint'] as String?
+      ..hostKeyAlgorithm = json['hostKeyAlgorithm'] as String?
+      ..hostKeyTrustedAt = DateTime.tryParse(
         json['hostKeyTrustedAt'] as String? ?? '',
-      ),
-      createdAt:
+      )
+      ..createdAt =
           DateTime.tryParse(json['createdAt'] as String? ?? '') ??
-          DateTime.now(),
-      updatedAt:
+          DateTime.now()
+      ..updatedAt =
           DateTime.tryParse(json['updatedAt'] as String? ?? '') ??
-          DateTime.now(),
-      jumpHost: json['jumpHost'] as String?,
-      jumpPort: (json['jumpPort'] as num?)?.toInt(),
-      jumpUsername: json['jumpUsername'] as String?,
-      group: json['group'] as String?,
-      outboundNetworkMode: SshOutboundNetworkMode.fromName(
+          DateTime.now()
+      ..jumpHost = json['jumpHost'] as String?
+      ..jumpPort = (json['jumpPort'] as num?)?.toInt()
+      ..jumpUsername = json['jumpUsername'] as String?
+      ..group = json['group'] as String?
+      ..outboundNetworkMode = SshOutboundNetworkMode.fromName(
         json['outboundNetworkMode'] as String?,
-      ),
-      outboundInterfaceName: json['outboundInterfaceName'] as String?,
-    );
+      )
+      ..outboundInterfaceName = json['outboundInterfaceName'] as String?;
   }
 
   /// 按当前应用的兼容规则创建结构副本，并在端点变化时清除 Host Key。
@@ -159,69 +171,81 @@ class ConnectionProfile {
     String? id,
     String? name,
     String? host,
-    int? port,
-    String? username,
-    AuthMethod? authMethod,
-    int? terminalWidth,
-    int? terminalHeight,
-    bool? keepAlive,
-    int? keepAliveInterval,
-    TerminalLaunchMode? launchMode,
-    ServerPlatform? serverPlatform,
-    int? tmuxAutoDeleteSeconds,
-    String? hostKeyFingerprint,
-    String? hostKeyAlgorithm,
-    DateTime? hostKeyTrustedAt,
-    String? jumpHost,
-    int? jumpPort,
-    String? jumpUsername,
-    String? group,
-    SshOutboundNetworkMode? outboundNetworkMode,
-    String? outboundInterfaceName,
+    void Function(ConnectionEdits changes)? edit,
   }) {
-    final nextPlatform = serverPlatform ?? this.serverPlatform;
-    final nextLaunchMode = launchMode ?? this.launchMode;
+    final changes = ConnectionEdits();
+    edit?.call(changes);
+    return _copyProfile(id, name, host, changes);
+  }
+
+  /// Normalize launch mode and clear trust on endpoint changes for both model types.
+  ConnectionProfile _copyProfile(
+    String? id,
+    String? name,
+    String? host,
+    ConnectionEdits changes,
+  ) {
+    final nextPlatform = changes.serverPlatform ?? serverPlatform;
+    final nextLaunchMode = changes.launchMode ?? launchMode;
     final nextHost = host ?? this.host;
-    final nextPort = port ?? this.port;
-    final endpointUnchanged = nextHost == this.host && nextPort == this.port;
-    return ConnectionProfile(
-      id: id ?? this.id,
-      name: name ?? this.name,
-      host: nextHost,
-      port: nextPort,
-      username: username ?? this.username,
-      authMethod: authMethod ?? this.authMethod,
-      terminalWidth: terminalWidth ?? this.terminalWidth,
-      terminalHeight: terminalHeight ?? this.terminalHeight,
-      keepAlive: keepAlive ?? this.keepAlive,
-      keepAliveInterval: keepAliveInterval ?? this.keepAliveInterval,
-      launchMode:
-          nextPlatform == ServerPlatform.windows &&
-              nextLaunchMode == TerminalLaunchMode.tmux
-          ? TerminalLaunchMode.ssh
-          : nextLaunchMode,
-      serverPlatform: nextPlatform,
-      tmuxAutoDeleteSeconds:
-          tmuxAutoDeleteSeconds ?? this.tmuxAutoDeleteSeconds,
-      hostKeyFingerprint:
-          hostKeyFingerprint ??
-          (endpointUnchanged ? this.hostKeyFingerprint : null),
-      hostKeyAlgorithm:
-          hostKeyAlgorithm ??
-          (endpointUnchanged ? this.hostKeyAlgorithm : null),
-      hostKeyTrustedAt:
-          hostKeyTrustedAt ??
-          (endpointUnchanged ? this.hostKeyTrustedAt : null),
-      createdAt: createdAt,
-      updatedAt: DateTime.now(),
-      jumpHost: jumpHost ?? this.jumpHost,
-      jumpPort: jumpPort ?? this.jumpPort,
-      jumpUsername: jumpUsername ?? this.jumpUsername,
-      group: group ?? this.group,
-      outboundNetworkMode: outboundNetworkMode ?? this.outboundNetworkMode,
-      outboundInterfaceName:
-          outboundInterfaceName ?? this.outboundInterfaceName,
-    );
+    final nextPort = changes.port ?? port;
+    final result =
+        ConnectionProfile(
+            id: id ?? this.id,
+            name: name ?? this.name,
+            host: nextHost,
+            username: changes.username ?? username,
+          )
+          ..port = nextPort
+          ..authMethod = changes.authMethod ?? authMethod
+          ..terminalWidth = changes.terminalWidth ?? terminalWidth
+          ..terminalHeight = changes.terminalHeight ?? terminalHeight
+          ..keepAlive = changes.keepAlive ?? keepAlive
+          ..keepAliveInterval = changes.keepAliveInterval ?? keepAliveInterval
+          ..launchMode = _supportedMode(nextPlatform, nextLaunchMode)
+          ..serverPlatform = nextPlatform
+          ..tmuxAutoDeleteSeconds =
+              changes.tmuxAutoDeleteSeconds ?? tmuxAutoDeleteSeconds
+          ..createdAt = createdAt
+          ..updatedAt = DateTime.now();
+    _copyTrust(result, changes);
+    _copyRoute(result, changes);
+    return result;
+  }
+
+  /// Windows servers do not support the tmux launch path.
+  static TerminalLaunchMode _supportedMode(
+    ServerPlatform platform,
+    TerminalLaunchMode mode,
+  ) => platform == ServerPlatform.windows && mode == TerminalLaunchMode.tmux
+      ? TerminalLaunchMode.ssh
+      : mode;
+
+  /// Never transfer a remembered host key to a different SSH endpoint.
+  void _copyTrust(ConnectionProfile target, ConnectionEdits changes) {
+    final endpointUnchanged = target.host == host && target.port == port;
+    target
+      ..hostKeyFingerprint =
+          changes.hostKeyFingerprint ??
+          (endpointUnchanged ? hostKeyFingerprint : null)
+      ..hostKeyAlgorithm =
+          changes.hostKeyAlgorithm ??
+          (endpointUnchanged ? hostKeyAlgorithm : null)
+      ..hostKeyTrustedAt =
+          changes.hostKeyTrustedAt ??
+          (endpointUnchanged ? hostKeyTrustedAt : null);
+  }
+
+  /// Keep jump host and network binding independent of terminal changes.
+  void _copyRoute(ConnectionProfile target, ConnectionEdits changes) {
+    target
+      ..jumpHost = changes.jumpHost ?? jumpHost
+      ..jumpPort = changes.jumpPort ?? jumpPort
+      ..jumpUsername = changes.jumpUsername ?? jumpUsername
+      ..group = changes.group ?? group
+      ..outboundNetworkMode = changes.outboundNetworkMode ?? outboundNetworkMode
+      ..outboundInterfaceName =
+          changes.outboundInterfaceName ?? outboundInterfaceName;
   }
 }
 
@@ -239,60 +263,42 @@ class ConnectionConfig extends ConnectionProfile {
     required super.id,
     required super.name,
     required super.host,
-    super.port,
     required super.username,
-    this.password,
-    this.privateKey,
-    super.authMethod,
-    super.terminalWidth,
-    super.terminalHeight,
-    super.keepAlive,
-    super.keepAliveInterval,
-    super.launchMode,
-    super.serverPlatform,
-    super.tmuxAutoDeleteSeconds,
-    super.createdAt,
-    super.updatedAt,
-    super.hostKeyFingerprint,
-    super.hostKeyAlgorithm,
-    super.hostKeyTrustedAt,
-    super.jumpHost,
-    super.jumpPort,
-    super.jumpUsername,
-    super.group,
-    super.outboundNetworkMode,
-    super.outboundInterfaceName,
   });
 
   /// 从非敏感 JSON 恢复配置；凭据字段始终保持为空。
   factory ConnectionConfig.fromJson(Map<String, dynamic> json) {
-    final profile = ConnectionProfile.fromJson(json);
+    return ConnectionConfig.fromProfile(ConnectionProfile.fromJson(json));
+  }
+
+  /// Copy only non-sensitive fields from a persisted profile.
+  factory ConnectionConfig.fromProfile(ConnectionProfile profile) {
     return ConnectionConfig(
-      id: profile.id,
-      name: profile.name,
-      host: profile.host,
-      port: profile.port,
-      username: profile.username,
-      authMethod: profile.authMethod,
-      terminalWidth: profile.terminalWidth,
-      terminalHeight: profile.terminalHeight,
-      keepAlive: profile.keepAlive,
-      keepAliveInterval: profile.keepAliveInterval,
-      launchMode: profile.launchMode,
-      serverPlatform: profile.serverPlatform,
-      tmuxAutoDeleteSeconds: profile.tmuxAutoDeleteSeconds,
-      createdAt: profile.createdAt,
-      updatedAt: profile.updatedAt,
-      hostKeyFingerprint: profile.hostKeyFingerprint,
-      hostKeyAlgorithm: profile.hostKeyAlgorithm,
-      hostKeyTrustedAt: profile.hostKeyTrustedAt,
-      jumpHost: profile.jumpHost,
-      jumpPort: profile.jumpPort,
-      jumpUsername: profile.jumpUsername,
-      group: profile.group,
-      outboundNetworkMode: profile.outboundNetworkMode,
-      outboundInterfaceName: profile.outboundInterfaceName,
-    );
+        id: profile.id,
+        name: profile.name,
+        host: profile.host,
+        username: profile.username,
+      )
+      ..port = profile.port
+      ..authMethod = profile.authMethod
+      ..terminalWidth = profile.terminalWidth
+      ..terminalHeight = profile.terminalHeight
+      ..keepAlive = profile.keepAlive
+      ..keepAliveInterval = profile.keepAliveInterval
+      ..launchMode = profile.launchMode
+      ..serverPlatform = profile.serverPlatform
+      ..tmuxAutoDeleteSeconds = profile.tmuxAutoDeleteSeconds
+      ..createdAt = profile.createdAt
+      ..updatedAt = profile.updatedAt
+      ..hostKeyFingerprint = profile.hostKeyFingerprint
+      ..hostKeyAlgorithm = profile.hostKeyAlgorithm
+      ..hostKeyTrustedAt = profile.hostKeyTrustedAt
+      ..jumpHost = profile.jumpHost
+      ..jumpPort = profile.jumpPort
+      ..jumpUsername = profile.jumpUsername
+      ..group = profile.group
+      ..outboundNetworkMode = profile.outboundNetworkMode
+      ..outboundInterfaceName = profile.outboundInterfaceName;
   }
 
   /// 创建兼容旧调用面的配置副本，同时保留原有凭据回退语义。
@@ -301,72 +307,12 @@ class ConnectionConfig extends ConnectionProfile {
     String? id,
     String? name,
     String? host,
-    int? port,
-    String? username,
-    String? password,
-    String? privateKey,
-    AuthMethod? authMethod,
-    int? terminalWidth,
-    int? terminalHeight,
-    bool? keepAlive,
-    int? keepAliveInterval,
-    TerminalLaunchMode? launchMode,
-    ServerPlatform? serverPlatform,
-    int? tmuxAutoDeleteSeconds,
-    String? hostKeyFingerprint,
-    String? hostKeyAlgorithm,
-    DateTime? hostKeyTrustedAt,
-    String? jumpHost,
-    int? jumpPort,
-    String? jumpUsername,
-    String? group,
-    SshOutboundNetworkMode? outboundNetworkMode,
-    String? outboundInterfaceName,
+    void Function(ConnectionEdits changes)? edit,
   }) {
-    final nextPlatform = serverPlatform ?? this.serverPlatform;
-    final nextLaunchMode = launchMode ?? this.launchMode;
-    final nextHost = host ?? this.host;
-    final nextPort = port ?? this.port;
-    final endpointUnchanged = nextHost == this.host && nextPort == this.port;
-    return ConnectionConfig(
-      id: id ?? this.id,
-      name: name ?? this.name,
-      host: nextHost,
-      port: nextPort,
-      username: username ?? this.username,
-      password: password ?? this.password,
-      privateKey: privateKey ?? this.privateKey,
-      authMethod: authMethod ?? this.authMethod,
-      terminalWidth: terminalWidth ?? this.terminalWidth,
-      terminalHeight: terminalHeight ?? this.terminalHeight,
-      keepAlive: keepAlive ?? this.keepAlive,
-      keepAliveInterval: keepAliveInterval ?? this.keepAliveInterval,
-      launchMode:
-          nextPlatform == ServerPlatform.windows &&
-              nextLaunchMode == TerminalLaunchMode.tmux
-          ? TerminalLaunchMode.ssh
-          : nextLaunchMode,
-      serverPlatform: nextPlatform,
-      tmuxAutoDeleteSeconds:
-          tmuxAutoDeleteSeconds ?? this.tmuxAutoDeleteSeconds,
-      hostKeyFingerprint:
-          hostKeyFingerprint ??
-          (endpointUnchanged ? this.hostKeyFingerprint : null),
-      hostKeyAlgorithm:
-          hostKeyAlgorithm ??
-          (endpointUnchanged ? this.hostKeyAlgorithm : null),
-      hostKeyTrustedAt:
-          hostKeyTrustedAt ??
-          (endpointUnchanged ? this.hostKeyTrustedAt : null),
-      createdAt: createdAt,
-      updatedAt: DateTime.now(),
-      jumpHost: jumpHost ?? this.jumpHost,
-      jumpPort: jumpPort ?? this.jumpPort,
-      jumpUsername: jumpUsername ?? this.jumpUsername,
-      group: group ?? this.group,
-      outboundNetworkMode: outboundNetworkMode ?? this.outboundNetworkMode,
-      outboundInterfaceName:
-          outboundInterfaceName ?? this.outboundInterfaceName,
-    );
+    final changes = ConnectionEdits();
+    edit?.call(changes);
+    return ConnectionConfig.fromProfile(_copyProfile(id, name, host, changes))
+      ..password = changes.password ?? password
+      ..privateKey = changes.privateKey ?? privateKey;
   }
 }

@@ -14,6 +14,8 @@ import 'package:feature_ai/ai_chat.dart';
 import 'package:feature_ai/feature_ai.dart' as ai;
 import 'package:ssh_mobile/services/app_log_service.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
+import 'package:ssh_mobile/services/cloud_agent/cloud_agent_gateway.dart';
+import 'package:ssh_mobile/services/network/network_identity_service.dart';
 import 'package:feature_monitoring/feature_monitoring.dart' as monitoring;
 
 import 'package:ssh_mobile/app/sftp_backend_adapters.dart';
@@ -60,6 +62,7 @@ void main() {
 
     final storage = _GuardedSettingsStorage();
     final settings = AppSettings();
+    var settingsRequest = 0;
     final active = ValueNotifier<bool>(true);
     addTearDown(active.dispose);
     late final AppLogService logs;
@@ -85,6 +88,30 @@ void main() {
       );
       rag = await createTestRagService(storage);
     });
+    final gateway = await AppCloudAgentGateway.load(
+      NetworkIdentityService(),
+      defaultUrl: '',
+    );
+    addTearDown(gateway.dispose);
+    final factory = AiChatRuntimeFactory(
+      workspace: (
+        storageService: aiStoragePort(storage),
+        playbookService: playbooks,
+        ragService: aiRagCapability(rag),
+        appSettings: aiSettingsPort(settings),
+      ),
+      host: (
+        sshService: aiSshPort(ssh),
+        sftpService: aiSftpPort(sftp),
+        performanceMonitorService: aiMonitoringPort(monitor),
+      ),
+      services: (
+        cloudGateway: gateway,
+        traceRepository: null,
+        serverCatalogService: null,
+        serverDiagnosticsService: null,
+      ),
+    );
     installTestAiLogger();
     addTearDown(logs.clear);
 
@@ -123,7 +150,29 @@ void main() {
               valueListenable: active,
               builder: (context, isActive, child) => Offstage(
                 offstage: !isActive,
-                child: LlmChatScreen(active: isActive),
+                child: LlmChatScreen(
+                  presentation: (
+                    active: isActive,
+                    settingsRequest: settingsRequest,
+                    initialText: null,
+                    onHistoryVisibilityChanged: null,
+                  ),
+                  viewModelFactory: (_) => AiChatViewModel(
+                    workspace: (
+                      storageService: factory.storageService,
+                      playbookService: factory.playbookService,
+                      ragService: factory.ragService,
+                      appSettings: factory.appSettings,
+                    ),
+                    host: (
+                      sshService: factory.sshService,
+                      sftpService: factory.sftpService,
+                      performanceMonitorService:
+                          factory.performanceMonitorService,
+                    ),
+                    runtimeFactory: factory,
+                  ),
+                ),
               ),
             ),
           ),
@@ -333,6 +382,90 @@ void main() {
       expect(find.byType(LlmSettingsScreen), findsNothing);
 
       logs.clear();
+      final toggle = find.byKey(const Key('agent_execution_target_toggle'));
+      expect(toggle, findsNothing);
+      active.value = false;
+      await tester.pump();
+      settingsRequest++;
+      active.value = true;
+      await _pumpChatUi(tester);
+      await _pumpChatUi(tester);
+      expect(find.byType(LlmSettingsScreen), findsOneWidget);
+      final field = find.byKey(const ValueKey('cloud-agent-gateway'));
+      expect(field, findsNothing);
+      await tester.ensureVisible(find.text('Cloud Agent'));
+      await tester.tap(find.text('Cloud Agent'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(field);
+      await tester.enterText(field, 'https://agent.example.test');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await _pumpChatUi(tester);
+      expect(toggle, findsOneWidget);
+      expect(viewModel.cloudSession?.host, 'agent.example.test');
+      await tester.runAsync(
+        () => viewModel.switchExecution(viewModel.activeChatId!, true),
+      );
+      await _pumpChatUi(tester);
+      expect(viewModel.cloudConsent, isTrue);
+      expect(find.text('Only text since switching is shared'), findsOneWidget);
+      final tools = find.byKey(const ValueKey('chat-composer-tools'));
+      expect(tools, findsNothing);
+      final input = find.byKey(const ValueKey('chat-composer-input'));
+      await tester.enterText(input, '/plan inspect');
+      await tester.pump();
+      expect(find.text('Switch to Local to use /plan.'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byKey(const ValueKey('chat-composer-send')),
+            )
+            .onPressed,
+        isNull,
+      );
+      final before = viewModel.activeChat!;
+      await tester.runAsync(() => viewModel.sendText(text: '/plan inspect'));
+      expect(viewModel.activeChat, same(before));
+      await tester.enterText(input, '');
+      await tester.pump(const Duration(seconds: 5));
+      await _pumpChatUi(tester);
+      await tester.tap(find.byTooltip('Cloud account'));
+      await _pumpChatUi(tester);
+      expect(find.text('agent.example.test'), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await _pumpChatUi(tester);
+      final cloudHistory = before.copyWith(
+        messages: [
+          ai.AiChatMessageRecord(
+            role: 'user',
+            text: 'fixture',
+            createdAt: DateTime.utc(2026),
+          ),
+          ai.AiChatMessageRecord(
+            role: 'assistant',
+            text: 'reply',
+            createdAt: DateTime.utc(2026, 1, 2),
+          ),
+        ],
+      );
+      await tester.runAsync(() => viewModel.updateActiveChat(cloudHistory));
+      await _pumpChatUi(tester);
+      expect(find.byTooltip('Cloud account'), findsOneWidget);
+      await tester.runAsync(() => viewModel.regenerateAssistant(1));
+      await tester.runAsync(() => viewModel.editUserMessage(0, 'new'));
+      expect(viewModel.activeChat, same(cloudHistory));
+      await gateway.save('https://second.example.test');
+      expect(viewModel.cloudConsent, isFalse);
+      await tester.tap(toggle);
+      await _pumpChatUi(tester);
+      await _waitForInitialChat(tester, viewModel);
+      expect(viewModel.activeChat!.cloudExecution, isFalse);
+      expect(tools, findsOneWidget);
+      await gateway.save('');
+      await _pumpChatUi(tester);
+      expect(toggle, findsNothing);
+
       const sensitiveSettingsValues = [
         'https://private-save.example/v1?token=endpoint-secret',
         'private-main-model',

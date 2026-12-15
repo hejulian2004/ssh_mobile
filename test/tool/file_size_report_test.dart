@@ -24,6 +24,9 @@ void _testGeneratedFilesAreExcludedAndPathsAreSorted() {
       fileSizeReviewThreshold + 1,
     );
     _writeLines(root, 'packages/demo/lib/generated.g.dart', 1000);
+    for (final suffix in ['pb', 'pbjson', 'pbenum', 'pbgrpc']) {
+      _writeLines(root, 'packages/demo/lib/message.$suffix.dart', 1000);
+    }
     _writeLines(root, 'apps/demo/test/small.dart', 2);
     _writeLines(root, 'tool/ignored.freezed.dart', 1000);
     _writeLines(root, 'test/also_ignored.generated.dart', 1000);

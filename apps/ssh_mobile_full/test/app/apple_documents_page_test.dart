@@ -1,3 +1,4 @@
+// Regression coverage for apple documents page.
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -7,12 +8,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ssh_mobile/app/apple_documents_page.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 
+/// Exercise apple documents page behavior and failure cases.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('ssh_mobile/apple_documents');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
+  /// Build a platform document fixture.
   Map<String, Object> document(String id) => {
     'id': id,
     'name': '$id.pdf',
@@ -20,6 +23,7 @@ void main() {
     'canPreview': true,
   };
 
+  /// Mount the document picker route for interaction.
   Future<void> openPage(WidgetTester tester) async {
     await tester.pumpWidget(
       const MaterialApp(

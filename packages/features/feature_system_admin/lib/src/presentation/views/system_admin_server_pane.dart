@@ -575,6 +575,13 @@ class _AdminServerTileBinding extends StatelessWidget {
                 return;
               }
               monitor.toggleSelection(connection.id);
+              // Match SFTP on selection, but keep the list open for removals.
+              if (monitor.selectedConnectionIds.contains(connection.id)) {
+                context.read<SystemAdminViewModel>().setServersCollapsed(
+                  context,
+                  true,
+                );
+              }
             },
           );
         },

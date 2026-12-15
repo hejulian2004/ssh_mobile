@@ -336,13 +336,13 @@ void _registerToolLoopCoreTests() {
     () async {
       await storage.addConnection(
         ConnectionConfig(
-          id: 'server-plan',
-          name: 'Plan Mode Server',
-          host: 'example.com',
-          username: 'tester',
-          launchMode: TerminalLaunchMode.ssh,
-          serverPlatform: ServerPlatform.linux,
-        ),
+            id: 'server-plan',
+            name: 'Plan Mode Server',
+            host: 'example.com',
+            username: 'tester',
+          )
+          ..launchMode = TerminalLaunchMode.ssh
+          ..serverPlatform = ServerPlatform.linux,
       );
       final recordingTools = RecordingExecutionToolService(tools);
       final chatService = LlmChatService(

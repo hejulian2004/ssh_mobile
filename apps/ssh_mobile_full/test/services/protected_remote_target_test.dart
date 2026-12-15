@@ -125,9 +125,11 @@ void main() {
         allowCredentialUnlock: true,
       );
       final trusted = connections.value.copyWith(
-        hostKeyFingerprint: 'md5:00112233445566778899aabbccddeeff',
-        hostKeyAlgorithm: 'ssh-ed25519',
-        hostKeyTrustedAt: DateTime.utc(2026),
+        edit: (changes) {
+          changes.hostKeyFingerprint = 'md5:00112233445566778899aabbccddeeff';
+          changes.hostKeyAlgorithm = 'ssh-ed25519';
+          changes.hostKeyTrustedAt = DateTime.utc(2026);
+        },
       );
       connections.value = trusted;
       await target.validateCurrent(trusted);
@@ -141,8 +143,10 @@ void main() {
 
   test('authenticated metadata cannot replace an already pinned key', () async {
     connections.value = connections.value.copyWith(
-      hostKeyFingerprint: 'md5:00112233445566778899aabbccddeeff',
-      hostKeyAlgorithm: 'ssh-ed25519',
+      edit: (changes) {
+        changes.hostKeyFingerprint = 'md5:00112233445566778899aabbccddeeff';
+        changes.hostKeyAlgorithm = 'ssh-ed25519';
+      },
     );
     final target = await RemoteTargetScope.resolveIfBound(
       connectionRepository: connections,
@@ -151,7 +155,9 @@ void main() {
       allowCredentialUnlock: true,
     );
     connections.value = connections.value.copyWith(
-      hostKeyFingerprint: 'md5:ffeeddccbbaa99887766554433221100',
+      edit: (changes) {
+        changes.hostKeyFingerprint = 'md5:ffeeddccbbaa99887766554433221100';
+      },
     );
     await expectLater(
       target.validateCurrent(connections.value),
@@ -161,14 +167,15 @@ void main() {
 }
 
 final class _Connections extends Fake implements ConnectionRepository {
-  ConnectionConfig value = ConnectionConfig(
-    id: 'fixture',
-    name: 'Public fixture',
-    host: 'fixture.example.invalid',
-    port: 22,
-    username: 'fixture',
-    authMethod: AuthMethod.password,
-  );
+  ConnectionConfig value =
+      ConnectionConfig(
+          id: 'fixture',
+          name: 'Public fixture',
+          host: 'fixture.example.invalid',
+          username: 'fixture',
+        )
+        ..port = 22
+        ..authMethod = AuthMethod.password;
   @override
   ConnectionConfig? getConnection(String id) => id == value.id ? value : null;
 }

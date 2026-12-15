@@ -8,9 +8,9 @@ extension LanPairingClient on LanTransferService {
     _pendingPairingHandshakes.removeWhere(
       (_, entry) => entry.senderDeviceId == peerId,
     );
-    for (final client
-        in _pairingHttpClients[peerId]?.toList() ?? <HttpClient>[]) {
-      client.close(force: true);
+    for (final transport
+        in _pairingTransports[peerId]?.toList() ?? <_PairingTransport>[]) {
+      transport.cancel();
     }
   }
 
@@ -51,7 +51,7 @@ extension LanPairingClient on LanTransferService {
       pending.remove(operation);
       if (pending.isEmpty) {
         _outboundPairingOperations.remove(device.deviceId);
-        _pairingHttpClients.remove(device.deviceId);
+        _pairingTransports.remove(device.deviceId);
       }
     });
   }
@@ -256,11 +256,16 @@ extension LanPairingClient on LanTransferService {
         .toList(growable: false);
     final stopwatch = Stopwatch()..start();
     final beginClient = await _createHttpClient(
+      expectedFingerprint: _nearbyPins[device],
       peerDeviceId: device.deviceId,
       allowUntrusted: true,
     );
-    final clients = _pairingHttpClients.putIfAbsent(device.deviceId, () => {});
-    clients.add(beginClient);
+    final transports = _pairingTransports.putIfAbsent(
+      device.deviceId,
+      () => {},
+    );
+    final transport = _PairingTransport()..client = beginClient;
+    transports.add(transport);
     try {
       if (epoch != (_peerPairingEpochs[device.deviceId] ?? 0)) {
         return _PairingChallengeResult(
@@ -268,9 +273,9 @@ extension LanPairingClient on LanTransferService {
           stopwatch: stopwatch,
         );
       }
-      final httpRequest = await beginClient
-          .postUrl(url)
-          .timeout(const Duration(seconds: 4));
+      final httpRequest = await transport.waitFor(
+        beginClient.postUrl(url).timeout(const Duration(seconds: 4)),
+      );
       httpRequest.followRedirects = false;
       httpRequest.headers.contentType = ContentType.json;
       httpRequest.write(
@@ -295,10 +300,10 @@ extension LanPairingClient on LanTransferService {
           'clientPublicValues': encodedClientPublicValues,
         }),
       );
-      final response = await httpRequest.close().timeout(
-        const Duration(seconds: 4),
+      final response = await transport.waitFor(
+        httpRequest.close().timeout(const Duration(seconds: 4)),
       );
-      final json = await readBoundedJsonResponse(response);
+      final json = await transport.waitFor(readBoundedJsonResponse(response));
       if (response.statusCode != HttpStatus.ok) {
         throw lanHttpException(
           response: LanHttpErrorResponse(
@@ -391,7 +396,7 @@ extension LanPairingClient on LanTransferService {
       return _PairingChallengeResult(offer: selected, stopwatch: stopwatch);
     } finally {
       beginClient.close(force: true);
-      clients.remove(beginClient);
+      transports.remove(transport);
     }
   }
 }

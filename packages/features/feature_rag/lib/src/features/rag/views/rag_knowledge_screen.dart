@@ -120,7 +120,7 @@ class _RagKnowledgeScreenState extends State<RagKnowledgeScreen> {
 
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => AppDialog.alert(
         title: Text(strings.deleteConfirmTitle),
         content: Text(strings.deleteConfirmContent(doc.name)),
         actions: [

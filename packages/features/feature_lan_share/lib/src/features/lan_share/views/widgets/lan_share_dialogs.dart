@@ -112,12 +112,14 @@ extension _LanShareDialogActions on _LanShareScreenState {
 
     if (vm.isWebShareActive && vm.webShareUrl != null) {
       vm.securityService.getOrGenerate6DigitPin();
-      await showDialog(
+      await AppDialog.present(
         context: context,
-        builder: (ctx) => AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 16.0,
-            vertical: 24.0,
+        builder: (ctx) => AppDialog.alert(
+          layout: const AppAlertLayout(
+            insetPadding: EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.xl,
+            ),
           ),
           title: Text(strings.lanShareScanQrCode),
           content: WebShareDialogContent(vm: vm, strings: strings),
@@ -902,5 +904,6 @@ class _WebShareDialogContentState extends State<WebShareDialogContent> {
   }
 }
 
+/// Localize the action for copying a peer address.
 String _copyIpLabel(Locale locale) =>
     locale.languageCode == 'zh' ? '复制 IP' : 'Copy IP';

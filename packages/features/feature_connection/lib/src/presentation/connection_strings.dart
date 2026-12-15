@@ -1,6 +1,12 @@
 // ignore_for_file: prefer_initializing_formals
 
+import 'dart:async';
+
+import 'package:connection_core/connection_core.dart';
 import 'package:flutter/foundation.dart';
+
+import '../application/connection_persistence_coordinator.dart';
+import 'connection_protection_strings.dart';
 
 /// Connection Feature 自己需要的语言枚举，避免依赖 AppSettings 的实现类型。
 enum ConnectionLanguage { chinese, english }
@@ -33,12 +39,22 @@ final class ConnectionStrings extends ChangeNotifier {
   String get addConnection => _en ? 'Add connection' : '添加连接';
   String get editConnection => _en ? 'Edit connection' : '编辑连接';
   String get verifyAndSave => _en ? 'Verify & Save' : '验证并保存';
+
+  /// Localized verifying SSH label.
   String get verifyingSsh => _en ? 'Verifying SSH…' : '正在验证 SSH…';
+
+  /// Localized connection saved label.
   String get connectionSaved => _en ? 'Connection saved.' : '连接已保存。';
+
+  /// Localized verified and saved label.
   String get verifiedAndSaved =>
       _en ? 'SSH verified and connection saved.' : 'SSH 验证成功，连接已保存。';
+
+  /// Localized SSH authentication failed label.
   String get sshAuthenticationFailed =>
       _en ? 'SSH authentication failed' : 'SSH 认证失败';
+
+  /// Localized SSH authentication failed guidance label.
   String get sshAuthenticationFailedGuidance => _en
       ? 'The server rejected the login. Check the username, password or private key, and authentication method, then try again.'
       : '服务器拒绝了登录。请检查用户名、密码或私钥，以及认证方式，再重试。';
@@ -55,7 +71,8 @@ final class ConnectionStrings extends ChangeNotifier {
       _en ? '192.168.1.1 or example.com' : '192.168.1.1 或 example.com';
   String get enterHostAddress => _en ? 'Enter host address' : '请输入主机地址';
   String get port => _en ? 'Port' : '端口';
-  String get invalidPort => _en ? 'Invalid port' : '无效端口';
+  String get invalidPort =>
+      _en ? 'Enter a port number between 1 and 65535' : '请输入 1 到 65535 之间的端口号';
   String get username => _en ? 'Username' : '用户名';
   String get enterUsername => _en ? 'Enter username' : '请输入用户名';
   String get password => _en ? 'Password' : '密码';
@@ -122,18 +139,52 @@ final class ConnectionStrings extends ChangeNotifier {
       ? 'Configure host address, port, auth credentials, and platform options'
       : '配置主机、端口、认证凭据与运行平台模式';
 
-  String saveFailed(Object error) =>
-      _en ? 'Save failed: $error' : '保存失败: $error';
+  /// 平台异常可能携带主机或凭据信息，界面只显示已知错误类型的提示。
+  String saveFailed(Object error) => switch (error) {
+    CredentialProtectionException(:final code) => ConnectionProtectionStrings(
+      isEnglish: _en,
+    ).error(code),
+    ConnectionSaveRollbackException() =>
+      _en
+          ? 'Some changes could not be undone. Reopen the connection and check its settings before retrying.'
+          : '部分更改未能撤销。请重新打开连接并核对配置后再试。',
+    TimeoutException() =>
+      _en
+          ? 'The connection timed out. Check the network, host and port, then retry.'
+          : '连接超时，请检查网络、主机地址和端口后重试。',
+    _ =>
+      _en
+          ? 'Could not save the connection. $saveFailedGuidance'
+          : '无法保存连接。$saveFailedGuidance',
+  };
+
+  /// Localized outbound network label.
   String get outboundNetwork => _en ? 'Outbound network' : '出站网络';
+
+  /// Localized outbound follow global label.
   String get outboundFollowGlobal => _en ? 'Follow global' : '跟随全局';
+
+  /// Localized outbound system label.
   String get outboundSystem => _en ? 'System' : '跟随系统';
+
+  /// Localized outbound direct physical label.
   String get outboundDirectPhysical => _en ? 'Force direct' : '强制直连';
+
+  /// Localized outbound specific interface label.
   String get outboundSpecificInterface => _en ? 'Interface' : '指定网卡';
+
+  /// Localized outbound network hint.
   String get outboundNetworkHint => _en
       ? 'Force direct bypasses local TUN/VPN virtual interfaces on macOS/desktop.'
       : '强制直连或指定物理网卡可绕过本机 TUN/VPN 代理（macOS 优先支持）。';
+
+  /// Persist the selected interface separately from the routing mode.
   String get outboundInterfaceName => _en ? 'Network interface' : '物理网卡';
+
+  /// Localized outbound interface placeholder.
   String get outboundInterfacePlaceholder => _en ? 'e.g. en0' : '例如 en0';
+
+  /// Localized outbound interface required label.
   String get outboundInterfaceRequired =>
       _en ? 'Select or enter a network interface name' : '请选择或输入网卡名称（如 en0）';
 }

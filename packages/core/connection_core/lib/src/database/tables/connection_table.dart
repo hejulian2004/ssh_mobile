@@ -39,6 +39,8 @@ class ConnectionTable extends Table {
   /// SSH 出站网络策略与指定物理网卡名称。
   TextColumn get outboundNetworkMode =>
       text().withDefault(const Constant('follow_global'))();
+
+  /// Persist the selected interface separately from the routing mode.
   TextColumn get outboundInterfaceName => text().nullable()();
 
   /// 创建/更新时间使用 UTC 毫秒，避免平台时区改变排序语义。

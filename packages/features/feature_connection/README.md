@@ -1,8 +1,10 @@
-最新更新时间：2026-10-29
+最新更新时间：2026-12-13
 
 # feature_connection
 
 SSH Mobile 的连接 Feature，负责连接配置编辑界面和连接配置的应用编排。
+
+验证期间调用 `ConnectionViewModel.cancelVerification()` 可留在表单重试。取消使当前验证结果与主机指纹确认失效，不提交连接或凭据。进入持久化阶段后由原协调器负责提交和回滚。
 
 ## 边界
 

@@ -43,6 +43,7 @@ final class NetworkTransportAppState extends State<NetworkTransportApp>
     _syncLanguage();
   }
 
+  /// Re-evaluate automatic language selection on system locale changes.
   @override
   void didChangeLocales(List<Locale>? locales) {
     if (_shuttingDown) return;
@@ -52,6 +53,7 @@ final class NetworkTransportAppState extends State<NetworkTransportApp>
     _syncLanguage();
   }
 
+  /// Keep shell labels in sync with the effective locale.
   void _syncLanguage() {
     _runtime.settings.setLanguage(
       _locale.languageCode == 'en' ? LanShareLanguage.en : LanShareLanguage.zh,

@@ -80,38 +80,84 @@ Future<void> runPlanApprovalUiFlow({
   await dispatch(result, allowWarning: true);
 }
 
+/// Keep retry text separate from the editable draft and its approval metadata.
+class _OutgoingText {
+  const _OutgoingText(
+    this.text, {
+    required this.clearInput,
+    required this.approvedPlanRef,
+  });
+  final String text;
+  final bool clearInput;
+  final AiApprovedPlanRef? approvedPlanRef;
+}
+
 extension _ChatGeneration on _LlmChatScreenBodyState {
   Future<void> _send(BuildContext context, AiStrings strings) async {
     final text = _inputController.text.trim();
-    await _sendText(context, strings, text: text, clearInput: true);
+    await _sendText(
+      context,
+      strings,
+      _OutgoingText(text, clearInput: true, approvedPlanRef: null),
+    );
   }
 
+  /// Reject local-only inputs before opening a cloud login or consent dialog.
+  Future<bool> _authorizeCloudText(
+    BuildContext context,
+    AiStrings strings,
+    String targetChatId,
+    _OutgoingText draft,
+  ) async {
+    final viewModel = context.read<AiChatViewModel>();
+    if (parsePlanCommand(draft.text.trim()) != null) {
+      LlmChatCommandsHelper.showCommandFeedback(context, strings.localPlanOnly);
+      return false;
+    }
+    if (viewModel.pendingAttachments.isNotEmpty ||
+        viewModel.activeChat!.planMode ||
+        draft.approvedPlanRef != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(strings.cloudTextOnly)));
+      return false;
+    }
+    if (viewModel.cloudSession == null) {
+      await _showSettings(strings);
+      return false;
+    }
+    final signedIn = await viewModel.cloudSession?.hasSession() ?? false;
+    if (!context.mounted || viewModel.activeChatId != targetChatId)
+      return false;
+    if (!signedIn || !viewModel.cloudConsent) {
+      if (!await switchAgent(
+        context,
+        viewModel,
+        AgentSwitch(targetChatId, cloud: true),
+        strings,
+      )) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  /// Recheck the selected chat after asynchronous consent before dispatch.
   Future<void> _sendText(
     BuildContext context,
-    AiStrings strings, {
-    required String text,
-    required bool clearInput,
-    AiApprovedPlanRef? approvedPlanRef,
-  }) async {
+    AiStrings strings,
+    _OutgoingText draft,
+  ) async {
+    final _OutgoingText(:text, :clearInput, :approvedPlanRef) = draft;
     if (text.isEmpty) return;
     final viewModel = context.read<AiChatViewModel>();
     if (viewModel.sending) return;
     final targetChatId = viewModel.activeChatId;
 
     if (viewModel.activeChat?.cloudExecution == true && targetChatId != null) {
-      if (viewModel.pendingAttachments.isNotEmpty ||
-          viewModel.activeChat!.planMode ||
-          approvedPlanRef != null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(strings.cloudTextOnly)));
+      if (!await _authorizeCloudText(context, strings, targetChatId, draft)) {
         return;
-      }
-      final signedIn = await viewModel.cloudSession?.hasSession() ?? false;
-      if (!context.mounted || viewModel.activeChatId != targetChatId) return;
-      if (!signedIn || !viewModel.cloudConsent) {
-        if (!await switchAgent(context, viewModel, targetChatId, true, strings))
-          return;
       }
       if (!context.mounted ||
           viewModel.activeChatId != targetChatId ||
@@ -135,24 +181,7 @@ extension _ChatGeneration on _LlmChatScreenBodyState {
         );
       }
     } else if (result is SendTextSlashCommandOpenToolsSelector) {
-      final availableTools = await LlmChatCommandsHelper.loadAvailableTools(
-        context,
-        strings,
-      );
-      if (!context.mounted || availableTools == null) return;
-      final next = await LlmChatCommandsHelper.openToolsSelector(
-        context: context,
-        strings: strings,
-        availableTools: availableTools,
-        initialTools: result.currentAllowedTools,
-      );
-      if (next != null && context.mounted && targetChatId != null) {
-        viewModel.updateAllowedTools(targetChatId, next);
-        LlmChatCommandsHelper.showCommandFeedback(
-          context,
-          strings.commandToolsUpdated(next.length),
-        );
-      }
+      await _chooseTools(context, strings, targetChatId, result);
     } else if (result is SendTextSlashCommandHandled) {
       LlmChatCommandsHelper.showCommandFeedback(context, result.feedback);
       if (clearInput) _inputController.clear();
@@ -167,12 +196,43 @@ extension _ChatGeneration on _LlmChatScreenBodyState {
     }
   }
 
+  /// Keep the original chat as the target even if selection takes several frames.
+  Future<void> _chooseTools(
+    BuildContext context,
+    AiStrings strings,
+    String? targetChatId,
+    SendTextSlashCommandOpenToolsSelector result,
+  ) async {
+    final viewModel = context.read<AiChatViewModel>();
+    final availableTools = await LlmChatCommandsHelper.loadAvailableTools(
+      context,
+      strings,
+    );
+    if (!context.mounted || availableTools == null) return;
+    final next = await LlmChatCommandsHelper.openToolsSelector(
+      context: context,
+      strings: strings,
+      availableTools: availableTools,
+      initialTools: result.currentAllowedTools,
+    );
+    if (next != null && context.mounted && targetChatId != null) {
+      viewModel.updateAllowedTools(targetChatId, next);
+      LlmChatCommandsHelper.showCommandFeedback(
+        context,
+        strings.commandToolsUpdated(next.length),
+      );
+    }
+  }
+
   void _continueAfterTimeout(AiStrings strings) {
     _sendText(
       context,
       strings,
-      text: strings.continueAfterTimeoutPrompt,
-      clearInput: false,
+      _OutgoingText(
+        strings.continueAfterTimeoutPrompt,
+        clearInput: false,
+        approvedPlanRef: null,
+      ),
     );
   }
 

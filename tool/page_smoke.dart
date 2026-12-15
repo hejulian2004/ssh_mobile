@@ -1,3 +1,4 @@
+// Client support for page smoke.
 import 'dart:io';
 
 const _usage = 'Usage: dart run tool/page_smoke.dart [--list]';
@@ -11,6 +12,7 @@ const _separateSuites = {
 };
 final _widgetTest = RegExp(r'\btestWidgets\s*\(');
 
+/// Discover and run the requested page smoke tests.
 Future<void> main(List<String> args) async {
   if (args.length > 1 ||
       (args.isNotEmpty && args.single != '--list' && args.single != '--help')) {
@@ -115,11 +117,13 @@ Future<void> main(List<String> args) async {
   }
 }
 
+/// Collect runnable widget smoke tests from the selected roots.
 List<String> _discover(Directory package) {
   final directory = Directory.fromUri(package.uri.resolve('test/'));
   if (!directory.existsSync()) return [];
   final tests = <String>[];
 
+  /// Inspect a nested test entry during discovery.
   void visit(Directory folder) {
     for (final entry in folder.listSync(followLinks: false)) {
       final path = _relative(package, entry);
@@ -137,6 +141,7 @@ List<String> _discover(Directory package) {
   return tests..sort();
 }
 
+/// Report a path relative to the checkout.
 String _relative(Directory base, FileSystemEntity item) {
   return item.path
       .substring(base.path.length)

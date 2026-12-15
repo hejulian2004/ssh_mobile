@@ -29,6 +29,7 @@ workspace:
   - packages/features/feature_ai
   - packages/features/feature_webview
   - packages/features/feature_developer
+  - packages/infrastructure/nearby_bluetooth
   - packages/infrastructure/app_notifications
   - packages/infrastructure/android_server_widgets
   - packages/infrastructure/network_transport
@@ -41,6 +42,7 @@ workspace:
   - packages/infrastructure/ssh_mobile_network_native
 
 dev_dependencies:
+  analyzer: ^13.0.0
   flutter_test:
     sdk: flutter
   leak_tracker_flutter_testing: 3.0.10

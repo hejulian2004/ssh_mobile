@@ -28,6 +28,30 @@ final class SftpStrings {
   String get emptyDirectoryHint => _en ? 'No files found here.' : '此目录中没有文件。';
   String entryActions(String name) => _en ? 'Actions for $name' : '$name 的操作';
   String get favoritePaths => _en ? 'Favorite paths' : '收藏路径';
+
+  /// 提示搜索范围限定在当前目录。
+  String get searchDirectory => _en ? 'Search this folder' : '搜索当前目录';
+
+  /// 目录存在条目但没有匹配结果时展示。
+  String get noMatches => _en ? 'No matching items' : '没有匹配的文件或目录';
+
+  /// 打开排序和类型筛选菜单。
+  String get sortAndFilter => _en ? 'Sort and filter' : '排序与筛选';
+
+  /// 限定当前列表只展示文件。
+  String get filesOnly => _en ? 'Files only' : '仅文件';
+
+  /// 限定当前列表只展示目录。
+  String get foldersOnly => _en ? 'Folders only' : '仅目录';
+
+  /// 按文件名排列当前目录条目。
+  String get byName => _en ? 'Name (A–Z)' : '名称升序';
+
+  /// 按文件大小排列当前目录条目。
+  String get bySize => _en ? 'Largest first' : '最大优先';
+
+  /// 按修改时间排列当前目录条目。
+  String get byDate => _en ? 'Newest first' : '最新优先';
   String get inputPath => _en ? 'Input path' : '输入路径';
   String get loadingDirectory =>
       _en ? 'Loading remote directory…' : '正在加载远程目录…';

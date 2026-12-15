@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:feature_playbook/feature_playbook.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -61,6 +62,7 @@ void main() {
         final testChat = AiChatRecord(
           id: 'test-chat-id',
           title: 'Test Chat',
+          contextStart: 2,
           model: 'deepseek-v4-flash',
           createdAt: DateTime.now(),
           updatedAt: DateTime.now(),
@@ -70,11 +72,12 @@ void main() {
               text: 'Assistant response with runId',
               createdAt: DateTime.now().subtract(const Duration(seconds: 4)),
               agentRunId: 'run-1',
+              totalTokens: 478,
               traces: const [],
             ),
             AiChatMessageRecord(
               role: 'error',
-              text: 'Error response with runId',
+              text: 'Request failed: SocketException: internal detail',
               createdAt: DateTime.now().subtract(const Duration(seconds: 3)),
               agentRunId: 'run-2',
               traces: const [],
@@ -165,6 +168,56 @@ void main() {
         // Pump and settle to let the chat messages render
         await tester.pumpAndSettle();
 
+        final trace = find.byKey(const ValueKey('agent-trace-link'));
+        final usage = find.byKey(const ValueKey('chat-context-usage'));
+        expect(trace, findsNothing);
+        expect(usage, findsNothing);
+        expect(find.textContaining('tokens 478'), findsNothing);
+        expect(find.textContaining('SocketException'), findsNothing);
+        expect(
+          find.text('Check your connection and try again.'),
+          findsOneWidget,
+        );
+        final divider = find.text('Switched to Local · New context');
+        expect(divider, findsOneWidget);
+        expect(
+          tester.getCenter(divider).dx,
+          closeTo(tester.getCenter(find.byType(LlmChatScreen)).dx, 1),
+        );
+        expect(find.byTooltip('Regenerate'), findsNothing);
+        expect(find.byTooltip('Edit and resend'), findsNothing);
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(
+          tester.getCenter(find.text('User prompt with runId')),
+        );
+        await tester.pump();
+        expect(find.byTooltip('Edit and resend'), findsOneWidget);
+        await mouse.removePointer();
+        await tester.pump();
+        await tester.longPress(find.text('User prompt with runId'));
+        await tester.pumpAndSettle();
+        expect(find.text('Edit and resend'), findsOneWidget);
+        await tester.tapAt(const Offset(2, 2));
+        await tester.pumpAndSettle();
+        final more = find.byTooltip('More reply actions');
+        expect(more, findsNWidgets(2));
+        expect(find.byTooltip('Copy reply'), findsNWidgets(2));
+        await tester.tap(more.first);
+        await tester.pumpAndSettle();
+        expect(find.byType(PopupMenuItem<String>), findsNWidgets(2));
+        await tester.tapAt(const Offset(2, 2));
+        await tester.pumpAndSettle();
+        await tester.tap(more.last);
+        await tester.pumpAndSettle();
+        expect(find.byType(PopupMenuItem<String>), findsNWidgets(3));
+        await tester.tapAt(const Offset(2, 2));
+        await tester.pumpAndSettle();
+        await appSettings.setDeveloperMode(true);
+        await tester.pumpAndSettle();
+        expect(usage, findsOneWidget);
+        expect(find.textContaining('tokens 478'), findsOneWidget);
+        expect(find.textContaining('SocketException'), findsOneWidget);
         // Verify Trace links:
         expect(find.textContaining('Trace · run-1'), findsOneWidget);
         expect(find.textContaining('Trace · run-2'), findsOneWidget);
@@ -179,6 +232,13 @@ void main() {
             )
             .first;
         expect(tester.getSize(traceLink).height, greaterThanOrEqualTo(48));
+        await appSettings.setDeveloperMode(false);
+        await tester.pumpAndSettle();
+        expect(trace, findsNothing);
+        expect(usage, findsNothing);
+        expect(find.textContaining('tokens 478'), findsNothing);
+        expect(find.textContaining('SocketException'), findsNothing);
+        expect(viewModel.activeChat!.messages.first.totalTokens, 478);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
         debugDefaultTargetPlatformOverride = originalPlatform;

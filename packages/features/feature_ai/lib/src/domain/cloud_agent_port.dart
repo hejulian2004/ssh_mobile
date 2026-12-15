@@ -1,4 +1,39 @@
 import 'package:ai_agent_core/ai_agent_core.dart';
+import 'package:flutter/foundation.dart' show Listenable;
+
+/// Runtime selection owned by the host app. An empty origin disables cloud runs.
+abstract interface class CloudAgentGateway implements Listenable {
+  /// 当前 HTTPS 源，未启用时为空字符串。
+  String get origin;
+
+  /// 调用方借用当前会话，生命周期由网关管理。
+  CloudAgentSession? get session;
+
+  /// 保存经过验证的源，写入失败时保留当前会话。
+  Future<void> save(String address);
+
+  /// 释放网关持有的会话和监听资源。
+  void dispose();
+
+  /// 仅允许无凭据的 HTTPS 源，空输入表示关闭网关。
+  static Uri? parse(String address) {
+    final input = address.trim();
+    if (input.isEmpty) return null;
+    final uri = Uri.tryParse(input);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        !RegExp(
+          r'^https://(?:[a-zA-Z0-9.-]+|\[[a-fA-F0-9:]+\])(?::[0-9]+)?/?$',
+          caseSensitive: false,
+        ).hasMatch(input) ||
+        uri.host.isEmpty ||
+        uri.port < 1 ||
+        uri.port > 65535) {
+      throw const FormatException('Expected HTTPS origin');
+    }
+    return Uri.parse(uri.origin);
+  }
+}
 
 /// Outgoing parameters for starting a cloud run over /v3/agent/ws.
 /// [ephemeralApiKey] is transmitted over TLS and held only in Sandbox RAM.

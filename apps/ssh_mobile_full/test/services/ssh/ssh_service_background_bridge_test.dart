@@ -1,3 +1,4 @@
+import 'package:app_core/app_core.dart' show OperationCancellation;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -123,6 +124,27 @@ void main() {
         expect(harness.background.invocations, contains('sshDisconnect'));
       },
     );
+
+    test('cancel new window releases its pending background session', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      await harness.ssh.ensureInitialized();
+      final attempt = OperationCancellation();
+      final pending = attempt.run<String?>(
+        () => harness.ssh.openSession('server-a'),
+      );
+      await harness.waitForInvocation('sshConnect');
+      final id = harness.ssh.sessions.single.id;
+      attempt.cancel();
+      expect(await pending, isNull);
+      await Future<void>.delayed(Duration.zero);
+      expect(harness.background.invocations, contains('sshDisconnect'));
+      expect(harness.ssh.getSession(id), isNull);
+      final disconnect = harness.background.invocationRecords.lastWhere(
+        (record) => record.method == 'sshDisconnect',
+      );
+      expect(disconnect.args?['sessionId'], id);
+      expect(disconnect.args?['destroyTmux'], isFalse);
+    });
 
     test('failed background open removes the error session', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;

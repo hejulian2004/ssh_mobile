@@ -19,10 +19,12 @@ void main() {
       ..setListing('.', const [])
       ..setListing('/missing', const []);
     final service = SftpService(
-      connectionRepository: storage.connectionRepository,
-      credentialRepository: storage.credentialRepository,
-      hostKeyRepository: storage.hostKeyRepository,
       clientFactory: FakeSshClientFactory(remote),
+      repositories: (
+        connectionRepository: storage.connectionRepository,
+        credentialRepository: storage.credentialRepository,
+        hostKeyRepository: storage.hostKeyRepository,
+      ),
     );
     addTearDown(() {
       service.dispose();
@@ -107,10 +109,12 @@ void main() {
     await storage.connectionRepository.addConnection(connection);
     final remote = _StatSftpClient();
     final service = SftpService(
-      connectionRepository: storage.connectionRepository,
-      credentialRepository: storage.credentialRepository,
-      hostKeyRepository: storage.hostKeyRepository,
       clientFactory: FakeSshClientFactory(remote),
+      repositories: (
+        connectionRepository: storage.connectionRepository,
+        credentialRepository: storage.credentialRepository,
+        hostKeyRepository: storage.hostKeyRepository,
+      ),
     );
     addTearDown(() {
       service.dispose();

@@ -1,3 +1,4 @@
+// Client support for macOS finder service.
 import 'package:connection_core/connection_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -66,6 +67,7 @@ final class MacosFinderService {
 
   final MethodChannel _channel;
 
+  /// Check whether the host supports Finder integration.
   static bool get isSupportedPlatform =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
 
@@ -97,6 +99,7 @@ final class MacosFinderService {
     return !segments.any((part) => part == '.' || part == '..');
   }
 
+  /// Read the current read-only Finder registrations.
   Future<List<MacosFinderLocation>> listLocations() async {
     final raw = await _channel.invokeListMethod<Object?>('listLocations');
     if (raw == null) return const [];
@@ -107,6 +110,7 @@ final class MacosFinderService {
     ];
   }
 
+  /// Look up a registration by stable server ID.
   Future<MacosFinderLocation?> locationForServer(String serverId) async {
     final all = await listLocations();
     for (final item in all) {
@@ -115,6 +119,7 @@ final class MacosFinderService {
     return null;
   }
 
+  /// Register the approved read-only server location with Finder.
   Future<MacosFinderLocation> enable(MacosFinderEnableRequest request) async {
     final config = request.config;
     final authMethod = config.authMethod == AuthMethod.password
@@ -140,16 +145,19 @@ final class MacosFinderService {
     return MacosFinderLocation.fromPlatform(raw);
   }
 
+  /// Reveal the registered location in Finder.
   Future<bool> openInFinder(String serverId) async {
     final ok = await _channel.invokeMethod<bool>('openInFinder', serverId);
     return ok == true;
   }
 
+  /// Ask Finder to reload the registered directory.
   Future<bool> refresh(String serverId) async {
     final ok = await _channel.invokeMethod<bool>('refreshLocation', serverId);
     return ok == true;
   }
 
+  /// Revoke the selected Finder registration.
   Future<bool> remove(String serverId) async {
     final ok = await _channel.invokeMethod<bool>('removeLocation', serverId);
     return ok == true;

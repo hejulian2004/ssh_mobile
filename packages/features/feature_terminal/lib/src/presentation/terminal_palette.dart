@@ -1,3 +1,4 @@
+// Client support for terminal palette.
 import 'dart:ui' show Color;
 
 import 'package:xterm/xterm.dart';
@@ -20,6 +21,7 @@ Color terminalPaletteBackground(String themeId, bool isDark, bool oledDark) {
   }
 }
 
+/// Derive terminal colors from the active theme.
 TerminalTheme buildTerminalPalette(
   bool isDark,
   Color background,

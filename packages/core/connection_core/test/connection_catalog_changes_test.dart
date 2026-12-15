@@ -21,8 +21,7 @@ void main() {
           name: 'Compute A',
           host: 'example.invalid',
           username: 'fixture-user',
-          password: 'fixture-only',
-        );
+        )..password = 'fixture-only';
         await repository.addConnection(config);
         expect(await changes.moveNext(), isTrue);
         expect(changes.current.single.name, 'Compute A');

@@ -86,6 +86,19 @@ class _HomeScreenState extends State<HomeScreen> {
   static const int _lastPage = _logPage;
 
   late int _selectedIndex;
+  int _aiSettingsRequest = 0;
+  bool _aiSettingsFromDrawer = false;
+
+  /// Let the retained chat host present settings without replacing the user's tab.
+  bool get _aiHostActive => _selectedIndex == _aiPage || _aiSettingsFromDrawer;
+
+  /// Invalidate outstanding drawer requests when the user leaves settings.
+  void _onDrawerChanged(bool open) {
+    if (!open && _aiSettingsFromDrawer) {
+      setState(() => _aiSettingsFromDrawer = false);
+    }
+  }
+
   bool _aiHistoryVisible = false;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
@@ -208,6 +221,7 @@ class _HomeScreenState extends State<HomeScreen> {
               key: _scaffoldKey,
               extendBody: useMobileBottomNavigation,
               drawer: drawer,
+              onDrawerChanged: _onDrawerChanged,
               drawerEnableOpenDragGesture: _selectedIndex == _serverPage,
               body: SafeArea(
                 bottom: false,
@@ -278,6 +292,12 @@ class _HomeScreenState extends State<HomeScreen> {
     return AppDrawerContainer(
       width: width,
       child: _SettingsPage(
+        onAi: () {
+          setState(() {
+            _aiSettingsFromDrawer = true;
+            _aiSettingsRequest++;
+          });
+        },
         onExport: () => _exportAppData(context, strings),
         onImport: () => _importAppData(context, strings),
       ),
@@ -290,7 +310,7 @@ class _HomeScreenState extends State<HomeScreen> {
     required bool hasConnections,
     required bool isLoadingConnections,
   }) {
-    final active = _selectedIndex == index;
+    final active = index == _aiPage ? _aiHostActive : _selectedIndex == index;
     return _RetainedNavPage(
       key: ValueKey<String>('home-nav-slot-$index'),
       active: active,
@@ -328,29 +348,42 @@ class _HomeScreenState extends State<HomeScreen> {
     switch (index) {
       case _aiPage:
         return feature_ai.LlmChatScreen(
+          presentation: (
+            active: _aiHostActive,
+            settingsRequest: _aiSettingsRequest,
+            initialText: null,
+            onHistoryVisibilityChanged: (visible) {
+              if (_aiHistoryVisible == visible) return;
+              setState(() => _aiHistoryVisible = visible);
+            },
+          ),
           key: const PageStorageKey<String>('ai-chat-page'),
-          active: _selectedIndex == index,
           viewModelFactory: (context) => feature_ai.AiChatViewModel(
-            storageService: context.read<feature_ai.AiStoragePort>(),
-            sshService: context.read<feature_ai.AiSshPort>(),
-            sftpService: context.read<feature_ai.AiSftpPort>(),
-            performanceMonitorService: context
-                .read<feature_ai.AiMonitoringPort>(),
-            playbookService: context
-                .read<feature_playbook.PlaybookAutomationPort>(),
-            ragService: context.read<app_core.RagCapability>(),
-            appSettings: context.read<feature_ai.AiSettingsPort>(),
+            workspace: (
+              storageService: context.read<feature_ai.AiStoragePort>(),
+              playbookService: context
+                  .read<feature_playbook.PlaybookAutomationPort>(),
+              ragService: context.read<app_core.RagCapability>(),
+              appSettings: context.read<feature_ai.AiSettingsPort>(),
+            ),
+            host: (
+              sshService: context.read<feature_ai.AiSshPort>(),
+              sftpService: context.read<feature_ai.AiSftpPort>(),
+              performanceMonitorService: context
+                  .read<feature_ai.AiMonitoringPort>(),
+            ),
+            overrides: (
+              contextBuilder: null,
+              messageMapper: null,
+              tokenEstimator: null,
+              clientHealthAdvisor: context.read<feature_ai.AiHealthPort>(),
+            ),
             runtimeFactory: context.read<feature_ai.AiChatRuntimeFactory>(),
-            clientHealthAdvisor: context.read<feature_ai.AiHealthPort>(),
           ),
           webViewScreenBuilder: (context, chatId) => LiquidGlassScope(
             enabled: false,
             child: ClientWebViewScreen(chatId: chatId),
           ),
-          onHistoryVisibilityChanged: (visible) {
-            if (_aiHistoryVisible == visible) return;
-            setState(() => _aiHistoryVisible = visible);
-          },
         );
       case _serverPage:
         return const ServerListPane();

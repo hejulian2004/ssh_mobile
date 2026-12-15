@@ -207,13 +207,16 @@ class _SshMobileAppState extends State<SshMobileApp>
       credentialRepository: runtime.credentialRepository,
       hostKeyRepository: runtime.hostKeyRepository,
       logger: runtime.appLogService,
-      tcpSocketConnector: (config, {required timeout}) =>
-          runtime.sshOutboundNetworkService.connectSocket(
-            config,
-            timeout: timeout,
-            globalMode: runtime.appSettings.sshOutboundNetworkMode,
-            globalInterfaceName: runtime.appSettings.sshOutboundInterfaceName,
-          ),
+      connectors: (
+        connector: null,
+        tcpSocketConnector: (config, {required timeout}) =>
+            runtime.sshOutboundNetworkService.connectSocket(
+              config,
+              timeout: timeout,
+              globalMode: runtime.appSettings.sshOutboundNetworkMode,
+              globalInterfaceName: runtime.appSettings.sshOutboundInterfaceName,
+            ),
+      ),
     );
     return MultiProvider(
       providers: [
@@ -357,6 +360,7 @@ final class _AppConnectionOutboundNetworkPort
   final SshOutboundNetworkService _service;
   final AppSettings _settings;
 
+  /// Enumerate available physical adapters for the connection editor.
   @override
   Future<List<feature_connection.ConnectionOutboundInterface>>
   listPhysicalInterfaces() async {

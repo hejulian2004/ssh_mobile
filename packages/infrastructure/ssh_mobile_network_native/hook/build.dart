@@ -182,6 +182,12 @@ void main(List<String> args) async {
           );
         }
       }
+      if (targetOS == OS.macOS) {
+        // Match Flutter's deployment target even when Xcode's environment is
+        // absent. Rust's older default can produce an unloadable Mach-O image.
+        buildEnvironment['MACOSX_DEPLOYMENT_TARGET'] =
+            '${input.config.code.macOS.targetVersion}.0';
+      }
       _configureAppleToolchain(buildEnvironment, cargoTargetTriple);
     }
 

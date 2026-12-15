@@ -52,10 +52,12 @@ void main() {
         ..setListing('.', [makeRemoteFile('demo.txt', size: 3)]);
       final factory = FakeSshClientFactory(remote);
       final service = SftpService(
-        connectionRepository: storage.connectionRepository,
-        credentialRepository: storage.credentialRepository,
-        hostKeyRepository: storage.hostKeyRepository,
         clientFactory: factory,
+        repositories: (
+          connectionRepository: storage.connectionRepository,
+          credentialRepository: storage.credentialRepository,
+          hostKeyRepository: storage.hostKeyRepository,
+        ),
       );
       addTearDown(() {
         service.dispose();

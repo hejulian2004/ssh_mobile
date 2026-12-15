@@ -190,7 +190,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
     final vm = context.watch<LanShareViewModel>();
     final peerState = vm.peerStateFor(widget.targetDeviceId);
 
-    return Scaffold(
+    return AppWorkspaceScaffold(
       body: AppPageSurface(
         child: SafeArea(
           child: _isCheckingPairing
@@ -344,7 +344,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
     } else if (action == 'forget') {
       final confirm = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => AppDialog.alert(
           title: Text(strings.lanShareForgetConfirm),
           content: Text(strings.lanShareForgetConfirmMessage),
           actions: [
@@ -382,7 +382,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
     } else if (action == 'clear') {
       final confirm = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => AppDialog.alert(
           title: Text(strings.lanShareClearChatHistory),
           content: Text(strings.deleteConnectionConfirm),
           actions: [
@@ -507,6 +507,25 @@ class _LanChatScreenState extends State<LanChatScreen> {
     );
   }
 
+  /// 回车与点击发送共用在线状态检查和加密失败提示。
+  Future<void> _sendChatText(
+    BuildContext context,
+    LanShareStrings strings,
+    LanShareViewModel vm,
+    LanPeerViewState? peerState,
+  ) async {
+    final device = peerState?.discovery;
+    if (peerState?.isOnline != true || device == null) return;
+    final text = _textController.text.trim();
+    if (text.isEmpty) return;
+    _textController.clear();
+    final result = await lanUiIgnored(vm.sendText(device, text));
+    if (result.failure?.kind == LanUiFailureKind.authenticationFailed &&
+        context.mounted) {
+      _showE2ENotSupportedError(context, strings);
+    }
+  }
+
   Widget _buildConversationComposer(
     BuildContext context,
     LanShareStrings strings,
@@ -556,6 +575,10 @@ class _LanChatScreenState extends State<LanChatScreen> {
         ),
       );
     }
+
+    /// 两个发送入口使用同一份会话状态。
+    Future<void> sendText() => _sendChatText(context, strings, vm, peerState);
+
     return AppComposerContainer(
       padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
       child: Row(
@@ -585,26 +608,29 @@ class _LanChatScreenState extends State<LanChatScreen> {
                 borderRadius: BorderRadius.circular(24.0),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: TextField(
-                controller: _textController,
-                enabled: isOnline,
-                minLines: 1,
-                maxLines: 4,
-                keyboardType: TextInputType.multiline,
-                textInputAction: TextInputAction.newline,
-                decoration: InputDecoration(
-                  hintText: isOnline
-                      ? strings.lanShareChatInputHint
-                      : (strings.isEnglish
-                            ? 'Text unavailable offline'
-                            : '文本消息仅局域网内可用'),
-                  filled: false,
-                  fillColor: Colors.transparent,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 8.0),
+              child: AppDesktopSubmit(
+                onSubmit: sendText,
+                child: TextField(
+                  controller: _textController,
+                  enabled: isOnline,
+                  minLines: 1,
+                  maxLines: 4,
+                  keyboardType: TextInputType.multiline,
+                  textInputAction: TextInputAction.newline,
+                  decoration: InputDecoration(
+                    hintText: isOnline
+                        ? strings.lanShareChatInputHint
+                        : (strings.isEnglish
+                              ? 'Text unavailable offline'
+                              : '文本消息仅局域网内可用'),
+                    filled: false,
+                    fillColor: Colors.transparent,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 8.0),
+                  ),
                 ),
               ),
             ),
@@ -614,22 +640,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
             color: isOnline
                 ? Theme.of(context).colorScheme.primary
                 : Theme.of(context).disabledColor,
-            onPressed: isOnline && onlineDevice != null
-                ? () async {
-                    final val = _textController.text.trim();
-                    if (val.isNotEmpty) {
-                      _textController.clear();
-                      final result = await lanUiIgnored(
-                        vm.sendText(onlineDevice, val),
-                      );
-                      if (result.failure?.kind ==
-                              LanUiFailureKind.authenticationFailed &&
-                          context.mounted) {
-                        _showE2ENotSupportedError(context, strings);
-                      }
-                    }
-                  }
-                : null,
+            onPressed: isOnline && onlineDevice != null ? sendText : null,
           ),
         ],
       ),
@@ -879,7 +890,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
             const SizedBox(height: 4),
             Text(
               '${(msg.progress * 100).toStringAsFixed(0)}% · ${msg.status.name}',
-              style: TextStyle(fontSize: 10, color: subColor),
+              style: TextStyle(fontSize: AppTextSize.micro, color: subColor),
             ),
           ] else if (msg.status == LanTransferStatus.completed) ...[
             const SizedBox(height: 6),
@@ -890,7 +901,10 @@ class _LanChatScreenState extends State<LanChatScreen> {
                 const SizedBox(width: 4),
                 Text(
                   strings.lanShareOpenBrowser, // Open Link -> View File
-                  style: TextStyle(fontSize: 11, color: subColor),
+                  style: TextStyle(
+                    fontSize: AppTextSize.caption,
+                    color: subColor,
+                  ),
                 ),
               ],
             ),
@@ -1150,7 +1164,9 @@ class _LanChatConversationSkeleton extends StatelessWidget {
                                   ),
                                   Text(
                                     '14.8 MB',
-                                    style: TextStyle(fontSize: 11),
+                                    style: TextStyle(
+                                      fontSize: AppTextSize.caption,
+                                    ),
                                   ),
                                 ],
                               ),

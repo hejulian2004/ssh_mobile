@@ -1,4 +1,4 @@
-> Last updated: 2026-12-04
+> Last updated: 2026-12-14
 
 # SSH Mobile Network Native
 
@@ -123,7 +123,10 @@ The build hook invokes Cargo with `--locked`. Cargo and the requested Rust
 target must be installed. Android builds also require an installed NDK
 discoverable through the standard Android SDK or NDK environment variables.
 For macOS and iOS builds started by Xcode, the hook also makes the resolved
-Cargo directory available to Cargo so it can find `rustc`.
+Cargo directory available to Cargo so it can find `rustc`. On macOS the hook
+passes the code asset's target OS version to Cargo for both tests and App
+builds. Check the native ABI and runtime lifecycle tests after changing it.
+A successful link alone cannot detect loader failures in the bundled library.
 For iOS builds, when `DEVELOPER_DIR` is missing, the hook uses Flutter's
 resolved Xcode toolchain for the iOS SDK lookup.
 

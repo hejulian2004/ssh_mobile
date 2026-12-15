@@ -4,6 +4,20 @@ import '../theme/app_spacing.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 
+/// Sizing policies for intrinsic Material alerts, including forms and QR codes.
+class AppAlertLayout {
+  const AppAlertLayout({
+    this.key,
+    this.scrollable = false,
+    this.insetPadding,
+    this.compactActions = false,
+  });
+  final Key? key;
+  final bool scrollable;
+  final EdgeInsets? insetPadding;
+  final bool compactActions;
+}
+
 /// 统一的基础对话框容器，符合现代开发者工具工作区标准。
 ///
 /// 具备规范的标题、内容插槽与紧凑操作区；桌面端与移动端均保持克制设计与 8~12px 圆角。
@@ -26,6 +40,46 @@ class AppDialog extends StatelessWidget {
   final List<Widget>? actions;
   final double maxWidth;
   final EdgeInsetsGeometry contentPadding;
+
+  /// Preserve typed navigation results and caller-controlled dismissal for custom forms.
+  static Future<T?> present<T>({
+    required BuildContext context,
+    required WidgetBuilder builder,
+    bool barrierDismissible = true,
+    bool useSafeArea = true,
+  }) => showDialog<T>(
+    context: context,
+    builder: builder,
+    barrierDismissible: barrierDismissible,
+    useSafeArea: useSafeArea,
+  );
+
+  /// Use the shared dialog theme with Material's intrinsic sizing and action overflow.
+  static AlertDialog alert({
+    required Widget title,
+    required Widget content,
+    required List<Widget> actions,
+    AppAlertLayout layout = const AppAlertLayout(),
+  }) => AlertDialog(
+    key: layout.key,
+    title: title,
+    content: content,
+    actions: actions,
+    scrollable: layout.scrollable,
+    insetPadding: layout.insetPadding,
+    constraints: layout.compactActions
+        ? const BoxConstraints(maxWidth: 520)
+        : null,
+    actionsPadding: layout.compactActions
+        ? const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.xs,
+            AppSpacing.lg,
+            AppSpacing.lg,
+          )
+        : null,
+    actionsOverflowButtonSpacing: layout.compactActions ? AppSpacing.sm : null,
+  );
 
   /// 弹出标准通用对话框。
   static Future<T?> show<T>({

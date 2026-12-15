@@ -26,8 +26,10 @@ void main() {
           harness.storage
               .getConnection(id)!
               .copyWith(
-                launchMode: TerminalLaunchMode.tmux,
-                serverPlatform: ServerPlatform.linux,
+                edit: (changes) {
+                  changes.launchMode = TerminalLaunchMode.tmux;
+                  changes.serverPlatform = ServerPlatform.linux;
+                },
               ),
         );
         await harness.storage.terminalMetadataStore.saveRestorableTmuxSession(
@@ -86,8 +88,10 @@ void main() {
         harness.storage
             .getConnection('server-a')!
             .copyWith(
-              launchMode: TerminalLaunchMode.tmux,
-              serverPlatform: ServerPlatform.windows,
+              edit: (changes) {
+                changes.launchMode = TerminalLaunchMode.tmux;
+                changes.serverPlatform = ServerPlatform.windows;
+              },
             ),
       );
       await harness.ssh.ensureInitialized();
@@ -189,8 +193,7 @@ Future<void> _addConnection(TestStorageAdapter storage, String id) async {
       name: id,
       host: '198.51.100.10',
       username: 'fixture-user',
-      hostKeyFingerprint: 'SHA256:fixture',
-    ),
+    )..hostKeyFingerprint = 'SHA256:fixture',
   );
   await storage.credentialRepository.saveCredentials(
     connectionId: id,

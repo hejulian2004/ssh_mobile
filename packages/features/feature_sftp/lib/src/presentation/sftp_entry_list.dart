@@ -110,22 +110,51 @@ Widget _sftpListSurface({required BuildContext context, required Widget list}) {
 
 class _SftpEntryList extends StatelessWidget {
   final SftpStrings strings;
-  final SftpViewModel sftp;
-  final bool busy;
-  final Future<void> Function(
-    BuildContext context,
-    String action,
-    SftpEntry entry,
-  )
-  onEntryAction;
-  final String Function(SftpStrings strings, SftpEntry entry) entryMeta;
 
+  /// 筛选和排序只作用于展示列表，保留原始目录顺序。
+  List<SftpEntry> _visible(List<SftpEntry> source) {
+    if (filters.query.isEmpty &&
+        filters.kind == null &&
+        filters.order == null) {
+      return source;
+    }
+    final items = source
+        .where(
+          (entry) =>
+              (filters.kind == null ||
+                  entry.isDirectory == (filters.kind == _EntryKind.folders)) &&
+              entry.lowerName.contains(filters.query),
+        )
+        .toList();
+    if (filters.order != null) {
+      items.sort((a, b) {
+        final diff = switch (filters.order) {
+          _EntryOrder.date =>
+            (b.modifiedAt?.millisecondsSinceEpoch ?? -1).compareTo(
+              a.modifiedAt?.millisecondsSinceEpoch ?? -1,
+            ),
+          _EntryOrder.size => (b.size ?? -1).compareTo(a.size ?? -1),
+          _ => 0,
+        };
+        return diff != 0 ? diff : a.lowerName.compareTo(b.lowerName);
+      });
+    }
+    return items;
+  }
+
+  final ({String query, _EntryOrder? order, _EntryKind? kind}) filters;
+  final ({
+    Future<void> Function(BuildContext context, String action, SftpEntry entry)
+    onEntryAction,
+    String Function(SftpStrings strings, SftpEntry entry) entryMeta,
+  })
+  operations;
+  final ({SftpViewModel sftp, bool busy}) directory;
   const _SftpEntryList({
+    required this.filters,
+    required this.operations,
+    required this.directory,
     required this.strings,
-    required this.sftp,
-    required this.busy,
-    required this.onEntryAction,
-    required this.entryMeta,
   });
 
   @override
@@ -134,8 +163,13 @@ class _SftpEntryList extends StatelessWidget {
     final snapshot = context.select<SftpViewModel, _SftpEntriesSnapshot>(
       _SftpEntriesSnapshot.from,
     );
-    final entries = snapshot.entries;
-    if (busy && entries.isEmpty) {
+    final entries = _visible(snapshot.entries);
+    if (entries.isEmpty && snapshot.entries.isNotEmpty) {
+      return Center(
+        child: Text(strings.noMatches, key: const ValueKey('sftp-no-match')),
+      );
+    }
+    if (directory.busy && entries.isEmpty) {
       return _SftpDirectoryLoadingState(strings: strings);
     }
     if (entries.isEmpty) {
@@ -173,7 +207,7 @@ class _SftpEntryList extends StatelessWidget {
         itemCount: entries.length,
         itemBuilder: (context, index) {
           final entry = entries[index];
-          final meta = entryMeta(strings, entry);
+          final meta = operations.entryMeta(strings, entry);
           return RepaintBoundary(
             key: ValueKey('${entry.connectionId}:${entry.path}'),
             child: Builder(
@@ -182,18 +216,22 @@ class _SftpEntryList extends StatelessWidget {
                   strings: strings,
                   entry: entry,
                   meta: meta,
-                  busy: busy,
+                  busy: directory.busy,
                   useHero: entries.length <= 100,
-                  onTap: busy
+                  onTap: directory.busy
                       ? null
                       : entry.isDirectory
-                      ? () => sftp.openPath(entry.path)
-                      : () => onEntryAction(innerContext, 'view', entry),
-                  onLongPress: busy
+                      ? () => directory.sftp.openPath(entry.path)
+                      : () => operations.onEntryAction(
+                          innerContext,
+                          'view',
+                          entry,
+                        ),
+                  onLongPress: directory.busy
                       ? null
                       : () => _showContextMenu(innerContext, entry),
                   onSelected: (action) =>
-                      onEntryAction(innerContext, action, entry),
+                      operations.onEntryAction(innerContext, action, entry),
                   menuBuilder: (_) => _buildMenuItems(innerContext, entry),
                 );
               },
@@ -282,7 +320,7 @@ class _SftpEntryList extends StatelessWidget {
       items: _buildMenuItems(context, entry),
     ).then((action) {
       if (action != null && context.mounted) {
-        onEntryAction(context, action, entry);
+        operations.onEntryAction(context, action, entry);
       }
     });
   }
@@ -496,11 +534,13 @@ class _SftpTransferBanner extends StatelessWidget {
   final SftpStrings strings;
   final SftpViewModel sftp;
   final SftpTransferState activeTransfer;
+  final bool dense;
 
   const _SftpTransferBanner({
     required this.strings,
     required this.sftp,
     required this.activeTransfer,
+    required this.dense,
   });
 
   @override
@@ -534,44 +574,70 @@ class _SftpTransferBanner extends StatelessWidget {
         percentText,
         sizeText,
       ].where((value) => value.isNotEmpty).join(', '),
-      child: ExcludeSemantics(
-        child: Card(
-          margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-          color: Color.alphaBlend(
-            accent.withValues(alpha: 0.07),
-            colorScheme.surfaceContainerLow,
-          ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final compact =
-                  constraints.maxWidth < 520 ||
-                  MediaQuery.textScalerOf(context).scale(1) >= 1.5;
-              final progressDetails = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+      explicitChildNodes: true,
+      child: Card(
+        margin: dense
+            ? const EdgeInsets.symmetric(horizontal: 8)
+            : const EdgeInsets.fromLTRB(12, 12, 12, 0),
+        color: Color.alphaBlend(
+          accent.withValues(alpha: 0.07),
+          colorScheme.surfaceContainerLow,
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact =
+                constraints.maxWidth < 520 ||
+                MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+            final progressDetails = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
                   ),
-                  const SizedBox(height: 8),
-                  LinearProgressIndicator(
-                    value: totalBytes > 0 ? progress : null,
-                    minHeight: 5,
-                    color: accent,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                  const SizedBox(height: 6),
-                  if (compact)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
+                ),
+                const SizedBox(height: 8),
+                LinearProgressIndicator(
+                  value: totalBytes > 0 ? progress : null,
+                  minHeight: 5,
+                  color: accent,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                const SizedBox(height: 6),
+                if (compact)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        sizeText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      if (percentText.isNotEmpty) ...[
+                        const SizedBox(height: 2),
                         Text(
+                          percentText,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: accent,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ],
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
                           sizeText,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -579,51 +645,30 @@ class _SftpTransferBanner extends StatelessWidget {
                             color: colorScheme.onSurfaceVariant,
                           ),
                         ),
-                        if (percentText.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            percentText,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: accent,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ],
-                    )
-                  else
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            sizeText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
+                      ),
+                      if (percentText.isNotEmpty) ...[
+                        const SizedBox(width: 12),
+                        Text(
+                          percentText,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: accent,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                        if (percentText.isNotEmpty) ...[
-                          const SizedBox(width: 12),
-                          Text(
-                            percentText,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: accent,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
                       ],
-                    ),
-                ],
-              );
+                    ],
+                  ),
+              ],
+            );
 
-              return Padding(
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
+            return Padding(
+              padding: dense
+                  ? const EdgeInsets.symmetric(horizontal: 8)
+                  : const EdgeInsets.all(14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (!dense)
                     AppIconBadge(
                       icon: isUpload
                           ? Icons.upload_file_rounded
@@ -632,28 +677,44 @@ class _SftpTransferBanner extends StatelessWidget {
                       iconSize: 21,
                       color: accent,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(child: progressDetails),
-                    const SizedBox(width: 10),
-                    SizedBox.square(
-                      dimension: 48,
-                      child: IconButton.filledTonal(
-                        key: const ValueKey('sftp-cancel-transfer'),
-                        icon: Icon(
-                          Icons.close_rounded,
-                          color: colorScheme.error,
-                        ),
-                        tooltip: strings.cancel,
-                        onPressed: activeTransfer.isCancelled
-                            ? null
-                            : sftp.cancelActiveTransfer,
-                      ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ExcludeSemantics(
+                      child: dense
+                          ? Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  [percentText, title]
+                                      .where((text) => text.isNotEmpty)
+                                      .join(' · '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                LinearProgressIndicator(
+                                  value: totalBytes > 0 ? progress : null,
+                                ),
+                              ],
+                            )
+                          : progressDetails,
                     ),
-                  ],
-                ),
-              );
-            },
-          ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox.square(
+                    dimension: 48,
+                    child: IconButton.filledTonal(
+                      key: const ValueKey('sftp-cancel-transfer'),
+                      icon: Icon(Icons.close_rounded, color: colorScheme.error),
+                      tooltip: strings.cancel,
+                      onPressed: activeTransfer.isCancelled
+                          ? null
+                          : sftp.cancelActiveTransfer,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );

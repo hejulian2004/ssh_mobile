@@ -28,7 +28,7 @@ void main() {
         adapter.receiverEnabled,
         isFalse,
         reason:
-            'The global pairing host must not activate the receiver before the Network Transfer page is opened.',
+            'The global pairing host must not activate the receiver before the Share page is opened.',
       );
 
       settings.language = AppLanguage.en;
@@ -59,6 +59,11 @@ void main() {
       final strings = AppLanShareStrings(AppStrings(language));
 
       expect(strings.isEnglish, language == AppLanguage.en);
+      expect(strings.lanShare, strings.isEnglish ? 'Share' : '分享');
+      expect(
+        strings.lanShareSettings,
+        strings.isEnglish ? 'Share Settings' : '分享设置',
+      );
       final values = <String>[
         strings.accept,
         strings.cancel,

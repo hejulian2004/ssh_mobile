@@ -150,6 +150,7 @@ UiConsistencyReport runUiConsistencyCheck({
   );
 }
 
+/// Collect design system violations in one source file.
 Iterable<UiConsistencyViolation> _scanUiFile(
   File file,
   String relativePath,

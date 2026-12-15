@@ -1,3 +1,4 @@
+// Client support for macOS single keychain vault.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -57,6 +58,7 @@ final class MacosSingleKeychainVaultPlatform
     );
   }
 
+  /// Order vault operations to prevent overlapping updates.
   Future<T> _serialized<T>(Future<T> Function() action) {
     final previous = _queue;
     final completer = Completer<void>();
@@ -71,6 +73,7 @@ final class MacosSingleKeychainVaultPlatform
     })();
   }
 
+  /// Load encrypted entries before serving a vault request.
   Future<Map<String, String>> _ensureLoaded() async {
     final existing = _entries;
     if (existing != null) return existing;
@@ -94,6 +97,7 @@ final class MacosSingleKeychainVaultPlatform
     return decoded;
   }
 
+  /// Resolve the single Keychain key used by this vault.
   Future<SecretKey> _ensureMasterKey() async {
     final cached = _masterKey;
     if (cached != null) return cached;
@@ -124,6 +128,7 @@ final class MacosSingleKeychainVaultPlatform
     return generated;
   }
 
+  /// Locate the encrypted backing file in application storage.
   Future<File> _resolveVaultFile() async {
     final existing = _vaultFile;
     if (existing != null) return existing;
@@ -136,6 +141,7 @@ final class MacosSingleKeychainVaultPlatform
     return file;
   }
 
+  /// Write the encrypted vault snapshot.
   Future<void> _persist(Map<String, String> entries) async {
     final masterKey = await _ensureMasterKey();
     final file = await _resolveVaultFile();
@@ -166,6 +172,7 @@ final class MacosSingleKeychainVaultPlatform
     await tmp.rename(file.path);
   }
 
+  /// Authenticate and decode the stored entries.
   Future<Map<String, String>> _decryptEntries(
     Uint8List payload,
     SecretKey masterKey,
@@ -193,6 +200,7 @@ final class MacosSingleKeychainVaultPlatform
     };
   }
 
+  /// Store an entry under its vault key.
   @override
   Future<void> write({
     required String key,
@@ -205,6 +213,7 @@ final class MacosSingleKeychainVaultPlatform
     await _persist(entries);
   });
 
+  /// Read a single entry by key.
   @override
   Future<String?> read({
     required String key,
@@ -214,6 +223,7 @@ final class MacosSingleKeychainVaultPlatform
     return entries[key];
   });
 
+  /// Check whether the vault contains this key.
   @override
   Future<bool> containsKey({
     required String key,
@@ -223,6 +233,7 @@ final class MacosSingleKeychainVaultPlatform
     return entries.containsKey(key);
   });
 
+  /// Remove one entry without disturbing other keys.
   @override
   Future<void> delete({
     required String key,
@@ -234,6 +245,7 @@ final class MacosSingleKeychainVaultPlatform
     await _persist(entries);
   });
 
+  /// Read the current vault contents.
   @override
   Future<Map<String, String>> readAll({required Map<String, String> options}) =>
       _serialized(() async {
@@ -241,6 +253,7 @@ final class MacosSingleKeychainVaultPlatform
         return Map<String, String>.from(entries);
       });
 
+  /// Clear vault entries as one operation.
   @override
   Future<void> deleteAll({required Map<String, String> options}) =>
       _serialized(() async {

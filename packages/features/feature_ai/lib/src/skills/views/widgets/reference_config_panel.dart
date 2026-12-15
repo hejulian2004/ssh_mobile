@@ -1,3 +1,4 @@
+import 'package:app_ui/app_ui.dart' show AppDialog, AppTextSize;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -121,14 +122,16 @@ class _ReferenceConfigPanelState extends State<ReferenceConfigPanel> {
                             onPressed: () => viewModel.removeReference(index),
                           ),
                           onTap: () {
-                            showDialog(
+                            AppDialog.present(
                               context: context,
-                              builder: (ctx) => AlertDialog(
+                              builder: (ctx) => AppDialog.alert(
                                 title: Text(ref.title),
                                 content: SingleChildScrollView(
                                   child: Text(
                                     ref.content,
-                                    style: const TextStyle(fontSize: 14),
+                                    style: const TextStyle(
+                                      fontSize: AppTextSize.body,
+                                    ),
                                   ),
                                 ),
                                 actions: [

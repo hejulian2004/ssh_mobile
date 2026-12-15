@@ -74,6 +74,11 @@ extension AiChatMessageActions on AiChatViewModel {
 
     var targetText = text.trim();
     AiRuntimeConnectionSnapshot? capturedRuntimeConnection;
+    if (activeChat.cloudExecution && parsePlanCommand(targetText) != null) {
+      return SendTextSlashCommandHandled(
+        AiStrings(_appSettings.language).localPlanOnly,
+      );
+    }
     if (targetText.startsWith('/')) {
       final planCommand = parsePlanCommand(targetText);
       if (planCommand?.hasArguments == true) {
@@ -423,7 +428,10 @@ extension AiChatMessageActions on AiChatViewModel {
     late AiRuntimeConnectionSnapshot runtimeConnection;
     try {
       final activeChat = this.activeChat;
-      if (activeChat == null) return;
+      if (activeChat == null ||
+          activeChat.cloudExecution ||
+          messageIndex < activeChat.contextStart)
+        return;
       if (messageIndex < 0 || messageIndex >= activeChat.messages.length) {
         return;
       }
@@ -501,7 +509,10 @@ extension AiChatMessageActions on AiChatViewModel {
     late int ragHits;
     try {
       final activeChat = this.activeChat;
-      if (activeChat == null) return;
+      if (activeChat == null ||
+          activeChat.cloudExecution ||
+          messageIndex < activeChat.contextStart)
+        return;
       if (messageIndex < 0 || messageIndex >= activeChat.messages.length) {
         return;
       }
@@ -623,6 +634,8 @@ extension AiChatMessageActions on AiChatViewModel {
         id: 'ai-${now.microsecondsSinceEpoch}',
         title: '${activeChat.title} ${strings.branch}',
         model: activeChat.model,
+        cloudExecution: activeChat.cloudExecution,
+        contextStart: activeChat.contextStart.clamp(0, messageIndex + 1),
         messages: activeChat.messages.take(messageIndex + 1).toList(),
         createdAt: now,
         updatedAt: now,

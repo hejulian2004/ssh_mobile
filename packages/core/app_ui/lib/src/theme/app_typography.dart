@@ -2,6 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_theme.dart';
 
+/// Logical font sizes for const styles and data views that supply their own font.
+abstract final class AppTextSize {
+  static const double micro = 10;
+  static const double caption = 11;
+  static const double metadata = 12;
+  static const double bodyMedium = 13;
+  static const double body = 14;
+  static const double headline = 18;
+}
+
 /// 统一的 Typography Token 契约，消除各 Feature 中的硬编码文字样式与风格漂移。
 @immutable
 class AppTypography {
@@ -56,7 +66,7 @@ class AppTypography {
         fontFamilyFallback: AppTheme.fontFallbacks,
       ),
       body: TextStyle(
-        fontSize: 14,
+        fontSize: AppTextSize.body,
         fontWeight: FontWeight.w400,
         letterSpacing: 0,
         height: 1.45,
@@ -64,7 +74,7 @@ class AppTypography {
         fontFamilyFallback: AppTheme.fontFallbacks,
       ),
       bodyMedium: TextStyle(
-        fontSize: 13,
+        fontSize: AppTextSize.bodyMedium,
         fontWeight: FontWeight.w400,
         letterSpacing: 0,
         height: 1.4,
@@ -72,7 +82,7 @@ class AppTypography {
         fontFamilyFallback: AppTheme.fontFallbacks,
       ),
       metadata: TextStyle(
-        fontSize: 12,
+        fontSize: AppTextSize.metadata,
         fontWeight: FontWeight.w400,
         letterSpacing: 0,
         height: 1.35,
@@ -80,7 +90,7 @@ class AppTypography {
         fontFamilyFallback: AppTheme.fontFallbacks,
       ),
       caption: TextStyle(
-        fontSize: 11,
+        fontSize: AppTextSize.caption,
         fontWeight: FontWeight.w400,
         letterSpacing: 0.1,
         height: 1.3,
@@ -88,7 +98,7 @@ class AppTypography {
         fontFamilyFallback: AppTheme.fontFallbacks,
       ),
       code: TextStyle(
-        fontSize: 13,
+        fontSize: AppTextSize.bodyMedium,
         fontWeight: FontWeight.w400,
         letterSpacing: 0,
         height: 1.4,
@@ -96,7 +106,7 @@ class AppTypography {
         fontFamilyFallback: AppTheme.monospaceFallback,
       ),
       codeSmall: TextStyle(
-        fontSize: 11,
+        fontSize: AppTextSize.caption,
         fontWeight: FontWeight.w400,
         letterSpacing: 0,
         height: 1.3,
@@ -104,7 +114,7 @@ class AppTypography {
         fontFamilyFallback: AppTheme.monospaceFallback,
       ),
       button: TextStyle(
-        fontSize: 13,
+        fontSize: AppTextSize.bodyMedium,
         fontWeight: FontWeight.w500,
         letterSpacing: 0,
         height: 1.2,

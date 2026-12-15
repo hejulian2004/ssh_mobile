@@ -1,6 +1,10 @@
+import 'package:app_ui/app_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../liquid_glass_spec.dart';
+
+/// Flat cards use a stroke while floating panels catch light.
+enum GlassHighlight { outline, balanced, directional }
 
 /// 玻璃板的镜面层：上缘高光、内侧底部投影与发丝描边。
 ///
@@ -10,7 +14,7 @@ class LiquidGlassSpecularPainter extends CustomPainter {
     required this.spec,
     required this.borderRadius,
     this.topAnchored = false,
-    this.symmetric = false,
+    this.highlight = GlassHighlight.directional,
   });
 
   final LiquidGlassSpec spec;
@@ -24,17 +28,36 @@ class LiquidGlassSpecularPainter extends CustomPainter {
   ///
   /// 承载文字的胶囊（底栏选中胶囊）用它：上亮下暗会把视觉重心压到下沿，斜向描边
   /// 会把重心拉到左上，几何居中的胶囊照样看着偏位。
-  final bool symmetric;
+  final GlassHighlight highlight;
 
-  RRect _rrect(Size size) => borderRadius.toRRect(Offset.zero & size);
+  /// Center the lighting on selection pills.
+  bool get symmetric => highlight == GlassHighlight.balanced;
+
+  /// Match the panel clip, including the square lower corners of a sheet.
+  Path _outline(Rect rect) {
+    if (topAnchored) return Path()..addRRect(borderRadius.toRRect(rect));
+    return AppContinuousBorder(
+      radius: borderRadius.topLeft.x,
+    ).getOuterPath(rect);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final rrect = _rrect(size);
+    final outline = _outline(rect);
 
+    if (highlight == GlassHighlight.outline) {
+      canvas.drawPath(
+        _outline(rect.deflate(0.5)),
+        Paint()
+          ..color = spec.hairline
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
+      return;
+    }
     canvas.save();
-    canvas.clipRRect(rrect);
+    canvas.clipPath(outline);
 
     // 顶部光泽：自上而下衰减，营造受光面。
     final gloss = Paint()
@@ -42,9 +65,7 @@ class LiquidGlassSpecularPainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.center,
         colors: <Color>[
-          Color(
-            0x22FFFFFF,
-          ).withValues(alpha: symmetric ? 0x14 / 0xFF : 0x22 / 0xFF),
+          Color(0x22FFFFFF).withValues(alpha: symmetric ? 0.045 : 0.075),
           const Color(0x00FFFFFF),
         ],
       ).createShader(rect);
@@ -91,13 +112,13 @@ class LiquidGlassSpecularPainter extends CustomPainter {
         ],
         stops: const <double>[0, 0.55, 1],
       ).createShader(rect);
-    canvas.drawRRect(rrect.deflate(0.5), rim);
+    canvas.drawPath(_outline(rect.deflate(0.5)), rim);
   }
 
   @override
   bool shouldRepaint(LiquidGlassSpecularPainter oldDelegate) =>
+      oldDelegate.highlight != highlight ||
       oldDelegate.spec != spec ||
       oldDelegate.borderRadius != borderRadius ||
-      oldDelegate.topAnchored != topAnchored ||
-      oldDelegate.symmetric != symmetric;
+      oldDelegate.topAnchored != topAnchored;
 }

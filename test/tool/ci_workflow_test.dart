@@ -24,6 +24,15 @@ void main() {
   _expect(workflowYaml is YamlMap, 'Flutter workflow 必须是合法 YAML');
   _expect(loadYaml(onlineWorkflow) is YamlMap, 'Online workflow 必须是合法 YAML');
 
+  final windows = workflow
+      .split('  windows-build:')
+      .last
+      .split('subosito/flutter-action@')
+      .first;
+  _expect(
+    windows.contains('choco install unzip'),
+    'Windows 安装 Flutter 前需要 unzip',
+  );
   _testChangeScopePolicy(workflow);
   _testNativeBuildArtifacts(workflow);
   _testActionsArePinned(workflow, workflowName: 'flutter.yml');
@@ -249,6 +258,18 @@ void main() {
 
   final appUnitTests = _jobSection(workflow, 'app-unit-tests');
   _expect(
+    appUnitTests.contains('flutter test --no-pub test/golden') &&
+        appUnitTests.contains('test/golden/failures/*.png') &&
+        !appUnitTests.contains('--update-goldens'),
+    '工作区截图失败时应比较全部页面并保留差异图，禁止自动刷新基线',
+  );
+  _expect(
+    appUnitTests.contains('if: failure()') &&
+        appUnitTests.contains('views/failures/glass_*.png') &&
+        appUnitTests.contains('if-no-files-found: ignore'),
+    '玻璃截图失败时应保留当前分片的差异图，其他失败不要求截图',
+  );
+  _expect(
     appUnitTests.contains('--coverage') &&
         appUnitTests.contains('--reporter compact') &&
         appUnitTests.contains('--concurrency 1'),
@@ -317,6 +338,16 @@ void main() {
   }
 
   final androidBuild = _jobSection(workflow, 'android-build');
+  final central = androidBuild.indexOf('mavenCentral {');
+  _expect(
+    androidBuild.contains('beforeSettings') &&
+        androidBuild.contains('packages/flutter_tools/gradle') &&
+        central >= 0 &&
+        androidBuild.contains("includeGroup 'org.jetbrains.kotlin'") &&
+        central < androidBuild.indexOf('gradlePluginPortal()') &&
+        central < androidBuild.indexOf('./gradlew :realtime_media_android'),
+    'Flutter 插件构建必须先从 Maven Central 解析 Kotlin，再回退到插件门户',
+  );
   _expect(
     !workflow.contains('terminal-smoke-build:') &&
         !workflow.contains('working-directory: apps/ssh_mobile_terminal'),
@@ -389,7 +420,7 @@ void main() {
     r'^\s+- ((?:apps|packages)/[^\s]+)$',
     multiLine: true,
   ).allMatches(pubspec).map((match) => match.group(1)!).toList();
-  _expect(workspaceMembers.length == 33, 'Workspace Member 数量发生漂移');
+  _expect(workspaceMembers.length == 35, 'Workspace Member 数量发生漂移');
   for (final member in workspaceMembers) {
     _expect(
       Directory('${root.path}/$member').existsSync(),
@@ -520,6 +551,7 @@ const _corePackageNames = <String>[
   'app_ui_liquid_glass',
   'connection_core',
   'ssh_core',
+  'nearby_bluetooth',
 ];
 
 const _featurePackageNames = <String>[

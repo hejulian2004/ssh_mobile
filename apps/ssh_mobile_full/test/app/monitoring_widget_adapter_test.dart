@@ -19,14 +19,15 @@ void main() {
     String name = 'Compute A',
     String host = 'example.invalid',
     DateTime? updatedAt,
-  }) => ConnectionConfig(
-    id: 'server-a',
-    name: name,
-    host: host,
-    username: 'fixture-user',
-    createdAt: now.subtract(const Duration(days: 1)),
-    updatedAt: updatedAt ?? now.subtract(const Duration(days: 1)),
-  );
+  }) =>
+      ConnectionConfig(
+          id: 'server-a',
+          name: name,
+          host: host,
+          username: 'fixture-user',
+        )
+        ..createdAt = now.subtract(const Duration(days: 1))
+        ..updatedAt = updatedAt ?? now.subtract(const Duration(days: 1));
   Future<void> create() async {
     adapter = MonitoringWidgetAdapter.createForCurrentPlatform(
       monitoring: monitor,

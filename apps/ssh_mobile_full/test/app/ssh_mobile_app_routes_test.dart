@@ -18,6 +18,7 @@ import 'package:feature_system_admin/feature_system_admin.dart'
     as feature_system_admin;
 import 'package:feature_terminal/feature_terminal.dart' as feature_terminal;
 import 'package:flutter/foundation.dart';
+import 'package:flutter_background_service_platform_interface/flutter_background_service_platform_interface.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -33,6 +34,7 @@ import 'package:ssh_mobile/features/startup/views/startup_screen.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 
 import 'support/app_runtime_test_support.dart';
+import 'support/monitoring_widget_fakes.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -275,6 +277,59 @@ void main() {
       await popRoute(tester);
 
       await disposeTree(tester);
+    });
+  });
+
+  testWidgets('AI settings back returns to the drawer and original tab', (
+    tester,
+  ) async {
+    await withWindowsPlatform(tester, () async {
+      FlutterBackgroundServicePlatform.instance =
+          WidgetStoppedBackgroundPlatform();
+      await pumpApp(tester);
+      await pushRoute(tester, AppShellRouteNames.performance);
+      final original = tester
+          .widget<IndexedStack>(find.byType(IndexedStack))
+          .index;
+      await tester.tap(find.byIcon(Icons.settings_outlined).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      final entry = find.byKey(const ValueKey('settings-ai'));
+      await tester.tap(entry);
+      final back = find.byKey(const ValueKey('llm-settings-close'));
+      // The chat host bootstraps storage before presenting the settings route.
+      for (var frame = 0; frame < 40 && back.evaluate().isEmpty; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(back, findsOneWidget);
+      expect(
+        find.descendant(of: back, matching: find.byType(BackButtonIcon)),
+        findsOneWidget,
+      );
+      await tester.tap(back);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(entry, findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close_rounded).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(entry, findsNothing);
+      expect(
+        tester.widget<IndexedStack>(find.byType(IndexedStack)).index,
+        original,
+      );
+      await disposeTree(tester);
+      // Flush asynchronous module teardown after the chat storage was opened.
+      for (var frame = 0; frame < 8; frame++) {
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pump(const Duration(seconds: 1));
+      expect(runtime.isDisposed, isTrue);
     });
   });
 

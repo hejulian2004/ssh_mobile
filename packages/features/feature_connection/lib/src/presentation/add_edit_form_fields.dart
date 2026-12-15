@@ -4,6 +4,7 @@ extension _AddEditFormFields on _AddEditScreenState {
   Widget _buildNameField(ConnectionStrings strings) {
     return ShadInputFormField(
       id: 'name',
+      autofocus: isDesktopInputPlatform(),
       controller: _nameController,
       label: Text(strings.connectionName),
       placeholder: Text(strings.connectionNameHint),
@@ -174,7 +175,10 @@ extension _AddEditFormFields on _AddEditScreenState {
           children: [
             Text(
               strings.sshPrivateKey,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: AppTextSize.bodyMedium,
+              ),
             ),
             TextButton.icon(
               icon: const Icon(Icons.paste_rounded, size: 16),
@@ -274,30 +278,38 @@ extension _AddEditFormFields on _AddEditScreenState {
     );
   }
 
-  Widget _editFormList(ConnectionStrings strings, _EditPageMetrics metrics) {
-    return ListView(
+  Widget _editFormList(
+    ConnectionStrings strings,
+    _EditPageMetrics metrics,
+    double top,
+  ) {
+    // 表单分组数量固定，保持屏幕外的字段挂载，避免滚动后遗漏校验。
+    return SingleChildScrollView(
       physics: _isLoadingSecrets ? const NeverScrollableScrollPhysics() : null,
       padding: EdgeInsets.fromLTRB(
         metrics.outerPadding,
-        14 * metrics.layoutScale,
+        top + 14 * metrics.layoutScale,
         metrics.outerPadding,
         24 * metrics.layoutScale,
       ),
-      children: [
-        Padding(
-          padding: EdgeInsets.only(bottom: metrics.sectionGap + 2),
-          child: ConnectionPageHeader(
-            title: isEditing ? strings.editConnection : strings.addConnection,
-            subtitle: isEditing ? strings.editSubtitle : strings.addSubtitle,
-            icon: isEditing ? Icons.edit_note_rounded : Icons.dns_rounded,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(bottom: metrics.sectionGap + 2),
+            child: ConnectionPageHeader(
+              title: isEditing ? strings.editConnection : strings.addConnection,
+              subtitle: isEditing ? strings.editSubtitle : strings.addSubtitle,
+              icon: isEditing ? Icons.edit_note_rounded : Icons.dns_rounded,
+            ),
           ),
-        ),
-        _basicInfoSection(strings, metrics),
-        _connectionInfoSection(strings, metrics),
-        _authSection(strings, metrics),
-        _jumpHostSection(strings, metrics),
-        _advancedSection(strings, metrics),
-      ],
+          _basicInfoSection(strings, metrics),
+          _connectionInfoSection(strings, metrics),
+          _authSection(strings, metrics),
+          _jumpHostSection(strings, metrics),
+          _advancedSection(strings, metrics),
+        ],
+      ),
     );
   }
 
@@ -386,24 +398,26 @@ extension _AddEditFormFields on _AddEditScreenState {
         subtitle: _jumpHostSubtitle(strings),
         icon: Icons.hub_outlined,
         padding: metrics.cardPadding,
-        contentGap: 12 * metrics.layoutScale,
+        contentGap: _jumpHostExpanded ? 12 * metrics.layoutScale : 0,
         expanded: _jumpHostExpanded,
         onHeaderTap: () =>
             _updateState(() => _jumpHostExpanded = !_jumpHostExpanded),
-        child: _jumpHostExpanded
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildJumpHostField(strings),
-                  const SizedBox(height: 12),
-                  _pairedFields(
-                    isDesktop: metrics.isDesktop,
-                    first: _buildJumpPortField(strings),
-                    second: _buildJumpUsernameField(strings),
-                  ),
-                ],
-              )
-            : null,
+        child: Visibility(
+          visible: _jumpHostExpanded,
+          maintainState: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildJumpHostField(strings),
+              const SizedBox(height: 12),
+              _pairedFields(
+                isDesktop: metrics.isDesktop,
+                first: _buildJumpPortField(strings),
+                second: _buildJumpUsernameField(strings),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -416,12 +430,16 @@ extension _AddEditFormFields on _AddEditScreenState {
         subtitle: _advancedOptionsSubtitle(strings),
         icon: Icons.tune_rounded,
         padding: metrics.cardPadding,
-        contentGap: 12 * metrics.layoutScale,
+        contentGap: _advancedOptionsExpanded ? 12 * metrics.layoutScale : 0,
         expanded: _advancedOptionsExpanded,
         onHeaderTap: () => _updateState(
           () => _advancedOptionsExpanded = !_advancedOptionsExpanded,
         ),
-        child: _advancedOptionsBody(strings),
+        child: Visibility(
+          visible: _advancedOptionsExpanded,
+          maintainState: true,
+          child: _advancedOptionsBody(strings),
+        ),
       ),
     );
   }
@@ -437,31 +455,6 @@ extension _AddEditFormFields on _AddEditScreenState {
   String? _advancedOptionsSubtitle(ConnectionStrings strings) {
     if (_advancedOptionsExpanded) return null;
     return strings.advancedOptionsSummary;
-  }
-
-  Widget? _advancedOptionsBody(ConnectionStrings strings) {
-    if (!_advancedOptionsExpanded) return null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildServerPlatformSelector(strings),
-        const SizedBox(height: 16),
-        _buildLaunchModeSelector(strings),
-        if (_launchMode == TerminalLaunchMode.tmux) ...[
-          const SizedBox(height: 12),
-          _buildTmuxAutoDeleteField(strings),
-        ],
-        const SizedBox(height: 12),
-        _buildKeepAliveSwitch(strings),
-        if (!kIsWeb &&
-            (defaultTargetPlatform == TargetPlatform.macOS ||
-                defaultTargetPlatform == TargetPlatform.windows ||
-                defaultTargetPlatform == TargetPlatform.linux)) ...[
-          const SizedBox(height: AppSpacing.md),
-          _buildOutboundNetworkSelector(strings),
-        ],
-      ],
-    );
   }
 
   Widget _pairedFields({

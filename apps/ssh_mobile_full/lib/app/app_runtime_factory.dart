@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
-import '../services/cloud_agent/cloud_agent_service.dart';
+import 'lan_nearby_adapter.dart';
+import '../services/cloud_agent/cloud_agent_gateway.dart';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_diagnostics/app_diagnostics.dart';

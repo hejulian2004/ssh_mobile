@@ -320,15 +320,15 @@ ConnectionConfig _config({
   int terminalHeight = 24,
 }) {
   return ConnectionConfig(
-    id: 'connection-1',
-    name: 'Server',
-    host: 'example.test',
-    username: 'user',
-    launchMode: launchMode,
-    serverPlatform: serverPlatform,
-    terminalWidth: terminalWidth,
-    terminalHeight: terminalHeight,
-  );
+      id: 'connection-1',
+      name: 'Server',
+      host: 'example.test',
+      username: 'user',
+    )
+    ..launchMode = launchMode
+    ..serverPlatform = serverPlatform
+    ..terminalWidth = terminalWidth
+    ..terminalHeight = terminalHeight;
 }
 
 final class _FakeShell implements SshDirectShell {

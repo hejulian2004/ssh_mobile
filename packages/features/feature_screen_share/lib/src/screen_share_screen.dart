@@ -114,13 +114,21 @@ final class _ScreenShareStrings {
 
   final bool english;
 
+  /// Localized accept label.
   String get accept => english ? 'Accept screen share' : '接受屏幕共享';
+
+  /// Localized reject label.
   String get reject => english ? 'Reject' : '拒绝';
+
+  /// Localized choose source label.
   String get chooseSource => english ? 'Choose what to share' : '选择要共享的内容';
+
+  /// Localized source scope label.
   String get sourceScope => english
       ? 'Only the selected display or window is shared.'
       : '仅共享所选的屏幕或窗口。';
 
+  /// Localized source dimensions message.
   String sourceDimensions(ScreenShareSourceOption option) {
     if (option.width == 0 || option.height == 0) {
       return english ? 'Screen source' : '共享来源';
@@ -128,6 +136,7 @@ final class _ScreenShareStrings {
     return '${option.width} × ${option.height}';
   }
 
+  /// Localized mark consent message.
   String markConsent({required bool drawing}) {
     if (drawing) {
       return english
@@ -139,6 +148,7 @@ final class _ScreenShareStrings {
         : '对方可以在屏幕上画标记，不能代替你点击。';
   }
 
+  /// Localized status message.
   String status(ScreenShareOperationState state) => switch (state) {
     ScreenShareOperationState.idle =>
       english ? 'Screen sharing idle' : '屏幕共享未开始',

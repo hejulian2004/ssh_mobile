@@ -8,6 +8,10 @@ import 'package:feature_ai/ai_chat.dart';
 import 'package:feature_ai/feature_ai.dart' as ai;
 import 'package:ssh_mobile/services/app_settings.dart';
 import 'package:feature_ai/ai_llm.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ssh_mobile/services/cloud_agent/cloud_agent_gateway.dart';
+import 'package:ssh_mobile/services/network/network_identity_service.dart';
+
 import '../../test_utils/ai_port_adapters.dart';
 
 void main() {
@@ -45,10 +49,12 @@ void main() {
   );
 
   const settingsScreen = LlmSettingsScreen(
+    history: (
+      initialBaseUrlHistory: [],
+      initialApiKeyHistory: [],
+      initialModels: ['example-model'],
+    ),
     initialSettings: settings,
-    initialModels: ['example-model'],
-    initialBaseUrlHistory: [],
-    initialApiKeyHistory: [],
   );
 
   Widget testApp({required Widget home}) {
@@ -65,6 +71,82 @@ void main() {
       ),
     );
   }
+
+  testWidgets('gateway can be saved independently of model credentials', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final gateway = await AppCloudAgentGateway.load(
+      NetworkIdentityService(),
+      defaultUrl: '',
+    );
+    addTearDown(gateway.dispose);
+    await tester.pumpWidget(
+      testApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => LlmSettingsScreen(
+                    history: (
+                      initialBaseUrlHistory: const [],
+                      initialApiKeyHistory: const [],
+                      initialModels: const ['example-model'],
+                    ),
+                    initialSettings: settings,
+                    cloudGateway: gateway,
+                  ),
+                ),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('cloud-agent-gateway'));
+    expect(field, findsNothing);
+    final cloud = find.byKey(const ValueKey('llm-settings-cloud'));
+    await tester.ensureVisible(cloud);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: cloud, matching: find.byIcon(Icons.cloud_outlined)),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(field);
+    await tester.enterText(field, 'http://example.test');
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(field).decoration?.errorText,
+      contains('HTTPS'),
+    );
+    final save = find.ancestor(
+      of: find.textContaining(RegExp(r'^(保存|Save)$')),
+      matching: find.byType(FilledButton),
+    );
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
+    expect(gateway.session, isNull);
+    await tester.enterText(field, 'https://example.test:9443/');
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(gateway.origin, 'https://example.test:9443');
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, gateway.origin);
+    await tester.ensureVisible(field);
+    await tester.enterText(field, '');
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(gateway.session, isNull);
+    expect(find.byType(LlmSettingsScreen), findsNothing);
+  });
 
   testWidgets('system back confirms before discarding LLM settings edits', (
     tester,

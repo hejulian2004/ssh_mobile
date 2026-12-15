@@ -125,6 +125,9 @@ abstract interface class AiStoragePort {
 
 /// AI 使用的 App 设置最小读写契约。
 abstract interface class AiSettingsPort implements Listenable {
+  /// Controls diagnostic presentation only. Never grants execution privileges.
+  bool get developerMode;
+
   AppLanguage get language;
 
   bool get isEnglish;

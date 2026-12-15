@@ -104,13 +104,12 @@ void main() {
 
   test('terminal connection adapter resolves a connection snapshot', () {
     final repository = FakeConnectionRepository()
-      ..config = ConnectionConfig(
+      ..config = (ConnectionConfig(
         id: 'c1',
         name: 'Server A',
         host: '10.0.0.1',
-        port: 22,
         username: 'root',
-      );
+      )..port = 22);
     final adapter = AppTerminalConnectionAdapter(
       navigatorKey: GlobalKey<NavigatorState>(),
       connectionRepository: repository,

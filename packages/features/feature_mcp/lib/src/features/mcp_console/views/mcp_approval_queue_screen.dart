@@ -14,7 +14,7 @@ class McpApprovalQueueScreen extends StatelessWidget {
     final viewModel = context.watch<McpConsoleViewModel>();
     final strings = McpStrings(viewModel.isEnglish);
     final approvals = viewModel.approvals;
-    return Scaffold(
+    return AppWorkspaceScaffold(
       body: AppPageSurface(
         child: SafeArea(
           bottom: false,

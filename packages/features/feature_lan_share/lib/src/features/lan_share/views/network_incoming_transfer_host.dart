@@ -296,7 +296,7 @@ class _IncomingApprovalDialogState extends State<IncomingApprovalDialog> {
         _state == IncomingApprovalUiState.accepting ||
         _state == IncomingApprovalUiState.rejecting;
 
-    return AlertDialog(
+    return AppDialog.alert(
       title: Text(strings.networkIncomingTransferTitle),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -313,7 +313,10 @@ class _IncomingApprovalDialogState extends State<IncomingApprovalDialog> {
             const SizedBox(height: 12),
             Text(
               _errorMessage!,
-              style: TextStyle(color: theme.colorScheme.error, fontSize: 13),
+              style: TextStyle(
+                color: theme.colorScheme.error,
+                fontSize: AppTextSize.bodyMedium,
+              ),
             ),
           ],
           if (inProgress) ...[

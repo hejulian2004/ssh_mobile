@@ -20,10 +20,12 @@ class FakeSshService extends SshService {
 
   FakeSshService(this.storage)
     : super(
-        connectionRepository: storage.connectionRepository,
-        credentialRepository: storage.credentialRepository,
-        hostKeyRepository: storage.hostKeyRepository,
-        terminalMetadataStore: storage.terminalMetadataStore,
+        stores: (
+          connectionRepository: storage.connectionRepository,
+          credentialRepository: storage.credentialRepository,
+          hostKeyRepository: storage.hostKeyRepository,
+          terminalMetadataStore: storage.terminalMetadataStore,
+        ),
       );
 
   String lastExecutedCommand = '';
@@ -739,7 +741,12 @@ void main() {
         );
         await gatedSsh.firstCommandStarted.future;
         await storage.updateConnection(
-          connection.copyWith(host: 'replacement.example.com', port: 2222),
+          connection.copyWith(
+            host: 'replacement.example.com',
+            edit: (changes) {
+              changes.port = 2222;
+            },
+          ),
         );
         gatedSsh.releaseFirstCommand.complete();
         await Future<void>.delayed(const Duration(milliseconds: 150));

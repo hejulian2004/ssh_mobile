@@ -60,13 +60,13 @@ void main() {
     attachTestAiRepository(storage);
     await storage.addConnection(
       ConnectionConfig(
-        id: 'server-1',
-        name: 'Demo Server',
-        host: 'example.com',
-        username: 'root',
-        launchMode: TerminalLaunchMode.ssh,
-        serverPlatform: ServerPlatform.linux,
-      ),
+          id: 'server-1',
+          name: 'Demo Server',
+          host: 'example.com',
+          username: 'root',
+        )
+        ..launchMode = TerminalLaunchMode.ssh
+        ..serverPlatform = ServerPlatform.linux,
     );
     ssh = createTestSshService(storage);
     sftp = _FakeSftpClient();

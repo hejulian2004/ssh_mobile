@@ -112,6 +112,7 @@ extension _SftpFilePaneActions on _FilePane {
     await _pushFilePage<void>(context, SftpFileViewerScreen(entry: entry));
   }
 
+  /// Keep the current SFTP session available to the pushed route.
   Future<T?> _pushFilePage<T>(BuildContext context, Widget page) {
     final settings = context.read<SftpSettingsPort>();
     final sftp = context.read<SftpViewModel>();
@@ -231,7 +232,7 @@ extension _SftpFilePaneActions on _FilePane {
     final confirmedName = await showDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
+        builder: (context, setDialogState) => AppDialog.alert(
           title: Text(strings.deleteRemoteEntry),
           content: SingleChildScrollView(
             child: Column(

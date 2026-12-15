@@ -23,7 +23,10 @@ extension _PlaybookScreenPlaybooksList on _PlaybookScreenState {
             const SizedBox(height: 16),
             Text(
               strings.emptyTitle,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                fontSize: AppTextSize.headline,
+                fontWeight: FontWeight.bold,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
@@ -201,7 +204,7 @@ extension _PlaybookScreenPlaybooksList on _PlaybookScreenState {
   ) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
         title: Text(strings.deletePlaybook),
         content: Text(strings.deletePlaybookContent(playbook.name)),
         actions: [

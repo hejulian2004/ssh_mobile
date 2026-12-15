@@ -67,14 +67,20 @@ class TransferFixture {
     Duration telemetryFailureTimeout = const Duration(milliseconds: 250),
   }) : storage = NoopStorageService() {
     service = SftpService.forTesting(
-      storage.connectionRepository,
-      storage.credentialRepository,
-      storage.hostKeyRepository,
-      connection: connection,
-      sftpClient: remote,
-      currentPath: currentPath,
-      telemetryClient: telemetryClient,
-      telemetryFailureTimeout: telemetryFailureTimeout,
+      repositories: (
+        connectionRepository: storage.connectionRepository,
+        credentialRepository: storage.credentialRepository,
+        hostKeyRepository: storage.hostKeyRepository,
+      ),
+      sessionData: (
+        connection: connection,
+        sftpClient: remote,
+        currentPath: currentPath,
+      ),
+      telemetry: (
+        telemetryClient: telemetryClient,
+        telemetryFailureTimeout: telemetryFailureTimeout,
+      ),
     );
   }
 
@@ -105,12 +111,16 @@ Future<DetachedFixture> makeDetachedFixture({
   }
   final factory = FakeSshClientFactory(remote);
   final service = SftpService.forTesting(
-    storage.connectionRepository,
-    storage.credentialRepository,
-    storage.hostKeyRepository,
-    connection: connection,
-    sftpClient: remote,
-    currentPath: '/srv',
+    repositories: (
+      connectionRepository: storage.connectionRepository,
+      credentialRepository: storage.credentialRepository,
+      hostKeyRepository: storage.hostKeyRepository,
+    ),
+    sessionData: (
+      connection: connection,
+      sftpClient: remote,
+      currentPath: '/srv',
+    ),
     clientFactory: factory,
   );
   return DetachedFixture(

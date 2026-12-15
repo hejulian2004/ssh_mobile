@@ -23,12 +23,15 @@ final class NetworkLanSettings extends ChangeNotifier
 
   LanShareLanguage _language;
 
+  /// Read the current shell locale.
   @override
   LanShareLanguage get language => _language;
 
+  /// Resolve labels for the active locale.
   @override
   NetworkLanStrings get strings => NetworkLanStrings(_language);
 
+  /// Apply the selected locale to this shell.
   void setLanguage(LanShareLanguage value) {
     if (_language == value) return;
     _language = value;

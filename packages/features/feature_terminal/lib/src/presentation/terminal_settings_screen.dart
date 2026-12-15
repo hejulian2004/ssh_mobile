@@ -40,79 +40,72 @@ class _TerminalSettingsScreenState extends State<TerminalSettingsScreen> {
       }
     }
 
-    return Scaffold(
+    return AppScrollScaffold(
       appBar: AppPageAppBar(
         title: Text(strings.terminalAppearance),
-        leading: IconButton(
-          tooltip: strings.close,
-          onPressed: () => Navigator.maybePop(context),
-          icon: const Icon(Icons.close_rounded),
-        ),
+        leading: const BackButton(),
       ),
-      body: AppPageSurface(
-        child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(AppTheme.compactPagePadding),
-            children: [
-              AppSectionCard(
-                title: strings.terminalTheme,
-                child: DropdownButtonFormField<String>(
-                  initialValue: settings.terminalThemeId,
-                  decoration: InputDecoration(labelText: strings.terminalTheme),
-                  items: [
-                    DropdownMenuItem(
-                      value: 'default',
-                      child: Text(strings.defaultOption),
-                    ),
-                    const DropdownMenuItem(
-                      value: 'monokai',
-                      // ui-consistency: allow raw-ui-copy: Canonical terminal palette name.
-                      child: Text('Monokai'),
-                    ),
-                    // ui-consistency: allow raw-ui-copy: Canonical terminal palette name.
-                    const DropdownMenuItem(value: 'nord', child: Text('Nord')),
-                    const DropdownMenuItem(
-                      value: 'gruvbox',
-                      // ui-consistency: allow raw-ui-copy: Canonical terminal palette name.
-                      child: Text('Gruvbox'),
-                    ),
-                    const DropdownMenuItem(
-                      value: 'solarized',
-                      // ui-consistency: allow raw-ui-copy: Canonical terminal palette name.
-                      child: Text('Solarized Dark'),
-                    ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) {
-                      unawaited(settings.setTerminalThemeId(value));
-                    }
-                  },
-                ),
-              ),
-              const SizedBox(height: 14),
-              AppSectionCard(
-                title: strings.customTerminalFont,
-                subtitle: strings.customTerminalFontHint,
-                child: TextField(
-                  controller: _fontController,
-                  focusNode: _fontFocusNode,
-                  decoration: InputDecoration(
-                    labelText: strings.customTerminalFont,
-                    border: const OutlineInputBorder(),
+      bodyBuilder: (_, top) => SafeArea(
+        child: ListView(
+          padding:
+              const EdgeInsets.all(AppTheme.compactPagePadding) +
+              EdgeInsets.only(top: top),
+          children: [
+            AppSectionCard(
+              title: strings.terminalTheme,
+              child: DropdownButtonFormField<String>(
+                initialValue: settings.terminalThemeId,
+                decoration: InputDecoration(labelText: strings.terminalTheme),
+                items: [
+                  DropdownMenuItem(
+                    value: 'default',
+                    child: Text(strings.defaultOption),
                   ),
-                  onChanged: (value) {
-                    _fontDebounce?.cancel();
-                    _fontDebounce = Timer(
-                      const Duration(milliseconds: 400),
-                      () {
-                        unawaited(settings.setTerminalFontFamily(value));
-                      },
-                    );
-                  },
-                ),
+                  const DropdownMenuItem(
+                    value: 'monokai',
+                    // ui-consistency: allow raw-ui-copy: Canonical terminal palette name.
+                    child: Text('Monokai'),
+                  ),
+                  // ui-consistency: allow raw-ui-copy: Canonical terminal palette name.
+                  const DropdownMenuItem(value: 'nord', child: Text('Nord')),
+                  const DropdownMenuItem(
+                    value: 'gruvbox',
+                    // ui-consistency: allow raw-ui-copy: Canonical terminal palette name.
+                    child: Text('Gruvbox'),
+                  ),
+                  const DropdownMenuItem(
+                    value: 'solarized',
+                    // ui-consistency: allow raw-ui-copy: Canonical terminal palette name.
+                    child: Text('Solarized Dark'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    unawaited(settings.setTerminalThemeId(value));
+                  }
+                },
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 14),
+            AppSectionCard(
+              title: strings.customTerminalFont,
+              subtitle: strings.customTerminalFontHint,
+              child: TextField(
+                controller: _fontController,
+                focusNode: _fontFocusNode,
+                decoration: InputDecoration(
+                  labelText: strings.customTerminalFont,
+                  border: const OutlineInputBorder(),
+                ),
+                onChanged: (value) {
+                  _fontDebounce?.cancel();
+                  _fontDebounce = Timer(const Duration(milliseconds: 400), () {
+                    unawaited(settings.setTerminalFontFamily(value));
+                  });
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );

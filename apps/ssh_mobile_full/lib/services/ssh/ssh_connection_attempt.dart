@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dartssh2/dartssh2.dart' show SSHSocket;
 
 /// Owns resources created by one SSH connection attempt until registry commit.
 ///
@@ -95,10 +99,21 @@ final class SshConnectionAttemptOwner {
 /// tokens. Finishing a stale token cannot remove a newer generation.
 final class SshSessionConnectGate {
   final Map<String, int> _current = <String, int>{};
+  final _interrupts = <int, void Function()>{};
   int _nextToken = 0;
+
+  /// Replace the pending dial interrupt when authentication takes over.
+  void interruptOnCancel(String id, int token, void Function() interrupt) {
+    if (isCurrent(id, token)) {
+      _interrupts[token] = interrupt;
+    } else {
+      interrupt();
+    }
+  }
 
   /// Starts a new generation and invalidates an older attempt for the session.
   int begin(String sessionId) {
+    cancel(sessionId);
     final token = ++_nextToken;
     _current[sessionId] = token;
     return token;
@@ -106,12 +121,15 @@ final class SshSessionConnectGate {
 
   /// Invalidates the current generation for one session.
   void cancel(String sessionId) {
-    _current.remove(sessionId);
+    final token = _current.remove(sessionId);
+    _interrupts.remove(token)?.call();
   }
 
   /// Invalidates every in-flight generation during owner shutdown.
   void cancelAll() {
-    _current.clear();
+    for (final id in _current.keys.toList()) {
+      cancel(id);
+    }
   }
 
   /// Whether [token] still represents the latest generation for [sessionId].
@@ -119,6 +137,68 @@ final class SshSessionConnectGate {
 
   /// Completes a generation without disturbing a newer token.
   void finish(String sessionId, int token) {
+    _interrupts.remove(token);
     if (isCurrent(sessionId, token)) _current.remove(sessionId);
   }
+}
+
+/// Adapts a cancellable Dart TCP dial without changing the selected interface.
+final class PendingSshSocket implements SSHSocket {
+  PendingSshSocket(this._socket);
+
+  final Socket _socket;
+
+  /// Only interrupt the dial until the caller takes ownership of the socket.
+  static Future<SSHSocket> connect(
+    ({String host, int port}) endpoint,
+    Duration timeout,
+    void Function(void Function()) bind, {
+    InternetAddress? sourceAddress,
+  }) async {
+    final task = await Socket.startConnect(
+      endpoint.host,
+      endpoint.port,
+      sourceAddress: sourceAddress,
+    );
+    var pending = true;
+    bind(() {
+      if (pending) task.cancel();
+    });
+    try {
+      final socket = await task.socket.timeout(
+        timeout,
+        onTimeout: () {
+          task.cancel();
+          throw const SocketException('Connection timed out');
+        },
+      );
+      return PendingSshSocket(socket);
+    } finally {
+      pending = false;
+    }
+  }
+
+  /// Forward incoming bytes to the SSH decoder.
+  @override
+  Stream<Uint8List> get stream => _socket;
+
+  /// Forward encoded packets to the owned socket.
+  @override
+  StreamSink<List<int>> get sink => _socket;
+
+  /// Signal transport termination.
+  @override
+  Future<void> get done => _socket.done;
+
+  /// Flush pending writes.
+  @override
+  Future<void> flush() => _socket.flush();
+
+  /// Finish writing before closing.
+  @override
+  Future<void> close() => _socket.close();
+
+  /// Abort pending reads and writes immediately.
+  @override
+  void destroy() => _socket.destroy();
 }

@@ -143,6 +143,49 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
+  testWidgets(
+    'server search filters metadata without reordering hidden servers',
+    (tester) async {
+      usePortraitProfile(
+        tester,
+        physicalSize: const Size(390, 800),
+        devicePixelRatio: 1,
+      );
+      await tester.runAsync(() async {
+        for (final id in ['one', 'two']) {
+          await storageService.addConnection(
+            ConnectionConfig(
+              id: id,
+              name: id,
+              host: '$id.example.test',
+              username: 'operator',
+            )..group = 'group-$id',
+          );
+        }
+        await connectionViewModel.fetchConnections();
+      });
+      await tester.pumpWidget(host(onSettings: (_) {}));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('server-search')));
+      await tester.pumpAndSettle();
+      final field = find.byKey(const ValueKey('server-query'));
+      await tester.enterText(field, 'GROUP-ONE');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('server-card-one')), findsOneWidget);
+      expect(find.byKey(const ValueKey('server-card-two')), findsNothing);
+      expect(find.byType(ReorderableDragStartListener), findsNothing);
+      await tester.enterText(field, 'two.example');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('server-card-two')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('server-connected')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('server-no-match')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('server-search')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReorderableListView), findsOneWidget);
+    },
+  );
+
   testWidgets('mobile header exposes a 48dp settings action', (tester) async {
     usePortraitProfile(
       tester,
@@ -187,13 +230,13 @@ void main() {
           await appSettings.setServerListLayoutMode('grid');
           await storageService.addConnection(
             ConnectionConfig(
-              id: 'server-1',
-              name: 'Production gateway with a long server name',
-              host: '2001:db8:85a3::8a2e:370:7334',
-              port: 22,
-              username: 'deployment-user',
-              authMethod: AuthMethod.password,
-            ),
+                id: 'server-1',
+                name: 'Production gateway with a long server name',
+                host: '2001:db8:85a3::8a2e:370:7334',
+                username: 'deployment-user',
+              )
+              ..port = 22
+              ..authMethod = AuthMethod.password,
           );
           await connectionViewModel.fetchConnections();
         });
@@ -215,6 +258,7 @@ void main() {
 
         expect(find.byType(ReorderableListView), findsOneWidget);
         expect(find.byType(GridView), findsNothing);
+        expect(find.byKey(const ValueKey('server-layout')), findsNothing);
         // Mobile list cards keep connection identity and actions visible while
         // omitting the low-value empty health row.
         expect(find.text('No monitoring data'), findsNothing);
@@ -261,13 +305,13 @@ void main() {
     await tester.runAsync(() async {
       await storageService.addConnection(
         ConnectionConfig(
-          id: 'server-1',
-          name: 'web-01',
-          host: '2001:db8::1',
-          port: 22,
-          username: 'deploy',
-          authMethod: AuthMethod.password,
-        ),
+            id: 'server-1',
+            name: 'web-01',
+            host: '2001:db8::1',
+            username: 'deploy',
+          )
+          ..port = 22
+          ..authMethod = AuthMethod.password,
       );
       await connectionViewModel.fetchConnections();
     });
@@ -361,13 +405,13 @@ void main() {
       await tester.runAsync(() async {
         await storageService.addConnection(
           ConnectionConfig(
-            id: 'server-stale',
-            name: 'Stale Server',
-            host: '10.0.0.99',
-            port: 22,
-            username: 'deployment-user',
-            authMethod: AuthMethod.password,
-          ),
+              id: 'server-stale',
+              name: 'Stale Server',
+              host: '10.0.0.99',
+              username: 'deployment-user',
+            )
+            ..port = 22
+            ..authMethod = AuthMethod.password,
         );
         await connectionViewModel.fetchConnections();
       });
@@ -558,6 +602,24 @@ void main() {
       expect(connectionViewModel.errorMessage, isNull);
       expect(storageService.getConnection('unknown-server'), isNull);
       expect(find.text('Unknown server'), findsNothing);
+
+      // 取消后即使迟到的连接成功，也不能跳转或关闭当前页面。
+      final pending = sshService.pendingOpen = Completer<String?>();
+      final card = find.byKey(
+        const ValueKey<String>('server-card-warning-server'),
+      );
+      await tester.tap(card);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(
+        find.byKey(const ValueKey('connection-progress-cancel')),
+      );
+      await tester.pumpAndSettle();
+      expect(card, findsOneWidget);
+      pending.complete('late-session');
+      await tester.pumpAndSettle();
+      expect(card, findsOneWidget);
+      sshService.pendingOpen = null;
 
       sshService.openSessionError = StateError('tmux is not installed');
       await tester.tap(
@@ -889,13 +951,16 @@ final class _UiConnectionAdapter extends Fake
 class _TestSshService extends SshService {
   _TestSshService(TestStorageAdapter storageService)
     : super(
-        connectionRepository: storageService.connectionRepository,
-        credentialRepository: storageService.credentialRepository,
-        hostKeyRepository: storageService.hostKeyRepository,
-        terminalMetadataStore: storageService.terminalMetadataStore,
+        stores: (
+          connectionRepository: storageService.connectionRepository,
+          credentialRepository: storageService.credentialRepository,
+          hostKeyRepository: storageService.hostKeyRepository,
+          terminalMetadataStore: storageService.terminalMetadataStore,
+        ),
       );
 
   SshServerOverviewSnapshot _overview = const SshServerOverviewSnapshot.empty();
+  Completer<String?>? pendingOpen;
   Object? openSessionError;
   bool invokeUnknownHostKey = false;
   bool returnNullSession = false;
@@ -917,6 +982,8 @@ class _TestSshService extends SshService {
     String? displayName,
     ssh_core.SshHostKeyConfirmation? onUnknownHostKey,
   }) async {
+    final pending = pendingOpen;
+    if (pending != null) return pending.future;
     final error = openSessionError;
     if (error != null) throw error;
     if (invokeUnknownHostKey && onUnknownHostKey != null) {

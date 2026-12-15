@@ -35,8 +35,7 @@ void main() {
               onPressed: () => switchAgent(
                 ctx,
                 vm,
-                'id',
-                true,
+                const AgentSwitch('id', cloud: true),
                 const AiStrings(AppLanguage.en),
               ),
               child: const Text('switch'),

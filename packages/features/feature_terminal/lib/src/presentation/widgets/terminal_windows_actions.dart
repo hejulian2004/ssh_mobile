@@ -22,24 +22,21 @@ extension _TerminalWindowsActions on _TerminalWindowsPageState {
       connectionId,
     );
 
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      useSafeArea: false,
-      builder: (_) => ConnectionProgressDialog(
-        title: strings.connectingTo(windowName),
-        message: strings.establishingConnection,
+    final attempt = app_core.OperationCancellation();
+    final sessionId = await runConnectionProgress(
+      context,
+      title: strings.connectingTo(windowName),
+      message: strings.establishingConnection,
+      attempt: (
+        cancel: attempt.cancel,
+        open: () => attempt.run<String?>(() async {
+          await Future<void>.delayed(Duration.zero);
+          if (!context.mounted || attempt.isCancelled) return null;
+          return connections.openSession(connectionId, displayName: windowName);
+        }),
       ),
     );
-    await Future<void>.delayed(Duration.zero);
-    if (!context.mounted) return;
-
-    final sessionId = await connections.openSession(
-      connectionId,
-      displayName: windowName,
-    );
-    if (!context.mounted) return;
-    Navigator.of(context).pop();
+    if (!context.mounted || attempt.isCancelled) return;
 
     if (sessionId == null) {
       final message = viewModel.capabilityError ?? strings.unknown;
@@ -98,7 +95,7 @@ extension _TerminalWindowsActions on _TerminalWindowsPageState {
     final cleanupCommand = session.tmuxKillCommand;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
         title: Text(strings.closeTerminalWindow),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -181,7 +178,7 @@ extension _TerminalWindowsActions on _TerminalWindowsPageState {
     final strings = TerminalStrings(viewModel.language);
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog.alert(
         title: Text(strings.closeSelectedWindows),
         content: Text(strings.closeSelectedContent(count)),
         actions: [

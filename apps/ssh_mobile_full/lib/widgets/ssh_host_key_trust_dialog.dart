@@ -1,3 +1,4 @@
+import 'package:app_ui/app_ui.dart' show AppDialog;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -13,7 +14,7 @@ Future<bool> showSshHostKeyTrustDialog(
   final trusted = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => AppDialog.alert(
       title: Text(isEnglish ? 'Trust SSH host key?' : '信任 SSH 主机密钥？'),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),

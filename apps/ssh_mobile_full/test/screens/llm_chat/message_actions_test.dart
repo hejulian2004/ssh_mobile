@@ -26,11 +26,17 @@ void main() {
                   child: SizedBox(
                     width: 100,
                     child: MessageActions(
-                      isUser: false,
-                      isError: false,
-                      assistantText: 'A reply that can be copied.',
-                      onRegenerate: () => regenerated = true,
-                      onBranch: () => branched = true,
+                      message: (
+                        isUser: false,
+                        isError: false,
+                        assistantText: 'A reply that can be copied.',
+                      ),
+                      commands: (
+                        onEditUser: null,
+                        onRegenerate: () => regenerated = true,
+                        onBranch: () => branched = true,
+                        onContinueTimeout: null,
+                      ),
                     ),
                   ),
                 ),
@@ -72,10 +78,13 @@ void main() {
             child: MaterialApp(
               home: Scaffold(
                 body: MessageActions(
-                  isUser: true,
-                  isError: false,
-                  onEditUser: () => edited = true,
-                  onContinueTimeout: () => continued = true,
+                  message: (isUser: true, isError: false, assistantText: null),
+                  commands: (
+                    onEditUser: () => edited = true,
+                    onRegenerate: null,
+                    onBranch: null,
+                    onContinueTimeout: () => continued = true,
+                  ),
                 ),
               ),
             ),

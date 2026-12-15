@@ -1,6 +1,31 @@
 part of 'add_edit_screen.dart';
 
 extension _AddEditAdvancedFields on _AddEditScreenState {
+  /// 按启动模式和平台展示当前可配置的高级字段。
+  Widget _advancedOptionsBody(ConnectionStrings strings) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildServerPlatformSelector(strings),
+        const SizedBox(height: 16),
+        _buildLaunchModeSelector(strings),
+        if (_launchMode == TerminalLaunchMode.tmux) ...[
+          const SizedBox(height: 12),
+          _buildTmuxAutoDeleteField(strings),
+        ],
+        const SizedBox(height: 12),
+        _buildKeepAliveSwitch(strings),
+        if (!kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.macOS ||
+                defaultTargetPlatform == TargetPlatform.windows ||
+                defaultTargetPlatform == TargetPlatform.linux)) ...[
+          const SizedBox(height: AppSpacing.md),
+          _buildOutboundNetworkSelector(strings),
+        ],
+      ],
+    );
+  }
+
   Widget _buildLaunchModeSelector(ConnectionStrings strings) {
     final supportsTmux = _serverPlatform == ServerPlatform.linux;
     final selectedLaunchMode = supportsTmux
@@ -149,6 +174,7 @@ extension _AddEditAdvancedFields on _AddEditScreenState {
     );
   }
 
+  /// Show interface choices only for routes that need them.
   Widget _buildOutboundNetworkSelector(ConnectionStrings strings) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

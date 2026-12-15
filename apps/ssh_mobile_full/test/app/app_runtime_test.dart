@@ -64,6 +64,9 @@ void main() {
           same(terminalManager.terminal),
         );
         expect(runtime.lanReceiverCoordinator, isNotNull);
+        final policies = await runtime.mcpServerController
+            .loadToolPolicySnapshot();
+        expect(policies, isNotEmpty);
         expect(runtime.ragModule.service, same(runtime.ragService));
 
         await runtime.ragModule.deactivate();

@@ -17,7 +17,10 @@ extension _PlaybookScreenPlaybookEditor on _PlaybookScreenState {
               viewModel.editingPlaybook?.name.isEmpty == true
                   ? strings.newPlaybook
                   : strings.editPlaybook,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                fontSize: AppTextSize.headline,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             const SizedBox(height: 16),
             TextFormField(

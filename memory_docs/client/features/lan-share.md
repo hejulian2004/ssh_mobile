@@ -1,6 +1,13 @@
-> Last updated: 2026-10-28
+> Last updated: 2026-12-14
 
 # LAN Share Feature Memory
+
+Full alone injects foreground BLE discovery under `LAN_NEARBY`. A matched
+observation decorates a card without establishing online state. A tap probes a
+nonce-scoped HTTPS endpoint and carries the selected certificate on that exact
+peer object through the invitation. Never replace that object with an existing
+mDNS observation before inviting. Hotspot lifetime is independent of radio
+visibility. Changing networks requires a new visibility window.
 
 mDNS uses resolved IPv4 addresses rather than canonical hostnames. Fresh
 UDP/manual endpoint observations take precedence over another interface in a

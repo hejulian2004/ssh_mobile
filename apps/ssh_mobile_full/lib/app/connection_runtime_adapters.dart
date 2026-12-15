@@ -1,5 +1,6 @@
 // ignore_for_file: prefer_initializing_formals
 
+import 'package:app_core/app_core.dart' show OperationCancellation;
 import 'package:feature_connection/feature_connection.dart';
 import 'package:connection_core/connection_core.dart' as connection_core;
 import 'package:dartssh2/dartssh2.dart';
@@ -117,18 +118,46 @@ final class AppConnectionVerificationAdapter
     required connection_core.CredentialRepository credentialRepository,
     required connection_core.HostKeyRepository hostKeyRepository,
     required AppLogService logger,
-    AppConnectionVerificationConnector? connector,
-    ssh_core.SshTcpSocketConnector? tcpSocketConnector,
+    ({
+      AppConnectionVerificationConnector? connector,
+      ssh_core.SshTcpSocketConnector? tcpSocketConnector,
+    })?
+    connectors,
   }) : _factory = ssh_core.SshClientFactory(
          credentialRepository: credentialRepository,
          hostKeyRepository: hostKeyRepository,
          logger: logger,
-         tcpSocketConnector: tcpSocketConnector,
+         transport: (
+           nativeStreamConnector: null,
+           peerIdResolver: null,
+           tcpSocketConnector: connectors?.tcpSocketConnector,
+         ),
        ),
-       _connector = connector;
+       _connector = connectors?.connector;
 
   final ssh_core.SshClientFactory _factory;
   final AppConnectionVerificationConnector? _connector;
+
+  /// 中断 ping 时立即关闭验证专用客户端，迟到的完成通知不重复关闭。
+  Future<void> _pingAndClose(AppConnectionVerificationClient client) async {
+    final attempt = OperationCancellation.current;
+    var closed = false;
+
+    /// 取消与正常清理只交付一次关闭。
+    void close() {
+      if (closed) return;
+      closed = true;
+      client.close();
+    }
+
+    attempt?.onCancel(close);
+    if (closed) return;
+    try {
+      await client.ping().timeout(const Duration(seconds: 8));
+    } finally {
+      close();
+    }
+  }
 
   @override
   Future<ConnectionVerificationResult> verify(
@@ -165,11 +194,7 @@ final class AppConnectionVerificationAdapter
         );
         client = _DartConnectionVerificationClient(sshClient);
       }
-      try {
-        await client.ping().timeout(const Duration(seconds: 8));
-      } finally {
-        client.close();
-      }
+      await _pingAndClose(client);
     } on SSHAuthFailError catch (_, stackTrace) {
       Error.throwWithStackTrace(
         const ConnectionAuthenticationRejected(),

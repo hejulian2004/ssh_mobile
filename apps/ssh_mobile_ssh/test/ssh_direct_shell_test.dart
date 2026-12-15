@@ -175,8 +175,7 @@ ConnectionConfig _config({String? jumpHost}) {
     name: 'Server',
     host: 'example.test',
     username: 'user',
-    jumpHost: jumpHost,
-  );
+  )..jumpHost = jumpHost;
 }
 
 final class _RecordingFactory extends SshClientFactory {

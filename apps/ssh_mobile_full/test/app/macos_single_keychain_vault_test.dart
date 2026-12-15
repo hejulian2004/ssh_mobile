@@ -1,9 +1,11 @@
+// Regression coverage for macOS single keychain vault.
 import 'dart:io';
 
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssh_mobile/app/macos_single_keychain_vault.dart';
 
+/// Exercise macOS single keychain vault behavior and failure cases.
 void main() {
   late Directory tempDir;
   late _CountingSecureStorageDelegate delegate;
@@ -17,6 +19,40 @@ void main() {
     if (await tempDir.exists()) {
       await tempDir.delete(recursive: true);
     }
+  });
+
+  test(
+    'bulk reads are snapshots and deletion persists across reopen',
+    () async {
+      /// Create a vault backed by the test storage.
+      MacosSingleKeychainVaultPlatform open() =>
+          MacosSingleKeychainVaultPlatform(
+            delegate: delegate,
+            supportDirectoryProvider: () async =>
+                Directory('${tempDir.path}/nested'),
+          );
+      final vault = open();
+      await vault.write(key: 'first', value: 'one', options: {});
+      await vault.write(key: 'second', value: 'two', options: {});
+      final snapshot = await vault.readAll(options: {});
+      expect(snapshot, {'first': 'one', 'second': 'two'});
+      snapshot.clear();
+      expect(await vault.containsKey(key: 'first', options: {}), isTrue);
+      await vault.deleteAll(options: {});
+      await vault.deleteAll(options: {});
+      expect(await open().readAll(options: {}), isEmpty);
+      expect(delegate.deleteCount, 0);
+    },
+  );
+
+  test('invalid master key cannot be silently replaced', () async {
+    delegate.store[MacosSingleKeychainVaultPlatform.masterKeyAccount] = 'AQ==';
+    final vault = MacosSingleKeychainVaultPlatform(
+      delegate: delegate,
+      supportDirectoryProvider: () async => tempDir,
+    );
+    await expectLater(vault.readAll(options: {}), throwsStateError);
+    expect(delegate.writeCount, 0);
   });
 
   test('stores many keys behind one single Keychain master key access', () async {
@@ -112,12 +148,14 @@ final class _CountingSecureStorageDelegate
   int writeCount = 0;
   int deleteCount = 0;
 
+  /// Check whether the vault contains this key.
   @override
   Future<bool> containsKey({
     required String key,
     required Map<String, String> options,
   }) async => store.containsKey(key);
 
+  /// Remove one entry without disturbing other keys.
   @override
   Future<void> delete({
     required String key,
@@ -127,12 +165,14 @@ final class _CountingSecureStorageDelegate
     store.remove(key);
   }
 
+  /// Clear vault entries as one operation.
   @override
   Future<void> deleteAll({required Map<String, String> options}) async {
     deleteCount++;
     store.clear();
   }
 
+  /// Read a single entry by key.
   @override
   Future<String?> read({
     required String key,
@@ -142,6 +182,7 @@ final class _CountingSecureStorageDelegate
     return store[key];
   }
 
+  /// Read the current vault contents.
   @override
   Future<Map<String, String>> readAll({
     required Map<String, String> options,
@@ -150,6 +191,7 @@ final class _CountingSecureStorageDelegate
     return Map<String, String>.from(store);
   }
 
+  /// Store an entry under its vault key.
   @override
   Future<void> write({
     required String key,

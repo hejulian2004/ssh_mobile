@@ -375,6 +375,8 @@ class _WebViewStrings {
   String get back => _en ? 'Back' : '后退';
   String get forward => _en ? 'Forward' : '前进';
   String get refresh => _en ? 'Refresh' : '刷新';
+
+  /// Resolve the display name for the selected search provider.
   String searchEngineName(String engine) => switch (engine) {
     'baidu' => _en ? 'Baidu' : '百度 (Baidu)',
     'google' => _en ? 'Google' : '谷歌 (Google)',

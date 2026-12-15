@@ -16,10 +16,12 @@ class _BoundMonitorSshService extends SshService {
 
   _BoundMonitorSshService(this.storage)
     : super(
-        connectionRepository: storage.connectionRepository,
-        credentialRepository: storage.credentialRepository,
-        hostKeyRepository: storage.hostKeyRepository,
-        terminalMetadataStore: storage.terminalMetadataStore,
+        stores: (
+          connectionRepository: storage.connectionRepository,
+          credentialRepository: storage.credentialRepository,
+          hostKeyRepository: storage.hostKeyRepository,
+          terminalMetadataStore: storage.terminalMetadataStore,
+        ),
       );
 
   @override
@@ -58,8 +60,7 @@ void main() {
         name: 'Monitor target',
         host: 'old.example.com',
         username: 'ops',
-        serverPlatform: ServerPlatform.linux,
-      );
+      )..serverPlatform = ServerPlatform.linux;
       await storage.addConnection(connection);
       final ssh = _BoundMonitorSshService(storage);
       final monitor = createTestPerformanceMonitorService(ssh, storage);
@@ -71,7 +72,12 @@ void main() {
       expect(callsBeforeEdit, greaterThan(0));
 
       await storage.updateConnection(
-        connection.copyWith(host: 'replacement.example.com', port: 2222),
+        connection.copyWith(
+          host: 'replacement.example.com',
+          edit: (changes) {
+            changes.port = 2222;
+          },
+        ),
       );
       await monitor.sampleNow();
 

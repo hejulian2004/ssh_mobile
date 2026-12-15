@@ -4,18 +4,23 @@ class _SettingsSection extends StatelessWidget {
   final String title;
   final List<Widget> children;
 
-  const _SettingsSection({required this.title, required this.children});
+  const _SettingsSection({
+    required this.title,
+    required this.children,
+    required this.icon,
+  });
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
-    return AppSection(
-      title: title,
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      headerGap: 4,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: children,
-      ),
+    return ExpansionTile(
+      key: ValueKey<IconData>(icon),
+      tilePadding: EdgeInsets.zero,
+      shape: const Border(),
+      collapsedShape: const Border(),
+      leading: Icon(icon),
+      title: Text(title),
+      children: children,
     );
   }
 }
@@ -54,6 +59,7 @@ class _AppearanceSettingsSection extends StatelessWidget {
     };
 
     return _SettingsSection(
+      icon: Icons.palette_outlined,
       title: strings.appearance,
       children: [
         Semantics(
@@ -231,25 +237,6 @@ class _AppearanceSettingsSection extends StatelessWidget {
             ],
           ),
         ),
-        ListTile(
-          key: const ValueKey('app-card-gallery-entry'),
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.grid_view_rounded, size: 20),
-          title: Text(strings.cardGallery),
-          subtitle: Text(
-            strings.cardGalleryHint,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          trailing: const Icon(Icons.chevron_right_rounded, size: 18),
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => CardGalleryScreen(strings: strings),
-              ),
-            );
-          },
-        ),
       ],
     );
   }
@@ -269,6 +256,7 @@ class _SecuritySettingsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _SettingsSection(
+      icon: Icons.shield_outlined,
       title: strings.security,
       children: [
         SwitchListTile(
@@ -345,6 +333,7 @@ class _BackupSettingsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _SettingsSection(
+      icon: Icons.backup_outlined,
       title: strings.dataBackup,
       children: [
         ListTile(
@@ -378,6 +367,7 @@ class _DeveloperSettingsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _SettingsSection(
+      icon: Icons.code_rounded,
       title: strings.developerMode,
       children: [
         SwitchListTile(
@@ -388,6 +378,25 @@ class _DeveloperSettingsSection extends StatelessWidget {
           onChanged: settings.setDeveloperMode,
         ),
         if (settings.developerMode) ...[
+          ListTile(
+            key: const ValueKey('app-card-gallery-entry'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.grid_view_rounded, size: 20),
+            title: Text(strings.cardGallery),
+            subtitle: Text(
+              strings.cardGalleryHint,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => CardGalleryScreen(strings: strings),
+                ),
+              );
+            },
+          ),
           const Divider(height: 1),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -451,6 +460,7 @@ class _FeatureSettingsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _SettingsSection(
+      icon: Icons.tune_rounded,
       title: strings.featureSettings,
       children: [
         ListTile(

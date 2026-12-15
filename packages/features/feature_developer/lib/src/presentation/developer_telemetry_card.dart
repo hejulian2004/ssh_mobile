@@ -1,3 +1,4 @@
+import 'package:app_ui/app_ui.dart' show AppTextSize;
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/developer_diagnostics_models.dart';
@@ -148,20 +149,29 @@ class _DeveloperTelemetryCardState extends State<DeveloperTelemetryCard> {
                 SizedBox(width: 8),
                 Text(
                   'Telemetry Diagnostics',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    fontSize: AppTextSize.body,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 4),
             Text(
               'Local storage, upload policy and data replay.',
-              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              style: TextStyle(
+                fontSize: AppTextSize.caption,
+                color: scheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 12),
             if (t == null)
               Text(
                 'Telemetry runtime not initialized.',
-                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                style: TextStyle(
+                  fontSize: AppTextSize.metadata,
+                  color: scheme.onSurfaceVariant,
+                ),
               )
             else ...[
               if (t.cacheOverflow) ...[
@@ -243,7 +253,7 @@ class _DeveloperTelemetryCardState extends State<DeveloperTelemetryCard> {
                     icon: const Icon(Icons.replay_rounded, size: 14),
                     label: const Text(
                       'Replay All Data',
-                      style: TextStyle(fontSize: 12),
+                      style: TextStyle(fontSize: AppTextSize.metadata),
                     ),
                   ),
                   OutlinedButton.icon(
@@ -251,7 +261,7 @@ class _DeveloperTelemetryCardState extends State<DeveloperTelemetryCard> {
                     icon: const Icon(Icons.replay_circle_filled, size: 14),
                     label: const Text(
                       'Retry Rejected',
-                      style: TextStyle(fontSize: 12),
+                      style: TextStyle(fontSize: AppTextSize.metadata),
                     ),
                   ),
                   OutlinedButton.icon(
@@ -259,7 +269,7 @@ class _DeveloperTelemetryCardState extends State<DeveloperTelemetryCard> {
                     icon: const Icon(Icons.cloud_upload_outlined, size: 14),
                     label: const Text(
                       'Upload Now',
-                      style: TextStyle(fontSize: 12),
+                      style: TextStyle(fontSize: AppTextSize.metadata),
                     ),
                   ),
                   OutlinedButton.icon(
@@ -267,7 +277,7 @@ class _DeveloperTelemetryCardState extends State<DeveloperTelemetryCard> {
                     icon: const Icon(Icons.refresh_rounded, size: 14),
                     label: const Text(
                       'Refresh Policy',
-                      style: TextStyle(fontSize: 12),
+                      style: TextStyle(fontSize: AppTextSize.metadata),
                     ),
                   ),
                 ],
@@ -304,7 +314,10 @@ class _DeveloperTelemetryCardState extends State<DeveloperTelemetryCard> {
           Expanded(
             child: Text(
               label,
-              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+              style: TextStyle(
+                fontSize: AppTextSize.metadata,
+                color: scheme.onSurfaceVariant,
+              ),
             ),
           ),
           Flexible(

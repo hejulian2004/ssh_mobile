@@ -209,6 +209,9 @@ class _ChatComposerState extends State<_ChatComposer> {
     final mediaQuery = MediaQuery.of(context);
     final mobileMetrics = mobileUiMetricsFor(mediaQuery);
 
+    context.select<AiChatViewModel, (Object?, bool)>(
+      (vm) => (vm.cloudSession, vm.activeChat?.cloudExecution ?? false),
+    );
     return Selector<AiChatViewModel, _ComposerSnapshot>(
       selector: (context, vm) {
         final activeChat = vm.activeChat!;
@@ -226,8 +229,6 @@ class _ChatComposerState extends State<_ChatComposer> {
         );
       },
       builder: (context, snapshot, child) {
-        final viewModel = context.read<AiChatViewModel>();
-        final activeChat = viewModel.activeChat!;
         final horizontalPadding = 12 * mobileMetrics.chromeScale;
         final verticalPadding = 9 * mobileMetrics.chromeScale;
 
@@ -259,7 +260,7 @@ class _ChatComposerState extends State<_ChatComposer> {
               alignment: Alignment.bottomCenter,
               heightFactor: 1,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 960),
+                constraints: const BoxConstraints(maxWidth: 760),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -271,8 +272,6 @@ class _ChatComposerState extends State<_ChatComposer> {
                         child: _buildAuxiliaryContent(
                           context: context,
                           snapshot: snapshot,
-                          activeChat: activeChat,
-                          viewModel: viewModel,
                           state: state,
                           strings: strings,
                         ),
@@ -281,7 +280,6 @@ class _ChatComposerState extends State<_ChatComposer> {
                     _buildInputSurface(
                       colorScheme: colorScheme,
                       strings: strings,
-                      state: state,
                       sending: snapshot.sending,
                     ),
                   ],
@@ -294,89 +292,148 @@ class _ChatComposerState extends State<_ChatComposer> {
     );
   }
 
+  /// A retry must still belong to the same chat after consent.
+  Future<void> _retryCloud(
+    BuildContext context,
+    AiChatViewModel viewModel,
+    String chatId,
+    AiStrings strings,
+  ) async {
+    if (!viewModel.cloudConsent &&
+        !await switchAgent(
+          context,
+          viewModel,
+          AgentSwitch(chatId, cloud: true),
+          strings,
+        )) {
+      return;
+    }
+    if (context.mounted && viewModel.activeChatId == chatId) {
+      await viewModel.resumeCloudTurn();
+    }
+  }
+
+  /// Keep server selection and runtime controls synchronized with consent.
+  Widget _targets(
+    BuildContext context,
+    _ComposerSnapshot snapshot,
+    _LlmChatScreenBodyState state,
+    AiStrings strings,
+  ) {
+    final viewModel = context.read<AiChatViewModel>();
+    final activeChat = viewModel.activeChat!;
+    return Selector<AiChatViewModel, (bool, bool)>(
+      selector: (_, vm) =>
+          (vm.activeChat?.cloudExecution ?? false, vm.cloudConsent),
+      builder: (context, selection, _) {
+        final cloud = selection.$1;
+        return Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            if ((snapshot.connectionsCount > 0 ||
+                    snapshot.selectedConnectionIds.isNotEmpty) &&
+                (!widget.toolsExpanded || cloud))
+              TextButton.icon(
+                key: const ValueKey('chat-target-server'),
+                onPressed: snapshot.sending || snapshot.planApprovalInFlight
+                    ? null
+                    : () => state._selectTargetServer(strings),
+                icon: const Icon(Icons.dns_outlined, size: 16),
+                label: Text(
+                  snapshot.selectedConnectionIds.isEmpty
+                      ? strings.chooseTarget
+                      : state._selectedServerLabel(strings),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            if (viewModel.cloudSession != null || cloud)
+              AgentExecutionTargetToggle(
+                target: cloud
+                    ? AgentExecutionTarget.cloud
+                    : AgentExecutionTarget.local,
+                localLabel: strings.localAgent,
+                cloudLabel: strings.cloudAgent,
+                enabled: !snapshot.sending && !snapshot.planApprovalInFlight,
+                onChanged: (next) => switchAgent(
+                  context,
+                  viewModel,
+                  AgentSwitch(
+                    activeChat.id,
+                    cloud: next == AgentExecutionTarget.cloud,
+                  ),
+                  strings,
+                ),
+              ),
+            if (cloud &&
+                (activeChat.contextStart == 0 ||
+                    viewModel.cloudSession == null))
+              Text(
+                viewModel.cloudSession == null
+                    ? strings.gatewayDisabled
+                    : strings.cloudBoundary,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            if (cloud &&
+                viewModel.cloudSession != null &&
+                viewModel.activeChat?.pendingCloudRun != null &&
+                !snapshot.sending)
+              TextButton(
+                onPressed: () =>
+                    _retryCloud(context, viewModel, activeChat.id, strings),
+                child: Text(strings.retryCloud),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Suppress local tools while a cloud chat owns the composer.
   Widget _buildAuxiliaryContent({
     required BuildContext context,
     required _ComposerSnapshot snapshot,
-    required AiChatRecord activeChat,
-    required AiChatViewModel viewModel,
     required _LlmChatScreenBodyState state,
     required AiStrings strings,
   }) {
+    final viewModel = context.read<AiChatViewModel>();
+    final activeChat = viewModel.activeChat!;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (viewModel.cloudSession != null || activeChat.cloudExecution)
-          Selector<AiChatViewModel, (bool, bool)>(
-            selector: (_, vm) =>
-                (vm.activeChat?.cloudExecution ?? false, vm.cloudConsent),
-            builder: (context, selection, _) {
-              final cloud = selection.$1;
-              return Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                children: [
-                  AgentExecutionTargetToggle(
-                    target: cloud
-                        ? AgentExecutionTarget.cloud
-                        : AgentExecutionTarget.local,
-                    localLabel: strings.localAgent,
-                    cloudLabel: strings.cloudAgent,
-                    enabled:
-                        !snapshot.sending && !snapshot.planApprovalInFlight,
-                    onChanged: (next) => switchAgent(
-                      context,
-                      viewModel,
-                      activeChat.id,
-                      next == AgentExecutionTarget.cloud,
-                      strings,
-                    ),
-                  ),
-                  if (cloud)
-                    Text(
-                      strings.cloudBoundary,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  if (cloud &&
-                      viewModel.activeChat?.pendingCloudRun != null &&
-                      !snapshot.sending)
-                    TextButton(
-                      onPressed: viewModel.resumeCloudTurn,
-                      child: Text(strings.retryCloud),
-                    ),
-                  if (cloud && viewModel.cloudSession != null)
-                    TextButton(
-                      onPressed: snapshot.sending
-                          ? null
-                          : () => switchAgent(
-                              context,
-                              viewModel,
-                              activeChat.id,
-                              true,
-                              strings,
-                              login: true,
-                            ),
-                      child: Text(strings.cloudLogin),
-                    ),
-                ],
-              );
-            },
+        if (viewModel.cloudSession != null ||
+            activeChat.cloudExecution ||
+            snapshot.connectionsCount > 0 ||
+            snapshot.selectedConnectionIds.isNotEmpty)
+          _targets(context, snapshot, state, strings),
+        if (!activeChat.cloudExecution)
+          _buildPlanBanner(
+            context: context,
+            snapshot: snapshot,
+            activeChat: activeChat,
+            strings: strings,
           ),
-        _buildPlanBanner(
-          context: context,
-          snapshot: snapshot,
-          activeChat: activeChat,
-          strings: strings,
-        ),
         ValueListenableBuilder<String>(
           valueListenable: _textNotifier,
           builder: (context, text, _) {
+            if (activeChat.cloudExecution &&
+                parsePlanCommand(text.trim()) != null) {
+              return Padding(
+                padding: AppSpacing.insetsSm,
+                child: Text(strings.localPlanOnly),
+              );
+            }
             return ChatSlashCommandsPanel(
-              inputController: state._inputController,
+              input: (
+                inputController: state._inputController,
+                onStateChanged: () {
+                  _textNotifier.value = state._inputController.text;
+                },
+              ),
+              allowPlan: !activeChat.cloudExecution,
               strings: strings,
-              onStateChanged: () {
-                _textNotifier.value = state._inputController.text;
-              },
             );
           },
         ),
@@ -385,7 +442,7 @@ class _ChatComposerState extends State<_ChatComposer> {
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
           alignment: Alignment.bottomCenter,
-          child: widget.toolsExpanded
+          child: widget.toolsExpanded && !activeChat.cloudExecution
               ? Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: ChatToolsBar(
@@ -481,60 +538,78 @@ class _ChatComposerState extends State<_ChatComposer> {
   Widget _buildInputSurface({
     required ColorScheme colorScheme,
     required AiStrings strings,
-    required _LlmChatScreenBodyState state,
     required bool sending,
   }) {
     return Container(
       key: const ValueKey<String>('chat-composer-surface'),
       decoration: BoxDecoration(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
         border: Border.all(color: colorScheme.outline.withValues(alpha: 0.62)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          IconButton(
-            key: const ValueKey<String>('chat-composer-tools'),
-            tooltip: strings.tools,
-            style: IconButton.styleFrom(
-              minimumSize: const Size.square(48),
-              foregroundColor: colorScheme.primary,
-            ),
-            icon: AnimatedRotation(
-              turns: widget.toolsExpanded ? 0.125 : 0,
-              duration: const Duration(milliseconds: 180),
-              child: const Icon(Icons.add_rounded),
-            ),
-            onPressed: () {
-              widget.onToolsExpandedChanged(!widget.toolsExpanded);
-            },
-          ),
-          Expanded(
-            child: TextField(
-              key: const ValueKey<String>('chat-composer-input'),
-              controller: widget.inputController,
-              focusNode: widget.inputFocusNode,
-              minLines: 1,
-              maxLines: 4,
-              textInputAction: TextInputAction.newline,
-              decoration: InputDecoration(
-                isCollapsed: true,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                hintText: strings.composerHint,
-                hintMaxLines: 1,
-                hintStyle: TextStyle(
-                  color: colorScheme.onSurfaceVariant,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              onSubmitted: state._isDesktopPlatform
+          if (context.read<AiChatViewModel>().activeChat?.cloudExecution ==
+              true)
+            IconButton(
+              tooltip: strings.cloudAccount,
+              onPressed:
+                  sending ||
+                      context.read<AiChatViewModel>().cloudSession == null
                   ? null
-                  : (_) => widget.onSubmit(),
+                  : () => showCloudAccount(
+                      context,
+                      strings,
+                      context.read<AiChatViewModel>(),
+                    ),
+              icon: const Icon(Icons.account_circle_outlined),
+            )
+          else
+            IconButton(
+              key: const ValueKey<String>('chat-composer-tools'),
+              tooltip: strings.tools,
+              style: IconButton.styleFrom(
+                minimumSize: const Size.square(48),
+                foregroundColor: colorScheme.primary,
+              ),
+              icon: AnimatedRotation(
+                turns: widget.toolsExpanded ? 0.125 : 0,
+                duration: const Duration(milliseconds: 180),
+                child: const Icon(Icons.add_rounded),
+              ),
+              onPressed: () {
+                widget.onToolsExpandedChanged(!widget.toolsExpanded);
+              },
+            ),
+          Expanded(
+            child: AppDesktopSubmit(
+              onSubmit: widget.onSubmit,
+              child: TextField(
+                key: const ValueKey<String>('chat-composer-input'),
+                controller: widget.inputController,
+                focusNode: widget.inputFocusNode,
+                minLines: 1,
+                maxLines: 4,
+                textInputAction: TextInputAction.newline,
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                  hintText: strings.composerHint,
+                  hintMaxLines: 1,
+                  hintStyle: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                onSubmitted: isDesktopInputPlatform()
+                    ? null
+                    : (_) => widget.onSubmit(),
+              ),
             ),
           ),
           Padding(
@@ -544,19 +619,36 @@ class _ChatComposerState extends State<_ChatComposer> {
               bottom: 6,
               left: 4,
             ),
-            child: IconButton(
-              key: const ValueKey<String>('chat-composer-send'),
-              tooltip: sending ? strings.stop : strings.send,
-              style: IconButton.styleFrom(
-                minimumSize: const Size.square(38),
-                padding: EdgeInsets.zero,
-                foregroundColor: colorScheme.onPrimary,
-                backgroundColor: colorScheme.primary,
-              ),
-              icon: Icon(
-                sending ? Icons.stop_rounded : Icons.arrow_upward_rounded,
-              ),
-              onPressed: sending ? widget.onStop : widget.onSubmit,
+            child: ValueListenableBuilder<String>(
+              valueListenable: _textNotifier,
+              builder: (context, text, _) {
+                final disabled =
+                    text.trim().isEmpty ||
+                    (context
+                                .read<AiChatViewModel>()
+                                .activeChat
+                                ?.cloudExecution ==
+                            true &&
+                        parsePlanCommand(text.trim()) != null);
+                return IconButton(
+                  key: const ValueKey<String>('chat-composer-send'),
+                  tooltip: sending ? strings.stop : strings.send,
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size.square(38),
+                    padding: EdgeInsets.zero,
+                    foregroundColor: colorScheme.onPrimary,
+                    backgroundColor: colorScheme.primary,
+                  ),
+                  icon: Icon(
+                    sending ? Icons.stop_rounded : Icons.arrow_upward_rounded,
+                  ),
+                  onPressed: sending
+                      ? widget.onStop
+                      : disabled
+                      ? null
+                      : widget.onSubmit,
+                );
+              },
             ),
           ),
         ],
