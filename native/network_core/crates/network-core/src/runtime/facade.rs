@@ -371,6 +371,7 @@ impl NetworkRuntime {
     /// registered in the supervisor before releasing the runtime state.
     fn shutdown_listener(&self, state: Arc<RuntimeState>) {
         self.runtime.block_on(async move {
+            crate::input_sharing::stop_runtime_owner(&state);
             state.task_supervisor.cancel_root();
             crate::realtime_media::invalidate_all(&state);
             state.peer_supervisors.stop_all();
@@ -424,6 +425,7 @@ impl Drop for NetworkRuntime {
         }
         if let Ok(mut state) = self.state.lock() {
             if let Some(state) = state.take() {
+                crate::input_sharing::stop_runtime_owner(&state);
                 if let Ok(mut endpoint) = state.lifecycle.endpoint.try_write() {
                     if let Some(endpoint) = endpoint.take() {
                         endpoint.close(quinn::VarInt::from_u32(0), b"runtime dropped");

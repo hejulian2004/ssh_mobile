@@ -1,0 +1,179 @@
+import 'package:feature_device_collaboration/feature_device_collaboration.dart';
+import 'package:feature_lan_share/feature_lan_share.dart' as lan;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:network_transport/network_transport.dart';
+
+import 'app_runtime.dart';
+import 'input_sharing_coordinator.dart';
+
+final class AppInputSharingDesktop implements AppInputSharingBackend {
+  AppInputSharingDesktop(AppRuntime runtime)
+    : _lan = runtime.lanShareModule.coordinator,
+      _runtime = runtime.networkRuntime;
+
+  static bool get supported =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.macOS ||
+          defaultTargetPlatform == TargetPlatform.windows);
+
+  final lan.LanReceiverCoordinator _lan;
+  final NetworkRuntime _runtime;
+  static const _storage = FlutterSecureStorage();
+  static const _storageKey = 'desktop_input_sharing_grant_v1';
+  static const _channel = MethodChannel('ssh_mobile/input_sharing');
+
+  @override
+  Stream<void> get pairingChanges => _lan.inputSharingTrustChanges;
+
+  @override
+  Future<String?> load() => _storage.read(key: _storageKey);
+
+  @override
+  Future<void> save(String? value) => value == null
+      ? _storage.delete(key: _storageKey)
+      : _storage.write(key: _storageKey, value: value);
+
+  @override
+  Future<String?> pairing(String peerId, {required bool activate}) async {
+    if (activate) await _lan.activateReceiver();
+    return (await _lan.nativeTransferCoordinator?.inputSharingGrant(
+      peerId,
+    ))?.pairing;
+  }
+
+  @override
+  Future<bool> prepareDirect(String peerId, String pairing) async {
+    final coordinator = _lan.nativeTransferCoordinator;
+    final grant = await coordinator?.inputSharingGrant(peerId);
+    if (grant == null || grant.pairing != pairing || coordinator == null) {
+      return false;
+    }
+    final discovery = _lan.viewModel?.peerStateFor(peerId)?.discovery;
+    return coordinator.prepareInputSharing(grant, discovery);
+  }
+
+  @override
+  Future<bool> permitted() => _flag('permitted');
+
+  @override
+  Future<bool> requestPermission() => _flag('requestPermission');
+
+  Future<bool> _flag(String method) async {
+    try {
+      return await _channel.invokeMethod<bool>(method) == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  Future<List<CollaborationDisplay>> displays() async {
+    try {
+      final values = await _channel.invokeListMethod<Object?>('displays');
+      return [
+        for (final value in values ?? const [])
+          if (value case {
+            'id': final String id,
+            'label': final String label,
+            'x': final int x,
+            'y': final int y,
+            'width': final int width,
+            'height': final int height,
+          } when id.isNotEmpty && width > 0 && height > 0)
+            (id: id, label: label, x: x, y: y, width: width, height: height),
+      ];
+    } on MissingPluginException {
+      return [];
+    } on PlatformException {
+      return [];
+    }
+  }
+
+  @override
+  Future<AppInputSharingSlot?> attach(
+    String peerId,
+    String pairing,
+    CollaborationLayout layout,
+  ) async {
+    final sender = await _runtime.openCommandGateway();
+    if (sender is! NetworkInputSharingGateway) return null;
+    final grant = await _lan.nativeTransferCoordinator?.inputSharingGrant(
+      peerId,
+    );
+    if (grant == null || grant.pairing != pairing) return null;
+    final lease = (sender as NetworkInputSharingGateway).createInputLease(
+      peerId,
+      grant.pinnedKeys,
+    );
+    if (lease == null) return null;
+    var attached = false;
+    try {
+      attached =
+          await _channel.invokeMethod<bool>('attach', {
+            ...layout.toJson(),
+            'owner': lease.token,
+            'keys': _physicalKeyMap(),
+          }) ==
+          true;
+      return attached ? _DesktopSlot(lease) : null;
+    } on PlatformException {
+      return null;
+    } finally {
+      if (!attached) lease.close();
+    }
+  }
+
+  static List<int> _physicalKeyMap() {
+    final map = defaultTargetPlatform == TargetPlatform.macOS
+        ? kMacOsToPhysicalKey
+        : kWindowsToPhysicalKey;
+    final words = <int>[];
+    for (final entry in map.entries) {
+      final hid = entry.value.usbHidUsage;
+      final usage = hid & 0xffff;
+      if (hid >> 16 == 7 &&
+          ((usage >= 4 && usage <= 0x73) || (usage >= 0xe0 && usage <= 0xe7))) {
+        words.addAll([entry.key, usage]);
+      }
+    }
+    return words;
+  }
+}
+
+final class _DesktopSlot implements AppInputSharingSlot {
+  _DesktopSlot(this._lease);
+
+  final NetworkInputLease _lease;
+  static const _channel = AppInputSharingDesktop._channel;
+
+  @override
+  Future<bool> start() async =>
+      await _channel.invokeMethod<bool>('start') == true;
+
+  @override
+  Future<void> end() => _channel.invokeMethod<void>('end');
+
+  @override
+  Future<void> close() async {
+    _lease.close();
+    await _channel.invokeMethod<void>('close');
+  }
+
+  @override
+  Future<CollaborationPhase> phase() async =>
+      switch (await _channel.invokeMethod<int>('status')) {
+        1 => CollaborationPhase.ready,
+        2 => CollaborationPhase.connecting,
+        3 => CollaborationPhase.local,
+        4 => CollaborationPhase.crossing,
+        5 => CollaborationPhase.controlling,
+        6 => CollaborationPhase.receiving,
+        7 => CollaborationPhase.standby,
+        -2 => CollaborationPhase.disconnected,
+        _ => CollaborationPhase.off,
+      };
+}

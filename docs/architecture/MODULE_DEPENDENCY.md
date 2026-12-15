@@ -1,9 +1,9 @@
-最新更新时间：2026-10-29
+最新更新时间：2026-12-15
 
 # 模块依赖审计
 
 本文件记录 Step 32 的最终依赖审计结果。审计对象是根 `pubspec.yaml` 明确列出的
-30 个 workspace 成员，依赖边只统计各 Package `dependencies` 中指向另一个
+34 个 workspace 成员，依赖边只统计各 Package `dependencies` 中指向另一个
 workspace 成员的直接生产依赖。
 
 ## 审计命令
@@ -54,6 +54,7 @@ Feature。Feature 之间默认禁止直接依赖，当前唯一登记的例外�
 | Feature | `feature_ai` | `app_core`, `app_ui`, `connection_core`, `feature_playbook`, `ssh_core` | AI 通过公开 Playbook Automation Capability 调用 Playbook |
 | Feature | `feature_connection` | `app_core`, `app_ui`, `connection_core` | Connection 编辑器和路由状态 |
 | Feature | `feature_developer` | `app_core`, `app_ui` | Developer Log、诊断和浮动面板 |
+| Feature | `feature_device_collaboration` | `app_ui` | 键鼠共享的布局、快捷键模式和授权页；局域网信任、授权存储、原生输入和网络生命周期留在各自 Owner |
 | Feature | `feature_lan_share` | `app_core`, `app_ui`, `network_sdk` | LAN Control V2 只消费公共 Network SDK 契约；App Shell 把 `NetworkRuntime` 收成 `LanShareNetworkRuntimePort` 后注入。Feature 不创建 native socket/FFI/runtime，也不依赖 `network_transport` |
 | Feature | `feature_screen_share` | `network_sdk` | 只拥有 consent/business state、source metadata 和 opaque media port；Realtime session、provisional binding、native media、route 和 presenter 由 App/platform owner 管理 |
 | Feature | `feature_mcp` | `app_core`, `app_ui` | MCP 服务、审批和活动记录 |

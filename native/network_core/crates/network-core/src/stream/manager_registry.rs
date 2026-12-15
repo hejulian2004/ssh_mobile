@@ -64,6 +64,7 @@ impl super::ReliableStreamManager {
                 send_closed: false,
                 send_lock: Arc::new(Mutex::new(())),
                 path_lease: None,
+                input_generic_route: None,
             },
         );
         Ok(())
@@ -85,8 +86,39 @@ impl super::ReliableStreamManager {
         if entry.path_lease.is_some() {
             return Err(StreamError::AlreadyOpen);
         }
+        if entry.consumer == StreamConsumer::Input {
+            if let Some(crate::connect::StreamCarrier::Generic(route)) = lease.stream_carrier() {
+                entry.input_generic_route = Some(route.id());
+            }
+        }
         entry.path_lease = Some(lease);
         Ok(())
+    }
+
+    pub(crate) async fn public_stream_is_open(&self, opener: StreamOpener, stream_id: u16) -> bool {
+        self.inner
+            .lock()
+            .await
+            .streams
+            .get(&StreamKey::new(opener, stream_id))
+            .is_some_and(|entry| entry.consumer != StreamConsumer::Input)
+    }
+
+    pub(crate) async fn permits_generic_input(
+        &self,
+        opener: StreamOpener,
+        stream_id: u16,
+        route_id: Option<crate::connection::GenericRouteId>,
+    ) -> bool {
+        self.inner
+            .lock()
+            .await
+            .streams
+            .get(&StreamKey::new(opener, stream_id))
+            .is_none_or(|entry| {
+                entry.consumer != StreamConsumer::Input
+                    || (route_id.is_some() && entry.input_generic_route == route_id)
+            })
     }
 
     pub(crate) async fn take_lease(

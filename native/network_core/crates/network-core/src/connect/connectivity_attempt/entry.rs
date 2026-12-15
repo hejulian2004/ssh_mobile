@@ -93,6 +93,42 @@ impl ConnectivityAttemptCoordinator {
         }
     }
 
+    /// LAN input is only allowed to dial the endpoint authenticated by LAN
+    /// pairing. A cached STUN or Relay candidate cannot become its carrier.
+    pub(crate) async fn probe_input_path(
+        &self,
+        peer_id: &str,
+        allowed_address: std::net::SocketAddr,
+    ) -> Result<bool, ProtocolError> {
+        let (Some(endpoint), Some(identity), Some(peer)) = (
+            self.state.lifecycle.endpoint.read().await.clone(),
+            self.state.lifecycle.identity.read().await.clone(),
+            self.state.peers.read().await.get(peer_id).cloned(),
+        ) else {
+            return Ok(false);
+        };
+        if peer.endpoint != Some(allowed_address)
+            || !self
+                .state
+                .route_is_authorized(peer_id, crate::connection::RouteTopology::Direct)
+                .await
+        {
+            return Ok(false);
+        }
+        let mut candidates = Vec::new();
+        CandidateSnapshotPolicy::append_configured_endpoint(&mut candidates, &peer);
+        self.try_direct_candidates(
+            peer_id,
+            &peer,
+            endpoint,
+            identity,
+            crate::connect::CAPABILITY_RELIABLE_STREAM,
+            candidates,
+            None,
+        )
+        .await
+    }
+
     /// 带 CommunicationClass 的建连入口（§17/§37）。这是 FFI 面向的连接表面：
     /// 调用方指定本次业务所需能力，连接层只用它查询/选择实际 ConnectionProfile；
     /// ConnectionSession 不保存最近一次业务类别。

@@ -136,6 +136,8 @@ extension LanTransferHttpRoutes on LanTransferService {
           'networkIdentityPubKey': base64.encode(networkIdentityKey),
         'quicFileTransfer': nativeTransferReady,
         if (nativeTransferReady) 'quicPort': nativeTransferPort,
+        if (nativeTransferReady && (Platform.isMacOS || Platform.isWindows))
+          'desktopInputVersion': LanControlProtocol.desktopInputVersion,
       }),
     );
     await request.response.close();

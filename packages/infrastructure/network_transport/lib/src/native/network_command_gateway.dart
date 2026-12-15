@@ -14,3 +14,14 @@ abstract interface class NetworkCommandGateway {
   /// 向 Rust runtime 提交一个已经编码的 Network Protocol V2 command frame。
   TransportOperationStatus sendCommand(Uint8List command);
 }
+
+/// Optional desktop capability of an App-owned command gateway.
+abstract interface class NetworkInputSharingGateway {
+  NetworkInputLease? createInputLease(String peerId, Uint8List pinnedKeys);
+}
+
+/// One desktop adapter lease. Closing it never stops the shared runtime.
+abstract interface class NetworkInputLease {
+  int get token;
+  void close();
+}

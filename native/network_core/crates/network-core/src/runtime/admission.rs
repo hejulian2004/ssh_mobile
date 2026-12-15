@@ -33,6 +33,7 @@ impl RuntimeState {
             delivery: DeliveryManager::new(),
             realtime: AsyncMutex::new(crate::realtime::RealtimeManager::default()),
             realtime_media: Mutex::new(crate::realtime_media::RealtimeMediaRegistry::new()),
+            input_owner: Mutex::new(None),
             relay: crate::relay_state::RelayDomainState::new(),
             local_discovery: RwLock::new(None),
             ready_session_index: crate::connect::ready_index::ReadySessionIndex::new(),

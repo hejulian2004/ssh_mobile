@@ -21,6 +21,9 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		A47B00000000000000000003 /* MacInputSharingBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47A00000000000000000003 /* MacInputSharingBridge.swift */; };
+		A47B00000000000000000002 /* MacInputInjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47A00000000000000000002 /* MacInputInjection.swift */; };
+		A47B00000000000000000001 /* MacInputSharingEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47A00000000000000000001 /* MacInputSharingEnvironment.swift */; };
 		6BD6B8F1CD013A1A70200003 /* AppleDocumentStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD6B8F1CD013A1A70100003 /* AppleDocumentStorageTests.swift */; };
 		6BD6B8F1CD013A1A70200004 /* AppleDocumentStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD6B8F1CD013A1A70100002 /* AppleDocumentStorage.swift */; };
 		6BD6B8F1CD013A1A70200002 /* AppleDocumentStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD6B8F1CD013A1A70100002 /* AppleDocumentStorage.swift */; };
@@ -78,6 +81,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A47A00000000000000000003 /* MacInputSharingBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacInputSharingBridge.swift; sourceTree = "<group>"; };
+		A47A00000000000000000002 /* MacInputInjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacInputInjection.swift; sourceTree = "<group>"; };
+		A47A00000000000000000001 /* MacInputSharingEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacInputSharingEnvironment.swift; sourceTree = "<group>"; };
 		6BD6B8F1CD013A1A70100003 /* AppleDocumentStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleDocumentStorageTests.swift; path = ../apple/tests/AppleDocumentStorageTests.swift; sourceTree = SOURCE_ROOT; };
 		6BD6B8F1CD013A1A70100002 /* AppleDocumentStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleDocumentStorage.swift; path = ../apple/AppleDocumentStorage.swift; sourceTree = SOURCE_ROOT; };
 		6BD6B8F1CD013A1A70100001 /* AppleDocuments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleDocuments.swift; path = ../apple/AppleDocuments.swift; sourceTree = SOURCE_ROOT; };
@@ -215,6 +221,9 @@
 				7CE7C9F2DE024B2B80100004 /* SftpFileProviderExtension.swift */,
 				7CE7C9F2DE024B2B80100005 /* MacosFinderBridge.swift */,
 				7CE7C9F2DE024B2B80100011 /* MacosDirectSocketBridge.swift */,
+				A47A00000000000000000003 /* MacInputSharingBridge.swift */,
+				A47A00000000000000000002 /* MacInputInjection.swift */,
+				A47A00000000000000000001 /* MacInputSharingEnvironment.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
@@ -491,6 +500,9 @@
 				7CE7C9F2DE024B2B80200004 /* SftpFileProviderExtension.swift in Sources */,
 				7CE7C9F2DE024B2B80200005 /* MacosFinderBridge.swift in Sources */,
 				7CE7C9F2DE024B2B80200011 /* MacosDirectSocketBridge.swift in Sources */,
+				A47B00000000000000000003 /* MacInputSharingBridge.swift in Sources */,
+				A47B00000000000000000002 /* MacInputInjection.swift in Sources */,
+				A47B00000000000000000001 /* MacInputSharingEnvironment.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);

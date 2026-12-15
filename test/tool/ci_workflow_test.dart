@@ -526,6 +526,7 @@ const _featurePackageNames = <String>[
   'feature_ai',
   'feature_connection',
   'feature_developer',
+  'feature_device_collaboration',
   'feature_lan_share',
   'feature_screen_share',
   'feature_mcp',

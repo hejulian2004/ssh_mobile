@@ -372,3 +372,9 @@ abstract interface class LanShareScreenSharePort {
 
   Future<void> startScreenShare(String peerId);
 }
+
+/// Optional desktop secondary action supplied by the Full App.
+abstract interface class LanShareInputSharingPort {
+  bool canConfigureInputSharing(String peerId);
+  Future<void> openInputSharing(String peerId, String displayName);
+}

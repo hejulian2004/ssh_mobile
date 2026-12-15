@@ -9,6 +9,7 @@ import 'package:app_core/app_core.dart';
 import 'package:ssh_mobile_network_native/ssh_mobile_network_native.dart';
 
 import '../transport/transport_connection.dart';
+import 'network_command_gateway.dart';
 
 /// Borrowed native-only media lifecycle operations. The App Shell uses this
 /// boundary to create/release opaque screen endpoints; encoded frames never
@@ -85,7 +86,8 @@ final class SshMobileNativeNetworkAdapter implements NativeNetworkAdapter {
 }
 
 /// 将原生运行时映射为 network_transport 的 handle 合约。
-final class _SshMobileNativeNetworkHandle implements NativeNetworkHandle {
+final class _SshMobileNativeNetworkHandle
+    implements NativeNetworkHandle, NetworkInputSharingGateway {
   /// 接管一个已经启动的原生运行时；关闭责任转移到本对象。
   _SshMobileNativeNetworkHandle(this._runtime);
 
@@ -172,6 +174,18 @@ final class _SshMobileNativeNetworkHandle implements NativeNetworkHandle {
       : _runtime.closeRealtimeMediaOwner(token);
 
   @override
+  NetworkInputLease? createInputLease(String peerId, Uint8List pinnedKeys) {
+    if (_closed) return null;
+    final token = _runtime.createDesktopInput(
+      peerId: peerId,
+      pinnedKeys: pinnedKeys,
+    );
+    return token == null
+        ? null
+        : _DesktopInputLease(token, _runtime.closeDesktopInput);
+  }
+
+  @override
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
@@ -180,4 +194,19 @@ final class _SshMobileNativeNetworkHandle implements NativeNetworkHandle {
 
   @override
   Future<void> dispose() => close();
+}
+
+final class _DesktopInputLease implements NetworkInputLease {
+  _DesktopInputLease(this.token, this._close);
+
+  @override
+  final int token;
+  void Function(int)? _close;
+
+  @override
+  void close() {
+    final close = _close;
+    _close = null;
+    close?.call(token);
+  }
 }

@@ -1,0 +1,78 @@
+import 'package:feature_device_collaboration/feature_device_collaboration.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('authorization stores the selected shortcut mode', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final port = _Port();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CollaborationPage(
+          port: port,
+          peerId: 'peer',
+          peerName: 'Windows Desktop',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Match shortcuts'), findsOneWidget);
+    await tester.tap(find.text('Physical keys'));
+    await tester.pump();
+    await tester.tap(find.text('Allow keyboard and mouse sharing'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Allow this device'));
+    await tester.pumpAndSettle();
+
+    expect(port.layout?.shortcuts, CollaborationShortcuts.physical);
+    expect(find.text('Use this keyboard and mouse'), findsOneWidget);
+  });
+}
+
+final class _Port extends ChangeNotifier implements CollaborationPort {
+  CollaborationLayout? layout;
+
+  @override
+  CollaborationPhase phaseFor(String peerId) => CollaborationPhase.off;
+
+  @override
+  Future<CollaborationSettings> settings(String peerId) async => (
+    displays: [
+      (id: 'display', label: 'Desk', x: 0, y: 0, width: 1920, height: 1080),
+    ],
+    layout: layout,
+    authorized: layout != null,
+    permitted: true,
+  );
+
+  @override
+  Future<bool> requestPermission() async => true;
+
+  @override
+  Future<CollaborationResult> authorize(
+    String peerId,
+    CollaborationLayout layout,
+  ) async {
+    this.layout = layout;
+    notifyListeners();
+    return CollaborationResult.ok;
+  }
+
+  @override
+  Future<CollaborationResult> start(
+    String peerId,
+    CollaborationLayout layout,
+  ) async => CollaborationResult.ok;
+
+  @override
+  Future<void> stop(String peerId) async {}
+
+  @override
+  Future<void> revoke(String peerId) async {}
+}

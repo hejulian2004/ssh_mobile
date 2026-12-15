@@ -2,6 +2,8 @@ import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
+  private var inputSharing: MacInputSharingBridge?
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
@@ -9,6 +11,8 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    let inputRegistrar = flutterViewController.registrar(forPlugin: "InputSharing")
+    inputSharing = MacInputSharingBridge(messenger: inputRegistrar.messenger, window: self)
     let documentsRegistrar = flutterViewController.registrar(forPlugin: "AppleDocuments")
     AppleDocuments.register(messenger: documentsRegistrar.messenger, window: self)
     let finderRegistrar = flutterViewController.registrar(forPlugin: "MacosFinderBridge")
@@ -24,5 +28,13 @@ class MainFlutterWindow: NSWindow {
 #endif
 
     super.awakeFromNib()
+  }
+
+  override func close() {
+    if inputSharing?.retainsWindow == true {
+      orderOut(nil)
+      return
+    }
+    super.close()
   }
 }

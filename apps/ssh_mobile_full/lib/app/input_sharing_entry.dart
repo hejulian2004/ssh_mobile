@@ -1,0 +1,51 @@
+import 'package:feature_device_collaboration/feature_device_collaboration.dart';
+import 'package:feature_lan_share/feature_lan_share.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'app_runtime.dart';
+import 'input_sharing_coordinator.dart';
+import 'input_sharing_desktop.dart';
+
+final class AppInputSharingEntry implements LanShareInputSharingPort {
+  AppInputSharingEntry(AppRuntime runtime, this._navigator)
+    : _runtime = runtime,
+      _controller = AppInputSharingCoordinator(
+        backend: AppInputSharingDesktop(runtime),
+      );
+
+  final AppRuntime _runtime;
+  final GlobalKey<NavigatorState> _navigator;
+  final AppInputSharingCoordinator _controller;
+  bool _open = false;
+
+  @override
+  bool canConfigureInputSharing(String peerId) =>
+      AppInputSharingDesktop.supported &&
+      _runtime.lanReceiverCoordinator.viewModel
+              ?.peerStateFor(peerId)
+              ?.isTrusted ==
+          true;
+
+  @override
+  Future<void> openInputSharing(String peerId, String displayName) async {
+    final navigator = _navigator.currentState;
+    if (navigator == null || _open || !canConfigureInputSharing(peerId)) return;
+    _open = true;
+    try {
+      await navigator.push<void>(
+        MaterialPageRoute(
+          builder: (_) => CollaborationPage(
+            port: _controller,
+            peerId: peerId,
+            peerName: displayName,
+          ),
+        ),
+      );
+    } finally {
+      _open = false;
+    }
+  }
+
+  Future<void> restore() => _controller.restore();
+  Future<void> close() => _controller.close();
+}

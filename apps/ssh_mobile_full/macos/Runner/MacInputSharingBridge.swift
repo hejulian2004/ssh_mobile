@@ -1,0 +1,309 @@
+import AppKit
+import FlutterMacOS
+
+final class MacInputSharingBridge: NSObject {
+  private weak var window: NSWindow?
+  private let channel: FlutterMethodChannel
+  private var abi: MacInputSharingABI?
+  private var owner: UInt64 = 0
+  private var input: MacInputInjection?
+  private var keyUsages: [Int32: Int32] = [:]
+  private var flagsDown: Set<Int32> = []
+  private var suppressedKeys: Set<Int32> = []
+  private var suppressedButtons: Set<Int32> = []
+  private var localButtons: Set<Int32> = []
+  private var displays: [MacInputDisplay] = []
+  private var networks: [Int32] = []
+  private var tap: CFMachPort?
+  private var source: CFRunLoopSource?
+  private var timer: Timer?
+  private var checkAt = 0.0
+  private var tray: NSStatusItem?
+  private var phase: Int32 = 0
+  private var anchor: CGPoint?
+  private var pendingDown: Set<Int32> = []
+  private let isChinese: Bool
+
+  init(messenger: FlutterBinaryMessenger, window: NSWindow) {
+    self.window = window
+    isChinese = Locale.preferredLanguages.first?.hasPrefix("zh") == true
+    channel = FlutterMethodChannel(name: "ssh_mobile/input_sharing", binaryMessenger: messenger)
+    super.init()
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self else { result(FlutterMethodNotImplemented); return }
+      handle(call, result)
+    }
+    let workspace = NSWorkspace.shared.notificationCenter
+    for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
+      NSWorkspace.sessionDidResignActiveNotification] {
+      workspace.addObserver(self, selector: #selector(environmentChanged), name: name, object: nil)
+    }
+    NotificationCenter.default.addObserver(self, selector: #selector(environmentChanged),
+      name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    NotificationCenter.default.addObserver(self, selector: #selector(environmentChanged),
+      name: NSApplication.willTerminateNotification, object: nil)
+    DistributedNotificationCenter.default().addObserver(self, selector: #selector(environmentChanged),
+      name: Notification.Name("com.apple.screenIsLocked"), object: nil)
+  }
+
+  deinit {
+    stop()
+    channel.setMethodCallHandler(nil)
+    NSWorkspace.shared.notificationCenter.removeObserver(self)
+    NotificationCenter.default.removeObserver(self)
+    DistributedNotificationCenter.default().removeObserver(self)
+  }
+
+  @objc private func environmentChanged() { stop() }
+
+  private func handle(_ call: FlutterMethodCall, _ result: FlutterResult) {
+    let arguments = call.arguments as? [String: Any] ?? [:]
+    switch call.method {
+    case "displays":
+      result(MacInputDisplay.list().map { display in
+        ["id": display.id, "label": display.label, "x": Int(display.rect.minX),
+          "y": Int(display.rect.minY), "width": Int(display.rect.width), "height": Int(display.rect.height)]
+      })
+    case "permitted": result(MacInputSharingEnvironment.permitted)
+    case "requestPermission": result(MacInputSharingEnvironment.request())
+    case "attach": result(attach(arguments))
+    case "status": result(owner == 0 ? -1 : Int(abi?.status(owner) ?? -1))
+    case "start": result(owner != 0 && abi?.start(owner) == true)
+    case "end":
+      end()
+      result(nil)
+    case "close":
+      stop()
+      result(nil)
+    default: result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func attach(_ arguments: [String: Any]) -> Bool {
+    guard owner == 0, MacInputSharingEnvironment.permitted, MacInputSharingEnvironment.usableDesktop,
+      let token = (arguments["owner"] as? NSNumber)?.uint64Value, token > 0,
+      let screenID = arguments["display"] as? String,
+      let edge = (arguments["edge"] as? NSNumber)?.int32Value,
+      let low = (arguments["low"] as? NSNumber)?.int32Value,
+      let high = (arguments["high"] as? NSNumber)?.int32Value,
+      let codes = arguments["keys"] as? [Int32], codes.count <= 512, codes.count.isMultiple(of: 2),
+      let native = MacInputSharingABI()
+    else { return false }
+    let displays = MacInputDisplay.list()
+    let networks = MacInputSharingEnvironment.networks()
+    guard let selected = displays.firstIndex(where: { $0.id == screenID }),
+      !networks.isEmpty, displays.count <= 16
+    else { return false }
+    let events: [CGEventType] = [
+      .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+      .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown,
+      .otherMouseUp, .scrollWheel, .keyDown, .keyUp, .flagsChanged,
+    ]
+    let mask = events.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
+    guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
+      options: .defaultTap, eventsOfInterest: mask,
+      callback: { _, type, event, info in
+        guard let info else { return Unmanaged.passUnretained(event) }
+        let bridge = Unmanaged<MacInputSharingBridge>.fromOpaque(info).takeUnretainedValue()
+        return bridge.inputEvent(type, event) ? nil : Unmanaged.passUnretained(event)
+      }, userInfo: Unmanaged.passUnretained(self).toOpaque()),
+      let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
+    else { return false }
+    let shortcuts = (arguments["shortcuts"] as? NSNumber)?.int32Value ?? 1
+    guard shortcuts == 0 || shortcuts == 1 else { return false }
+    let words = [edge, low, high, shortcuts, 1, Int32(selected), Int32(displays.count)] + displays.flatMap {
+      [Int32($0.rect.minX), Int32($0.rect.minY), Int32($0.rect.width), Int32($0.rect.height)]
+    } + networks
+    guard words.withUnsafeBufferPointer({ native.attach(token, $0.baseAddress, $0.count) }) else {
+      CFMachPortInvalidate(tap)
+      return false
+    }
+    var reverse: [Int32: Int32] = [:]
+    for i in stride(from: 0, to: codes.count, by: 2) {
+      keyUsages[codes[i]] = codes[i + 1]
+      if reverse[codes[i + 1]] == nil { reverse[codes[i + 1]] = codes[i] }
+    }
+    input = MacInputInjection(nativeKeys: reverse)
+    self.displays = displays
+    self.networks = networks
+    self.tap = tap
+    self.source = source
+    abi = native
+    owner = token
+    CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+    CGEvent.tapEnable(tap: tap, enable: true)
+    guard CGEvent.tapIsEnabled(tap: tap) else { stop(); return false }
+    timer = Timer(timeInterval: 0.004, repeats: true) { [weak self] _ in self?.pump() }
+    if let timer { RunLoop.main.add(timer, forMode: .common) }
+    showTray()
+    return true
+  }
+
+  private func inputEvent(_ type: CGEventType, _ event: CGEvent) -> Bool {
+    guard let abi, owner != 0 else { return false }
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+      stop()
+      return false
+    }
+    if event.getIntegerValueField(.eventSourceUserData) == MacInputInjection.marker { return false }
+    let process = event.getIntegerValueField(.eventSourceUnixProcessID)
+    if process != 0 { return false }
+    let previous = phase
+    var suppress = false
+    switch type {
+    case .keyDown, .keyUp, .flagsChanged:
+      let code = Int32(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
+      guard let usage = keyUsages[code] else { return abi.status(owner) == 5 }
+      let down = type == .flagsChanged ? modifierDown(usage, event.flags) : type == .keyDown
+      if down { pendingDown.insert(usage) } else { pendingDown.remove(usage) }
+      suppress = abi.report(owner, 10, usage, down ? 1 : 0, 0, 0)
+      if down && suppress { suppressedKeys.insert(usage) }
+      if !down && suppressedKeys.remove(usage) != nil { suppress = true }
+    case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+      let point = event.location
+      let dx = Int32(clamping: event.getIntegerValueField(.mouseEventDeltaX))
+      let dy = Int32(clamping: event.getIntegerValueField(.mouseEventDeltaY))
+      suppress = abi.report(owner, 7, Int32(point.x), Int32(point.y), dx, dy)
+    case .scrollWheel:
+      var x = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2)
+      var y = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)
+      if x == 0 && y == 0 {
+        x = 24 * event.getIntegerValueField(.scrollWheelEventDeltaAxis2)
+        y = 24 * event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
+      }
+      suppress = abi.report(owner, 9, Int32(clamping: x), Int32(clamping: y), 0, 0)
+    default:
+      let button = Int32(clamping: event.getIntegerValueField(.mouseEventButtonNumber)) + 1
+      let down = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type)
+      if down { localButtons.insert(button) } else { localButtons.remove(button) }
+      suppress = abi.report(owner, 8, button, down ? 1 : 0, 0, 0)
+      if down && suppress { suppressedButtons.insert(button) }
+      if !down && suppressedButtons.remove(button) != nil { suppress = true }
+    }
+    if previous == 6 && abi.status(owner) != 6 { input?.release() }
+    return suppress
+  }
+
+  private func modifierDown(_ usage: Int32, _ flags: CGEventFlags) -> Bool {
+    let mask: CGEventFlags = switch usage {
+    case 0xe0, 0xe4: .maskControl
+    case 0xe1, 0xe5: .maskShift
+    case 0xe2, 0xe6: .maskAlternate
+    case 0xe3, 0xe7: .maskCommand
+    case 0x39: .maskAlphaShift
+    default: []
+    }
+    // The flag describes the pair of modifier keys. Per-key transitions
+    // distinguish releasing one side when both sides had been held.
+    let down = !mask.isEmpty && flags.contains(mask) && !flagsDown.contains(usage)
+    if down { flagsDown.insert(usage) } else { flagsDown.remove(usage) }
+    if usage == 0x39 { flagsDown.remove(usage) }
+    return down
+  }
+
+  private func pump() {
+    guard let abi, owner != 0, let input else { return }
+    let now = ProcessInfo.processInfo.systemUptime
+    if now >= checkAt {
+      checkAt = now + 0.25
+      if !MacInputSharingEnvironment.permitted || !MacInputSharingEnvironment.usableDesktop
+        || MacInputDisplay.list() != displays || MacInputSharingEnvironment.networks() != networks {
+        stop()
+        return
+      }
+    }
+    let current = abi.status(owner)
+    if current == -1 { stop(); return }
+    if phase != current {
+      if current == 5 {
+        anchor = CGEvent(source: nil)?.location
+      }
+      input.capture(current == 5)
+      if phase == 6 && current != 6 { input.release() }
+      phase = current
+      tray?.button?.toolTip = statusTitle()
+    }
+    drain(abi, input)
+  }
+
+  private func drain(_ abi: MacInputSharingABI, _ input: MacInputInjection) {
+    var action = [Int32](repeating: 0, count: 5)
+    for _ in 0..<64 {
+      guard action.withUnsafeMutableBufferPointer({ abi.next(owner, $0.baseAddress) }) else { break }
+      if action[0] == 7 && phase != 6 {
+        let point = CGPoint(x: Int(action[1]), y: Int(action[2]))
+        input.anchor(point)
+        anchor = nil
+      } else if !input.action(action) {
+        stop()
+        break
+      }
+    }
+  }
+
+  @objc private func end() {
+    guard let abi else { return }
+    abi.end(owner)
+    if let input { drain(abi, input) }
+    input?.capture(false)
+    input?.release()
+  }
+
+  private func stop() {
+    let restore = owner != 0 && window?.isVisible == false
+    timer?.invalidate()
+    timer = nil
+    if let tap { CFMachPortInvalidate(tap) }
+    if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+    tap = nil
+    source = nil
+    if owner != 0 { abi?.close(owner) }
+    input?.capture(false)
+    if let anchor { input?.anchor(anchor) }
+    input?.release()
+    owner = 0
+    phase = 0
+    input = nil
+    abi = nil
+    anchor = nil
+    keyUsages.removeAll()
+    flagsDown.removeAll()
+    suppressedKeys.removeAll()
+    suppressedButtons.removeAll()
+    pendingDown.removeAll()
+    localButtons.removeAll()
+    if let tray { NSStatusBar.system.removeStatusItem(tray) }
+    tray = nil
+    if restore { showWindow() }
+  }
+
+  private func statusTitle() -> String {
+    switch phase {
+    case 5: return isChinese ? "键鼠正在控制另一台电脑" : "Controlling the other computer"
+    case 6: return isChinese ? "本机正在接收共享键鼠" : "Receiving shared keyboard and mouse"
+    default: return isChinese ? "SSH Mobile 键鼠共享" : "SSH Mobile Keyboard & Mouse"
+    }
+  }
+
+  private func showTray() {
+    let tray = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    tray.button?.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: statusTitle())
+    let menu = NSMenu()
+    let show = menu.addItem(withTitle: isChinese ? "打开 SSH Mobile" : "Open SSH Mobile",
+      action: #selector(showWindow), keyEquivalent: "")
+    show.target = self
+    let stopItem = menu.addItem(withTitle: isChinese ? "停止键鼠共享" : "End keyboard and mouse sharing",
+      action: #selector(end), keyEquivalent: "")
+    stopItem.target = self
+    tray.menu = menu
+    self.tray = tray
+  }
+
+  var retainsWindow: Bool { owner != 0 }
+
+  @objc private func showWindow() {
+    window?.deminiaturize(nil)
+    window?.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+}

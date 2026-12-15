@@ -1,0 +1,259 @@
+use network_core::input_sharing::{DesktopOs, Edge, Frame, Layout, Rect, ShortcutMode};
+
+#[test]
+fn accepts_only_bounded_typed_frames() {
+    for words in [
+        [1, 0, 1, 0, 0],
+        [1, 0, 2, 0, 0],
+        [2, 0, 1, 0, 0],
+        [2, 0, 2, 0, 0],
+        [3, 0, 0, 0, 0],
+        [4, 1, 2, 32768, 0],
+        [5, 1, 0, 0, 0],
+        [6, 1, 0, 0, 0],
+        [7, 1, -400, 300, 0],
+        [8, 1, 3, 1, 0],
+        [9, 1, -4, 0, 0],
+        [10, 1, 0xe0, 1, 0],
+        [11, 0, 0, 0, 0],
+    ] {
+        let frame = Frame::try_from(words).unwrap();
+        assert_eq!(Frame::decode(&frame.encode()).unwrap(), frame);
+    }
+    for words in [
+        [0, 0, 0, 0, 0],
+        [1, 0, 0, 0, 0],
+        [1, 0, 3, 0, 0],
+        [1, 1, 0, 0, 0],
+        [2, 0, 1, 1, 0],
+        [3, 0, 0, 0, 1],
+        [4, 0, 2, 32768, 0],
+        [4, 1, 4, 0, 0],
+        [4, 1, 1, 65536, 0],
+        [5, -1, 0, 0, 0],
+        [6, 1, 0, 0, 1],
+        [7, 1, i32::MIN, 0, 0],
+        [8, 1, 0, 0, 0],
+        [9, 1, 0, 8000, 0],
+        [10, 1, 0xf0, 1, 0],
+        [10, 1, 4, 2, 0],
+    ] {
+        assert!(Frame::try_from(words).is_err());
+    }
+    assert!(Frame::decode(&[0; 19]).is_err());
+}
+
+#[test]
+fn exposed_edge_preserves_local_screen_arrangement_and_maps_between_sizes() {
+    let layout = Layout::new(
+        vec![
+            Rect::new(-800, 0, 800, 600).unwrap(),
+            Rect::new(0, 200, 400, 200).unwrap(),
+        ],
+        0,
+        Edge::Right,
+        0,
+        u16::MAX,
+    )
+    .unwrap();
+    assert_eq!(layout.crossing(Edge::Right, (-1, 300), (20, 0)), None);
+    assert_eq!(layout.crossing(Edge::Right, (-1, 100), (-20, 0)), None);
+    assert_eq!(layout.crossing(Edge::Right, (-1, 0), (20, 0)), None);
+    assert_eq!(layout.crossing(Edge::Right, (-40, 100), (20, 0)), None);
+    let fraction = layout.crossing(Edge::Right, (-1, 150), (20, 0)).unwrap();
+    let wide = Layout::new(
+        vec![Rect::new(0, 0, 1800, 1000).unwrap()],
+        0,
+        Edge::Left,
+        0,
+        u16::MAX,
+    )
+    .unwrap();
+    let (x, y) = wide.entry(Edge::Left, fraction).unwrap();
+    assert!(x > 0 && x < 32);
+    assert!((y - 250).abs() < 4);
+    assert_eq!(layout.move_pointer((-1, 300), (10, 0)), (9, 300));
+    assert_eq!(layout.move_pointer((-1, 100), (10, 0)), (-1, 100));
+}
+
+#[test]
+fn rejects_invalid_or_fully_blocked_layouts() {
+    assert!(Rect::new(i32::MAX, 0, 2, 10).is_none());
+    assert!(Rect::new(0, 0, 0, 10).is_none());
+    let screen = Rect::new(0, 0, 100, 100).unwrap();
+    assert!(Layout::new(vec![screen], 1, Edge::Right, 0, u16::MAX).is_none());
+    assert!(Layout::new(vec![screen], 0, Edge::Right, 50, 50).is_none());
+    let left = Rect::new(-100, 0, 100, 100).unwrap();
+    let layout = Layout::new(vec![screen, left], 0, Edge::Left, 0, u16::MAX).unwrap();
+    assert_eq!(layout.entry(Edge::Left, 32768), None);
+}
+
+use network_core::input_sharing::{FocusMode, InputFocus, LocalNetwork};
+use std::time::{Duration, Instant};
+
+fn focus(controller: bool) -> InputFocus {
+    let display = Rect::new(0, 0, 1000, 600).unwrap();
+    let layout = Layout::new(vec![display], 0, Edge::Right, 0, u16::MAX).unwrap();
+    let mut state = InputFocus::new(layout);
+    state.activate(controller);
+    state
+}
+
+#[test]
+fn switches_only_after_current_ack_and_releases_on_return() {
+    let now = Instant::now();
+    let mut source = focus(true);
+    let mut target = focus(false);
+    assert!(!source.local(now, [10, 4, 1, 0, 0]));
+    assert!(!source.local(now, [7, 999, 300, 9, 0]));
+    assert_eq!(source.mode(), FocusMode::Local);
+    assert!(!source.local(now, [10, 4, 0, 0, 0]));
+    assert!(!source.local(now, [7, 999, 300, 9, 0]));
+    assert_eq!(source.mode(), FocusMode::Entering);
+    assert!(!source.local(now, [9, 0, 1, 0, 0]));
+    assert!(target.receive(now, source.outgoing(now).unwrap()));
+    assert!(source.receive(now, target.outgoing(now).unwrap()));
+    assert_eq!(source.mode(), FocusMode::Remote);
+    assert_eq!(target.action(now).unwrap()[0], 7);
+    assert!(source.local(now, [10, 0xe0, 1, 0, 0]));
+    assert!(target.receive(now, source.outgoing(now).unwrap()));
+    assert_eq!(target.action(now).unwrap(), [10, 0xe0, 1, 0, 0]);
+    assert!(source.receive(now, Frame::try_from([6, 1, 0, 0, 0]).unwrap()));
+    target.reset();
+    assert_eq!(target.action(now).unwrap()[0], 6);
+    assert_eq!(source.mode(), FocusMode::Local);
+    assert!(!source.local(now, [10, 0xe0, 0, 0, 0]));
+}
+
+#[test]
+fn timed_out_focus_ack_cannot_capture_input_and_stale_queue_is_discarded() {
+    let now = Instant::now();
+    let mut source = focus(true);
+    source.local(now, [7, 999, 300, 9, 0]);
+    assert_eq!(source.outgoing(now).unwrap().words()[0], 4);
+    let later = now + Duration::from_millis(151);
+    source.tick(later);
+    assert_eq!(source.mode(), FocusMode::Local);
+    assert!(source.receive(later, Frame::try_from([5, 1, 0, 0, 0]).unwrap()));
+    assert_eq!(source.mode(), FocusMode::Local);
+    assert_eq!(source.outgoing(later).unwrap().words()[0], 6);
+    let mut target = focus(false);
+    assert!(target.receive(now, Frame::try_from([4, 1, 0, 32768, 0]).unwrap()));
+    assert!(target.receive(now, Frame::try_from([8, 1, 1, 1, 0]).unwrap()));
+    assert!(target.action(later).is_none());
+    assert_eq!(target.mode(), FocusMode::Failed);
+}
+
+#[test]
+fn local_receiver_input_ends_intent_before_any_pending_remote_event() {
+    let now = Instant::now();
+    let mut target = focus(false);
+    assert!(target.receive(now, Frame::try_from([4, 1, 0, 32768, 0]).unwrap()));
+    assert!(target.receive(now, Frame::try_from([10, 1, 4, 1, 0]).unwrap()));
+    assert!(!target.local(now, [8, 1, 1, 0, 0]));
+    assert_eq!(target.mode(), FocusMode::Failed);
+    assert_eq!(target.action(now).unwrap()[0], 6);
+    assert!(target.action(now).is_none());
+    assert!(!target.receive(now, Frame::try_from([10, 1, 5, 1, 0]).unwrap()));
+}
+
+#[test]
+fn firewall_scope_accepts_only_on_link_private_unicast() {
+    let lan = LocalNetwork::new(0xc0a80115, 24).unwrap();
+    assert!(lan.allows("192.168.1.94".parse().unwrap()));
+    for address in [
+        "192.168.1.0",
+        "192.168.1.255",
+        "192.168.2.1",
+        "192.168.1.21",
+        "127.0.0.1",
+        "1.1.1.1",
+        "::1",
+    ] {
+        assert!(!lan.allows(address.parse().unwrap()));
+    }
+    assert!(LocalNetwork::new(0xc0a80115, 0).is_none());
+    assert!(LocalNetwork::new(0x08080808, 24).is_none());
+}
+
+#[test]
+fn relative_motion_is_coalesced_without_reordering_a_click() {
+    let now = Instant::now();
+    let mut source = focus(true);
+    source.local(now, [7, 999, 300, 9, 0]);
+    source.outgoing(now);
+    assert!(source.receive(now, Frame::try_from([5, 1, 0, 0, 0]).unwrap()));
+    assert!(source.local(now, [7, 500, 300, -7, 6]));
+    assert!(source.local(now, [7, 500, 300, 2, 1]));
+    assert!(source.local(now, [8, 1, 1, 0, 0]));
+    assert!(source.local(now, [7, 500, 300, 11, -3]));
+    assert_eq!(source.outgoing(now).unwrap().words(), [7, 1, -5, 7, 0]);
+    assert_eq!(source.outgoing(now).unwrap().words(), [8, 1, 1, 1, 0]);
+    assert_eq!(source.outgoing(now).unwrap().words(), [7, 1, 11, -3, 0]);
+    assert!(source.outgoing(now).is_none());
+}
+
+#[test]
+fn semantic_shortcuts_follow_the_other_desktop() {
+    let now = Instant::now();
+    let mut mac = controlling(DesktopOs::Mac, DesktopOs::Windows, ShortcutMode::Semantic);
+    assert!(mac.local(now, [10, 0xe3, 1, 0, 0]));
+    assert_eq!(mac.outgoing(now).unwrap().words(), [10, 1, 0xe0, 1, 0]);
+    assert!(mac.local(now, [10, 0x06, 1, 0, 0]));
+    assert_eq!(mac.outgoing(now).unwrap().words(), [10, 1, 0x06, 1, 0]);
+    assert!(mac.local(now, [10, 0x2b, 1, 0, 0]));
+    assert_eq!(mac.outgoing(now).unwrap().words(), [10, 1, 0xe0, 0, 0]);
+    assert_eq!(mac.outgoing(now).unwrap().words(), [10, 1, 0xe2, 1, 0]);
+    assert_eq!(mac.outgoing(now).unwrap().words(), [10, 1, 0x2b, 1, 0]);
+    assert!(mac.local(now, [10, 0x2b, 0, 0, 0]));
+    assert_eq!(mac.outgoing(now).unwrap().words(), [10, 1, 0x2b, 0, 0]);
+    assert_eq!(mac.outgoing(now).unwrap().words(), [10, 1, 0xe2, 0, 0]);
+    assert_eq!(mac.outgoing(now).unwrap().words(), [10, 1, 0xe0, 1, 0]);
+
+    let mut windows = controlling(DesktopOs::Windows, DesktopOs::Mac, ShortcutMode::Semantic);
+    assert!(windows.local(now, [10, 0xe0, 1, 0, 0]));
+    assert_eq!(windows.outgoing(now).unwrap().words(), [10, 1, 0xe3, 1, 0]);
+    assert!(windows.local(now, [10, 0x06, 1, 0, 0]));
+    assert_eq!(windows.outgoing(now).unwrap().words(), [10, 1, 0x06, 1, 0]);
+    assert!(windows.local(now, [10, 0xe0, 0, 0, 0]));
+    assert_eq!(windows.outgoing(now).unwrap().words(), [10, 1, 0xe3, 0, 0]);
+    assert!(windows.local(now, [10, 0xe2, 1, 0, 0]));
+    assert_eq!(windows.outgoing(now).unwrap().words(), [10, 1, 0xe2, 1, 0]);
+    assert!(windows.local(now, [10, 0x2b, 1, 0, 0]));
+    assert_eq!(windows.outgoing(now).unwrap().words(), [10, 1, 0xe2, 0, 0]);
+    assert_eq!(windows.outgoing(now).unwrap().words(), [10, 1, 0xe3, 1, 0]);
+    assert_eq!(windows.outgoing(now).unwrap().words(), [10, 1, 0x2b, 1, 0]);
+
+    let mut physical = controlling(DesktopOs::Mac, DesktopOs::Windows, ShortcutMode::Physical);
+    assert!(physical.local(now, [10, 0xe3, 1, 0, 0]));
+    assert_eq!(physical.outgoing(now).unwrap().words(), [10, 1, 0xe3, 1, 0]);
+    let mut same = controlling(DesktopOs::Mac, DesktopOs::Mac, ShortcutMode::Semantic);
+    assert!(same.local(now, [10, 0xe3, 1, 0, 0]));
+    assert_eq!(same.outgoing(now).unwrap().words(), [10, 1, 0xe3, 1, 0]);
+}
+
+fn controlling(local: DesktopOs, remote: DesktopOs, mode: ShortcutMode) -> InputFocus {
+    let now = Instant::now();
+    let mut source = focus(true);
+    source.use_shortcuts(local, mode);
+    source.peer_platform(remote);
+    assert!(!source.local(now, [7, 999, 300, 9, 0]));
+    assert_eq!(source.mode(), FocusMode::Entering);
+    assert_eq!(source.outgoing(now).unwrap().words()[0], 4);
+    assert!(source.receive(now, Frame::try_from([5, 1, 0, 0, 0]).unwrap()));
+    assert_eq!(source.mode(), FocusMode::Remote);
+    source
+}
+
+#[test]
+fn old_input_is_discarded_when_focus_returns_to_source() {
+    let now = Instant::now();
+    let mut source = focus(true);
+    source.local(now, [7, 999, 300, 9, 0]);
+    source.outgoing(now);
+    source.receive(now, Frame::try_from([5, 1, 0, 0, 0]).unwrap());
+    source.local(now, [10, 4, 1, 0, 0]);
+    source.receive(now, Frame::try_from([6, 1, 0, 0, 0]).unwrap());
+    assert_eq!(source.mode(), FocusMode::Local);
+    assert!(source.outgoing(now).is_none());
+}

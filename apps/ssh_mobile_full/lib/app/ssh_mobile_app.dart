@@ -29,6 +29,8 @@ import '../utils/startup_instrumentation.dart';
 import 'app_runtime.dart';
 import 'android_system_documents.dart';
 import 'lan_system_notification_host.dart';
+import 'input_sharing_desktop.dart';
+import 'input_sharing_entry.dart';
 import 'monitoring_widget_navigation_host.dart';
 import 'package:feature_system_admin/feature_system_admin.dart' as system_admin;
 import 'system_admin_feature_adapters.dart';
@@ -69,6 +71,7 @@ class _SshMobileAppState extends State<SshMobileApp>
   void _notifyStartupReady() {
     if (!mounted) return;
     _startupReady.value = true;
+    unawaited(_inputSharing?.restore());
     widget.onStartupReady?.call();
   }
 
@@ -80,6 +83,7 @@ class _SshMobileAppState extends State<SshMobileApp>
   AppConnectionRuntimeAdapter? _connectionRuntimeAdapter;
   AppConnectionVerificationAdapter? _connectionVerificationAdapter;
   ScreenShareEntryCoordinator? _lanScreenShareAdapter;
+  AppInputSharingEntry? _inputSharing;
   final AndroidSystemDocuments _androidDocuments = AndroidSystemDocuments();
 
   @override
@@ -150,8 +154,15 @@ class _SshMobileAppState extends State<SshMobileApp>
     final runtime = widget.runtime;
     if (runtime != null) {
       unawaited(() async {
-        await _lanScreenShareAdapter?.close();
-        await runtime.dispose();
+        try {
+          await _inputSharing?.close();
+        } finally {
+          try {
+            await _lanScreenShareAdapter?.close();
+          } finally {
+            await runtime.dispose();
+          }
+        }
       }());
     }
     super.dispose();
@@ -160,6 +171,9 @@ class _SshMobileAppState extends State<SshMobileApp>
   @override
   Widget build(BuildContext context) {
     final runtime = _runtime;
+    if (AppInputSharingDesktop.supported) {
+      _inputSharing ??= AppInputSharingEntry(runtime, _navigatorKey);
+    }
     _lanScreenShareAdapter ??= ScreenShareEntryCoordinator(
       runtime: runtime,
       navigatorKey: _navigatorKey,
@@ -282,6 +296,10 @@ class _SshMobileAppState extends State<SshMobileApp>
         Provider<feature_lan_share.LanShareModule>.value(
           value: runtime.lanShareModule,
         ),
+        if (_inputSharing case final input?)
+          Provider<feature_lan_share.LanShareInputSharingPort>.value(
+            value: input,
+          ),
         Provider<feature_lan_share.LanShareScreenSharePort>.value(
           value: _lanScreenShareAdapter!,
         ),

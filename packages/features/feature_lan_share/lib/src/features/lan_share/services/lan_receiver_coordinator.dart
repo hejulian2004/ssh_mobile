@@ -144,6 +144,10 @@ final class LanReceiverCoordinator extends ChangeNotifier {
   Future<LanShareViewModel>? _viewModelFuture;
 
   /// 接收器资源是否已完成初始化。
+  /// Signals changes to remembered pairings without exposing identity secrets.
+  Stream<void> get inputSharingTrustChanges =>
+      peerTrustStore.changes.map((_) {});
+
   bool get initialized => _initialized;
 
   /// 接收器当前是否正在监听和广播。

@@ -19,6 +19,7 @@ export 'src/native_operation_status.dart';
 export 'src/native_realtime_media.dart';
 export 'src/native_realtime_protocol.dart';
 
+part 'src/native_input_sharing.dart';
 part 'src/native_realtime_media_bindings.dart';
 part 'src/native_diagnostic_bindings.dart';
 part 'src/native_realtime_media_runtime.dart';

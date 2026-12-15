@@ -2,6 +2,7 @@ import 'lan_share_ports.dart';
 
 /// Feature-owned device list copy shared by every App shell.
 extension LanDeviceStrings on LanShareStrings {
+  String get lanInputSharing => isEnglish ? 'Keyboard and mouse' : '键鼠共享';
   String get lanShareScreen => isEnglish ? 'Share screen' : '共享屏幕';
   String get lanDeviceEncryptionRequired => isEnglish
       ? 'The peer does not support end-to-end encryption. The message was blocked.'

@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:network_sdk/network_sdk.dart';
 
@@ -14,6 +15,7 @@ import 'lan_storage_service.dart';
 import 'lan_transfer_protocol.dart';
 import 'lan_transfer_service.dart';
 
+part 'lan_input_sharing.dart';
 part 'lan_native_transfer_validation.dart';
 part 'lan_native_transfer_responses.dart';
 part 'lan_native_transfer_events.dart';
@@ -416,9 +418,10 @@ final class LanNativeTransferCoordinator {
 }
 
 final class _NativeCapability {
-  const _NativeCapability(this.nativePort);
+  const _NativeCapability(this.nativePort, this.desktopInputVersion);
 
   final int nativePort;
+  final Object? desktopInputVersion;
 }
 
 final class _IncomingDecisionOperation {

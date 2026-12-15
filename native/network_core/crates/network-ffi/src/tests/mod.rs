@@ -624,3 +624,5 @@ fn ffi_command_boundary_rejects_malformed_and_duplicate_ids() {
     );
     assert_eq!(unsafe { ssh_net_runtime_destroy(handle) }, 0);
 }
+
+mod input_sharing;

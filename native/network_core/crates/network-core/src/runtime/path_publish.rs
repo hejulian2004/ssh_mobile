@@ -47,6 +47,21 @@ impl RuntimeState {
         Ok(old_handle)
     }
 
+    pub(crate) async fn is_current_direct_path(
+        &self,
+        peer_id: &str,
+        session: SessionId,
+        handle: &PathHandle,
+    ) -> bool {
+        self.path_projections
+            .handles_for_session(peer_id, session)
+            .await
+            .direct
+            .as_ref()
+            == Some(handle)
+            && self.connection_sessions.current_session_id(peer_id).await == Some(session)
+    }
+
     pub(crate) async fn has_ready_direct_path(&self, peer_id: &str) -> bool {
         if !self
             .route_is_authorized(peer_id, crate::connection::RouteTopology::Direct)

@@ -1,0 +1,162 @@
+//! Maps a physical shortcut to the other desktop's equivalent.
+//! Physical mode sends the HID usage unchanged. Semantic mode only rewrites a
+//! chord when the two systems name that shortcut differently.
+
+const TAB: i32 = 0x2b;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(i32)]
+pub enum DesktopOs {
+    Mac = 1,
+    Windows = 2,
+}
+
+impl TryFrom<i32> for DesktopOs {
+    type Error = ();
+
+    fn try_from(value: i32) -> Result<Self, Self::Error> {
+        match value {
+            1 => Ok(Self::Mac),
+            2 => Ok(Self::Windows),
+            _ => Err(()),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(i32)]
+pub enum ShortcutMode {
+    Physical = 0,
+    Semantic = 1,
+}
+
+impl TryFrom<i32> for ShortcutMode {
+    type Error = ();
+
+    fn try_from(value: i32) -> Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::Physical),
+            1 => Ok(Self::Semantic),
+            _ => Err(()),
+        }
+    }
+}
+
+pub(crate) struct ShortcutMap {
+    local: DesktopOs,
+    remote: DesktopOs,
+    mode: ShortcutMode,
+    /// HID usage currently held on the wire for each physical modifier, or 0.
+    wire: [i32; 8],
+}
+
+pub(crate) struct KeyChord {
+    events: [(i32, i32); 17],
+    len: usize,
+}
+
+impl KeyChord {
+    fn push(&mut self, usage: i32, down: i32) {
+        if self.len == self.events.len() {
+            return;
+        }
+        self.events[self.len] = (usage, down);
+        self.len += 1;
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
+        self.events[..self.len].iter().copied()
+    }
+}
+
+impl ShortcutMap {
+    pub(crate) fn new(local: DesktopOs, mode: ShortcutMode) -> Self {
+        Self {
+            local,
+            remote: local,
+            mode,
+            wire: [0; 8],
+        }
+    }
+
+    pub(crate) fn local(&self) -> DesktopOs {
+        self.local
+    }
+
+    pub(crate) fn set_remote(&mut self, remote: DesktopOs) {
+        self.remote = remote;
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.wire = [0; 8];
+    }
+
+    /// `keys` already includes this physical transition.
+    pub(crate) fn translate(&mut self, keys: &[bool; 232], usage: i32, down: i32) -> KeyChord {
+        let mut chord = KeyChord {
+            events: [(0, 0); 17],
+            len: 0,
+        };
+        if self.mode == ShortcutMode::Physical || self.local == self.remote {
+            chord.push(usage, down);
+            return chord;
+        }
+        if usage == TAB && down == 0 {
+            chord.push(TAB, 0);
+            self.sync(keys, &mut chord);
+            return chord;
+        }
+        self.sync(keys, &mut chord);
+        if !(0xe0..=0xe7).contains(&usage) {
+            chord.push(usage, down);
+        }
+        chord
+    }
+
+    fn sync(&mut self, keys: &[bool; 232], chord: &mut KeyChord) {
+        let tab = keys[TAB as usize];
+        for physical in 0xe0..=0xe7 {
+            let slot = (physical - 0xe0) as usize;
+            let held = keys[physical as usize];
+            let mut desired = if held {
+                self.wire_usage(physical, tab)
+            } else {
+                0
+            };
+            if desired != 0
+                && self
+                    .wire
+                    .iter()
+                    .enumerate()
+                    .any(|(index, usage)| index != slot && *usage == desired)
+            {
+                desired = 0;
+            }
+            let current = self.wire[slot];
+            if current == desired {
+                continue;
+            }
+            if current != 0 {
+                chord.push(current, 0);
+            }
+            if desired != 0 {
+                chord.push(desired, 1);
+            }
+            self.wire[slot] = desired;
+        }
+    }
+
+    fn wire_usage(&self, physical: i32, tab: bool) -> i32 {
+        match (self.local, self.remote, physical, tab) {
+            (DesktopOs::Mac, DesktopOs::Windows, 0xe3, false) => 0xe0,
+            (DesktopOs::Mac, DesktopOs::Windows, 0xe7, false) => 0xe4,
+            (DesktopOs::Mac, DesktopOs::Windows, 0xe3, true) => 0xe2,
+            (DesktopOs::Mac, DesktopOs::Windows, 0xe7, true) => 0xe6,
+            (DesktopOs::Windows, DesktopOs::Mac, 0xe0, false) => 0xe3,
+            (DesktopOs::Windows, DesktopOs::Mac, 0xe4, false) => 0xe7,
+            (DesktopOs::Windows, DesktopOs::Mac, 0xe2, true) => 0xe3,
+            (DesktopOs::Windows, DesktopOs::Mac, 0xe6, true) => 0xe7,
+            _ => physical,
+        }
+    }
+}

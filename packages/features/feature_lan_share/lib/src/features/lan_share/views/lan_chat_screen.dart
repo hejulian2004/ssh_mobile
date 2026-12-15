@@ -130,6 +130,21 @@ class _LanChatScreenState extends State<LanChatScreen> {
     );
   }
 
+  Widget? _inputSharingAction(BuildContext context, LanShareStrings strings) {
+    final port = context.watch<LanShareInputSharingPort?>();
+    if (!_isPaired ||
+        port == null ||
+        !port.canConfigureInputSharing(widget.targetDeviceId)) {
+      return null;
+    }
+    return IconButton(
+      tooltip: strings.lanInputSharing,
+      icon: const Icon(Icons.keyboard_outlined),
+      onPressed: () =>
+          port.openInputSharing(widget.targetDeviceId, widget.initialAlias),
+    );
+  }
+
   Future<void> _startScreenShare(
     BuildContext context,
     LanShareScreenSharePort port,
@@ -266,6 +281,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
             ),
           ),
           ?_screenShareAction(context, strings),
+          ?_inputSharingAction(context, strings),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert_rounded),
             onSelected: (action) =>

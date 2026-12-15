@@ -1,0 +1,300 @@
+#include "input_sharing_session.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace {
+constexpr ULONG_PTR kInjected = 0x534d4950;
+constexpr wchar_t kWindowClass[] = L"SSHMobileInputSharing";
+constexpr UINT kPump = 1;
+thread_local WindowsInputSharingSession* current = nullptr;
+
+INPUT Pointer(DWORD flags, LONG x = 0, LONG y = 0, DWORD data = 0) {
+  INPUT input{};
+  input.type = INPUT_MOUSE;
+  input.mi = {x, y, data, flags, 0, kInjected};
+  return input;
+}
+
+bool Submit(INPUT input) { return SendInput(1, &input, sizeof(INPUT)) == 1; }
+}  // namespace
+
+WindowsInputSharingSession::WindowsInputSharingSession(uint64_t token, InputSharingApi api,
+    std::vector<int32_t> settings, std::vector<InputSharingDisplay> displays,
+    std::vector<int32_t> networks, std::unordered_map<int32_t, int32_t> usages)
+    : token_(token), api_(api), settings_(std::move(settings)), displays_(std::move(displays)),
+      networks_(std::move(networks)), usages_(std::move(usages)) {
+  for (const auto& [scan, usage] : usages_) {
+    auto [it, created] = native_keys_.try_emplace(usage, scan);
+    if (!created && scan < it->second) it->second = scan;
+  }
+}
+
+WindowsInputSharingSession::~WindowsInputSharingSession() {
+  stopping_ = true;
+  api_.close(token_);
+  if (const auto id = thread_id_.load()) PostThreadMessageW(id, WM_QUIT, 0, 0);
+  if (thread_.joinable()) thread_.join();
+}
+
+bool WindowsInputSharingSession::Attach() {
+  std::promise<bool> ready;
+  auto pending = ready.get_future();
+  thread_ = std::thread([this, ready = std::move(ready)]() mutable { Run(std::move(ready)); });
+  return pending.get();
+}
+
+bool WindowsInputSharingSession::Start() const { return !stopping_ && api_.start(token_); }
+void WindowsInputSharingSession::End() const { api_.end(token_); }
+int WindowsInputSharingSession::Status() const { return stopping_ ? -1 : api_.status(token_); }
+
+void WindowsInputSharingSession::Run(std::promise<bool> ready) {
+  MSG message{};
+  PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE);
+  thread_id_ = GetCurrentThreadId();
+  current = this;
+  const bool installed = IsInputSharingDesktop() && Install();
+  ready.set_value(installed);
+  if (installed) {
+    while (!stopping_ && GetMessageW(&message, nullptr, 0, 0) > 0) {
+      TranslateMessage(&message);
+      DispatchMessageW(&message);
+    }
+  }
+  api_.close(token_);
+  Capture(false);
+  if (check_restore_ && IsInputSharingDesktop()) Warp(anchor_.x, anchor_.y);
+  Release();
+  if (mouse_) UnhookWindowsHookEx(mouse_);
+  if (keyboard_) UnhookWindowsHookEx(keyboard_);
+  if (window_) {
+    KillTimer(window_, kPump);
+    RAWINPUTDEVICE raw{1, 2, RIDEV_REMOVE, nullptr};
+    RegisterRawInputDevices(&raw, 1, sizeof(raw));
+    DestroyWindow(window_);
+  }
+  if (cursor_window_) DestroyWindow(cursor_window_);
+  UnregisterClassW(kWindowClass, GetModuleHandleW(nullptr));
+  current = nullptr;
+  thread_id_ = 0;
+  stopping_ = true;
+}
+
+bool WindowsInputSharingSession::Install() {
+  const auto module = GetModuleHandleW(nullptr);
+  WNDCLASSW definition{};
+  definition.lpfnWndProc = Message;
+  definition.hInstance = module;
+  definition.lpszClassName = kWindowClass;
+  if (!RegisterClassW(&definition)) return false;
+  window_ = CreateWindowExW(0, kWindowClass, L"", 0, 0, 0, 0, 0,
+                            HWND_MESSAGE, nullptr, module, nullptr);
+  cursor_window_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
+      kWindowClass, L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, module, nullptr);
+  if (!window_ || !cursor_window_) return false;
+  SetLayeredWindowAttributes(cursor_window_, 0, 1, LWA_ALPHA);
+  RAWINPUTDEVICE raw{1, 2, RIDEV_INPUTSINK, window_};
+  if (!RegisterRawInputDevices(&raw, 1, sizeof(raw))) return false;
+  keyboard_ = SetWindowsHookExW(WH_KEYBOARD_LL, Keyboard, module, 0);
+  mouse_ = SetWindowsHookExW(WH_MOUSE_LL, Mouse, module, 0);
+  GetCursorPos(&last_pointer_);
+  if (!keyboard_ || !mouse_ || !api_.attach(token_, settings_.data(), settings_.size())) {
+    return false;
+  }
+  for (const auto& [scan, usage] : usages_) {
+    const auto vkey = MapVirtualKeyW(scan, MAPVK_VSC_TO_VK_EX);
+    if (vkey && (GetAsyncKeyState(vkey) & 0x8000)) {
+      api_.report(token_, 10, usage, 1, 0, 0);
+    }
+  }
+  return SetTimer(window_, kPump, 4, nullptr) != 0;
+}
+
+LRESULT CALLBACK WindowsInputSharingSession::Message(HWND window, UINT message,
+    WPARAM wparam, LPARAM lparam) {
+  if (current) {
+    if (message == WM_TIMER && wparam == kPump) current->Pump();
+    if (message == WM_INPUT) current->RawMotion(reinterpret_cast<HRAWINPUT>(lparam));
+    if (message == WM_SETCURSOR && current->capture_ && window == current->cursor_window_) {
+      SetCursor(nullptr);
+      return TRUE;
+    }
+  }
+  return DefWindowProcW(window, message, wparam, lparam);
+}
+
+LRESULT CALLBACK WindowsInputSharingSession::Keyboard(int code, WPARAM wparam, LPARAM lparam) {
+  if (code == HC_ACTION && current && current->OnKey(*reinterpret_cast<const KBDLLHOOKSTRUCT*>(lparam))) return 1;
+  return CallNextHookEx(nullptr, code, wparam, lparam);
+}
+
+LRESULT CALLBACK WindowsInputSharingSession::Mouse(int code, WPARAM wparam, LPARAM lparam) {
+  if (code == HC_ACTION && current && current->OnMouse(wparam, *reinterpret_cast<const MSLLHOOKSTRUCT*>(lparam))) return 1;
+  return CallNextHookEx(nullptr, code, wparam, lparam);
+}
+
+bool WindowsInputSharingSession::OnKey(const KBDLLHOOKSTRUCT& event) {
+  if (stopping_ || (event.flags & LLKHF_INJECTED)) return false;
+  const auto scan = static_cast<int32_t>(event.scanCode | ((event.flags & LLKHF_EXTENDED) ? 0xe000 : 0));
+  const auto usage = usages_.find(scan);
+  if (usage == usages_.end()) return api_.status(token_) == 5;
+  const bool down = !(event.flags & LLKHF_UP);
+  bool suppress = api_.report(token_, 10, usage->second, down, 0, 0);
+  if (down && suppress) suppressed_keys_.insert(usage->second);
+  if (!down && suppressed_keys_.erase(usage->second)) suppress = true;
+  if (phase_ == 6 && api_.status(token_) != 6) Release();
+  return suppress;
+}
+
+bool WindowsInputSharingSession::OnMouse(WPARAM type, const MSLLHOOKSTRUCT& event) {
+  if (stopping_ || (event.flags & LLMHF_INJECTED)) return false;
+  const auto before = api_.status(token_);
+  bool suppress = false;
+  if (type == WM_MOUSEMOVE) {
+    if (before == 5 && !capture_) Capture(true);
+    const POINT base = before == 5 ? anchor_ : last_pointer_;
+    suppress = api_.report(token_, 7, event.pt.x, event.pt.y, event.pt.x - base.x, event.pt.y - base.y);
+    if (before != 5) last_pointer_ = event.pt;
+  } else if (type == WM_MOUSEWHEEL || type == WM_MOUSEHWHEEL) {
+    const auto delta = static_cast<short>(HIWORD(event.mouseData));
+    suppress = api_.report(token_, 9, type == WM_MOUSEHWHEEL ? delta : 0,
+                           type == WM_MOUSEWHEEL ? delta : 0, 0, 0);
+  } else {
+    int button = 0;
+    bool down = false;
+    switch (type) {
+      case WM_LBUTTONDOWN: down = true; [[fallthrough]];
+      case WM_LBUTTONUP: button = 1; break;
+      case WM_RBUTTONDOWN: down = true; [[fallthrough]];
+      case WM_RBUTTONUP: button = 2; break;
+      case WM_MBUTTONDOWN: down = true; [[fallthrough]];
+      case WM_MBUTTONUP: button = 3; break;
+      case WM_XBUTTONDOWN: down = true; [[fallthrough]];
+      case WM_XBUTTONUP: button = HIWORD(event.mouseData) == XBUTTON1 ? 4 : 5; break;
+      default: return false;
+    }
+    suppress = api_.report(token_, 8, button, down, 0, 0);
+    if (down && suppress) suppressed_buttons_.insert(button);
+    if (!down && suppressed_buttons_.erase(button)) suppress = true;
+  }
+  if (phase_ == 6 && api_.status(token_) != 6) Release();
+  return suppress;
+}
+
+void WindowsInputSharingSession::RawMotion(HRAWINPUT input) {
+  if (stopping_ || api_.status(token_) != 3) return;
+  RAWINPUT data{};
+  UINT count = sizeof(data);
+  if (GetRawInputData(input, RID_INPUT, &data, &count, sizeof(RAWINPUTHEADER)) == UINT(-1) ||
+      data.header.dwType != RIM_TYPEMOUSE || !data.header.hDevice ||
+      (data.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) return;
+  POINT point{};
+  if (GetCursorPos(&point)) {
+    api_.report(token_, 7, point.x, point.y, data.data.mouse.lLastX, data.data.mouse.lLastY);
+  }
+}
+
+void WindowsInputSharingSession::Pump() {
+  if (const auto now = GetTickCount64(); now >= environment_check_) {
+    environment_check_ = now + 250;
+    if (!IsInputSharingDesktop() || InputSharingDisplays() != displays_ ||
+        InputSharingNetworks() != networks_) {
+      stopping_ = true;
+      return;
+    }
+  }
+  const int phase = api_.status(token_);
+  if (phase == -1) {
+    stopping_ = true;
+    return;
+  }
+  if (phase_ == 6 && phase != 6) Release();
+  if (phase == 5 && !capture_) Capture(true);
+  if (phase != 5 && capture_) Capture(false);
+  phase_ = phase;
+  std::array<int32_t, 5> action{};
+  for (int i = 0; i < 64 && api_.next(token_, action.data()); ++i) {
+    if (!Apply(action)) {
+      stopping_ = true;
+      return;
+    }
+  }
+}
+
+bool WindowsInputSharingSession::Apply(const std::array<int32_t, 5>& action) {
+  switch (action[0]) {
+    case 6: Release(); return true;
+    case 7:
+      if (!Warp(action[1], action[2])) return false;
+      if (phase_ != 6) check_restore_ = false;
+      return true;
+    case 8: return SendButton(action[1], action[2] == 1);
+    case 9:
+      return (action[1] == 0 || Submit(Pointer(MOUSEEVENTF_HWHEEL, 0, 0, static_cast<DWORD>(action[1]))))
+          && (action[2] == 0 || Submit(Pointer(MOUSEEVENTF_WHEEL, 0, 0, static_cast<DWORD>(action[2]))));
+    case 10: return SendKey(action[1], action[2] == 1);
+    default: return false;
+  }
+}
+
+bool WindowsInputSharingSession::Warp(int x, int y) {
+  const int left = GetSystemMetrics(SM_XVIRTUALSCREEN);
+  const int top = GetSystemMetrics(SM_YVIRTUALSCREEN);
+  const int width = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+  const int height = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+  const auto absolute = [](int value, int start, int extent) -> LONG {
+    if (extent < 1) return 0;
+    return static_cast<LONG>(std::clamp<int64_t>((int64_t(value) - start) * 65536 / extent + 32768 / extent, 0, 65535));
+  };
+  return Submit(Pointer(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+      absolute(x, left, width), absolute(y, top, height)));
+}
+
+bool WindowsInputSharingSession::SendKey(int usage, bool down) {
+  const auto key = native_keys_.find(usage);
+  if (key == native_keys_.end() || (!down && !keys_.count(usage))) return true;
+  INPUT input{};
+  input.type = INPUT_KEYBOARD;
+  input.ki.wScan = static_cast<WORD>(key->second & 0xff);
+  input.ki.dwFlags = KEYEVENTF_SCANCODE | (down ? 0 : KEYEVENTF_KEYUP);
+  if ((key->second & 0xff00) == 0xe000) input.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
+  input.ki.dwExtraInfo = kInjected;
+  if (!Submit(input)) return false;
+  if (down) keys_.insert(usage); else keys_.erase(usage);
+  return true;
+}
+
+bool WindowsInputSharingSession::SendButton(int button, bool down) {
+  static constexpr DWORD down_flags[] = {0, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_RIGHTDOWN,
+      MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XDOWN};
+  static constexpr DWORD up_flags[] = {0, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_RIGHTUP,
+      MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_XUP, MOUSEEVENTF_XUP};
+  if (button < 1 || button > 5) return false;
+  if (!down && !buttons_.count(button)) return true;
+  if (!Submit(Pointer(down ? down_flags[button] : up_flags[button], 0, 0,
+      button < 4 ? 0 : button == 4 ? XBUTTON1 : XBUTTON2))) return false;
+  if (down) buttons_.insert(button); else buttons_.erase(button);
+  return true;
+}
+
+void WindowsInputSharingSession::Release() {
+  const auto keys = keys_;
+  const auto buttons = buttons_;
+  for (const auto key : keys) SendKey(key, false);
+  for (const auto button : buttons) SendButton(button, false);
+}
+
+void WindowsInputSharingSession::Capture(bool enabled) {
+  if (enabled == capture_) return;
+  capture_ = enabled;
+  if (enabled) {
+    GetCursorPos(&anchor_);
+    check_restore_ = true;
+    SetWindowPos(cursor_window_, HWND_TOPMOST, anchor_.x, anchor_.y, 1, 1,
+                 SWP_SHOWWINDOW | SWP_NOACTIVATE);
+    SetCursor(nullptr);
+  } else {
+    ShowWindow(cursor_window_, SW_HIDE);
+    SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+  }
+}

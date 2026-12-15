@@ -167,6 +167,7 @@ pub(crate) struct RuntimeState {
     /// The registry does not own a PeerConnection; it borrows the current
     /// Realtime I/O owner and rejects stale session generations.
     pub(crate) realtime_media: Mutex<crate::realtime_media::RealtimeMediaRegistry>,
+    pub(crate) input_owner: Mutex<Option<Arc<crate::input_sharing::InputOwner>>>,
     /// Runtime-owned Relay control/data/transfer state.
     pub(crate) relay: crate::relay_state::RelayDomainState,
     /// transport-network v2：本地 Discovery 生命周期 owner（§9/§29）。

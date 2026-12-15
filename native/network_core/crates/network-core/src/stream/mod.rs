@@ -160,7 +160,9 @@ pub(crate) use inbound::{
 };
 #[allow(unused_imports)]
 pub(crate) use session::{
-    close_stream, close_stream_after_path_loss, open_stream, receive_stream, send_stream,
+    close_stream, close_stream_after_path_loss, close_stream_with_opener, open_stream,
+    open_stream_on_path, receive_stream, receive_stream_with_opener, send_stream,
+    send_stream_with_opener,
 };
 #[allow(unused_imports)]
 pub(crate) use ssh_gateway::{
