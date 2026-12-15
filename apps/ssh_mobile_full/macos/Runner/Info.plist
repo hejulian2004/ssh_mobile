@@ -36,7 +36,7 @@
 	<string>SSH Mobile uses accessibility access to type and move the pointer on this Mac while a paired computer is controlling it.</string>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_ssh-mobile-share._tcp</string>
+		<string>_ssh-mobile._tcp</string>
 	</array>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>

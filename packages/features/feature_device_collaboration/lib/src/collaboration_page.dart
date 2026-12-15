@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'collaboration_layout.dart';
 import 'collaboration_port.dart';
+import 'display_arrangement.dart';
 
 class CollaborationPage extends StatefulWidget {
   const CollaborationPage({
@@ -345,6 +346,19 @@ class _CollaborationPageState extends State<CollaborationPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const SizedBox(height: 12),
+        DisplayArrangement(
+          layout: layout,
+          labels: DisplayArrangementLabels(
+            localName: label('本机', 'This computer'),
+            peerName: widget.peerName,
+            hint: label('拖动对端屏幕调整相对位置', 'Drag the other display into position'),
+          ),
+          // Dragging updates the saved edge and the span along that edge.
+          onChanged: _locked(active)
+              ? null
+              : (next) => setState(() => _draft = next),
+        ),
         const SizedBox(height: 12),
         _edgeChoices(layout, active),
         const SizedBox(height: 12),

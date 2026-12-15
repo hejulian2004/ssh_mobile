@@ -22,6 +22,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('Drag the other display into position'), findsOneWidget);
     expect(find.text('Controller'), findsWidgets);
     expect(find.text('Controlled'), findsWidgets);
     expect(find.text('This computer'), findsWidgets);
