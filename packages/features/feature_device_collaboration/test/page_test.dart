@@ -22,16 +22,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('Controller'), findsWidgets);
+    expect(find.text('Controlled'), findsWidgets);
+    expect(find.text('This computer'), findsWidgets);
+    expect(find.text('Windows Desktop'), findsWidgets);
     expect(find.text('Match shortcuts'), findsOneWidget);
     await tester.tap(find.text('Physical keys'));
     await tester.pump();
-    await tester.tap(find.text('Allow keyboard and mouse sharing'));
+    await tester.tap(find.text('Allow'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Allow this device'));
     await tester.pumpAndSettle();
 
     expect(port.layout?.shortcuts, CollaborationShortcuts.physical);
-    expect(find.text('Use this keyboard and mouse'), findsOneWidget);
+    expect(find.text('Start'), findsOneWidget);
   });
 }
 

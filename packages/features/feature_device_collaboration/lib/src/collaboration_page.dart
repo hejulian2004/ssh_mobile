@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'collaboration_layout.dart';
 import 'collaboration_port.dart';
-import 'display_arrangement.dart';
 
 class CollaborationPage extends StatefulWidget {
   const CollaborationPage({
@@ -130,30 +129,134 @@ class _CollaborationPageState extends State<CollaborationPage> {
     final phase = widget.port.phaseFor(widget.peerId);
     final layout = _draft;
     final active = _sessionActive(phase);
+    final localName = label('本机', 'This computer');
+    final controllerHere = _localIsController(phase);
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 36),
       children: [
-        _heading(phase),
-        const SizedBox(height: 16),
-        if (!settings.permitted) _permissionTile(),
+        if (active)
+          _rolePair(
+            controller: controllerHere ? localName : widget.peerName,
+            controlled: controllerHere ? widget.peerName : localName,
+            detail: _phase(phase),
+            action: FilledButton.tonalIcon(
+              onPressed: _busy ? null : () => _endSession(),
+              icon: const Icon(Icons.stop_outlined),
+              label: Text(label('结束', 'End')),
+            ),
+          )
+        else ...[
+          _rolePair(
+            controller: localName,
+            controlled: widget.peerName,
+            action: _startButton(settings, layout),
+          ),
+          const SizedBox(height: 12),
+          _rolePair(
+            controller: widget.peerName,
+            controlled: localName,
+            action: _allowButton(settings, layout),
+          ),
+        ],
+        if (!settings.permitted) ...[
+          const SizedBox(height: 16),
+          _permissionTile(),
+        ],
         const SizedBox(height: 16),
         _displayField(settings, layout, active),
         if (layout == null)
           Text(label('选择一块当前连接的显示器。', 'Select a connected display.'))
         else
           _layoutEditor(layout, active),
-        const SizedBox(height: 20),
-        if (_busy) const LinearProgressIndicator(),
-        if (_result != CollaborationResult.ok) _resultLine(),
-        _actions(settings, layout, active),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         Text(
           label(
-            '推过选定的边缘即可跨屏。自动映射把 Command 与 Ctrl 对调，并把切换应用转成对端的对应组合。Ctrl + Alt + Space 手动切换，Ctrl + Alt + Esc 立即收回控制。',
-            'Push through the selected edge to switch computers. Match shortcuts turns Command into Ctrl, and turns the app-switch chord into the other computer\'s equivalent. Ctrl + Alt + Space switches focus. Ctrl + Alt + Esc takes back control.',
+            '指针越过选定边缘后，主控设备的键鼠会切到被控设备。Ctrl + Alt + Esc 收回控制。',
+            'Move the pointer through the selected edge to switch the controller onto the controlled computer. Ctrl + Alt + Esc takes control back.',
           ),
         ),
+        const SizedBox(height: 16),
+        if (_busy) const LinearProgressIndicator(),
+        if (_result != CollaborationResult.ok) _resultLine(),
+        if (settings.authorized)
+          TextButton(
+            onPressed: _busy ? null : () => _revoke(),
+            child: Text(label('撤销授权', 'Revoke access')),
+          ),
       ],
+    );
+  }
+
+  /// This computer supplies the keyboard unless it is receiving the peer's.
+  bool _localIsController(CollaborationPhase phase) =>
+      phase != CollaborationPhase.receiving;
+
+  /// Shows who is using the keyboard and who is receiving it.
+  Widget _rolePair({
+    required String controller,
+    required String controlled,
+    String? detail,
+    Widget? action,
+  }) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _roleLine(label('主控设备', 'Controller'), controller),
+            const SizedBox(height: 8),
+            _roleLine(label('被控设备', 'Controlled'), controlled),
+            if (detail != null) ...[const SizedBox(height: 8), Text(detail)],
+            if (action != null) ...[const SizedBox(height: 12), action],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// One role label beside the computer that fills it.
+  Widget _roleLine(String title, String name) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.labelLarge),
+        Text(name, style: Theme.of(context).textTheme.titleMedium),
+      ],
+    );
+  }
+
+  /// Starts a session where this computer controls the peer.
+  Widget _startButton(
+    CollaborationSettings settings,
+    CollaborationLayout? layout,
+  ) {
+    final ready =
+        !_busy && settings.permitted && settings.authorized && layout != null;
+    return FilledButton.icon(
+      onPressed: ready
+          ? () => _run(() => widget.port.start(widget.peerId, layout))
+          : null,
+      icon: const Icon(Icons.keyboard),
+      label: Text(label('开始', 'Start')),
+    );
+  }
+
+  /// Saves the layout and allows the peer to control this computer.
+  Widget _allowButton(
+    CollaborationSettings settings,
+    CollaborationLayout? layout,
+  ) {
+    final ready = !_busy && settings.permitted && layout != null;
+    return OutlinedButton(
+      onPressed: ready ? _authorize : null,
+      child: Text(
+        settings.authorized ? label('保存', 'Save') : label('允许', 'Allow'),
+      ),
     );
   }
 
@@ -166,27 +269,6 @@ class _CollaborationPageState extends State<CollaborationPage> {
     CollaborationPhase.standby => true,
     _ => false,
   };
-
-  Widget _heading(CollaborationPhase phase) {
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      spacing: 16,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text(widget.peerName, style: Theme.of(context).textTheme.headlineSmall),
-        Chip(
-          avatar: Icon(
-            phase == CollaborationPhase.controlling
-                ? Icons.mouse
-                : Icons.computer_outlined,
-            size: 18,
-          ),
-          label: Text(_phase(phase)),
-        ),
-      ],
-    );
-  }
 
   Widget _permissionTile() {
     return ListTile(
@@ -264,16 +346,6 @@ class _CollaborationPageState extends State<CollaborationPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 12),
-        DisplayArrangement(
-          layout: layout,
-          localName: label('本机', 'This computer'),
-          peerName: widget.peerName,
-          hint: label('拖动对端屏幕调整相对位置', 'Drag the other display into position'),
-          onChanged: _locked(active)
-              ? null
-              : (next) => setState(() => _draft = next),
-        ),
-        const SizedBox(height: 12),
         _edgeChoices(layout, active),
         const SizedBox(height: 12),
         _shortcutChoices(layout, active),
@@ -344,48 +416,6 @@ class _CollaborationPageState extends State<CollaborationPage> {
         _resultMessage(),
         style: TextStyle(color: Theme.of(context).colorScheme.error),
       ),
-    );
-  }
-
-  Widget _actions(
-    CollaborationSettings settings,
-    CollaborationLayout? layout,
-    bool active,
-  ) {
-    final ready = !_busy && settings.permitted && layout != null;
-    return Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      children: [
-        if (active)
-          FilledButton.tonalIcon(
-            onPressed: _busy ? null : () => _endSession(),
-            icon: const Icon(Icons.stop_outlined),
-            label: Text(label('结束会话', 'End session')),
-          )
-        else if (settings.authorized && layout != null)
-          FilledButton.icon(
-            onPressed: ready
-                ? () => _run(() => widget.port.start(widget.peerId, layout))
-                : null,
-            icon: const Icon(Icons.keyboard),
-            label: Text(label('使用本机键鼠', 'Use this keyboard and mouse')),
-          ),
-        if (!active)
-          OutlinedButton(
-            onPressed: ready ? _authorize : null,
-            child: Text(
-              settings.authorized
-                  ? label('保存布局并允许接收', 'Save layout and allow incoming control')
-                  : label('授权键鼠共享', 'Allow keyboard and mouse sharing'),
-            ),
-          ),
-        if (settings.authorized)
-          TextButton(
-            onPressed: _busy ? null : () => _revoke(),
-            child: Text(label('撤销授权', 'Revoke access')),
-          ),
-      ],
     );
   }
 

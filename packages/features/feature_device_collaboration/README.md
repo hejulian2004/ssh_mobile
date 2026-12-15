@@ -2,8 +2,8 @@
 
 # Device collaboration
 
-The desktop settings route shows the active control target and configures the
-display, edge, edge span, and shortcut mode. The public entry is
+The desktop settings route names the controller and the controlled computer,
+and configures the display, edge, and shortcut mode. The public entry is
 `package:feature_device_collaboration/feature_device_collaboration.dart`.
 The Feature depends on Flutter, `app_ui`, `material_ui`, and an App-injected port. It has no database or
 native handle. The Full App persists the local user's authorization and owns
