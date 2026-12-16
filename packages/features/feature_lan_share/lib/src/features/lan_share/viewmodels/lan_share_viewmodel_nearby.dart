@@ -86,7 +86,7 @@ extension LanShareNearbyActions on LanShareViewModel {
   /// Publish only when the LAN listener is ready.
   Future<void> startNearby() async {
     final owner = nearby;
-    if (owner == null || !transferService.isListening) return;
+    if (owner == null) return;
     await owner.start(() async {
       if (!transferService.isListening) throw NearbyIssue.unavailable;
       final id = transferService.currentDeviceId;

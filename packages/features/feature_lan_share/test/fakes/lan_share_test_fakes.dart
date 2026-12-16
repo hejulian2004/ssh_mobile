@@ -590,6 +590,21 @@ final class FakeLanTransferService extends Fake implements LanTransferService {
       const Stream.empty();
 
   @override
+  Stream<LanClipboardSyncEvent> get incomingClipboardSyncStream =>
+      const Stream.empty();
+
+  @override
+  Stream<LanCollaborationMediaEvent> get incomingCollaborationMediaStream =>
+      const Stream.empty();
+
+  @override
+  Stream<LanDragOfferEvent> get incomingDragOfferStream => const Stream.empty();
+
+  @override
+  Stream<LanCollaborationTransferProgress>
+  get collaborationTransferProgressStream => const Stream.empty();
+
+  @override
   LanPairingDirectionNotice? pairingDirectionFor(String peerId) => null;
 
   @override

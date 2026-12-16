@@ -196,7 +196,12 @@ class LanTransferService {
   /// paired peer request in memory so cross-subnet reverse requests (such as
   /// clipboard sync and drag promises) work even when mDNS cannot see the peer.
   void _recordAuthenticatedPeerIp(String peerId, HttpRequest request) {
-    final raw = request.connectionInfo?.remoteAddress.address.trim() ?? '';
+    final String raw;
+    try {
+      raw = request.connectionInfo?.remoteAddress.address.trim() ?? '';
+    } catch (_) {
+      return;
+    }
     final normalized = raw.startsWith('::ffff:') ? raw.substring(7) : raw;
     final parsed = InternetAddress.tryParse(normalized);
     if (parsed == null ||
