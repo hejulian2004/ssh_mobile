@@ -16,7 +16,11 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
         clipboardSync: InputSharingClipboardSync(
           port: AppInputSharingClipboardDesktop(runtime),
         ),
-      );
+      ) {
+    // Record session disconnects and slot closures in the app log.
+    _controller.onDiagnostic = (message) =>
+        runtime.lanShareModule.coordinator.logger.warning(message);
+  }
 
   final AppRuntime _runtime;
   final GlobalKey<NavigatorState> _navigator;

@@ -52,6 +52,9 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   /// Optional ephemeral clipboard synchronizer bound to active sessions.
   final InputSharingClipboardSync? clipboardSync;
 
+  /// Optional diagnostic sink for recording disconnect and recovery events.
+  void Function(String message)? onDiagnostic;
+
   /// Interval between native session status polls while attached.
   final Duration pollInterval;
 
@@ -234,12 +237,18 @@ final class AppInputSharingCoordinator extends ChangeNotifier
               const Duration(seconds: 2),
             );
             if (phase == CollaborationPhase.off) {
+              onDiagnostic?.call(
+                'Input sharing native slot closed (previous=$_phase)',
+              );
               lost = true;
               await _release();
             } else {
               _setPhase(phase);
             }
-          } catch (_) {
+          } catch (error) {
+            onDiagnostic?.call(
+              'Input sharing status poll failed: ${error.runtimeType}',
+            );
             lost = true;
             await _release();
           } finally {
@@ -302,7 +311,11 @@ final class AppInputSharingCoordinator extends ChangeNotifier
 
   void _setPhase(CollaborationPhase phase) {
     if (_phase == phase) return;
+    final previous = _phase;
     _phase = phase;
+    if (phase == CollaborationPhase.disconnected) {
+      onDiagnostic?.call('Input sharing disconnected (previous=$previous)');
+    }
     _syncClipboardState();
     if (!_closed) notifyListeners();
   }

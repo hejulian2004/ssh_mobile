@@ -220,7 +220,15 @@ final class MacInputSharingBridge: NSObject {
 
   private func inputEvent(_ type: CGEventType, _ event: CGEvent) -> Bool {
     guard let abi, owner != 0 else { return false }
-    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+    if type == .tapDisabledByTimeout {
+      if let tap {
+        CGEvent.tapEnable(tap: tap, enable: true)
+        if CGEvent.tapIsEnabled(tap: tap) { return false }
+      }
+      stop()
+      return false
+    }
+    if type == .tapDisabledByUserInput {
       stop()
       return false
     }

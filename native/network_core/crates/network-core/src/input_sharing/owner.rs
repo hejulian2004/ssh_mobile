@@ -11,7 +11,7 @@ use super::{
     FocusMode, InputFocus, Layout, LocalNetwork, ShortcutMode,
 };
 
-const DESKTOP_TIMEOUT: Duration = Duration::from_millis(500);
+const DESKTOP_TIMEOUT: Duration = Duration::from_secs(2);
 pub const STATUS_CONNECTING: i32 = 2;
 pub const STATUS_CLOSED: i32 = -1;
 pub const STATUS_DISCONNECTED: i32 = -2;

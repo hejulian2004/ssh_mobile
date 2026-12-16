@@ -18,8 +18,9 @@ use crate::stream::{
 use super::{frame::*, owner::Attempt, DesktopOs, InputOwner, SERVICE};
 
 const HEARTBEAT_INTERVAL: Duration = Duration::from_millis(250);
-const LINK_LOSS_TIMEOUT: Duration = Duration::from_secs(1);
+const LINK_LOSS_TIMEOUT: Duration = Duration::from_secs(3);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(2);
+const WRITE_TIMEOUT: Duration = Duration::from_millis(500);
 const TICK: Duration = Duration::from_millis(4);
 const MAX_ENVELOPE: usize = 128;
 
@@ -276,8 +277,7 @@ impl Link {
             }
             if heartbeat.elapsed() >= HEARTBEAT_INTERVAL {
                 if !matches!(
-                    tokio::time::timeout(super::focus::QUEUE_AGE, self.send_control(HEARTBEAT))
-                        .await,
+                    tokio::time::timeout(WRITE_TIMEOUT, self.send_control(HEARTBEAT)).await,
                     Ok(Ok(()))
                 ) {
                     return;
@@ -289,7 +289,7 @@ impl Link {
                     break;
                 };
                 if !matches!(
-                    tokio::time::timeout(super::focus::QUEUE_AGE, self.write(frame)).await,
+                    tokio::time::timeout(WRITE_TIMEOUT, self.write(frame)).await,
                     Ok(Ok(()))
                 ) {
                     return;
