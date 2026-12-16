@@ -259,7 +259,7 @@ extension LanDiscoveryAdvertisingOperations on LanDiscoveryService {
     });
   }
 
-  /// 返回 [ip] 是否属于私有 IPv4 地址范围。
+  /// 返回 [ip] 是否属于 RFC1918 私有地址或 RFC6598（100.64.0.0/10）共享内网地址。
   bool _isPrivateIPv4(String ip) {
     try {
       final parts = ip.split('.');
@@ -268,6 +268,7 @@ extension LanDiscoveryAdvertisingOperations on LanDiscoveryService {
       final second = int.parse(parts[1]);
       if (first == 192 && second == 168) return true;
       if (first == 10) return true;
+      if (first == 100 && second >= 64 && second <= 127) return true;
       if (first == 172 && second >= 16 && second <= 31) return true;
       return false;
     } catch (_) {

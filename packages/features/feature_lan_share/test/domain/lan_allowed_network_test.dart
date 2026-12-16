@@ -18,43 +18,45 @@ void main() {
     );
   });
 
-  test('accepts an aligned prefix inside one private class', () {
+  test('accepts an aligned prefix inside one non-public class', () {
     final campus = LanAllowedNetwork.tryParse('172.16.0.0/12');
     final subnet = LanAllowedNetwork.tryParse('10.1.0.0/16');
+    final overlay = LanAllowedNetwork.tryParse('100.64.0.0/10');
     final host = LanAllowedNetwork.tryParse('192.168.4.9/32');
     expect(campus, isNotNull);
     expect(subnet, isNotNull);
+    expect(overlay, isNotNull);
     expect(host, isNotNull);
     expect(campus!.contains(InternetAddress('172.31.0.1')), isTrue);
     expect(campus.contains(InternetAddress('172.15.1.1')), isFalse);
     expect(subnet!.contains(InternetAddress('10.1.2.3')), isTrue);
     expect(subnet.contains(InternetAddress('10.2.0.1')), isFalse);
+    expect(overlay!.contains(InternetAddress('100.121.58.35')), isTrue);
+    expect(overlay.contains(InternetAddress('100.128.0.1')), isFalse);
     expect(host!.contains(InternetAddress('192.168.4.9')), isTrue);
     expect(host.contains(InternetAddress('192.168.4.10')), isFalse);
   });
 
-  test(
-    'rejects public, CGNAT, link-local, and prefixes that leave one class',
-    () {
-      for (final cidr in [
-        '0.0.0.0/0',
-        '1.1.1.0/24',
-        '8.0.0.0/8',
-        '100.64.0.0/10',
-        '169.254.0.0/16',
-        '10.0.0.0/7',
-        '172.0.0.0/8',
-        '192.168.0.0/15',
-        '10.1.2.3/16',
-        '172.16.0.1/12',
-        '10.0.0.0/08',
-        '010.0.0.0/8',
-        '10.0.0.0',
-      ]) {
-        expect(LanAllowedNetwork.tryParse(cidr), isNull, reason: cidr);
-      }
-    },
-  );
+  test('rejects public, link-local, and prefixes that leave one class', () {
+    for (final cidr in [
+      '0.0.0.0/0',
+      '1.1.1.0/24',
+      '8.0.0.0/8',
+      '100.64.0.0/9',
+      '100.128.0.0/10',
+      '169.254.0.0/16',
+      '10.0.0.0/7',
+      '172.0.0.0/8',
+      '192.168.0.0/15',
+      '10.1.2.3/16',
+      '172.16.0.1/12',
+      '10.0.0.0/08',
+      '010.0.0.0/8',
+      '10.0.0.0',
+    ]) {
+      expect(LanAllowedNetwork.tryParse(cidr), isNull, reason: cidr);
+    }
+  });
 
   test('corrupt storage falls back to the defaults', () {
     expect(

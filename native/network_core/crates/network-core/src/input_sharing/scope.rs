@@ -42,10 +42,10 @@ impl LocalNetwork {
     }
 }
 
-/// One user-configured private prefix. This is not an adapter network.
+/// One user-configured non-public prefix. This is not an adapter network.
 ///
-/// The prefix must be aligned and lie wholly inside one RFC1918 class.
-/// Link-local and carrier-grade NAT stay out of this list.
+/// The prefix must be aligned and lie wholly inside one RFC1918 or RFC6598
+/// (`100.64.0.0/10`) class. Public and link-local prefixes stay out of this list.
 #[derive(Clone, Copy)]
 pub struct AllowedPrefix {
     network: u32,
@@ -128,28 +128,35 @@ pub fn allows_input_endpoint(
     address_v4 == pinned_v4 && pinned_private_unicast(address_v4) && not_self
 }
 
-/// True when both ends of a prefix share one RFC1918 class.
+/// True when both ends of a prefix share one RFC1918 or RFC6598 class.
 fn same_private_class(start: u32, end: u32) -> bool {
     private_class(start).is_some_and(|class| private_class(end) == Some(class))
 }
 
-/// `10`, `172`, or `192` for the three private classes, otherwise none.
+/// `10`, `100` (RFC6598 `100.64.0.0/10`), `172`, or `192` for standard
+/// non-public classes, otherwise none.
 fn private_class(ip: u32) -> Option<u8> {
     match ip.to_be_bytes() {
         [10, ..] => Some(10),
+        [100, second, ..] if (64..=127).contains(&second) => Some(100),
         [172, second, ..] if (16..=31).contains(&second) => Some(172),
         [192, 168, ..] => Some(192),
         _ => None,
     }
 }
 
-/// Private and link-local unicast only. Shared CGNAT space such as Tailscale stays out.
+/// Private, RFC6598 shared-address (`100.64.0.0/10`), and link-local unicast only.
 fn pinned_private_unicast(ip: Ipv4Addr) -> bool {
     !ip.is_unspecified() && !ip.is_broadcast() && !ip.is_multicast() && private_unicast(ip)
 }
 
 fn private_unicast(ip: Ipv4Addr) -> bool {
-    ip.is_private() || ip.is_link_local()
+    ip.is_private() || ip.is_link_local() || is_shared_cgnat(ip)
+}
+
+/// True when `ip` lies inside RFC6598 shared address space (`100.64.0.0/10`).
+fn is_shared_cgnat(ip: Ipv4Addr) -> bool {
+    matches!(ip.octets(), [100, second, ..] if (64..=127).contains(&second))
 }
 
 fn canonical_v4(address: IpAddr) -> Option<Ipv4Addr> {

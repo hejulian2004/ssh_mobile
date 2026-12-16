@@ -33,13 +33,20 @@ BOOL CALLBACK ReadDisplay(HMONITOR monitor, HDC, LPRECT, LPARAM argument) {
   displays->push_back({std::move(id), Utf8FromUtf16(label), info.rcMonitor});
   return TRUE;
 }
-// True when `ip` (host byte order) is RFC1918 private or IPv4 link-local so
-// unrelated public/CGNAT adapters do not cause native `attach` to fail closed.
+// True when `ip` (host byte order) is RFC6598 shared address space (100.64.0.0/10).
+bool IsSharedCgnat(uint32_t ip) {
+  const uint32_t first = (ip >> 24) & 0xFF;
+  const uint32_t second = (ip >> 16) & 0xFF;
+  return first == 100 && second >= 64 && second <= 127;
+}
+
+// True when `ip` (host byte order) is RFC1918 private, RFC6598 shared, or link-local.
 bool IsPrivateOrLinkLocal(uint32_t ip) {
   const uint32_t first = (ip >> 24) & 0xFF;
   const uint32_t second = (ip >> 16) & 0xFF;
   return first == 10 || (first == 172 && second >= 16 && second <= 31) ||
-         (first == 192 && second == 168) || (first == 169 && second == 254);
+         (first == 192 && second == 168) || (first == 169 && second == 254) ||
+         IsSharedCgnat(ip);
 }
 }  // namespace
 
@@ -67,18 +74,28 @@ std::vector<int32_t> InputSharingNetworks() {
   std::vector<std::pair<uint32_t, int32_t>> endpoints;
   for (auto* adapter = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data()); adapter; adapter = adapter->Next) {
     if (adapter->OperStatus != IfOperStatusUp ||
-        (adapter->IfType != IF_TYPE_ETHERNET_CSMACD && adapter->IfType != IF_TYPE_IEEE80211)) {
+        adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK) {
       continue;
     }
+    const bool is_lan_adapter = adapter->IfType == IF_TYPE_ETHERNET_CSMACD ||
+                                adapter->IfType == IF_TYPE_IEEE80211;
+    const bool is_virtual_adapter = adapter->IfType == IF_TYPE_PROP_VIRTUAL ||
+                                    adapter->IfType == IF_TYPE_TUNNEL;
+    if (!is_lan_adapter && !is_virtual_adapter) continue;
     for (auto* addr = adapter->FirstUnicastAddress; addr; addr = addr->Next) {
-      if (!addr->Address.lpSockaddr || addr->Address.lpSockaddr->sa_family != AF_INET ||
-          addr->OnLinkPrefixLength < 8 || addr->OnLinkPrefixLength > 31) {
+      if (!addr->Address.lpSockaddr || addr->Address.lpSockaddr->sa_family != AF_INET) {
         continue;
       }
       const auto* native = reinterpret_cast<sockaddr_in*>(addr->Address.lpSockaddr);
       const uint32_t ip = ntohl(native->sin_addr.s_addr);
       if (!IsPrivateOrLinkLocal(ip)) continue;
-      endpoints.emplace_back(ip, addr->OnLinkPrefixLength);
+      int32_t prefix = addr->OnLinkPrefixLength;
+      if (prefix == 32 && IsSharedCgnat(ip)) {
+        prefix = 10;
+      } else if (prefix < 8 || prefix > 31) {
+        continue;
+      }
+      endpoints.emplace_back(ip, prefix);
     }
   }
   std::sort(endpoints.begin(), endpoints.end());

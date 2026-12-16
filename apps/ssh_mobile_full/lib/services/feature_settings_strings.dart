@@ -471,4 +471,12 @@ mixin _AppFeatureSettingsStrings on _AppLanguageStrings {
   String get developerPanelFloatingHint => _en
       ? 'View the developer panel as a floating ball on every page.'
       : '在各页面以悬浮球形式查看开发者面板。';
+
+  /// Localized lightweight mode label.
+  String get lightweightMode => _en ? 'Lightweight Mode' : '轻量模式';
+
+  /// Localized lightweight mode hint.
+  String get lightweightModeHint => _en
+      ? 'Keep only keyboard/mouse sharing and LAN pairing, hiding Servers, SFTP, AI, and Admin.'
+      : '仅保留键鼠共享与局域网设备配对等必要功能，隐藏服务器、SFTP、AI 与运维页。';
 }

@@ -117,6 +117,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final language = context.select<AppSettings, AppLanguage>(
       (settings) => settings.language,
     );
+    final lightweightMode = context.select<AppSettings, bool>(
+      (settings) => settings.lightweightMode,
+    );
     final strings = AppStrings(language);
     final windowClass = WindowSizeClass.of(context);
     final isDesktop = isDesktopTargetPlatform();
@@ -140,27 +143,33 @@ class _HomeScreenState extends State<HomeScreen> {
         _openSettings(context);
         return true;
       },
-      child:
-          NotificationListener<
-            feature_playbook.PlaybookAiNavigationNotification
-          >(
-            onNotification: (notification) {
-              _switchPage(_aiPage);
-              return true;
-            },
-            child: IndexedStack(
-              index: _selectedIndex,
-              children: [
-                for (var index = _firstPage; index <= _lastPage; index++)
-                  _buildPage(
-                    index,
-                    strings: strings,
-                    hasConnections: hasConnections,
-                    isLoadingConnections: isLoadingConnections,
-                  ),
-              ],
+      child: lightweightMode
+          ? _pageShell(
+              const feature_lan_share.LanShareFeatureScope(
+                key: ValueKey<String>('home-lightweight-lan-share'),
+                child: feature_lan_share.LanShareScreen(lightweightMode: true),
+              ),
+            )
+          : NotificationListener<
+              feature_playbook.PlaybookAiNavigationNotification
+            >(
+              onNotification: (notification) {
+                _switchPage(_aiPage);
+                return true;
+              },
+              child: IndexedStack(
+                index: _selectedIndex,
+                children: [
+                  for (var index = _firstPage; index <= _lastPage; index++)
+                    _buildPage(
+                      index,
+                      strings: strings,
+                      hasConnections: hasConnections,
+                      isLoadingConnections: isLoadingConnections,
+                    ),
+                ],
+              ),
             ),
-          ),
     );
 
     // 标签容器在局部 Builder 之外构建；键盘帧里 Scaffold 重建时沿用同一个
@@ -174,12 +183,14 @@ class _HomeScreenState extends State<HomeScreen> {
     // 抽屉、底部导航与悬浮按钮同样在本 Builder 外构建，键盘动画不重建它们。
     final drawer = _buildSettingsDrawer(context, strings);
     final bottomNavigationBar =
-        !useMobileBottomNavigation ||
+        lightweightMode ||
+            !useMobileBottomNavigation ||
             (_selectedIndex == _aiPage && _aiHistoryVisible)
         ? null
         : _buildBottomNavigation(context, strings);
     final floatingActionButton =
-        _selectedIndex == _serverPage &&
+        !lightweightMode &&
+            _selectedIndex == _serverPage &&
             useMobileBottomNavigation &&
             hasConnections
         ? AppFloatingActionButton(
@@ -222,7 +233,8 @@ class _HomeScreenState extends State<HomeScreen> {
               extendBody: useMobileBottomNavigation,
               drawer: drawer,
               onDrawerChanged: _onDrawerChanged,
-              drawerEnableOpenDragGesture: _selectedIndex == _serverPage,
+              drawerEnableOpenDragGesture:
+                  lightweightMode || _selectedIndex == _serverPage,
               body: SafeArea(
                 bottom: false,
                 child: Stack(
@@ -236,6 +248,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           useRailNavigation: useRailNavigation,
                           isDesktopPlatform: isDesktop,
                           compactKeyboardLayout: compactKeyboardLayout,
+                          lightweightMode: lightweightMode,
                         ),
                       ),
                     ),

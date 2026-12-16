@@ -40,6 +40,7 @@ int PrivateClass(uint32_t ip) {
   const int first = static_cast<int>((ip >> 24) & 0xFF);
   const int second = static_cast<int>((ip >> 16) & 0xFF);
   if (first == 10) return 10;
+  if (first == 100 && second >= 64 && second <= 127) return 100;
   if (first == 172 && second >= 16 && second <= 31) return 172;
   if (first == 192 && second == 168) return 192;
   return 0;

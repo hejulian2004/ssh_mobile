@@ -110,6 +110,7 @@ class AppSettings extends ChangeNotifier {
   static const _relayEndpointKey = 'relay_endpoint';
   static const _developerModeKey = 'developer_mode';
   static const _developerPanelFloatingKey = 'developer_panel_floating';
+  static const _lightweightModeKey = 'lightweight_mode';
   static const _powerGuideSeenKey = 'power_guide_seen';
 
   /// 上一次冷启动从原生拿到的电池优化豁免结论，仅供首帧判定使用。
@@ -158,6 +159,7 @@ class AppSettings extends ChangeNotifier {
   String _relayEndpoint = '';
   bool _developerMode = false;
   bool _developerPanelFloating = false;
+  bool _lightweightMode = false;
   bool _powerGuideSeen = false;
   bool? _powerExemptionCached;
   bool _coreLoaded = false;
@@ -230,6 +232,9 @@ class AppSettings extends ChangeNotifier {
   String get serverListLayoutMode => _serverListLayoutMode;
   bool get developerMode => _developerMode;
   bool get developerPanelFloating => _developerPanelFloating;
+
+  /// 是否启用轻量模式（仅保留键鼠共享相关的局域网配对与必要设置）。
+  bool get lightweightMode => _lightweightMode;
   bool get powerGuideSeen => _powerGuideSeen;
 
   /// 上次启动缓存的电池优化豁免结论；null 表示本机还没有来自原生答复的可信结论。
@@ -407,6 +412,7 @@ class AppSettings extends ChangeNotifier {
     _developerMode = prefs.getBool(_developerModeKey) ?? false;
     _developerPanelFloating =
         prefs.getBool(_developerPanelFloatingKey) ?? false;
+    _lightweightMode = prefs.getBool(_lightweightModeKey) ?? false;
     _powerGuideSeen = prefs.getBool(_powerGuideSeenKey) ?? false;
     _powerExemptionCached = prefs.getBool(_powerExemptionExemptKey);
   }
@@ -443,6 +449,7 @@ class AppSettings extends ChangeNotifier {
     _relayEndpoint = '';
     _developerMode = false;
     _developerPanelFloating = false;
+    _lightweightMode = false;
     _powerGuideSeen = false;
     _powerExemptionCached = null;
   }
@@ -1100,6 +1107,21 @@ class AppSettings extends ChangeNotifier {
     AppLogService.instance.info(
       'Developer panel floating updated',
       details: 'developerPanelFloating=$value',
+    );
+  }
+
+  /// 切换并持久化轻量模式。
+  ///
+  /// 开启后仅保留键鼠共享所需的局域网配对页面与基础设置，并卸载其余导航页。
+  Future<void> setLightweightMode(bool value) async {
+    if (_lightweightMode == value) return;
+    _lightweightMode = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_lightweightModeKey, value);
+    AppLogService.instance.info(
+      'Lightweight mode updated',
+      details: 'lightweightMode=$value',
     );
   }
 }

@@ -20,38 +20,42 @@ bool _sqliteTempDirectoryConfigured = false;
 
 /// 打开 Connection 数据库的执行器。
 ///
-/// Android 冷启动实测：drift_flutter 的默认执行器给每个库 `Isolate.spawn` 一个
-/// 专属 worker isolate，多个库并行打开仍要 ~730ms 且同时收敛（串行在同一份共享
-/// 资源上）。本库是首帧服务器列表的直接依赖，因此 Android 改为同 isolate 打开，
-/// 同一套迁移实测接近 0ms；库内都是列表级小事务，留在 UI isolate 不产生可测的
-/// 帧延迟。其它平台保持 drift_flutter 原路径，行为不变。
+/// 全原生平台均在当前 isolate 打开，避免为每个独立库 `Isolate.spawn` 专属
+/// worker isolate（桌面端会带来额外线程与每 isolate 堆开销，Android 冷启动实测
+/// 也会产生 ~730ms 串行收敛）。库内都是列表级小事务，留在 UI isolate 不产生
+/// 可测的帧延迟；同时通过 `PRAGMA cache_size = -512` 约束 SQLite 页缓存上限。
+/// macOS 仍使用 Application Support 目录，其它原生平台使用 Documents 目录，
+/// 文件名保持 `connection.sqlite` 不变；Web 保持 drift_flutter 路径。
 ///
-/// [directoryProvider] 只给测试用；生产必须由平台给出文档目录。
+/// [directoryProvider] 只给测试用；生产必须由平台给出对应目录。
 QueryExecutor openConnectionDatabaseExecutor({
   @visibleForTesting Future<Directory> Function()? directoryProvider,
 }) {
-  if (defaultTargetPlatform != TargetPlatform.android) {
-    return driftDatabase(
-      name: connectionDatabaseName,
-      native: defaultTargetPlatform == TargetPlatform.macOS
-          ? const DriftNativeOptions(
-              databaseDirectory: getApplicationSupportDirectory,
-            )
-          : null,
-    );
+  if (kIsWeb) {
+    return driftDatabase(name: connectionDatabaseName);
   }
   return LazyDatabase(() async {
-    if (directoryProvider == null && !_sqliteTempDirectoryConfigured) {
+    if (defaultTargetPlatform == TargetPlatform.android &&
+        directoryProvider == null &&
+        !_sqliteTempDirectoryConfigured) {
       // sqlite3 默认往 /tmp 落临时文件，Android 上不可写；与 drift_flutter
       // 一样显式指向缓存目录。这是进程级全局设置，做一次即可。
       sqlite3.tempDirectory = (await getTemporaryDirectory()).path;
       _sqliteTempDirectoryConfigured = true;
     }
-    final directory =
-        await (directoryProvider ?? getApplicationDocumentsDirectory)();
+    final defaultDirectory = defaultTargetPlatform == TargetPlatform.macOS
+        ? getApplicationSupportDirectory
+        : getApplicationDocumentsDirectory;
+    final directory = await (directoryProvider ?? defaultDirectory)();
+    if (!await directory.exists()) {
+      await directory.create(recursive: true);
+    }
     // 文件名与 drift_flutter 的默认布局保持一致，换执行器不得换存储位置。
     return NativeDatabase(
       File(p.join(directory.path, '$connectionDatabaseName.sqlite')),
+      setup: (database) {
+        database.execute('PRAGMA cache_size = -512;');
+      },
     );
   });
 }

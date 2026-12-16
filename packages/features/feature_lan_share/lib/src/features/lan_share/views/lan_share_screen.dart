@@ -34,7 +34,11 @@ part 'widgets/lan_share_devices.dart';
 part 'widgets/lan_share_history.dart';
 
 class LanShareScreen extends StatefulWidget {
-  const LanShareScreen({super.key});
+  /// 创建局域网设备页；[lightweightMode] 开启时仅保留设备认证与键鼠共享入口，
+  /// 隐藏消息发送、传输历史、网页分享与拖放发文件功能。
+  const LanShareScreen({super.key, this.lightweightMode = false});
+
+  final bool lightweightMode;
 
   @override
   State<LanShareScreen> createState() => _LanShareScreenState();
@@ -169,50 +173,70 @@ class _LanShareScreenState extends State<LanShareScreen>
     final settings = context.watch<LanShareSettingsPort>();
     final strings = settings.strings;
     final vm = context.watch<LanShareViewModel>();
+    final lightweight = widget.lightweightMode;
 
-    return Scaffold(
-      body: DropTarget(
-        onDragEntered: (details) => setState(() => _isDragging = true),
-        onDragExited: (details) => setState(() => _isDragging = false),
-        onDragDone: (details) async {
-          setState(() => _isDragging = false);
-          final paths = details.files.map((f) => f.path).toList();
-          if (paths.isNotEmpty) {
-            _showTargetDevicePickerAndSend(paths);
-          }
-        },
-        child: AppPageSurface(
-          child: Stack(
-            children: [
-              SafeArea(
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                      child: AppPageHeader(
-                        title: strings.lanShare,
-                        subtitleWidget: vm.nearby == null
-                            ? OverflowScrollText(
-                                vm.isScanning
-                                    ? strings.lanShareRadarHint
-                                    : (vm.peerStates.isEmpty
-                                          ? strings.lanShareNoDevicesRefreshHint
-                                          : strings.lanShareRadarStoppedHint),
-                                selectable: false,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurfaceVariant,
-                                    ),
-                              )
-                            : null,
-                        icon: Icons.radar_rounded,
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (vm.nearby != null) ...[
-                              IconButton(
+    final body = AppPageSurface(
+      child: Stack(
+        children: [
+          SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: AppPageHeader(
+                    title: strings.lanShare,
+                    subtitleWidget: vm.nearby == null
+                        ? OverflowScrollText(
+                            vm.isScanning
+                                ? strings.lanShareRadarHint
+                                : (vm.peerStates.isEmpty
+                                      ? strings.lanShareNoDevicesRefreshHint
+                                      : strings.lanShareRadarStoppedHint),
+                            selectable: false,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                          )
+                        : null,
+                    icon: Icons.radar_rounded,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (vm.nearby != null) ...[
+                          IconButton(
+                            style: IconButton.styleFrom(
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              minimumSize: const Size(34, 34),
+                              padding: const EdgeInsets.all(6),
+                            ),
+                            icon: Icon(
+                              vm.isScanning
+                                  ? Icons.wifi_rounded
+                                  : Icons.wifi_off_rounded,
+                              size: 20,
+                              color: vm.isScanning
+                                  ? Theme.of(context).colorScheme.primary
+                                  : null,
+                            ),
+                            tooltip: strings.localDiscovery,
+                            onPressed: () {
+                              if (vm.isScanning) {
+                                vm.stopScanning();
+                              } else {
+                                vm.startScanning();
+                              }
+                            },
+                          ),
+                          ListenableBuilder(
+                            listenable: vm.nearby!,
+                            builder: (context, _) {
+                              final owner = vm.nearby!;
+                              final active =
+                                  owner.remaining > 0 || owner.starting;
+                              return IconButton(
                                 style: IconButton.styleFrom(
                                   tapTargetSize:
                                       MaterialTapTargetSize.shrinkWrap,
@@ -220,188 +244,172 @@ class _LanShareScreenState extends State<LanShareScreen>
                                   padding: const EdgeInsets.all(6),
                                 ),
                                 icon: Icon(
-                                  vm.isScanning
-                                      ? Icons.wifi_rounded
-                                      : Icons.wifi_off_rounded,
+                                  active
+                                      ? Icons.bluetooth_searching_rounded
+                                      : Icons.bluetooth_rounded,
                                   size: 20,
-                                  color: vm.isScanning
+                                  color: active
                                       ? Theme.of(context).colorScheme.primary
                                       : null,
                                 ),
-                                tooltip: strings.localDiscovery,
+                                tooltip: strings.bluetoothDiscovery,
                                 onPressed: () {
-                                  if (vm.isScanning) {
-                                    vm.stopScanning();
-                                  } else {
-                                    vm.startScanning();
-                                  }
-                                },
-                              ),
-                              ListenableBuilder(
-                                listenable: vm.nearby!,
-                                builder: (context, _) {
-                                  final owner = vm.nearby!;
-                                  final active =
-                                      owner.remaining > 0 || owner.starting;
-                                  return IconButton(
-                                    style: IconButton.styleFrom(
-                                      tapTargetSize:
-                                          MaterialTapTargetSize.shrinkWrap,
-                                      minimumSize: const Size(34, 34),
-                                      padding: const EdgeInsets.all(6),
-                                    ),
-                                    icon: Icon(
-                                      active
-                                          ? Icons.bluetooth_searching_rounded
-                                          : Icons.bluetooth_rounded,
-                                      size: 20,
-                                      color: active
-                                          ? Theme.of(
-                                              context,
-                                            ).colorScheme.primary
-                                          : null,
-                                    ),
-                                    tooltip: strings.bluetoothDiscovery,
-                                    onPressed: () {
-                                      unawaited(
-                                        active
-                                            ? owner.stop()
-                                            : vm.startNearby(),
-                                      );
-                                    },
+                                  unawaited(
+                                    active ? owner.stop() : vm.startNearby(),
                                   );
                                 },
-                              ),
-                              _nearbyHotspotButton(context, vm, strings),
-                            ],
-                            IconButton(
-                              style: IconButton.styleFrom(
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                minimumSize: const Size(34, 34),
-                                padding: const EdgeInsets.all(6),
-                              ),
-                              icon: const Icon(
-                                Icons.qr_code_scanner_rounded,
-                                size: 20,
-                              ),
-                              tooltip: strings.lanShareScanOrAdd,
-                              onPressed: () {
-                                unawaited(
-                                  _openScanOrManualAdd(context, strings, vm),
-                                );
-                              },
+                              );
+                            },
+                          ),
+                          _nearbyHotspotButton(context, vm, strings),
+                        ],
+                        IconButton(
+                          style: IconButton.styleFrom(
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            minimumSize: const Size(34, 34),
+                            padding: const EdgeInsets.all(6),
+                          ),
+                          icon: const Icon(
+                            Icons.qr_code_scanner_rounded,
+                            size: 20,
+                          ),
+                          tooltip: strings.lanShareScanOrAdd,
+                          onPressed: () {
+                            unawaited(
+                              _openScanOrManualAdd(context, strings, vm),
+                            );
+                          },
+                        ),
+                        if (!lightweight)
+                          IconButton(
+                            style: IconButton.styleFrom(
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              minimumSize: const Size(34, 34),
+                              padding: const EdgeInsets.all(6),
                             ),
-                            IconButton(
-                              style: IconButton.styleFrom(
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                minimumSize: const Size(34, 34),
-                                padding: const EdgeInsets.all(6),
-                              ),
-                              icon: Icon(
-                                vm.isWebShareActive
-                                    ? Icons.qr_code_2_rounded
-                                    : Icons.qr_code_outlined,
-                                size: 20,
-                                color: vm.isWebShareActive
-                                    ? Theme.of(context).colorScheme.primary
-                                    : null,
-                              ),
-                              tooltip: strings.lanShareWebShare,
-                              onPressed: () =>
-                                  _toggleWebShareDialog(context, strings, vm),
+                            icon: Icon(
+                              vm.isWebShareActive
+                                  ? Icons.qr_code_2_rounded
+                                  : Icons.qr_code_outlined,
+                              size: 20,
+                              color: vm.isWebShareActive
+                                  ? Theme.of(context).colorScheme.primary
+                                  : null,
                             ),
-                            if (vm.nearby == null)
-                              IconButton(
-                                icon: Icon(
-                                  vm.isScanning
-                                      ? Icons.sync_rounded
-                                      : Icons.sync_disabled_rounded,
-                                  color: vm.isScanning
-                                      ? Theme.of(context).colorScheme.primary
-                                      : null,
+                            tooltip: strings.lanShareWebShare,
+                            onPressed: () =>
+                                _toggleWebShareDialog(context, strings, vm),
+                          ),
+                        if (vm.nearby == null)
+                          IconButton(
+                            icon: Icon(
+                              vm.isScanning
+                                  ? Icons.sync_rounded
+                                  : Icons.sync_disabled_rounded,
+                              color: vm.isScanning
+                                  ? Theme.of(context).colorScheme.primary
+                                  : null,
+                            ),
+                            tooltip: vm.isScanning
+                                ? strings.lanShareScanning
+                                : strings.lanShareScan,
+                            onPressed: () {
+                              if (vm.isScanning) {
+                                vm.stopScanning();
+                              } else {
+                                vm.startScanning();
+                              }
+                            },
+                          ),
+                        PopupMenuButton<String>(
+                          tooltip: strings.moreActions,
+                          icon: const Icon(Icons.more_vert_rounded),
+                          onSelected: (value) {
+                            if (value == 'settings') {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const LanShareFeatureScope(
+                                    child: LanShareSettingsScreen(),
+                                  ),
                                 ),
-                                tooltip: vm.isScanning
-                                    ? strings.lanShareScanning
-                                    : strings.lanShareScan,
-                                onPressed: () {
-                                  if (vm.isScanning) {
-                                    vm.stopScanning();
-                                  } else {
-                                    vm.startScanning();
-                                  }
-                                },
-                              ),
-                            PopupMenuButton<String>(
-                              tooltip: strings.moreActions,
-                              icon: const Icon(Icons.more_vert_rounded),
-                              onSelected: (value) {
-                                if (value == 'settings') {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          const LanShareFeatureScope(
-                                            child: LanShareSettingsScreen(),
-                                          ),
-                                    ),
-                                  );
-                                }
-                              },
-                              itemBuilder: (context) => [
-                                PopupMenuItem(
-                                  value: 'settings',
-                                  child: Text(strings.lanShareSettings),
-                                ),
-                              ],
+                              );
+                            }
+                          },
+                          itemBuilder: (context) => [
+                            PopupMenuItem(
+                              value: 'settings',
+                              child: Text(strings.lanShareSettings),
                             ),
                           ],
-                        ),
-                      ),
-                    ),
-                    // Self device info bar
-                    _buildSelfInfoBar(context, vm, strings),
-                    TabBar(
-                      controller: _tabController,
-                      tabs: [
-                        Tab(text: strings.lanShareDeviceList),
-                        Tab(text: strings.lanShareTransferHistory),
-                      ],
-                    ),
-                    Expanded(
-                      child: TabBarView(
-                        controller: _tabController,
-                        children: [
-                          _buildRadarView(context, strings, vm),
-                          _buildHistoryView(context, strings, vm),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (_isDragging)
-                Container(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.primary.withValues(alpha: 0.15),
-                  alignment: Alignment.center,
-                  child: AppSectionCard(
-                    title: strings.lanShareDragDropHint,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.cloud_upload_rounded,
-                          size: 64,
-                          color: AppStatusColors.of(context).info,
                         ),
                       ],
                     ),
                   ),
                 ),
-            ],
+                // Self device info bar
+                _buildSelfInfoBar(context, vm, strings),
+                if (lightweight)
+                  Expanded(child: _buildRadarView(context, strings, vm))
+                else ...[
+                  TabBar(
+                    controller: _tabController,
+                    tabs: [
+                      Tab(text: strings.lanShareDeviceList),
+                      Tab(text: strings.lanShareTransferHistory),
+                    ],
+                  ),
+                  Expanded(
+                    child: TabBarView(
+                      controller: _tabController,
+                      children: [
+                        _buildRadarView(context, strings, vm),
+                        _buildHistoryView(context, strings, vm),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
-        ),
+          if (!lightweight && _isDragging)
+            Container(
+              color: Theme.of(
+                context,
+              ).colorScheme.primary.withValues(alpha: 0.15),
+              alignment: Alignment.center,
+              child: AppSectionCard(
+                title: strings.lanShareDragDropHint,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.cloud_upload_rounded,
+                      size: 64,
+                      color: AppStatusColors.of(context).info,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ),
+    );
+
+    return Scaffold(
+      body: lightweight
+          ? body
+          : DropTarget(
+              onDragEntered: (details) => setState(() => _isDragging = true),
+              onDragExited: (details) => setState(() => _isDragging = false),
+              onDragDone: (details) async {
+                setState(() => _isDragging = false);
+                final paths = details.files.map((f) => f.path).toList();
+                if (paths.isNotEmpty) {
+                  _showTargetDevicePickerAndSend(paths);
+                }
+              },
+              child: body,
+            ),
     );
   }
 

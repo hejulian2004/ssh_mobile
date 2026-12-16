@@ -2,52 +2,59 @@ part of 'ssh_mobile_app.dart';
 
 /// Shared Material and Shad theme catalog for the Full App shell.
 final class _SshMobileAppThemes {
-  // VisualDensity.standard 固化在缓存主题上：App 根 builder 不再读取
-  // MediaQuery 并按帧包一层 MediaQuery/Theme，键盘动画因此不重建根子树。
-  static final Map<AppColorPalette, ThemeData> lightThemes = {
-    for (final palette in AppColorPalette.values)
-      palette: AppTheme.lightThemeFor(
+  // 按需缓存各配色主题，避免启动时一次性构建 36 套未使用的 ThemeData。
+  static final Map<AppColorPalette, ThemeData> lightThemes = {};
+  static final Map<AppColorPalette, ThemeData> darkThemes = {};
+  static final Map<AppColorPalette, ThemeData> oledDarkThemes = {};
+  static final Map<AppColorPalette, ThemeData> glassLightThemes = {};
+  static final Map<AppColorPalette, ThemeData> glassDarkThemes = {};
+  static final Map<AppColorPalette, ThemeData> glassOledDarkThemes = {};
+
+  /// 按需构建并缓存指定配色的浅色主题。
+  static ThemeData _resolveLightTheme(AppColorPalette palette, bool glass) {
+    if (glass) {
+      return glassLightThemes.putIfAbsent(
+        palette,
+        () => LiquidGlassTheme.light(
+          base: AppTheme.lightThemeFor(palette: palette),
+          palette: palette,
+        ).copyWith(visualDensity: VisualDensity.standard),
+      );
+    }
+    return lightThemes.putIfAbsent(
+      palette,
+      () => AppTheme.lightThemeFor(
         palette: palette,
       ).copyWith(visualDensity: VisualDensity.standard),
-  };
-  static final Map<AppColorPalette, ThemeData> darkThemes = {
-    for (final palette in AppColorPalette.values)
-      palette: AppTheme.darkThemeFor(
+    );
+  }
+
+  /// 按需构建并缓存指定配色的深色或 OLED 纯黑主题。
+  static ThemeData _resolveDarkTheme(
+    AppColorPalette palette, {
+    required bool glass,
+    required bool oledDark,
+  }) {
+    if (glass) {
+      final cache = oledDark ? glassOledDarkThemes : glassDarkThemes;
+      return cache.putIfAbsent(
+        palette,
+        () => LiquidGlassTheme.dark(
+          base: AppTheme.darkThemeFor(oledDark: oledDark, palette: palette),
+          palette: palette,
+          oledDark: oledDark,
+        ).copyWith(visualDensity: VisualDensity.standard),
+      );
+    }
+    final cache = oledDark ? oledDarkThemes : darkThemes;
+    return cache.putIfAbsent(
+      palette,
+      () => AppTheme.darkThemeFor(
+        oledDark: oledDark,
         palette: palette,
       ).copyWith(visualDensity: VisualDensity.standard),
-  };
-  static final Map<AppColorPalette, ThemeData> oledDarkThemes = {
-    for (final palette in AppColorPalette.values)
-      palette: AppTheme.darkThemeFor(
-        oledDark: true,
-        palette: palette,
-      ).copyWith(visualDensity: VisualDensity.standard),
-  };
-  // 液态玻璃皮肤：在既有 palette 主题之上叠加 app_ui_liquid_glass 皮肤，
-  // 因此必须在 AppTheme.*ThemeFor(palette:) 之后应用（palette 解析会整体替换
-  // ThemeData.extensions）。
-  static final Map<AppColorPalette, ThemeData> glassLightThemes = {
-    for (final palette in AppColorPalette.values)
-      palette: LiquidGlassTheme.light(
-        base: AppTheme.lightThemeFor(palette: palette),
-        palette: palette,
-      ).copyWith(visualDensity: VisualDensity.standard),
-  };
-  static final Map<AppColorPalette, ThemeData> glassDarkThemes = {
-    for (final palette in AppColorPalette.values)
-      palette: LiquidGlassTheme.dark(
-        base: AppTheme.darkThemeFor(palette: palette),
-        palette: palette,
-      ).copyWith(visualDensity: VisualDensity.standard),
-  };
-  static final Map<AppColorPalette, ThemeData> glassOledDarkThemes = {
-    for (final palette in AppColorPalette.values)
-      palette: LiquidGlassTheme.dark(
-        base: AppTheme.darkThemeFor(oledDark: true, palette: palette),
-        palette: palette,
-        oledDark: true,
-      ).copyWith(visualDensity: VisualDensity.standard),
-  };
+    );
+  }
 
   /// 界面体系开关：`redesigned` 时在既有主题上叠加 [AppUiStyleExtension]。
   /// 与液态玻璃同理，必须在 `AppTheme.*ThemeFor(palette:)` 之后叠加
@@ -107,7 +114,7 @@ final class _SshMobileAppThemes {
   static ThemeData? lightThemeFor(AppVisualSettingsSnapshot settings) {
     final glass = settings.visualStyle == AppVisualStyle.liquidGlass;
     return _applyUiStyle(
-      (glass ? glassLightThemes : lightThemes)[settings.colorPalette],
+      _resolveLightTheme(settings.colorPalette, glass),
       settings.uiStyle,
     );
   }
@@ -115,36 +122,20 @@ final class _SshMobileAppThemes {
   /// 当前视觉设置下的深色 Material 主题（含 OLED 纯黑变体）。
   static ThemeData? darkThemeFor(AppVisualSettingsSnapshot settings) {
     final glass = settings.visualStyle == AppVisualStyle.liquidGlass;
-    final map = glass
-        ? (settings.oledDark ? glassOledDarkThemes : glassDarkThemes)
-        : (settings.oledDark ? oledDarkThemes : darkThemes);
-    return _applyUiStyle(map[settings.colorPalette], settings.uiStyle);
+    return _applyUiStyle(
+      _resolveDarkTheme(
+        settings.colorPalette,
+        glass: glass,
+        oledDark: settings.oledDark,
+      ),
+      settings.uiStyle,
+    );
   }
 
-  static final Map<AppColorPalette, ShadThemeData> shadLightThemes = {
-    for (final palette in AppColorPalette.values)
-      palette: buildShadTheme(palette, Brightness.light),
-  };
-  static final Map<AppColorPalette, ShadThemeData> shadDarkThemes = {
-    for (final palette in AppColorPalette.values)
-      palette: buildShadTheme(palette, Brightness.dark),
-  };
-  static final Map<AppColorPalette, ShadThemeData> shadGlassLightThemes = {
-    for (final palette in AppColorPalette.values)
-      palette: buildShadTheme(
-        palette,
-        Brightness.light,
-        visualStyle: AppVisualStyle.liquidGlass,
-      ),
-  };
-  static final Map<AppColorPalette, ShadThemeData> shadGlassDarkThemes = {
-    for (final palette in AppColorPalette.values)
-      palette: buildShadTheme(
-        palette,
-        Brightness.dark,
-        visualStyle: AppVisualStyle.liquidGlass,
-      ),
-  };
+  static final Map<AppColorPalette, ShadThemeData> shadLightThemes = {};
+  static final Map<AppColorPalette, ShadThemeData> shadDarkThemes = {};
+  static final Map<AppColorPalette, ShadThemeData> shadGlassLightThemes = {};
+  static final Map<AppColorPalette, ShadThemeData> shadGlassDarkThemes = {};
 
   /// 当前视觉设置下的 Shad 主题。
   static ShadThemeData shadThemeFor(
@@ -161,7 +152,16 @@ final class _SshMobileAppThemes {
     final map = glass
         ? (dark ? shadGlassDarkThemes : shadGlassLightThemes)
         : (dark ? shadDarkThemes : shadLightThemes);
-    return map[settings.colorPalette]!;
+    return map.putIfAbsent(
+      settings.colorPalette,
+      () => buildShadTheme(
+        settings.colorPalette,
+        dark ? Brightness.dark : Brightness.light,
+        visualStyle: glass
+            ? AppVisualStyle.liquidGlass
+            : AppVisualStyle.standard,
+      ),
+    );
   }
 
   static ShadThemeData buildShadTheme(

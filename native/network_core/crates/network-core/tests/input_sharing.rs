@@ -337,11 +337,19 @@ fn firewall_accepts_configured_private_prefixes_and_the_pinned_endpoint() {
         "1.1.1.1".parse().unwrap(),
         "1.1.1.1".parse().unwrap(),
     ));
+    // Pinned RFC6598 overlay address (e.g. Tailscale/CGNAT) is accepted,
+    // while adjacent public addresses outside 100.64.0.0/10 stay rejected.
+    assert!(allows_input_endpoint(
+        &home,
+        &[],
+        "100.121.58.35".parse().unwrap(),
+        "100.121.58.35".parse().unwrap(),
+    ));
     assert!(!allows_input_endpoint(
         &home,
         &[],
-        "100.64.1.1".parse().unwrap(),
-        "100.64.1.1".parse().unwrap(),
+        "100.128.0.1".parse().unwrap(),
+        "100.128.0.1".parse().unwrap(),
     ));
     let adapter: IpAddr = "192.168.1.21".parse().unwrap();
     assert!(!allows_input_endpoint(&home, &campus, adapter, adapter));
@@ -385,7 +393,9 @@ fn firewall_accepts_configured_private_prefixes_and_the_pinned_endpoint() {
     assert!(AllowedPrefix::new(0, 0).is_none());
     assert!(AllowedPrefix::new(0x0a00_0000, 7).is_none());
     assert!(AllowedPrefix::new(0x0a00_0001, 8).is_none());
-    assert!(AllowedPrefix::new(0x6440_0000, 10).is_none());
+    assert!(AllowedPrefix::new(0x6440_0000, 10).is_some());
+    assert!(AllowedPrefix::new(0x6440_0000, 9).is_none());
+    assert!(AllowedPrefix::new(0x6480_0000, 10).is_none());
     assert!(AllowedPrefix::new(0xc0a8_0000, 15).is_none());
 }
 
@@ -420,7 +430,8 @@ fn firewall_accepts_configured_prefixes_without_pinned_endpoint() {
         &campus,
         "10.2.3.8".parse().unwrap(),
     ));
-    // Public, CGNAT, and empty-adapter cases fail closed.
+    // Public, unconfigured RFC6598, and empty-adapter cases fail closed;
+    // an active RFC6598 adapter or explicit 100.64.0.0/10 prefix accepts it.
     assert!(!allows_input_address(
         &windows_subnet,
         &campus,
@@ -429,7 +440,18 @@ fn firewall_accepts_configured_prefixes_without_pinned_endpoint() {
     assert!(!allows_input_address(
         &windows_subnet,
         &campus,
-        "100.64.1.1".parse().unwrap(),
+        "100.121.58.35".parse().unwrap(),
+    ));
+    let overlay_adapter = [LocalNetwork::new(0x6440_0102, 10).unwrap()];
+    assert!(allows_input_address(
+        &overlay_adapter,
+        &[],
+        "100.121.58.35".parse().unwrap(),
+    ));
+    assert!(!allows_input_address(
+        &overlay_adapter,
+        &[],
+        "100.128.0.1".parse().unwrap(),
     ));
     assert!(!allows_input_address(
         &[],

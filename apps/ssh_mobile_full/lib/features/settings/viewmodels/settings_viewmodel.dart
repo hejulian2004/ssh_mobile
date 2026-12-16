@@ -64,6 +64,9 @@ class SettingsViewModel extends ChangeNotifier {
   bool get developerMode => _appSettings.developerMode;
   bool get developerPanelFloating => _appSettings.developerPanelFloating;
 
+  /// 是否开启仅保留键鼠共享相关功能的轻量模式。
+  bool get lightweightMode => _appSettings.lightweightMode;
+
   Future<void> setOledDark(bool value) async {
     await _appSettings.setOledDark(value);
   }
@@ -86,6 +89,11 @@ class SettingsViewModel extends ChangeNotifier {
 
   Future<void> setDeveloperPanelFloating(bool value) async {
     await _appSettings.setDeveloperPanelFloating(value);
+  }
+
+  /// 切换轻量模式并同步持久化到本地设置。
+  Future<void> setLightweightMode(bool value) async {
+    await _appSettings.setLightweightMode(value);
   }
 
   Future<void> configureSecretCache(bool enabled, int ttlMinutes) async {

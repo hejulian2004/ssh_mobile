@@ -31,28 +31,42 @@ class _SettingsPanel extends StatelessWidget {
     // 新体系让每个分组各占一张内容面，分隔交给留白，并让条目高亮与容器同心
     // （AGENTS §9 同心圆角、§15 少线）。
     final redesigned = appUiStyleOf(context) == AppUiStyle.redesigned;
+    final lightweightMode = appSnapshot.lightweightMode;
     final sections = <Widget>[
-      ListTile(
-        key: const ValueKey('settings-ai'),
+      SwitchListTile(
+        key: const ValueKey('settings-lightweight-mode'),
         contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.auto_awesome_outlined),
-        title: Text(strings.aiAndAgent),
-        subtitle: Text(strings.aiAndAgentHint),
-        trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: onAi,
+        secondary: const Icon(Icons.bolt_outlined),
+        title: Text(strings.lightweightMode),
+        subtitle: Text(strings.lightweightModeHint),
+        value: lightweightMode,
+        onChanged: settings.setLightweightMode,
       ),
-      _AppearanceSettingsSection(
-        appSnapshot: appSnapshot,
-        strings: strings,
-        settings: settings,
-      ),
-      _SecuritySettingsSection(
-        secretSnapshot: secretSnapshot,
-        strings: strings,
-        settings: settings,
-      ),
-      _FeatureSettingsSection(strings: strings),
-      if (!kIsWeb &&
+      if (!lightweightMode)
+        ListTile(
+          key: const ValueKey('settings-ai'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.auto_awesome_outlined),
+          title: Text(strings.aiAndAgent),
+          subtitle: Text(strings.aiAndAgentHint),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: onAi,
+        ),
+      if (!lightweightMode)
+        _AppearanceSettingsSection(
+          appSnapshot: appSnapshot,
+          strings: strings,
+          settings: settings,
+        ),
+      if (!lightweightMode)
+        _SecuritySettingsSection(
+          secretSnapshot: secretSnapshot,
+          strings: strings,
+          settings: settings,
+        ),
+      if (!lightweightMode) _FeatureSettingsSection(strings: strings),
+      if (!lightweightMode &&
+          !kIsWeb &&
           (defaultTargetPlatform == TargetPlatform.iOS ||
               defaultTargetPlatform == TargetPlatform.macOS))
         ListTile(
@@ -65,7 +79,7 @@ class _SettingsPanel extends StatelessWidget {
             ),
           ),
         ),
-      if (SshOutboundNetworkService.isDesktopSupported)
+      if (!lightweightMode && SshOutboundNetworkService.isDesktopSupported)
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.lan_outlined),
@@ -86,12 +100,14 @@ class _SettingsPanel extends StatelessWidget {
             ),
           ),
         ),
-      _BackupSettingsSection(
-        strings: strings,
-        onExport: onExport,
-        onImport: onImport,
-      ),
-      _DeveloperSettingsSection(strings: strings, settings: settings),
+      if (!lightweightMode)
+        _BackupSettingsSection(
+          strings: strings,
+          onExport: onExport,
+          onImport: onImport,
+        ),
+      if (!lightweightMode)
+        _DeveloperSettingsSection(strings: strings, settings: settings),
       ListTile(
         contentPadding: EdgeInsets.zero,
         trailing: const Icon(Icons.chevron_right_rounded),
@@ -151,30 +167,19 @@ class _SettingsAppSnapshot {
   final AppUiStyle uiStyle;
   final bool developerMode;
   final bool developerPanelFloating;
+  final bool lightweightMode;
 
-  const _SettingsAppSnapshot({
-    required this.language,
-    required this.isDarkMode,
-    required this.oledDark,
-    required this.colorPalette,
-    required this.visualStyle,
-    required this.uiStyle,
-    required this.developerMode,
-    required this.developerPanelFloating,
-  });
-
-  factory _SettingsAppSnapshot.from(SettingsViewModel settings) {
-    return _SettingsAppSnapshot(
-      language: settings.language,
-      isDarkMode: settings.isDarkMode,
-      oledDark: settings.oledDark,
-      colorPalette: settings.colorPalette,
-      visualStyle: settings.visualStyle,
-      uiStyle: settings.uiStyle,
-      developerMode: settings.developerMode,
-      developerPanelFloating: settings.developerPanelFloating,
-    );
-  }
+  /// Captures the immutable subset of settings observed by [_SettingsPanel].
+  _SettingsAppSnapshot.from(SettingsViewModel settings)
+    : language = settings.language,
+      isDarkMode = settings.isDarkMode,
+      oledDark = settings.oledDark,
+      colorPalette = settings.colorPalette,
+      visualStyle = settings.visualStyle,
+      uiStyle = settings.uiStyle,
+      developerMode = settings.developerMode,
+      developerPanelFloating = settings.developerPanelFloating,
+      lightweightMode = settings.lightweightMode;
 
   @override
   bool operator ==(Object other) {
@@ -186,14 +191,15 @@ class _SettingsAppSnapshot {
         other.visualStyle == visualStyle &&
         other.uiStyle == uiStyle &&
         other.developerMode == developerMode &&
-        other.developerPanelFloating == developerPanelFloating;
+        other.developerPanelFloating == developerPanelFloating &&
+        other.lightweightMode == lightweightMode;
   }
 
   @override
   // Keep the value-object hash compact: selectors compare snapshots by value,
   // while all fields remain part of the stable hash contract.
   // dart format off
-  int get hashCode => Object.hash(language, isDarkMode, oledDark, colorPalette, visualStyle, uiStyle, developerMode, developerPanelFloating);
+  int get hashCode => Object.hash(language, isDarkMode, oledDark, colorPalette, visualStyle, uiStyle, developerMode, developerPanelFloating, lightweightMode);
   // dart format on
 }
 

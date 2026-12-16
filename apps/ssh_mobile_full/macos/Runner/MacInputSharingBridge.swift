@@ -142,11 +142,12 @@ final class MacInputSharingBridge: NSObject {
     return [Int32(bitPattern: ip), Int32(prefix)]
   }
 
-  /// 10, 172, or 192 when the address is inside one private class.
+  /// 10, 100 (RFC6598), 172, or 192 when the address is inside one non-public class.
   private static func privateClass(_ ip: UInt32) -> Int? {
     let first = Int((ip >> 24) & 0xFF)
     let second = Int((ip >> 16) & 0xFF)
     if first == 10 { return 10 }
+    if first == 100 && (64...127).contains(second) { return 100 }
     if first == 172 && (16...31).contains(second) { return 172 }
     if first == 192 && second == 168 { return 192 }
     return nil
@@ -305,7 +306,8 @@ final class MacInputSharingBridge: NSObject {
       if current == 5 {
         anchor = CGEvent(source: nil)?.location
       }
-      input.capture(current == 5)
+      let parkPoint = current == 5 ? remoteParkPoint() : nil
+      input.capture(current == 5, parkAt: parkPoint)
       if phase == 6 && current != 6 { input.release() }
       phase = current
       tray?.button?.toolTip = statusTitle()
@@ -425,6 +427,14 @@ final class MacInputSharingBridge: NSObject {
     window?.deminiaturize(nil)
     window?.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
+  }
+
+  /// Parks the local pointer at the bottom-right corner of the active display
+  /// while controlling a remote peer so macOS background cursor visibility
+  /// never leaves a distracting second arrow in the middle of the Mac screen.
+  private func remoteParkPoint() -> CGPoint? {
+    guard let rect = selectedRect ?? displays.first?.rect else { return nil }
+    return CGPoint(x: rect.maxX - 1, y: rect.maxY - 1)
   }
 
   /// Returns `true` when [point] touches the configured crossing edge within 2px.

@@ -141,11 +141,12 @@ int _prefixMask(int prefix) {
   return (~((1 << (32 - prefix)) - 1)) & 0xFFFFFFFF;
 }
 
-/// Class tag for one RFC1918 range, or null outside those three ranges.
+/// Class tag for one RFC1918 or RFC6598 (`100.64.0.0/10`) range, or null outside them.
 int? _privateClass(int ip) {
   final first = (ip >> 24) & 0xFF;
   final second = (ip >> 16) & 0xFF;
   if (first == 10) return 10;
+  if (first == 100 && second >= 64 && second <= 127) return 100;
   if (first == 172 && second >= 16 && second <= 31) return 172;
   if (first == 192 && second == 168) return 192;
   return null;

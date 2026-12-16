@@ -3,18 +3,43 @@
 // 数据库只保存路径历史、收藏和未来可扩展的传输元数据，不保存密码、私钥
 // 或 Token。生命周期由 SftpModule 独占，Repository 不负责关闭句柄。
 
+import 'dart:io';
+
 import 'package:app_core/app_core.dart';
 import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 part 'sftp_database.g.dart';
 part 'tables/sftp_path_tables.dart';
 part 'daos/sftp_path_history_dao.dart';
 
-/// SFTP 数据库文件名；Drift 会在平台目录中生成 sftp.db。
+/// SFTP 数据库文件名；Drift 会在平台目录中生成 sftp.sqlite。
 const String sftpDatabaseName = 'sftp';
+
+/// 打开 SFTP 数据库的执行器，在原生平台留在当前 isolate 并限制页缓存。
+QueryExecutor openSftpDatabaseExecutor() {
+  if (kIsWeb) {
+    return driftDatabase(name: sftpDatabaseName);
+  }
+  return LazyDatabase(() async {
+    final directory = defaultTargetPlatform == TargetPlatform.macOS
+        ? await getApplicationSupportDirectory()
+        : await getApplicationDocumentsDirectory();
+    if (!await directory.exists()) {
+      await directory.create(recursive: true);
+    }
+    return NativeDatabase(
+      File(p.join(directory.path, '$sftpDatabaseName.sqlite')),
+      setup: (database) {
+        database.execute('PRAGMA cache_size = -512;');
+      },
+    );
+  });
+}
 
 /// 只包含 SFTP 自有结构化数据的数据库。
 @DriftDatabase(
@@ -24,17 +49,7 @@ const String sftpDatabaseName = 'sftp';
 final class SftpDatabase extends _$SftpDatabase implements Disposable {
   /// 打开当前平台的 sftp.db。
   factory SftpDatabase({QueryExecutor? executor}) {
-    return SftpDatabase._withExecutor(
-      executor ??
-          driftDatabase(
-            name: sftpDatabaseName,
-            native: defaultTargetPlatform == TargetPlatform.macOS
-                ? const DriftNativeOptions(
-                    databaseDirectory: getApplicationSupportDirectory,
-                  )
-                : null,
-          ),
-    );
+    return SftpDatabase._withExecutor(executor ?? openSftpDatabaseExecutor());
   }
 
   SftpDatabase._withExecutor(super.executor);

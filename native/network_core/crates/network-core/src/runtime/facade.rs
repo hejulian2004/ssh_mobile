@@ -20,7 +20,12 @@ impl NetworkRuntime {
     /// 创建运行时。调用 `start` 并提交配置命令后才开始使用网络；
     /// 生命周期转换前不会启动 worker。
     pub fn new() -> Result<Self, NetworkError> {
+        let worker_threads = std::thread::available_parallelism()
+            .map(|count| count.get().clamp(1, 2))
+            .unwrap_or(2);
         let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(worker_threads)
+            .max_blocking_threads(8)
             .enable_all()
             .thread_name("ssh-net-worker")
             .build()

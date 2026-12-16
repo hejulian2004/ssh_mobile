@@ -12,6 +12,7 @@ final class MacInputInjection {
   private var position = CGPoint.zero
   private var click = (time: -100.0, position: CGPoint.zero, button: Int32(0), count: Int64(0))
   private var cursorHidden = false
+  private var mouseDisassociated = false
 
   init(nativeKeys: [Int32: Int32]) { self.nativeKeys = nativeKeys }
 
@@ -47,12 +48,28 @@ final class MacInputInjection {
     return true
   }
 
-  func capture(_ active: Bool) {
-    if active && !cursorHidden {
-      cursorHidden = CGDisplayHideCursor(CGMainDisplayID()) == .success
-    } else if !active && cursorHidden {
-      CGDisplayShowCursor(CGMainDisplayID())
-      cursorHidden = false
+  /// Freezes and hides/parks the local macOS cursor while controlling a remote
+  /// machine, and restores mouse association and visibility upon returning.
+  func capture(_ active: Bool, parkAt: CGPoint? = nil) {
+    if active {
+      if !mouseDisassociated {
+        mouseDisassociated = CGAssociateMouseAndMouseCursorPosition(0) == .success
+      }
+      if let parkAt {
+        CGWarpMouseCursorPosition(parkAt)
+      }
+      if !cursorHidden {
+        cursorHidden = CGDisplayHideCursor(CGMainDisplayID()) == .success
+      }
+    } else {
+      if cursorHidden {
+        CGDisplayShowCursor(CGMainDisplayID())
+        cursorHidden = false
+      }
+      if mouseDisassociated {
+        CGAssociateMouseAndMouseCursorPosition(1)
+        mouseDisassociated = false
+      }
     }
   }
 
