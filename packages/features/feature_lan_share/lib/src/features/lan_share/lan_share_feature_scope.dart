@@ -14,7 +14,14 @@ import 'viewmodels/lan_share_viewmodel.dart';
 class LanShareFeatureScope extends StatefulWidget {
   final Widget child;
 
-  const LanShareFeatureScope({super.key, required this.child});
+  /// 是否处于轻量模式；开启时加载骨架屏同步隐藏传输历史页签与网页分享图标。
+  final bool lightweightMode;
+
+  const LanShareFeatureScope({
+    super.key,
+    required this.child,
+    this.lightweightMode = false,
+  });
 
   @override
   State<LanShareFeatureScope> createState() => _LanShareFeatureScopeState();
@@ -110,6 +117,7 @@ class _LanShareFeatureScopeState extends State<LanShareFeatureScope> {
           body: _LanShareScreenSkeleton(
             strings: strings,
             hasNearby: _coordinator?.nearby != null,
+            lightweightMode: widget.lightweightMode,
           ),
         );
       },
@@ -121,10 +129,12 @@ class _LanShareScreenSkeleton extends StatelessWidget {
   const _LanShareScreenSkeleton({
     required this.strings,
     required this.hasNearby,
+    required this.lightweightMode,
   });
 
   final LanShareStrings strings;
   final bool hasNearby;
+  final bool lightweightMode;
 
   @override
   Widget build(BuildContext context) {
@@ -195,15 +205,16 @@ class _LanShareScreenSkeleton extends StatelessWidget {
               ),
 
               // Tabs
-              DefaultTabController(
-                length: 2,
-                child: TabBar(
-                  tabs: [
-                    Tab(text: strings.lanShareDeviceList),
-                    Tab(text: strings.lanShareTransferHistory),
-                  ],
+              if (!lightweightMode)
+                DefaultTabController(
+                  length: 2,
+                  child: TabBar(
+                    tabs: [
+                      Tab(text: strings.lanShareDeviceList),
+                      Tab(text: strings.lanShareTransferHistory),
+                    ],
+                  ),
                 ),
-              ),
 
               // Body: device row placeholders matching LanPeerDeviceCard list.
               Expanded(
@@ -224,21 +235,17 @@ class _LanShareScreenSkeleton extends StatelessWidget {
 
   /// Mirrors the top-right action bar icons for nearby vs non-nearby builds.
   Widget _headerIcons() {
-    final icons = hasNearby
-        ? const <IconData>[
-            Icons.wifi_rounded,
-            Icons.bluetooth_rounded,
-            Icons.wifi_tethering_rounded,
-            Icons.qr_code_scanner_rounded,
-            Icons.qr_code_outlined,
-            Icons.more_vert_rounded,
-          ]
-        : const <IconData>[
-            Icons.qr_code_scanner_rounded,
-            Icons.qr_code_outlined,
-            Icons.sync_rounded,
-            Icons.more_vert_rounded,
-          ];
+    final icons = <IconData>[
+      if (hasNearby) ...const [
+        Icons.wifi_rounded,
+        Icons.bluetooth_rounded,
+        Icons.wifi_tethering_rounded,
+      ],
+      Icons.qr_code_scanner_rounded,
+      if (!lightweightMode) Icons.qr_code_outlined,
+      if (!hasNearby) Icons.sync_rounded,
+      Icons.more_vert_rounded,
+    ];
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

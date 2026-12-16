@@ -147,6 +147,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ? _pageShell(
               const feature_lan_share.LanShareFeatureScope(
                 key: ValueKey<String>('home-lightweight-lan-share'),
+                lightweightMode: true,
                 child: feature_lan_share.LanShareScreen(lightweightMode: true),
               ),
             )
