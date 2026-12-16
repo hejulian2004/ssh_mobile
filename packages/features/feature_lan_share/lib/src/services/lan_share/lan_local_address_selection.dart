@@ -20,16 +20,11 @@ final class DartLanShareLocalIpv4CandidateSource
     );
     final candidates = <LanShareLocalIpv4Candidate>[];
     for (final interface in interfaces) {
-      final virtual = _isVirtualNetworkInterface(interface.name);
+      if (_isContainerOrVmBridge(interface.name)) continue;
       for (final address in interface.addresses) {
         if (address.type != InternetAddressType.IPv4 ||
             address.isLoopback ||
             address.address.startsWith('169.254.')) {
-          continue;
-        }
-        // 物理网卡直接保留；虚拟/TUN 网卡仅放行标准 RFC6598（100.64.0.0/10）覆盖网，
-        // 既主动识别 Tailscale 等覆盖网卡，又继续过滤 Docker/VM 虚拟网桥。
-        if (virtual && !isSharedCgnatIpv4(address.address)) {
           continue;
         }
         candidates.add(
@@ -44,35 +39,10 @@ final class DartLanShareLocalIpv4CandidateSource
     return sortLanShareLocalIpv4Candidates(candidates);
   }
 
-  /// 返回 [address] 是否属于 RFC6598 共享内网段（`100.64.0.0/10`）。
-  static bool isSharedCgnatIpv4(String address) {
-    final parts = address.split('.');
-    if (parts.length != 4) return false;
-    final first = int.tryParse(parts[0]);
-    final second = int.tryParse(parts[1]);
-    return first == 100 && second != null && second >= 64 && second <= 127;
-  }
-
-  static bool _isVirtualNetworkInterface(String name) {
+  /// 仅过滤容器与虚拟机本地网桥，保留物理网卡与用户主动启用的 VPN/覆盖网卡。
+  static bool _isContainerOrVmBridge(String name) {
     final lowerName = name.toLowerCase();
-    const markers = <String>[
-      'docker',
-      'vethernet',
-      'vbox',
-      'vmnet',
-      'wireguard',
-      'wintun',
-      'tailscale',
-      'zerotier',
-      'hamachi',
-      'nordlynx',
-      'mullvad',
-      'vpn',
-      'tun',
-      'tap',
-      'utun',
-      'ppp',
-    ];
+    const markers = <String>['docker', 'vethernet', 'vbox', 'vmnet', 'hamachi'];
     return markers.any(lowerName.contains);
   }
 }

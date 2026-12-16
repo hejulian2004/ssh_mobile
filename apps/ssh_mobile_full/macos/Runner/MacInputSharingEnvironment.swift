@@ -113,44 +113,21 @@ enum MacInputSharingEnvironment {
       else { continue }
       let ip = UInt32(bigEndian: UnsafeRawPointer(address).assumingMemoryBound(to: sockaddr_in.self).pointee.sin_addr.s_addr)
       let mask = UInt32(bigEndian: UnsafeRawPointer(netmask).assumingMemoryBound(to: sockaddr_in.self).pointee.sin_addr.s_addr)
-      let rawPrefix = mask.leadingZeroBitCount == 0 ? (~mask).leadingZeroBitCount : 0
-      let isP2P = (flags & IFF_POINTOPOINT) != 0
-      // Accept RFC1918/link-local broadcast adapters and active point-to-point
-      // overlay/TUN adapters (e.g. Tailscale/WireGuard in 100.64.0.0/10 or RFC1918).
-      if isP2P && !isSharedCgnat(ip) && !isPrivate(ip) { continue }
-      var prefix = rawPrefix
-      if prefix == 32 && isSharedCgnat(ip) {
-        prefix = 10
-      } else if prefix < 8 || prefix > 31 || mask != UInt32.max << (32 - prefix) {
-        continue
-      }
-      guard isPrivateOrLinkLocal(ip) || isSharedCgnat(ip) else { continue }
+      let prefix = mask == UInt32.max ? 32 : (mask.leadingZeroBitCount == 0 ? (~mask).leadingZeroBitCount : 0)
+      guard prefix >= 8, prefix <= 32,
+        (prefix == 32 || mask == UInt32.max << (32 - prefix)),
+        isRoutableUnicast(ip)
+      else { continue }
       networks[ip] = Int32(prefix)
     }
     return networks.keys.sorted().prefix(32).flatMap { [Int32(bitPattern: $0), networks[$0]!] }
   }
 
-  /// True when `ip` (host byte order) is RFC1918 private.
-  private static func isPrivate(_ ip: UInt32) -> Bool {
+  /// True when `ip` (host byte order) is a usable non-loopback unicast IPv4
+  /// on an active OS adapter (physical or virtual/TUN) without hardcoding ranges.
+  private static func isRoutableUnicast(_ ip: UInt32) -> Bool {
     let first = (ip >> 24) & 0xFF
-    let second = (ip >> 16) & 0xFF
-    return first == 10
-      || (first == 172 && (16...31).contains(second))
-      || (first == 192 && second == 168)
-  }
-
-  /// True when `ip` (host byte order) is RFC6598 shared address space (`100.64.0.0/10`).
-  private static func isSharedCgnat(_ ip: UInt32) -> Bool {
-    let first = (ip >> 24) & 0xFF
-    let second = (ip >> 16) & 0xFF
-    return first == 100 && (64...127).contains(second)
-  }
-
-  /// True when `ip` (host byte order) is RFC1918 private or IPv4 link-local.
-  private static func isPrivateOrLinkLocal(_ ip: UInt32) -> Bool {
-    let first = (ip >> 24) & 0xFF
-    let second = (ip >> 16) & 0xFF
-    return isPrivate(ip) || (first == 169 && second == 254)
+    return first != 0 && first != 127 && first < 224
   }
 }
 

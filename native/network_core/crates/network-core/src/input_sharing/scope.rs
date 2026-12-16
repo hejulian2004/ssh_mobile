@@ -10,13 +10,15 @@ pub struct LocalNetwork {
 impl LocalNetwork {
     pub fn new(address: u32, prefix: u8) -> Option<Self> {
         let ip = Ipv4Addr::from(address);
-        if !(8..=31).contains(&prefix) || !private_unicast(ip) {
+        if !(8..=32).contains(&prefix) || !routable_adapter_unicast(ip) {
             return None;
         }
-        Some(Self {
-            address,
-            mask: u32::MAX << (32 - prefix),
-        })
+        let mask = if prefix == 32 {
+            u32::MAX
+        } else {
+            u32::MAX << (32 - prefix)
+        };
+        Some(Self { address, mask })
     }
 
     pub fn allows(self, address: IpAddr) -> bool {
@@ -30,10 +32,10 @@ impl LocalNetwork {
         let address = u32::from(ip);
         let network = self.address & self.mask;
         let broadcast = network | !self.mask;
-        private_unicast(ip)
+        routable_adapter_unicast(ip)
             && address != self.address
             && address & self.mask == network
-            && (self.mask == u32::MAX - 1 || (address != network && address != broadcast))
+            && (self.mask >= u32::MAX - 1 || (address != network && address != broadcast))
     }
 
     /// Report whether `address` is this adapter's own IPv4 address.
@@ -128,35 +130,44 @@ pub fn allows_input_endpoint(
     address_v4 == pinned_v4 && pinned_private_unicast(address_v4) && not_self
 }
 
-/// True when both ends of a prefix share one RFC1918 or RFC6598 class.
+/// True when both ends of a prefix stay within one allowed unicast block
+/// (never crossing out of RFC1918 or a single /8 routable block).
 fn same_private_class(start: u32, end: u32) -> bool {
     private_class(start).is_some_and(|class| private_class(end) == Some(class))
 }
 
-/// `10`, `100` (RFC6598 `100.64.0.0/10`), `172`, or `192` for standard
-/// non-public classes, otherwise none.
-fn private_class(ip: u32) -> Option<u8> {
+/// Scope tag for an allowed unicast prefix; rejects 0/8, loopback 127/8,
+/// link-local 169.254/16, and multicast/reserved ranges (>= 224.0.0.0), and
+/// prevents any prefix from straddling an RFC1918 boundary.
+fn private_class(ip: u32) -> Option<u16> {
     match ip.to_be_bytes() {
-        [10, ..] => Some(10),
-        [100, second, ..] if (64..=127).contains(&second) => Some(100),
-        [172, second, ..] if (16..=31).contains(&second) => Some(172),
-        [192, 168, ..] => Some(192),
-        _ => None,
+        [0 | 127 | 224..=255, ..] => None,
+        [169, 254, ..] => None,
+        [10, ..] => Some(1000),
+        [172, second, ..] if (16..=31).contains(&second) => Some(1001),
+        [172, second, ..] if second < 16 => Some(1002),
+        [172, ..] => Some(1003),
+        [192, 168, ..] => Some(1004),
+        [first, ..] => Some(u16::from(first)),
     }
 }
 
-/// Private, RFC6598 shared-address (`100.64.0.0/10`), and link-local unicast only.
+/// Any valid non-loopback, non-multicast, non-unspecified, non-broadcast unicast
+/// IPv4 for an already PIN-paired and Ed25519-pinned direct endpoint.
 fn pinned_private_unicast(ip: Ipv4Addr) -> bool {
-    !ip.is_unspecified() && !ip.is_broadcast() && !ip.is_multicast() && private_unicast(ip)
+    routable_adapter_unicast(ip)
 }
 
-fn private_unicast(ip: Ipv4Addr) -> bool {
-    ip.is_private() || ip.is_link_local() || is_shared_cgnat(ip)
-}
-
-/// True when `ip` lies inside RFC6598 shared address space (`100.64.0.0/10`).
-fn is_shared_cgnat(ip: Ipv4Addr) -> bool {
-    matches!(ip.octets(), [100, second, ..] if (64..=127).contains(&second))
+/// True for any unicast IPv4 usable on an active OS network adapter (physical
+/// or overlay/TUN), rejecting 0/8, loopback, broadcast, and multicast/reserved.
+fn routable_adapter_unicast(ip: Ipv4Addr) -> bool {
+    let [first, ..] = ip.octets();
+    !ip.is_unspecified()
+        && !ip.is_loopback()
+        && !ip.is_broadcast()
+        && !ip.is_multicast()
+        && first != 0
+        && first < 224
 }
 
 fn canonical_v4(address: IpAddr) -> Option<Ipv4Addr> {

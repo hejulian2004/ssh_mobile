@@ -292,7 +292,8 @@ fn firewall_scope_accepts_only_on_link_private_unicast() {
         assert!(!lan.allows(address.parse().unwrap()));
     }
     assert!(LocalNetwork::new(0xc0a80115, 0).is_none());
-    assert!(LocalNetwork::new(0x08080808, 24).is_none());
+    assert!(LocalNetwork::new(0x7f000001, 8).is_none());
+    assert!(LocalNetwork::new(0xe0000001, 24).is_none());
 }
 
 #[test]
@@ -329,27 +330,27 @@ fn firewall_accepts_configured_private_prefixes_and_the_pinned_endpoint() {
         &home,
         &campus,
         "172.15.1.1".parse().unwrap(),
-        "172.15.1.1".parse().unwrap(),
+        pinned,
+    ));
+    // Loopback, unspecified, and multicast stay rejected even when pinned;
+    // valid unicast overlay endpoints (any subnet) work when pinned.
+    assert!(!allows_input_endpoint(
+        &home,
+        &[],
+        "127.0.0.1".parse().unwrap(),
+        "127.0.0.1".parse().unwrap(),
     ));
     assert!(!allows_input_endpoint(
         &home,
         &[],
-        "1.1.1.1".parse().unwrap(),
-        "1.1.1.1".parse().unwrap(),
+        "224.0.0.1".parse().unwrap(),
+        "224.0.0.1".parse().unwrap(),
     ));
-    // Pinned RFC6598 overlay address (e.g. Tailscale/CGNAT) is accepted,
-    // while adjacent public addresses outside 100.64.0.0/10 stay rejected.
     assert!(allows_input_endpoint(
         &home,
         &[],
         "100.121.58.35".parse().unwrap(),
         "100.121.58.35".parse().unwrap(),
-    ));
-    assert!(!allows_input_endpoint(
-        &home,
-        &[],
-        "100.128.0.1".parse().unwrap(),
-        "100.128.0.1".parse().unwrap(),
     ));
     let adapter: IpAddr = "192.168.1.21".parse().unwrap();
     assert!(!allows_input_endpoint(&home, &campus, adapter, adapter));
@@ -393,9 +394,9 @@ fn firewall_accepts_configured_private_prefixes_and_the_pinned_endpoint() {
     assert!(AllowedPrefix::new(0, 0).is_none());
     assert!(AllowedPrefix::new(0x0a00_0000, 7).is_none());
     assert!(AllowedPrefix::new(0x0a00_0001, 8).is_none());
-    assert!(AllowedPrefix::new(0x6440_0000, 10).is_some());
-    assert!(AllowedPrefix::new(0x6440_0000, 9).is_none());
-    assert!(AllowedPrefix::new(0x6480_0000, 10).is_none());
+    assert!(AllowedPrefix::new(0x7f00_0000, 8).is_none());
+    assert!(AllowedPrefix::new(0xa9fe_0000, 16).is_none());
+    assert!(AllowedPrefix::new(0xe000_0000, 8).is_none());
     assert!(AllowedPrefix::new(0xc0a8_0000, 15).is_none());
 }
 
@@ -430,8 +431,8 @@ fn firewall_accepts_configured_prefixes_without_pinned_endpoint() {
         &campus,
         "10.2.3.8".parse().unwrap(),
     ));
-    // Public, unconfigured RFC6598, and empty-adapter cases fail closed;
-    // an active RFC6598 adapter or explicit 100.64.0.0/10 prefix accepts it.
+    // Unconfigured outside-prefix addresses and empty-adapter cases fail closed;
+    // any active OS adapter (including /32 P2P TUN) or configured CIDR works.
     assert!(!allows_input_address(
         &windows_subnet,
         &campus,
@@ -448,10 +449,12 @@ fn firewall_accepts_configured_prefixes_without_pinned_endpoint() {
         &[],
         "100.121.58.35".parse().unwrap(),
     ));
-    assert!(!allows_input_address(
-        &overlay_adapter,
+    let p2p_adapter = [LocalNetwork::new(0x6440_0102, 32).unwrap()];
+    assert!(allows_input_endpoint(
+        &p2p_adapter,
         &[],
-        "100.128.0.1".parse().unwrap(),
+        "100.121.58.35".parse().unwrap(),
+        "100.121.58.35".parse().unwrap(),
     ));
     assert!(!allows_input_address(
         &[],

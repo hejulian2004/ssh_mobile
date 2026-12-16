@@ -37,30 +37,32 @@ void main() {
     expect(host.contains(InternetAddress('192.168.4.10')), isFalse);
   });
 
-  test('rejects public, link-local, and prefixes that leave one class', () {
-    for (final cidr in [
-      '0.0.0.0/0',
-      '1.1.1.0/24',
-      '8.0.0.0/8',
-      '100.64.0.0/9',
-      '100.128.0.0/10',
-      '169.254.0.0/16',
-      '10.0.0.0/7',
-      '172.0.0.0/8',
-      '192.168.0.0/15',
-      '10.1.2.3/16',
-      '172.16.0.1/12',
-      '10.0.0.0/08',
-      '010.0.0.0/8',
-      '10.0.0.0',
-    ]) {
-      expect(LanAllowedNetwork.tryParse(cidr), isNull, reason: cidr);
-    }
-  });
+  test(
+    'rejects unspecified, loopback, link-local, multicast, and unaligned prefixes',
+    () {
+      for (final cidr in [
+        '0.0.0.0/0',
+        '0.0.0.0/8',
+        '127.0.0.0/8',
+        '169.254.0.0/16',
+        '224.0.0.0/8',
+        '10.0.0.0/7',
+        '172.0.0.0/8',
+        '192.168.0.0/15',
+        '10.1.2.3/16',
+        '172.16.0.1/12',
+        '10.0.0.0/08',
+        '010.0.0.0/8',
+        '10.0.0.0',
+      ]) {
+        expect(LanAllowedNetwork.tryParse(cidr), isNull, reason: cidr);
+      }
+    },
+  );
 
   test('corrupt storage falls back to the defaults', () {
     expect(
-      LanAllowedNetwork.parseList('1.1.1.0/24').map((network) => network.cidr),
+      LanAllowedNetwork.parseList('127.0.0.0/8').map((network) => network.cidr),
       LanAllowedNetwork.defaults.map((network) => network.cidr),
     );
     expect(

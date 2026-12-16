@@ -259,18 +259,16 @@ extension LanDiscoveryAdvertisingOperations on LanDiscoveryService {
     });
   }
 
-  /// 返回 [ip] 是否属于 RFC1918 私有地址或 RFC6598（100.64.0.0/10）共享内网地址。
+  /// 返回 [ip] 是否属于可路由的单播 IPv4 地址（排除 0/8、回环、链路本地与组播）。
   bool _isPrivateIPv4(String ip) {
     try {
       final parts = ip.split('.');
       if (parts.length != 4) return false;
       final first = int.parse(parts[0]);
       final second = int.parse(parts[1]);
-      if (first == 192 && second == 168) return true;
-      if (first == 10) return true;
-      if (first == 100 && second >= 64 && second <= 127) return true;
-      if (first == 172 && second >= 16 && second <= 31) return true;
-      return false;
+      if (first == 0 || first == 127 || first >= 224) return false;
+      if (first == 169 && second == 254) return false;
+      return true;
     } catch (_) {
       return false;
     }

@@ -142,15 +142,16 @@ final class MacInputSharingBridge: NSObject {
     return [Int32(bitPattern: ip), Int32(prefix)]
   }
 
-  /// 10, 100 (RFC6598), 172, or 192 when the address is inside one non-public class.
+  /// Scope class for an allowed unicast prefix; nil for 0/8, loopback, link-local, or >= 224.
   private static func privateClass(_ ip: UInt32) -> Int? {
     let first = Int((ip >> 24) & 0xFF)
     let second = Int((ip >> 16) & 0xFF)
-    if first == 10 { return 10 }
-    if first == 100 && (64...127).contains(second) { return 100 }
-    if first == 172 && (16...31).contains(second) { return 172 }
-    if first == 192 && second == 168 { return 192 }
-    return nil
+    if first == 0 || first == 127 || first >= 224 { return nil }
+    if first == 169 && second == 254 { return nil }
+    if first == 10 { return 1000 }
+    if first == 172 { return (16...31).contains(second) ? 1001 : (second < 16 ? 1002 : 1003) }
+    if first == 192 && second == 168 { return 1004 }
+    return first
   }
 
   private func attach(_ arguments: [String: Any]) -> Bool {

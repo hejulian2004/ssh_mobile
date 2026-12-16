@@ -39,11 +39,12 @@ int64_t Integer(const EncodableValue* value) {
 int PrivateClass(uint32_t ip) {
   const int first = static_cast<int>((ip >> 24) & 0xFF);
   const int second = static_cast<int>((ip >> 16) & 0xFF);
-  if (first == 10) return 10;
-  if (first == 100 && second >= 64 && second <= 127) return 100;
-  if (first == 172 && second >= 16 && second <= 31) return 172;
-  if (first == 192 && second == 168) return 192;
-  return 0;
+  if (first == 0 || first == 127 || first >= 224) return 0;
+  if (first == 169 && second == 254) return 0;
+  if (first == 10) return 1000;
+  if (first == 172) return (second >= 16 && second <= 31) ? 1001 : (second < 16 ? 1002 : 1003);
+  if (first == 192 && second == 168) return 1004;
+  return first;
 }
 
 // One aligned private prefix. A public or unaligned value fails the attach.

@@ -141,13 +141,18 @@ int _prefixMask(int prefix) {
   return (~((1 << (32 - prefix)) - 1)) & 0xFFFFFFFF;
 }
 
-/// Class tag for one RFC1918 or RFC6598 (`100.64.0.0/10`) range, or null outside them.
+/// Valid unicast CIDR check: rejects 0/8, loopback 127/8, link-local 169.254/16,
+/// and multicast/reserved ranges (>= 224.0.0.0) without hardcoding VPN subnets.
 int? _privateClass(int ip) {
   final first = (ip >> 24) & 0xFF;
   final second = (ip >> 16) & 0xFF;
-  if (first == 10) return 10;
-  if (first == 100 && second >= 64 && second <= 127) return 100;
-  if (first == 172 && second >= 16 && second <= 31) return 172;
-  if (first == 192 && second == 168) return 192;
-  return null;
+  if (first == 0 || first == 127 || first >= 224) return null;
+  if (first == 169 && second == 254) return null;
+  if (first == 10) return 1000;
+  if (first == 172) {
+    if (second >= 16 && second <= 31) return 1001;
+    return second < 16 ? 1002 : 1003;
+  }
+  if (first == 192 && second == 168) return 1004;
+  return first;
 }
