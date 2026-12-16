@@ -39,7 +39,14 @@ QueryExecutor openRagDatabaseExecutor({
   @visibleForTesting Future<Directory> Function()? directoryProvider,
 }) {
   if (defaultTargetPlatform != TargetPlatform.android) {
-    return driftDatabase(name: ragDatabaseName);
+    return driftDatabase(
+      name: ragDatabaseName,
+      native: defaultTargetPlatform == TargetPlatform.macOS
+          ? const DriftNativeOptions(
+              databaseDirectory: getApplicationSupportDirectory,
+            )
+          : null,
+    );
   }
   return LazyDatabase(() async {
     if (directoryProvider == null && !_sqliteTempDirectoryConfigured) {

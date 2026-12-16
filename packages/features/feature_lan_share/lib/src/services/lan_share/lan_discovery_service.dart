@@ -111,6 +111,7 @@ class LanDiscoveryService {
   final _discoveredPeersController =
       StreamController<List<LanDiscoveredPeer>>.broadcast();
   final Map<String, LanDiscoveredPeer> _peerMap = {};
+  final Map<String, String> _knownPeerAddresses = {};
   final Set<String> _nsdPeerIds = {};
 
   bool _isScanning = false;
@@ -294,9 +295,9 @@ class LanDiscoveryService {
     if (_isScanning) return const NetworkSuccess<void>(null);
     _isScanning = true;
     final generation = ++_discoveryGeneration;
-    _peerMap.clear();
-    _nsdPeerIds.clear();
-    _notifyPeersUpdated();
+    // Preserve fresh peers (e.g. BLE-resolved or recently observed devices)
+    // across tab switches instead of blanking the list; only sweep stale ones.
+    removeStaleDevices();
 
     try {
       await _enqueueDiscoveryLifecycle(
@@ -496,6 +497,7 @@ class LanDiscoveryService {
       stopWebShareServer(),
     ]);
     await _bridgeBinding.close();
+    _knownPeerAddresses.clear();
     if (!_discoveredPeersController.isClosed) {
       await _discoveredPeersController.close();
     }

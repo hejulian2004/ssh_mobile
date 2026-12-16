@@ -61,6 +61,9 @@ fn exposed_edge_preserves_local_screen_arrangement_and_maps_between_sizes() {
     assert_eq!(layout.crossing(Edge::Right, (-1, 0), (20, 0)), None);
     assert_eq!(layout.crossing(Edge::Right, (-40, 100), (20, 0)), None);
     let fraction = layout.crossing(Edge::Right, (-1, 150), (20, 0)).unwrap();
+    // Fractional/exclusive edge coordinates within 1px of the outer edge also cross.
+    assert!(layout.crossing(Edge::Right, (0, 150), (20, 0)).is_some());
+    assert!(layout.crossing(Edge::Right, (-2, 150), (20, 0)).is_some());
     let wide = Layout::new(
         vec![Rect::new(0, 0, 1800, 1000).unwrap()],
         0,
@@ -86,10 +89,14 @@ fn rejects_invalid_or_fully_blocked_layouts() {
     let left = Rect::new(-100, 0, 100, 100).unwrap();
     let layout = Layout::new(vec![screen, left], 0, Edge::Left, 0, u16::MAX).unwrap();
     assert_eq!(layout.entry(Edge::Left, 32768), None);
+    // Fallback entry stays on the selected display (x in 0..100), never jumping to `left`.
+    let (fx, fy) = layout.entry_or_fallback(Edge::Left, 32768);
+    assert_eq!(fx, 3);
+    assert!((48..=52).contains(&fy));
 }
 
 use network_core::input_sharing::{
-    allows_input_endpoint, AllowedPrefix, FocusMode, InputFocus, LocalNetwork,
+    allows_input_address, allows_input_endpoint, AllowedPrefix, FocusMode, InputFocus, LocalNetwork,
 };
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
@@ -273,6 +280,55 @@ fn firewall_accepts_configured_private_prefixes_and_the_pinned_endpoint() {
     assert!(AllowedPrefix::new(0xc0a8_0000, 15).is_none());
 }
 
+/// Verifies inbound cross-subnet peers without a locally pinned endpoint are
+/// accepted when inside configured private prefixes, while self/public/CGNAT
+/// addresses remain rejected.
+#[test]
+fn firewall_accepts_configured_prefixes_without_pinned_endpoint() {
+    let windows_subnet = [LocalNetwork::new(0x0a02_0308, 24).unwrap()];
+    let campus = [AllowedPrefix::new(0x0a00_0000, 8).unwrap()];
+    // Cross-subnet peer on campus 10.1.1.5 is allowed via configured 10.0.0.0/8.
+    assert!(allows_input_address(
+        &windows_subnet,
+        &campus,
+        "10.1.1.5".parse().unwrap(),
+    ));
+    // Without configured prefixes, cross-subnet peer is rejected.
+    assert!(!allows_input_address(
+        &windows_subnet,
+        &[],
+        "10.1.1.5".parse().unwrap(),
+    ));
+    // On-link peer still works even with empty configured prefixes.
+    assert!(allows_input_address(
+        &windows_subnet,
+        &[],
+        "10.2.3.99".parse().unwrap(),
+    ));
+    // Adapter's own address stays rejected even though 10.0.0.0/8 covers it.
+    assert!(!allows_input_address(
+        &windows_subnet,
+        &campus,
+        "10.2.3.8".parse().unwrap(),
+    ));
+    // Public, CGNAT, and empty-adapter cases fail closed.
+    assert!(!allows_input_address(
+        &windows_subnet,
+        &campus,
+        "1.1.1.1".parse().unwrap(),
+    ));
+    assert!(!allows_input_address(
+        &windows_subnet,
+        &campus,
+        "100.64.1.1".parse().unwrap(),
+    ));
+    assert!(!allows_input_address(
+        &[],
+        &campus,
+        "10.1.1.5".parse().unwrap(),
+    ));
+}
+
 #[test]
 fn relative_motion_is_coalesced_without_reordering_a_click() {
     let now = Instant::now();
@@ -353,4 +409,23 @@ fn old_input_is_discarded_when_focus_returns_to_source() {
     source.receive(now, Frame::try_from([6, 1, 0, 0, 0]).unwrap());
     assert_eq!(source.mode(), FocusMode::Local);
     assert!(source.outgoing(now).is_none());
+}
+
+/// Verifies stale key/button events before session activation and latched
+/// Caps Lock (0x39) do not block edge crossing.
+#[test]
+fn idle_input_and_capslock_do_not_block_edge_crossing() {
+    let now = Instant::now();
+    let display = Rect::new(0, 0, 1000, 600).unwrap();
+    let layout = Layout::new(vec![display], 0, Edge::Right, 0, u16::MAX).unwrap();
+    let mut source = InputFocus::new(layout);
+    // Physical key/button pressed while Idle before session starts.
+    assert!(!source.local(now, [10, 4, 1, 0, 0]));
+    assert!(!source.local(now, [8, 1, 1, 0, 0]));
+    source.activate(true);
+    // Latched Caps Lock (0x39) turned on while active.
+    assert!(!source.local(now, [10, 0x39, 1, 0, 0]));
+    // Moving across the right edge still enters Remote control.
+    assert!(!source.local(now, [7, 999, 300, 9, 0]));
+    assert_eq!(source.mode(), FocusMode::Entering);
 }

@@ -31,7 +31,14 @@ QueryExecutor openConnectionDatabaseExecutor({
   @visibleForTesting Future<Directory> Function()? directoryProvider,
 }) {
   if (defaultTargetPlatform != TargetPlatform.android) {
-    return driftDatabase(name: connectionDatabaseName);
+    return driftDatabase(
+      name: connectionDatabaseName,
+      native: defaultTargetPlatform == TargetPlatform.macOS
+          ? const DriftNativeOptions(
+              databaseDirectory: getApplicationSupportDirectory,
+            )
+          : null,
+    );
   }
   return LazyDatabase(() async {
     if (directoryProvider == null && !_sqliteTempDirectoryConfigured) {

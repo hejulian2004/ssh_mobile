@@ -24,8 +24,15 @@ struct MacInputDisplay: Equatable {
 }
 
 enum MacInputSharingEnvironment {
+  /// Live Accessibility check; `CGPreflightPostEventAccess()` can stay cached
+  /// until restart on some macOS releases whereas `AXIsProcessTrusted()` updates
+  /// as soon as the user toggles Accessibility in System Settings.
+  private static var postPermitted: Bool {
+    CGPreflightPostEventAccess() || AXIsProcessTrusted()
+  }
+
   static var permitted: Bool {
-    CGPreflightListenEventAccess() && CGPreflightPostEventAccess()
+    CGPreflightListenEventAccess() && postPermitted
   }
 
   static var usableDesktop: Bool {
@@ -42,24 +49,45 @@ enum MacInputSharingEnvironment {
   static func missing() -> [String] {
     var items: [String] = []
     if !CGPreflightListenEventAccess() { items.append("listen") }
-    if !CGPreflightPostEventAccess() { items.append("post") }
+    if !postPermitted { items.append("post") }
     return items
   }
 
   static func request(_ kind: String) -> Bool {
     switch kind {
     case "listen":
+      // Attempting a real listen-only CGEventTap alongside CGRequestListenEventAccess
+      // forces macOS TCC to register the app in Input Monitoring instead of
+      // treating the call as a silent preflight check.
+      if let tap = CGEvent.tapCreate(
+        tap: .cgSessionEventTap,
+        place: .headInsertEventTap,
+        options: .listenOnly,
+        eventsOfInterest: CGEventMask(1) << CGEventType.keyDown.rawValue,
+        callback: { _, _, event, _ in Unmanaged.passUnretained(event) },
+        userInfo: nil
+      ) {
+        CFMachPortInvalidate(tap)
+      }
       _ = CGRequestListenEventAccess()
-      openSettings("Privacy_ListenEvent")
+      openSettingsAfterRegistration("Privacy_ListenEvent")
     case "post":
-      _ = CGRequestPostEventAccess()
       let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
       _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
-      openSettings("Privacy_Accessibility")
+      _ = CGRequestPostEventAccess()
+      openSettingsAfterRegistration("Privacy_Accessibility")
     default:
       break
     }
     return permitted
+  }
+
+  /// Waits briefly for macOS TCC to persist the newly registered app row
+  /// before opening System Settings so the toggle appears immediately.
+  private static func openSettingsAfterRegistration(_ anchor: String) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+      openSettings(anchor)
+    }
   }
 
   static func openSettings(_ anchor: String) {
@@ -86,10 +114,23 @@ enum MacInputSharingEnvironment {
       let ip = UInt32(bigEndian: UnsafeRawPointer(address).assumingMemoryBound(to: sockaddr_in.self).pointee.sin_addr.s_addr)
       let mask = UInt32(bigEndian: UnsafeRawPointer(netmask).assumingMemoryBound(to: sockaddr_in.self).pointee.sin_addr.s_addr)
       let prefix = mask.leadingZeroBitCount == 0 ? (~mask).leadingZeroBitCount : 0
-      guard prefix >= 8, prefix <= 31, mask == UInt32.max << (32 - prefix) else { continue }
+      guard prefix >= 8, prefix <= 31, mask == UInt32.max << (32 - prefix),
+        isPrivateOrLinkLocal(ip)
+      else { continue }
       networks[ip] = Int32(prefix)
     }
     return networks.keys.sorted().prefix(32).flatMap { [Int32(bitPattern: $0), networks[$0]!] }
+  }
+
+  /// True when `ip` (host byte order) is RFC1918 private or IPv4 link-local so
+  /// unrelated public/CGNAT adapters do not cause native `attach` to fail closed.
+  private static func isPrivateOrLinkLocal(_ ip: UInt32) -> Bool {
+    let first = (ip >> 24) & 0xFF
+    let second = (ip >> 16) & 0xFF
+    return first == 10
+      || (first == 172 && (16...31).contains(second))
+      || (first == 192 && second == 168)
+      || (first == 169 && second == 254)
   }
 }
 

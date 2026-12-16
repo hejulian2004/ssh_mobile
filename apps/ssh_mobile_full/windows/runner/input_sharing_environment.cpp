@@ -33,6 +33,14 @@ BOOL CALLBACK ReadDisplay(HMONITOR monitor, HDC, LPRECT, LPARAM argument) {
   displays->push_back({std::move(id), Utf8FromUtf16(label), info.rcMonitor});
   return TRUE;
 }
+// True when `ip` (host byte order) is RFC1918 private or IPv4 link-local so
+// unrelated public/CGNAT adapters do not cause native `attach` to fail closed.
+bool IsPrivateOrLinkLocal(uint32_t ip) {
+  const uint32_t first = (ip >> 24) & 0xFF;
+  const uint32_t second = (ip >> 16) & 0xFF;
+  return first == 10 || (first == 172 && second >= 16 && second <= 31) ||
+         (first == 192 && second == 168) || (first == 169 && second == 254);
+}
 }  // namespace
 
 std::vector<InputSharingDisplay> InputSharingDisplays() {
@@ -68,7 +76,9 @@ std::vector<int32_t> InputSharingNetworks() {
         continue;
       }
       const auto* native = reinterpret_cast<sockaddr_in*>(addr->Address.lpSockaddr);
-      endpoints.emplace_back(ntohl(native->sin_addr.s_addr), addr->OnLinkPrefixLength);
+      const uint32_t ip = ntohl(native->sin_addr.s_addr);
+      if (!IsPrivateOrLinkLocal(ip)) continue;
+      endpoints.emplace_back(ip, addr->OnLinkPrefixLength);
     }
   }
   std::sort(endpoints.begin(), endpoints.end());

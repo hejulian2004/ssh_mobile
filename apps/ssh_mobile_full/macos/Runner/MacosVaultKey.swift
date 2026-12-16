@@ -56,6 +56,11 @@ enum MacosVaultKey {
           addQuery(legacy, dataProtection: true) as CFDictionary,
           nil
         )
+        // Non-sandboxed signed builds without a keychain-access-groups
+        // entitlement return errSecItemNotFound on lookup and -34018 on add.
+        if added == errSecMissingEntitlement {
+          return .value(legacy)
+        }
         guard added == errSecSuccess || added == errSecDuplicateItem else {
           return .failed(added)
         }
@@ -72,6 +77,7 @@ enum MacosVaultKey {
         )
         if added == errSecSuccess { return .value(encoded) }
         if added == errSecDuplicateItem { return findDataProtection() }
+        if added == errSecMissingEntitlement { return readOrCreateLegacy() }
         return .failed(added)
       }
     }

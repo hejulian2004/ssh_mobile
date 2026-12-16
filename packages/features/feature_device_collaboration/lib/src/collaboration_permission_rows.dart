@@ -25,17 +25,19 @@ class CollaborationPermissionRows extends StatelessWidget {
         : settings.permitted
         ? const <String>[]
         : const ['access'];
+    if (kinds.isEmpty) return const SizedBox.shrink();
     return Column(
       children: [
-        for (final kind in kinds) ...[
-          const SizedBox(height: 16),
+        for (var i = 0; i < kinds.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
           _PermissionRow(
-            kind: kind,
+            kind: kinds[i],
             busy: busy,
             onOpen: onOpen,
             onRefresh: onRefresh,
           ),
         ],
+        const SizedBox(height: 18),
       ],
     );
   }
@@ -57,6 +59,8 @@ class _PermissionRow extends StatelessWidget {
   /// Opens only the system list named by this row.
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final chinese = Localizations.localeOf(context).languageCode == 'zh';
     final (zhTitle, enTitle, zhDetail, enDetail) = switch (kind) {
       'listen' => (
@@ -80,17 +84,66 @@ class _PermissionRow extends StatelessWidget {
     };
     final title = chinese ? zhTitle : enTitle;
     final detail = chinese ? zhDetail : enDetail;
-    return ListTile(
-      tileColor: Theme.of(context).colorScheme.secondaryContainer,
-      leading: const Icon(Icons.lock_open_outlined),
-      title: Text(title),
-      subtitle: Text(detail),
-      trailing: IconButton(
-        tooltip: chinese ? '刷新' : 'Refresh',
-        onPressed: busy ? null : () => onRefresh(),
-        icon: const Icon(Icons.refresh),
+    return Material(
+      color: colors.tertiaryContainer.withValues(alpha: 0.45),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: colors.tertiary.withValues(alpha: 0.28)),
       ),
-      onTap: busy ? null : () => onOpen(kind),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: busy ? null : () => onOpen(kind),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: colors.tertiary.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  Icons.lock_open_outlined,
+                  size: 18,
+                  color: colors.onTertiaryContainer,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: colors.onTertiaryContainer,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      detail,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onTertiaryContainer.withValues(
+                          alpha: 0.85,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: chinese ? '刷新' : 'Refresh',
+                onPressed: busy ? null : () => onRefresh(),
+                icon: Icon(Icons.refresh, color: colors.onTertiaryContainer),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

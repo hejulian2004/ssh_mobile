@@ -37,6 +37,8 @@ part 'lan_share_viewmodel_documents.dart';
 class LanShareViewModel extends ChangeNotifier {
   final LanDiscoveryService discoveryService;
   LanNearbyCoordinator? _nearby;
+  VoidCallback? _nearbyListener;
+  final Set<String> _autoResolvedNearbyNonces = {};
 
   /// The receiver lends foreground discovery to the shared view model.
   LanNearbyCoordinator? get nearby => _nearby;

@@ -7,8 +7,8 @@ use network_protocol::E2eePolicy;
 use crate::runtime::{NetworkRuntime, RuntimeState, RUNTIME_RUNNING};
 
 use super::{
-    allows_input_endpoint, frame::Frame, link, AllowedPrefix, DesktopOs, FocusMode, InputFocus,
-    Layout, LocalNetwork, ShortcutMode,
+    allows_input_address, allows_input_endpoint, frame::Frame, link, AllowedPrefix, DesktopOs,
+    FocusMode, InputFocus, Layout, LocalNetwork, ShortcutMode,
 };
 
 const DESKTOP_TIMEOUT: Duration = Duration::from_millis(500);
@@ -208,9 +208,11 @@ impl InputOwner {
         })
     }
 
+    /// Accepts on-link addresses and configured private prefixes when no pinned
+    /// endpoint is stored locally (such as an inbound cross-subnet peer).
     pub(crate) fn allows(&self, addr: IpAddr) -> bool {
         let state = self.state.lock().expect("input owner");
-        !state.closed && state.networks.iter().any(|network| network.allows(addr))
+        !state.closed && allows_input_address(&state.networks, &state.allowed, addr)
     }
 
     /// On-link addresses use [`allows`]. Configured prefixes and the exact pinned private endpoint are also accepted.

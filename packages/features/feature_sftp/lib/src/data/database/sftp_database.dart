@@ -6,6 +6,8 @@
 import 'package:app_core/app_core.dart';
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 
 part 'sftp_database.g.dart';
 part 'tables/sftp_path_tables.dart';
@@ -23,7 +25,15 @@ final class SftpDatabase extends _$SftpDatabase implements Disposable {
   /// 打开当前平台的 sftp.db。
   factory SftpDatabase({QueryExecutor? executor}) {
     return SftpDatabase._withExecutor(
-      executor ?? driftDatabase(name: sftpDatabaseName),
+      executor ??
+          driftDatabase(
+            name: sftpDatabaseName,
+            native: defaultTargetPlatform == TargetPlatform.macOS
+                ? const DriftNativeOptions(
+                    databaseDirectory: getApplicationSupportDirectory,
+                  )
+                : null,
+          ),
     );
   }
 

@@ -142,11 +142,19 @@ impl Layout {
         let (start, end) = rect.span(edge);
         let (x, y) = point;
         let along = if edge.vertical() { y } else { x };
-        if !rect.contains(point) || edge.outward(delta) <= 0 || !self.usable(edge, along) {
+        if edge.outward(delta) <= 0 || !self.usable(edge, along) {
             return None;
         }
-        let boundary = rect.boundary(edge, along, 0);
-        if point != boundary {
+        // Allow 1px tolerance at the outer boundary (including exclusive
+        // width/height coordinates on fractional Retina displays where
+        // CGEvent.location can report x == width or truncate 1px inside).
+        let on_edge = match edge {
+            Edge::Left => (rect.x - 1..=rect.x + 1).contains(&x),
+            Edge::Right => (rect.right - 1..=rect.right + 1).contains(&x),
+            Edge::Top => (rect.y - 1..=rect.y + 1).contains(&y),
+            Edge::Bottom => (rect.bottom - 1..=rect.bottom + 1).contains(&y),
+        };
+        if !on_edge {
             return None;
         }
         let fraction = ((along - start) * i32::from(u16::MAX) / (end - start)) as u16;
@@ -169,6 +177,23 @@ impl Layout {
             .filter(|&along| self.usable(edge, along))
             .min_by_key(|&along| along.abs_diff(preferred))
             .map(|along| rect.boundary(edge, along, 3))
+    }
+
+    /// Always enters on the user-selected display (`self.selected`): uses the
+    /// exposed edge point when available, otherwise places the pointer 3px
+    /// inside the selected display's `edge` so multi-monitor receivers never
+    /// jump to an unintended screen (such as a virtual or switched-away display).
+    pub fn entry_or_fallback(&self, edge: Edge, fraction: u16) -> Point {
+        if let Some(point) = self.entry(edge, fraction) {
+            return point;
+        }
+        let rect = self.displays[self.selected];
+        let (lo, hi) = rect.span(edge);
+        let ratio = u32::from(self.start)
+            + u32::from(fraction) * u32::from(self.end - self.start) / u32::from(u16::MAX);
+        let preferred =
+            (lo + ((hi - lo) as u32 * ratio / u32::from(u16::MAX)) as i32).clamp(lo + 10, hi - 10);
+        rect.boundary(edge, preferred, 3)
     }
 
     pub fn move_pointer(&self, point: Point, (dx, dy): Point) -> Point {

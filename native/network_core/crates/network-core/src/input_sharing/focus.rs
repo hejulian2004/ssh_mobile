@@ -92,6 +92,13 @@ impl InputFocus {
         } else {
             FocusMode::Standby
         };
+        // Clear any physical key/button state observed while Idle (before the
+        // session started) so a stale down event cannot permanently block
+        // edge crossing or hotkey switching via `self.held()`.
+        self.keys.fill(false);
+        self.buttons.fill(false);
+        self.suppressed_hotkey = 0;
+        self.toggle_pending = false;
         self.deadline = None;
         self.inhibit = None;
         self.outbox.clear();
@@ -187,6 +194,9 @@ impl InputFocus {
     }
 
     fn track_physical(&mut self, kind: i32, code: i32, down: i32) {
+        if self.mode == FocusMode::Idle {
+            return;
+        }
         if kind == KEY {
             self.keys[code as usize] = down == 1;
         } else if kind == BUTTON {
@@ -195,7 +205,12 @@ impl InputFocus {
     }
 
     fn held(&self) -> bool {
-        self.keys.iter().chain(&self.buttons).any(|held| *held)
+        // Caps Lock (0x39) is a latching lock key on macOS, not a held drag/chord key.
+        self.keys
+            .iter()
+            .enumerate()
+            .any(|(usage, held)| *held && usage != 0x39)
+            || self.buttons.iter().any(|held| *held)
     }
 
     fn hotkey(&mut self, now: Instant, usage: i32, down: i32) -> bool {
@@ -229,13 +244,17 @@ impl InputFocus {
         if self.inhibit.is_some_and(|until| now < until) {
             return;
         }
-        let Some(returning) = self.layout.entry(self.layout.edge, fraction) else {
-            return;
-        };
+        let returning = self.layout.entry_or_fallback(self.layout.edge, fraction);
         let Some(generation) = self.generation.checked_add(1) else {
             self.fail();
             return;
         };
+        tracing::info!(
+            generation,
+            edge = ?self.layout.edge,
+            fraction,
+            "input_sharing controller sending ENTER"
+        );
         self.returning = returning;
         self.generation = generation;
         self.mode = FocusMode::Entering;
@@ -288,10 +307,14 @@ impl InputFocus {
                 let Ok(edge) = Edge::try_from(a) else {
                     return false;
                 };
-                let Some(cursor) = self.layout.entry(edge, b as u16) else {
-                    self.send(now, [LEAVE, generation, 0, 0, 0]);
-                    return true;
-                };
+                let cursor = self.layout.entry_or_fallback(edge, b as u16);
+                tracing::info!(
+                    generation,
+                    edge = ?edge,
+                    x = cursor.0,
+                    y = cursor.1,
+                    "input_sharing receiver accepted ENTER"
+                );
                 self.cursor = cursor;
                 self.edge = edge;
                 self.mode = FocusMode::Receiving;
@@ -301,6 +324,7 @@ impl InputFocus {
                 true
             }
             (FocusMode::Entering, ENTERED) if generation == self.generation && !self.held() => {
+                tracing::info!(generation, "input_sharing controller received ENTERED");
                 self.deadline = None;
                 self.mode = FocusMode::Remote;
                 true
@@ -308,6 +332,7 @@ impl InputFocus {
             (FocusMode::Entering | FocusMode::Remote | FocusMode::Receiving, LEAVE)
                 if generation == self.generation =>
             {
+                tracing::info!(mode = ?self.mode, generation, "input_sharing received LEAVE");
                 self.leave(now, false);
                 true
             }

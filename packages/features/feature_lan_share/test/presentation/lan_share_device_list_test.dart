@@ -21,25 +21,25 @@ void main() {
       addTearDown(settings.dispose);
       await _pump(tester, vm, settings);
       expect(find.text('Share'), findsOneWidget);
-      expect(find.text('Bluetooth'), findsNothing);
+      expect(find.byTooltip('Bluetooth'), findsNothing);
       expect(find.byIcon(Icons.sync_rounded), findsOneWidget);
       vm.nearby = LanNearbyCoordinator(_IdleRadio());
       vm.startConnecting('other');
       await tester.pump();
       expect(find.byIcon(Icons.sync_rounded), findsNothing);
-      expect(find.text('Bluetooth'), findsOneWidget);
-      expect(find.text('Hotspot'), findsOneWidget);
+      expect(find.byTooltip('Bluetooth'), findsOneWidget);
+      expect(find.byTooltip('Temporary hotspot'), findsOneWidget);
       expect(find.byType(AppSectionCard), findsNothing);
-      expect(find.text('Wi-Fi / LAN'), findsOneWidget);
+      expect(find.byTooltip('Wi-Fi / LAN'), findsOneWidget);
       expect(
         find.text('Bluetooth shares your name and local IP while it is on.'),
-        findsOneWidget,
+        findsNothing,
       );
-      await tester.tap(find.text('Wi-Fi / LAN'));
+      await tester.tap(find.byTooltip('Wi-Fi / LAN'));
       await tester.pump();
       expect(vm.isScanning, isFalse);
       expect(vm.nearby!.remaining, 0);
-      await tester.tap(find.text('Wi-Fi / LAN'));
+      await tester.tap(find.byTooltip('Wi-Fi / LAN'));
       await tester.pump();
       expect(vm.isScanning, isTrue);
       expect(find.text('New phone'), findsOneWidget);
@@ -70,8 +70,8 @@ void main() {
     addTearDown(vm.dispose);
     addTearDown(settings.dispose);
     await _pump(tester, vm, settings);
-    final wifi = tester.getCenter(find.text('Wi-Fi / LAN'));
-    final bluetooth = tester.getCenter(find.text('Bluetooth'));
+    final wifi = tester.getCenter(find.byTooltip('Wi-Fi / LAN'));
+    final bluetooth = tester.getCenter(find.byTooltip('Bluetooth'));
     expect(wifi.dy, closeTo(bluetooth.dy, 1));
     expect(find.byTooltip('Temporary hotspot').hitTestable(), findsOneWidget);
     expect(find.text('Hotspot'), findsNothing);
@@ -95,7 +95,7 @@ void main() {
     expect(find.text('Phone'), findsOneWidget);
     expect(
       find.text('Bluetooth shares your name and local IP while it is on.'),
-      findsOneWidget,
+      findsNothing,
     );
     await tester.pumpWidget(const SizedBox.shrink());
     await owner.close();
@@ -127,9 +127,9 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
-      expect(find.text('Hotspot on'), findsOneWidget);
+      expect(find.byTooltip('Hotspot on'), findsOneWidget);
       expect(find.text('Test network'), findsNothing);
-      await tester.tap(find.text('Hotspot on'));
+      await tester.tap(find.byTooltip('Hotspot on'));
       await tester.pumpAndSettle();
       expect(find.text('fixture-only'), findsNothing);
       vm.messages.add(

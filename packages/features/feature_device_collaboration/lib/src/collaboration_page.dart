@@ -4,7 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'collaboration_layout.dart';
 import 'collaboration_permission_rows.dart';
 import 'collaboration_port.dart';
-import 'display_arrangement.dart';
+import 'collaboration_role_cards.dart';
+import 'collaboration_settings_card.dart';
 
 class CollaborationPage extends StatefulWidget {
   const CollaborationPage({
@@ -22,12 +23,14 @@ class CollaborationPage extends StatefulWidget {
   State<CollaborationPage> createState() => _CollaborationPageState();
 }
 
-class _CollaborationPageState extends State<CollaborationPage> {
+class _CollaborationPageState extends State<CollaborationPage>
+    with WidgetsBindingObserver {
   CollaborationSettings? _settings;
   CollaborationLayout? _draft;
   bool _busy = true;
   bool _loadError = false;
   CollaborationResult _result = CollaborationResult.ok;
+  CollaborationPhase _lastPhase = CollaborationPhase.off;
 
   bool get _zh => Localizations.localeOf(context).languageCode == 'zh';
   String label(String chinese, String english) => _zh ? chinese : english;
@@ -35,10 +38,47 @@ class _CollaborationPageState extends State<CollaborationPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _lastPhase = widget.port.phaseFor(widget.peerId);
+    widget.port.addListener(_onPortChanged);
     _run(() async {
       await _load();
       return CollaborationResult.ok;
     });
+  }
+
+  /// Removes observers when leaving the collaboration route.
+  @override
+  void dispose() {
+    widget.port.removeListener(_onPortChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Refreshes displays when the native session detaches or re-attaches
+  /// (such as during a monitor hot-plug).
+  void _onPortChanged() {
+    final phase = widget.port.phaseFor(widget.peerId);
+    final changed =
+        phase != _lastPhase &&
+        (phase == CollaborationPhase.off ||
+            _lastPhase == CollaborationPhase.off);
+    _lastPhase = phase;
+    if (changed && !_busy && mounted) {
+      _reload();
+    }
+  }
+
+  /// Re-checks system permissions when returning from System Settings so
+  /// newly granted permission banners disappear automatically.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        !_busy &&
+        _settings != null &&
+        (!_settings!.permitted || _settings!.missing.isNotEmpty)) {
+      _reload();
+    }
   }
 
   Future<void> _load({bool keepDraft = false}) async {
@@ -47,7 +87,11 @@ class _CollaborationPageState extends State<CollaborationPage> {
     setState(() {
       _settings = settings;
       _loadError = false;
-      if (keepDraft && _draft != null) return;
+      if (keepDraft &&
+          _draft != null &&
+          settings.displays.any((d) => d.id == _draft!.displayId)) {
+        return;
+      }
       final saved = settings.layout;
       if (saved != null &&
           settings.displays.any((d) => d.id == saved.displayId)) {
@@ -133,61 +177,87 @@ class _CollaborationPageState extends State<CollaborationPage> {
     final active = _sessionActive(phase);
     final localName = label('本机', 'This computer');
     final controllerHere = _localIsController(phase);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 36),
-      children: [
-        if (active)
-          _rolePair(
-            controller: controllerHere ? localName : widget.peerName,
-            controlled: controllerHere ? widget.peerName : localName,
-            detail: _phase(phase),
-            action: FilledButton.tonalIcon(
-              onPressed: _busy ? null : () => _endSession(),
-              icon: const Icon(Icons.stop_outlined),
-              label: Text(label('结束', 'End')),
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 36),
+          children: [
+            CollaborationPermissionRows(
+              settings: settings,
+              busy: _busy,
+              onOpen: _requestAccess,
+              onRefresh: _reload,
             ),
-          )
-        else ...[
-          _rolePair(
-            controller: localName,
-            controlled: widget.peerName,
-            action: _startButton(settings, layout),
-          ),
-          const SizedBox(height: 12),
-          _rolePair(
-            controller: widget.peerName,
-            controlled: localName,
-            action: _allowButton(settings, layout),
-          ),
-        ],
-        CollaborationPermissionRows(
-          settings: settings,
-          busy: _busy,
-          onOpen: _requestAccess,
-          onRefresh: _reload,
+            if (_busy) ...[
+              const ClipRRect(
+                borderRadius: BorderRadius.all(Radius.circular(4)),
+                child: LinearProgressIndicator(minHeight: 3),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (_result != CollaborationResult.ok) _resultLine(),
+            if (active)
+              _rolePair(
+                controller: controllerHere ? localName : widget.peerName,
+                controlled: controllerHere ? widget.peerName : localName,
+                detail: _phase(phase),
+                action: FilledButton.tonalIcon(
+                  onPressed: _busy ? null : () => _endSession(),
+                  icon: const Icon(Icons.stop_rounded),
+                  label: Text(label('结束', 'End')),
+                ),
+              )
+            else
+              _idleRoleGrid(settings, layout, localName),
+            const SizedBox(height: 18),
+            CollaborationSettingsCard(
+              data: (
+                settings: settings,
+                layout: layout,
+                peerName: widget.peerName,
+                locked: _busy || active,
+              ),
+              onChanged: (next) => setState(() => _draft = next),
+            ),
+            if (settings.authorized) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: _busy ? null : () => _revoke(),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                  ),
+                  icon: const Icon(Icons.link_off_rounded, size: 18),
+                  label: Text(label('撤销授权', 'Revoke access')),
+                ),
+              ),
+            ],
+          ],
         ),
-        const SizedBox(height: 16),
-        _displayField(settings, layout, active),
-        if (layout == null)
-          Text(label('选择一块当前连接的显示器。', 'Select a connected display.'))
-        else
-          _layoutEditor(layout, active),
-        const SizedBox(height: 12),
-        Text(
-          label(
-            '指针越过选定边缘后，主控设备的键鼠会切到被控设备。Ctrl + Alt + Esc 收回控制。',
-            'Move the pointer through the selected edge to switch the controller onto the controlled computer. Ctrl + Alt + Esc takes control back.',
-          ),
-        ),
-        const SizedBox(height: 16),
-        if (_busy) const LinearProgressIndicator(),
-        if (_result != CollaborationResult.ok) _resultLine(),
-        if (settings.authorized)
-          TextButton(
-            onPressed: _busy ? null : () => _revoke(),
-            child: Text(label('撤销授权', 'Revoke access')),
-          ),
-      ],
+      ),
+    );
+  }
+
+  /// Renders the two directional control cards side-by-side on desktop widths.
+  Widget _idleRoleGrid(
+    CollaborationSettings settings,
+    CollaborationLayout? layout,
+    String localName,
+  ) {
+    return CollaborationRoleGrid(
+      controlPeerCard: _rolePair(
+        controller: localName,
+        controlled: widget.peerName,
+        action: _startButton(settings, layout),
+      ),
+      allowPeerCard: _rolePair(
+        controller: widget.peerName,
+        controlled: localName,
+        action: _allowButton(settings, layout),
+      ),
     );
   }
 
@@ -202,35 +272,11 @@ class _CollaborationPageState extends State<CollaborationPage> {
     String? detail,
     Widget? action,
   }) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _roleLine(label('主控设备', 'Controller'), controller),
-            const SizedBox(height: 8),
-            _roleLine(label('被控设备', 'Controlled'), controlled),
-            if (detail != null) ...[const SizedBox(height: 8), Text(detail)],
-            if (action != null) ...[const SizedBox(height: 12), action],
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// One role label beside the computer that fills it.
-  Widget _roleLine(String title, String name) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: Theme.of(context).textTheme.labelLarge),
-        Text(name, style: Theme.of(context).textTheme.titleMedium),
-      ],
+    return CollaborationRoleCard(
+      controller: (label: label('主控设备', 'Controller'), name: controller),
+      controlled: (label: label('被控设备', 'Controlled'), name: controlled),
+      detail: detail,
+      action: action,
     );
   }
 
@@ -255,7 +301,8 @@ class _CollaborationPageState extends State<CollaborationPage> {
     CollaborationSettings settings,
     CollaborationLayout? layout,
   ) {
-    final ready = !_busy && settings.permitted && layout != null;
+    final dirty = !settings.authorized || layout != settings.layout;
+    final ready = !_busy && settings.permitted && layout != null && dirty;
     return OutlinedButton(
       onPressed: ready ? _authorize : null,
       child: Text(
@@ -285,127 +332,6 @@ class _CollaborationPageState extends State<CollaborationPage> {
     return CollaborationResult.ok;
   });
 
-  Widget _displayField(
-    CollaborationSettings settings,
-    CollaborationLayout? layout,
-    bool active,
-  ) {
-    return DropdownButtonFormField<String>(
-      initialValue: layout?.displayId,
-      key: ValueKey(layout?.displayId),
-      decoration: InputDecoration(
-        labelText: label('本机跨屏显示器', 'Local display'),
-        border: const OutlineInputBorder(),
-      ),
-      items: [
-        for (final display in settings.displays)
-          DropdownMenuItem(
-            value: display.id,
-            child: Text(
-              '${display.label} · ${display.width} × ${display.height}',
-            ),
-          ),
-      ],
-      onChanged: _locked(active)
-          ? null
-          : (id) {
-              if (id == null) return;
-              setState(() => _draft = _replacedDisplay(layout, id));
-            },
-    );
-  }
-
-  CollaborationLayout _replacedDisplay(CollaborationLayout? layout, String id) {
-    return CollaborationLayout(
-      displayId: id,
-      edge: layout?.edge ?? CollaborationEdge.right,
-      low: layout?.low ?? 0,
-      high: layout?.high ?? 65535,
-      shortcuts: layout?.shortcuts ?? CollaborationShortcuts.semantic,
-    );
-  }
-
-  Widget _layoutEditor(CollaborationLayout layout, bool active) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 12),
-        DisplayArrangement(
-          layout: layout,
-          labels: DisplayArrangementLabels(
-            localName: label('本机', 'This computer'),
-            peerName: widget.peerName,
-            hint: label('拖动对端屏幕调整相对位置', 'Drag the other display into position'),
-          ),
-          // Dragging updates the saved edge and the span along that edge.
-          onChanged: _locked(active)
-              ? null
-              : (next) => setState(() => _draft = next),
-        ),
-        const SizedBox(height: 12),
-        _edgeChoices(layout, active),
-        const SizedBox(height: 12),
-        _shortcutChoices(layout, active),
-      ],
-    );
-  }
-
-  Widget _edgeChoices(CollaborationLayout layout, bool active) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final (edge, name) in [
-          (CollaborationEdge.left, label('左侧', 'Left')),
-          (CollaborationEdge.right, label('右侧', 'Right')),
-          (CollaborationEdge.top, label('上方', 'Above')),
-          (CollaborationEdge.bottom, label('下方', 'Below')),
-        ])
-          ChoiceChip(
-            label: Text(name),
-            selected: layout.edge == edge,
-            onSelected: _locked(active)
-                ? null
-                : (_) => setState(() {
-                    _draft = CollaborationLayout(
-                      displayId: layout.displayId,
-                      edge: edge,
-                      shortcuts: layout.shortcuts,
-                    );
-                  }),
-          ),
-      ],
-    );
-  }
-
-  Widget _shortcutChoices(CollaborationLayout layout, bool active) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final (mode, name) in [
-          (CollaborationShortcuts.semantic, label('自动映射', 'Match shortcuts')),
-          (CollaborationShortcuts.physical, label('物理按键', 'Physical keys')),
-        ])
-          ChoiceChip(
-            label: Text(name),
-            selected: layout.shortcuts == mode,
-            onSelected: _locked(active)
-                ? null
-                : (_) => setState(() {
-                    _draft = CollaborationLayout(
-                      displayId: layout.displayId,
-                      edge: layout.edge,
-                      low: layout.low,
-                      high: layout.high,
-                      shortcuts: mode,
-                    );
-                  }),
-          ),
-      ],
-    );
-  }
-
   Widget _resultLine() {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -415,8 +341,6 @@ class _CollaborationPageState extends State<CollaborationPage> {
       ),
     );
   }
-
-  bool _locked(bool active) => _busy || active;
 
   Future<void> _endSession() => _run(() async {
     await widget.port.stop(widget.peerId);

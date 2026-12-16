@@ -99,6 +99,24 @@ void main() {
     );
     expect(service.currentDiscoveredPeers, isEmpty);
   });
+
+  test(
+    'starting discovery preserves fresh peers and only sweeps stale entries',
+    () async {
+      final service = _NsdDiscovery();
+      addTearDown(service.close);
+      final now = DateTime.now();
+      service.registerDiscoveredPeer(_peer('fresh-peer', now));
+      service.registerDiscoveredPeer(
+        _peer('stale-peer', now.subtract(const Duration(seconds: 120))),
+      );
+
+      await service.startDiscovery();
+      expect(service.currentDiscoveredPeers.map((peer) => peer.deviceId), [
+        'fresh-peer',
+      ]);
+    },
+  );
 }
 
 class _NsdDiscovery extends LanDiscoveryService {

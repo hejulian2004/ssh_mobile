@@ -34,23 +34,34 @@ abstract interface class AppInputSharingSlot {
 /// borrows the existing network runtime and LAN identity authority.
 final class AppInputSharingCoordinator extends ChangeNotifier
     implements CollaborationPort {
-  AppInputSharingCoordinator({required AppInputSharingBackend backend})
-    : _backend = backend {
+  AppInputSharingCoordinator({
+    required AppInputSharingBackend backend,
+    this.pollInterval = const Duration(milliseconds: 200),
+    this.reattachInterval = const Duration(seconds: 2),
+  }) : _backend = backend {
     _pairings = backend.pairingChanges.listen((_) {
       unawaited(_ignore(_serial(_verifyCurrent)));
     });
   }
 
   final AppInputSharingBackend _backend;
+
+  /// Interval between native session status polls while attached.
+  final Duration pollInterval;
+
+  /// Interval between automatic re-attach attempts after display hot-plug.
+  final Duration reattachInterval;
   late final StreamSubscription<void> _pairings;
   Future<void> _tail = Future<void>.value();
   Future<void>? _closing;
   bool _closed = false;
   bool _polling = false;
+  bool _recovering = false;
 
   _Authorization? _owner;
   AppInputSharingSlot? _slot;
   Timer? _timer;
+  Timer? _recoveryTimer;
   CollaborationPhase _phase = CollaborationPhase.off;
 
   Future<T> _serial<T>(Future<T> Function() operation) {
@@ -96,17 +107,16 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   Future<void> restore() => _ignore(
     _serial<void>(() async {
       final saved = await _saved();
-      if (_closed ||
-          saved == null ||
-          await _validateLayout(saved.layout) != CollaborationResult.ok) {
-        return;
-      }
+      if (_closed || saved == null) return;
       if (await _backend.pairing(saved.peerId, activate: true) !=
           saved.pairing) {
         await _invalidate(saved.peerId);
         return;
       }
-      await _attach(saved);
+      if (await _validateLayout(saved.layout) != CollaborationResult.ok ||
+          !await _attach(saved)) {
+        _scheduleRecovery();
+      }
     }),
   );
 
@@ -195,10 +205,11 @@ final class AppInputSharingCoordinator extends ChangeNotifier
       await slot.close();
       return false;
     }
+    _cancelRecovery();
     _owner = approval;
     _slot = slot;
     _setPhase(CollaborationPhase.ready);
-    _timer = Timer.periodic(const Duration(milliseconds: 200), (_) => _poll());
+    _timer = Timer.periodic(pollInterval, (_) => _poll());
     return true;
   }
 
@@ -208,6 +219,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     unawaited(
       _ignore(
         _serial<void>(() async {
+          var lost = false;
           try {
             final slot = _slot;
             if (_closed || slot == null) return;
@@ -215,18 +227,70 @@ final class AppInputSharingCoordinator extends ChangeNotifier
               const Duration(seconds: 2),
             );
             if (phase == CollaborationPhase.off) {
+              lost = true;
               await _release();
             } else {
               _setPhase(phase);
             }
           } catch (_) {
+            lost = true;
             await _release();
           } finally {
             _polling = false;
           }
+          if (lost && !_closed) {
+            await _recoverSaved();
+            if (_slot == null && !_closed) _scheduleRecovery();
+          }
         }),
       ),
     );
+  }
+
+  /// Schedules periodic re-attach attempts after a display hot-plug or desktop
+  /// transition closes the native slot while an authorization is still saved.
+  void _scheduleRecovery() {
+    if (_closed || _slot != null || _recoveryTimer != null) return;
+    _recoveryTimer = Timer.periodic(reattachInterval, (_) {
+      if (_closed || _recovering || _slot != null) return;
+      _recovering = true;
+      unawaited(
+        _ignore(
+          _serial<void>(() async {
+            try {
+              await _recoverSaved();
+            } finally {
+              _recovering = false;
+            }
+          }),
+        ),
+      );
+    });
+  }
+
+  /// Cancels any pending hot-plug recovery timer.
+  void _cancelRecovery() {
+    _recoveryTimer?.cancel();
+    _recoveryTimer = null;
+  }
+
+  /// Attempts to re-attach the saved authorization when its display is ready.
+  Future<void> _recoverSaved() async {
+    if (_closed || _slot != null) {
+      _cancelRecovery();
+      return;
+    }
+    final saved = await _saved();
+    if (saved == null) {
+      _cancelRecovery();
+      return;
+    }
+    if (await _backend.pairing(saved.peerId, activate: true) != saved.pairing) {
+      await _invalidate(saved.peerId);
+      return;
+    }
+    if (await _validateLayout(saved.layout) != CollaborationResult.ok) return;
+    await _attach(saved);
   }
 
   void _setPhase(CollaborationPhase phase) {
@@ -254,6 +318,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   Future<void> revoke(String peerId) => _serial(() => _invalidate(peerId));
 
   Future<void> _invalidate(String peerId) async {
+    _cancelRecovery();
     try {
       if (_owner?.peerId == peerId) await _release();
     } finally {
@@ -273,6 +338,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
 
   Future<void> close() {
     _closed = true;
+    _cancelRecovery();
     return _closing ??= _serial(() async {
       try {
         await _pairings.cancel();

@@ -36,7 +36,14 @@ QueryExecutor openPlaybookDatabaseExecutor({
   @visibleForTesting Future<Directory> Function()? directoryProvider,
 }) {
   if (defaultTargetPlatform != TargetPlatform.android) {
-    return driftDatabase(name: playbookDatabaseName);
+    return driftDatabase(
+      name: playbookDatabaseName,
+      native: defaultTargetPlatform == TargetPlatform.macOS
+          ? const DriftNativeOptions(
+              databaseDirectory: getApplicationSupportDirectory,
+            )
+          : null,
+    );
   }
   return LazyDatabase(() async {
     if (directoryProvider == null && !_sqliteTempDirectoryConfigured) {

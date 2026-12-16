@@ -213,20 +213,39 @@ extension LanDiscoveryPeerOperations on LanDiscoveryService {
     return true;
   }
 
+  /// Remembers an observed peer IPv4 address in memory (bounded to 64 entries)
+  /// so cross-subnet unicast UDP probes can refresh presence without persisting
+  /// dynamic endpoints to storage.
+  void _rememberKnownPeerAddress(String deviceId, String ip) {
+    final cleanId = _extractCleanId(deviceId.trim());
+    final usable = _usableDiscoveryIpv4(ip);
+    if (cleanId.isEmpty || usable == null) return;
+    if (!_knownPeerAddresses.containsKey(cleanId) &&
+        _knownPeerAddresses.length >= 64) {
+      _knownPeerAddresses.remove(_knownPeerAddresses.keys.first);
+    }
+    _knownPeerAddresses[cleanId] = usable;
+  }
+
   /// 新增或替换一个 discovery-only 对端观察。
   void _registerDiscoveredPeer(LanDiscoveredPeer peer) {
     _nsdPeerIds.remove(peer.deviceId);
     _peerMap[peer.deviceId] = peer;
+    _rememberKnownPeerAddress(peer.deviceId, peer.ip);
+    LanDiscoveryAdvertisingOperations(this)._sendUnicastUdpPing(peer.ip);
     _notifyPeersUpdated();
   }
 
   /// 根据标识移除一个动态 discovery observation。
   void _removeDiscoveredPeer(String deviceId) {
+    final cleanId = _extractCleanId(deviceId.trim());
     _nsdPeerIds.remove(deviceId);
     _peerMap.remove(deviceId);
     _peerMap.removeWhere(
       (key, peer) => _extractCleanId(peer.deviceId) == deviceId,
     );
+    _knownPeerAddresses.remove(deviceId);
+    _knownPeerAddresses.remove(cleanId);
     _notifyPeersUpdated();
   }
 }

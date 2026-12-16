@@ -88,6 +88,45 @@ void main() {
       expect(backend.slots.single.starts, 0);
     },
   );
+
+  test(
+    'automatically re-attaches after display hot-plug closes native slot',
+    () async {
+      final backend = _Backend();
+      final controller = AppInputSharingCoordinator(
+        backend: backend,
+        pollInterval: const Duration(milliseconds: 20),
+        reattachInterval: const Duration(milliseconds: 30),
+      );
+      addTearDown(controller.close);
+
+      expect(
+        await controller.authorize('paired', _layout),
+        CollaborationResult.ok,
+      );
+      expect(backend.slots, hasLength(1));
+
+      // Simulate native closing the slot on WM_DISPLAYCHANGE while the
+      // selected display is still connected.
+      backend.slots.single.currentPhase = CollaborationPhase.off;
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      expect(backend.slots, hasLength(2));
+      expect(controller.phaseFor('paired'), CollaborationPhase.ready);
+
+      // Simulate selected display unplugged, then plugged back in later.
+      backend.connected = false;
+      backend.slots.last.currentPhase = CollaborationPhase.off;
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(backend.slots, hasLength(2));
+      expect(controller.phaseFor('paired'), CollaborationPhase.off);
+
+      backend.connected = true;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(backend.slots, hasLength(3));
+      expect(controller.phaseFor('paired'), CollaborationPhase.ready);
+    },
+  );
 }
 
 class _Backend implements AppInputSharingBackend {
@@ -145,12 +184,13 @@ class _Backend implements AppInputSharingBackend {
 class _Slot implements AppInputSharingSlot {
   bool closed = false;
   int starts = 0;
+  CollaborationPhase currentPhase = CollaborationPhase.ready;
   @override
   Future<void> close() async => closed = true;
   @override
   Future<void> end() async {}
   @override
-  Future<CollaborationPhase> phase() async => CollaborationPhase.ready;
+  Future<CollaborationPhase> phase() async => currentPhase;
   @override
   Future<bool> start() async {
     starts += 1;

@@ -6,6 +6,8 @@
 import 'package:app_core/app_core.dart';
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 
 part 'ai_database.g.dart';
 part 'tables/ai_chat_tables.dart';
@@ -30,7 +32,17 @@ const String aiDatabaseName = 'ai';
 )
 final class AiDatabase extends _$AiDatabase implements Disposable {
   /// 创建生产 ai.db；关闭责任由 [AiModule] 承担。
-  AiDatabase() : super(driftDatabase(name: aiDatabaseName));
+  AiDatabase()
+    : super(
+        driftDatabase(
+          name: aiDatabaseName,
+          native: defaultTargetPlatform == TargetPlatform.macOS
+              ? const DriftNativeOptions(
+                  databaseDirectory: getApplicationSupportDirectory,
+                )
+              : null,
+        ),
+      );
 
   /// 使用测试执行器，避免单元测试访问平台数据库目录。
   AiDatabase.forTesting(super.executor);

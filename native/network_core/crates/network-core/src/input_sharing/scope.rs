@@ -75,16 +75,15 @@ impl AllowedPrefix {
     }
 }
 
-/// Accept an input peer on the local prefix, inside `allowed`, or at the exact pinned private endpoint.
+/// Accept an input peer on the local prefix or inside `allowed` when no pinned
+/// endpoint is stored locally (for example, an inbound cross-subnet peer).
 ///
-/// `pinned` is the paired device's stored direct address. An empty adapter
-/// list fails closed. Public addresses and this adapter's own address stay
-/// rejected even when a configured prefix would otherwise contain them.
-pub fn allows_input_endpoint(
+/// An empty adapter list fails closed. Public addresses and this adapter's own
+/// address stay rejected even when a configured prefix would otherwise contain them.
+pub fn allows_input_address(
     networks: &[LocalNetwork],
     allowed: &[AllowedPrefix],
     address: IpAddr,
-    pinned: IpAddr,
 ) -> bool {
     if networks.is_empty() {
         return false;
@@ -96,12 +95,36 @@ pub fn allows_input_endpoint(
         return false;
     };
     let not_self = networks.iter().all(|network| !network.is_self(address));
-    if not_self && allowed.iter().any(|prefix| prefix.contains(address)) {
+    not_self
+        && allowed
+            .iter()
+            .any(|prefix| prefix.contains(IpAddr::V4(address_v4)))
+}
+
+/// Accept an input peer on the local prefix, inside `allowed`, or at the exact pinned private endpoint.
+///
+/// `pinned` is the paired device's stored direct address. An empty adapter
+/// list fails closed. Public addresses and this adapter's own address stay
+/// rejected even when a configured prefix would otherwise contain them.
+pub fn allows_input_endpoint(
+    networks: &[LocalNetwork],
+    allowed: &[AllowedPrefix],
+    address: IpAddr,
+    pinned: IpAddr,
+) -> bool {
+    if allows_input_address(networks, allowed, address) {
         return true;
     }
+    if networks.is_empty() {
+        return false;
+    }
+    let Some(address_v4) = canonical_v4(address) else {
+        return false;
+    };
     let Some(pinned_v4) = canonical_v4(pinned) else {
         return false;
     };
+    let not_self = networks.iter().all(|network| !network.is_self(address));
     address_v4 == pinned_v4 && pinned_private_unicast(address_v4) && not_self
 }
 

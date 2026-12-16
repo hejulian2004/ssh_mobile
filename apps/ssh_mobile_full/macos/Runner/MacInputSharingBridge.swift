@@ -212,7 +212,7 @@ final class MacInputSharingBridge: NSObject {
       let point = event.location
       let dx = Int32(clamping: event.getIntegerValueField(.mouseEventDeltaX))
       let dy = Int32(clamping: event.getIntegerValueField(.mouseEventDeltaY))
-      suppress = abi.report(owner, 7, Int32(point.x), Int32(point.y), dx, dy)
+      suppress = abi.report(owner, 7, Int32(point.x.rounded()), Int32(point.y.rounded()), dx, dy)
     case .scrollWheel:
       var x = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2)
       var y = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)

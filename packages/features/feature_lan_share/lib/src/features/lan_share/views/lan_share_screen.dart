@@ -211,8 +211,79 @@ class _LanShareScreenState extends State<LanShareScreen>
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            if (vm.nearby != null) ...[
+                              IconButton(
+                                style: IconButton.styleFrom(
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  minimumSize: const Size(34, 34),
+                                  padding: const EdgeInsets.all(6),
+                                ),
+                                icon: Icon(
+                                  vm.isScanning
+                                      ? Icons.wifi_rounded
+                                      : Icons.wifi_off_rounded,
+                                  size: 20,
+                                  color: vm.isScanning
+                                      ? Theme.of(context).colorScheme.primary
+                                      : null,
+                                ),
+                                tooltip: strings.localDiscovery,
+                                onPressed: () {
+                                  if (vm.isScanning) {
+                                    vm.stopScanning();
+                                  } else {
+                                    vm.startScanning();
+                                  }
+                                },
+                              ),
+                              ListenableBuilder(
+                                listenable: vm.nearby!,
+                                builder: (context, _) {
+                                  final owner = vm.nearby!;
+                                  final active =
+                                      owner.remaining > 0 || owner.starting;
+                                  return IconButton(
+                                    style: IconButton.styleFrom(
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      minimumSize: const Size(34, 34),
+                                      padding: const EdgeInsets.all(6),
+                                    ),
+                                    icon: Icon(
+                                      active
+                                          ? Icons.bluetooth_searching_rounded
+                                          : Icons.bluetooth_rounded,
+                                      size: 20,
+                                      color: active
+                                          ? Theme.of(
+                                              context,
+                                            ).colorScheme.primary
+                                          : null,
+                                    ),
+                                    tooltip: strings.bluetoothDiscovery,
+                                    onPressed: () {
+                                      unawaited(
+                                        active
+                                            ? owner.stop()
+                                            : vm.startNearby(),
+                                      );
+                                    },
+                                  );
+                                },
+                              ),
+                              _nearbyHotspotButton(context, vm, strings),
+                            ],
                             IconButton(
-                              icon: const Icon(Icons.qr_code_scanner_rounded),
+                              style: IconButton.styleFrom(
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                minimumSize: const Size(34, 34),
+                                padding: const EdgeInsets.all(6),
+                              ),
+                              icon: const Icon(
+                                Icons.qr_code_scanner_rounded,
+                                size: 20,
+                              ),
                               tooltip: strings.lanShareScanOrAdd,
                               onPressed: () {
                                 unawaited(
@@ -221,10 +292,16 @@ class _LanShareScreenState extends State<LanShareScreen>
                               },
                             ),
                             IconButton(
+                              style: IconButton.styleFrom(
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                minimumSize: const Size(34, 34),
+                                padding: const EdgeInsets.all(6),
+                              ),
                               icon: Icon(
                                 vm.isWebShareActive
                                     ? Icons.qr_code_2_rounded
                                     : Icons.qr_code_outlined,
+                                size: 20,
                                 color: vm.isWebShareActive
                                     ? Theme.of(context).colorScheme.primary
                                     : null,
