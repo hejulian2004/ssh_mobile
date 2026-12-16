@@ -19,6 +19,7 @@ class WindowsInputSharingSession {
   bool Attach();
   bool Start() const;
   void End() const;
+  void EnterRemote() const;
   int Status() const;
 
  private:

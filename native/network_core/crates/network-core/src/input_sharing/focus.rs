@@ -8,6 +8,13 @@ pub(crate) const QUEUE_AGE: Duration = Duration::from_millis(120);
 const CROSS_TIMEOUT: Duration = Duration::from_millis(150);
 const RECROSS_DELAY: Duration = Duration::from_millis(180);
 const CAPACITY: usize = 64;
+/// Local-only platform control code that returns active remote control back to
+/// the local desktop (for example during a cross-screen drag-promise handoff)
+/// without tearing down the session.
+const RETURN_LOCAL: i32 = 12;
+/// Local-only platform control code that enters remote control during an active
+/// drag-promise handoff while the physical mouse button is held down.
+const ENTER_REMOTE: i32 = 13;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(i32)]
@@ -135,6 +142,20 @@ impl InputFocus {
     /// A platform calls this for physical input only. True means it must
     /// suppress local delivery of this event.
     pub fn local(&mut self, now: Instant, [kind, a, b, c, d]: Event) -> bool {
+        if kind == RETURN_LOCAL {
+            if matches!(self.mode, FocusMode::Remote | FocusMode::Receiving) {
+                self.leave(now, true);
+                self.buttons.fill(false);
+            }
+            return false;
+        }
+        if kind == ENTER_REMOTE {
+            if self.mode == FocusMode::Local {
+                self.buttons.fill(false);
+                self.enter(now, u16::MAX / 2);
+            }
+            return false;
+        }
         let is_input = match kind {
             MOVE => c != 0 || d != 0,
             KEY => (4..=0x73).contains(&a) || (0xe0..=0xe7).contains(&a),
@@ -146,7 +167,10 @@ impl InputFocus {
             return self.mode == FocusMode::Remote && kind == MOVE;
         }
         if self.mode == FocusMode::Receiving {
-            self.fail();
+            // Return control locally to Standby and notify the controller with
+            // LEAVE instead of tearing down the entire collaboration session.
+            self.leave(now, true);
+            return false;
         }
         self.track_physical(kind, a, b);
         if kind == KEY && self.hotkey(now, a, b) {

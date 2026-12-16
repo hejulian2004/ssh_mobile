@@ -53,31 +53,30 @@ extension LanTransferHttpRoutes on LanTransferService {
   }
 
   Future<void> _dispatchLanHttp(HttpRequest request, String path) async {
-    final method = request.method;
-    if (method == 'GET' && path == '/api/lan/nearby') {
-      await _handleNearby(request);
-    } else if (method == 'POST' && path == '/api/lan/handshake') {
-      await _handleSecureHandshakeRequest(request);
-    } else if (method == 'GET' && path == '/api/lan/ws') {
-      await _handleWebSocketUpgrade(request);
-    } else if (method == 'GET' && path == '/api/lan/check_pair') {
-      await _handleCheckPairRequest(request);
-    } else if (method == 'POST' && path == '/api/lan/announce') {
-      await _handleAnnounceRequest(request);
-    } else if (method == 'POST' && path == '/api/lan/pairing_invite') {
-      await _handlePairingInviteRequest(request);
-    } else if (method == 'GET' && path == '/api/lan/capabilities') {
-      await _handleCapabilitiesRequest(request);
-    } else if (method == 'POST' && path == '/api/lan/meta') {
-      await _handleMetaRequest(request);
-    } else if (method == 'POST' && path == '/api/lan/recall') {
-      await _handleRecallRequest(request);
-    } else {
+    final routes = <(String, String), Future<void> Function(HttpRequest)>{
+      ('GET', '/api/lan/nearby'): _handleNearby,
+      ('POST', '/api/lan/handshake'): _handleSecureHandshakeRequest,
+      ('GET', '/api/lan/ws'): _handleWebSocketUpgrade,
+      ('GET', '/api/lan/check_pair'): _handleCheckPairRequest,
+      ('POST', '/api/lan/announce'): _handleAnnounceRequest,
+      ('POST', '/api/lan/pairing_invite'): _handlePairingInviteRequest,
+      ('GET', '/api/lan/capabilities'): _handleCapabilitiesRequest,
+      ('POST', '/api/lan/meta'): _handleMetaRequest,
+      ('POST', '/api/lan/recall'): _handleRecallRequest,
+      ('POST', '/api/lan/clipboard_sync'): _handleClipboardSyncRequest,
+      ('POST', '/api/lan/collaboration_transfer'):
+          _handleCollaborationTransferRequest,
+      ('POST', '/api/lan/collaboration_drag_offer'): _handleDragOfferRequest,
+      ('POST', '/api/lan/collaboration_drag_fetch'): _handleDragFetchRequest,
+    };
+    final handler = routes[(request.method, path)];
+    if (handler == null) {
       throw const LanHttpException(
         HttpStatus.notFound,
         'LAN endpoint not found.',
       );
     }
+    await handler(request);
   }
 
   /// 将 HTTP 状态映射为稳定的 LAN 错误码。
@@ -111,6 +110,10 @@ extension LanTransferHttpRoutes on LanTransferService {
       '/api/lan/pairing_invite' => NetworkOperation.sendPairingInvite,
       '/api/lan/capabilities' => NetworkOperation.readCapabilities,
       '/api/lan/meta' => NetworkOperation.sendMeta,
+      '/api/lan/clipboard_sync' => NetworkOperation.sendMeta,
+      '/api/lan/collaboration_transfer' => NetworkOperation.sendMeta,
+      '/api/lan/collaboration_drag_offer' => NetworkOperation.sendMeta,
+      '/api/lan/collaboration_drag_fetch' => NetworkOperation.sendMeta,
       '/api/lan/recall' => NetworkOperation.sendRecall,
       _ => NetworkOperation.lanRequest,
     };
@@ -118,7 +121,8 @@ extension LanTransferHttpRoutes on LanTransferService {
 
   /// 提供端点专属的原生能力数据。
   Future<void> _handleCapabilitiesRequest(HttpRequest request) async {
-    await _protocolGuard.authorize(request);
+    final senderDeviceId = await _protocolGuard.authorize(request);
+    _recordAuthenticatedPeerIp(senderDeviceId, request);
     final pubKeyBytes = await securityService.getStaticX25519PublicKeyBytes();
     final networkIdentityKey = await networkIdentityPublicKeyProvider?.call();
     final nativeTransferPort = nativeTransferPortProvider?.call();

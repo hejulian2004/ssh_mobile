@@ -3,6 +3,8 @@ import 'package:feature_lan_share/feature_lan_share.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_runtime.dart';
+import 'input_sharing_clipboard_desktop.dart';
+import 'input_sharing_clipboard_sync.dart';
 import 'input_sharing_coordinator.dart';
 import 'input_sharing_desktop.dart';
 
@@ -11,6 +13,9 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
     : _runtime = runtime,
       _controller = AppInputSharingCoordinator(
         backend: AppInputSharingDesktop(runtime),
+        clipboardSync: InputSharingClipboardSync(
+          port: AppInputSharingClipboardDesktop(runtime),
+        ),
       );
 
   final AppRuntime _runtime;

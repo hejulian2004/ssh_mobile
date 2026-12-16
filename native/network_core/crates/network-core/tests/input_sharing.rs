@@ -161,10 +161,17 @@ fn local_receiver_input_ends_intent_before_any_pending_remote_event() {
     assert!(target.receive(now, Frame::try_from([4, 1, 0, 32768, 0]).unwrap()));
     assert!(target.receive(now, Frame::try_from([10, 1, 4, 1, 0]).unwrap()));
     assert!(!target.local(now, [8, 1, 1, 0, 0]));
-    assert_eq!(target.mode(), FocusMode::Failed);
+    assert_eq!(target.mode(), FocusMode::Standby);
     assert_eq!(target.action(now).unwrap()[0], 6);
     assert!(target.action(now).is_none());
-    assert!(!target.receive(now, Frame::try_from([10, 1, 5, 1, 0]).unwrap()));
+    assert!(target.receive(now, Frame::try_from([10, 1, 5, 1, 0]).unwrap()));
+    assert!(target.action(now).is_none());
+    // Session stays alive so a new generation ENTER can resume seamlessly.
+    assert!(target.receive(
+        now + Duration::from_millis(250),
+        Frame::try_from([4, 2, 0, 32768, 0]).unwrap(),
+    ));
+    assert_eq!(target.mode(), FocusMode::Receiving);
 }
 
 #[test]

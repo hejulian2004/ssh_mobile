@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:feature_device_collaboration/feature_device_collaboration.dart';
 import 'package:flutter/foundation.dart';
 
+import 'input_sharing_clipboard_sync.dart';
+
 abstract interface class AppInputSharingBackend {
   Stream<void> get pairingChanges;
   Future<String?> load();
@@ -38,6 +40,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     required AppInputSharingBackend backend,
     this.pollInterval = const Duration(milliseconds: 200),
     this.reattachInterval = const Duration(seconds: 2),
+    this.clipboardSync,
   }) : _backend = backend {
     _pairings = backend.pairingChanges.listen((_) {
       unawaited(_ignore(_serial(_verifyCurrent)));
@@ -45,6 +48,9 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   }
 
   final AppInputSharingBackend _backend;
+
+  /// Optional ephemeral clipboard synchronizer bound to active sessions.
+  final InputSharingClipboardSync? clipboardSync;
 
   /// Interval between native session status polls while attached.
   final Duration pollInterval;
@@ -209,6 +215,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     _owner = approval;
     _slot = slot;
     _setPhase(CollaborationPhase.ready);
+    _syncClipboardState();
     _timer = Timer.periodic(pollInterval, (_) => _poll());
     return true;
   }
@@ -296,7 +303,17 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   void _setPhase(CollaborationPhase phase) {
     if (_phase == phase) return;
     _phase = phase;
+    _syncClipboardState();
     if (!_closed) notifyListeners();
+  }
+
+  /// Synchronizes the ephemeral clipboard sync worker with the active session.
+  void _syncClipboardState() {
+    clipboardSync?.updateSession(
+      peerId: _owner?.peerId,
+      enabled: _owner?.layout.syncClipboard ?? false,
+      phase: _phase,
+    );
   }
 
   Future<void> _verifyCurrent() async {
@@ -333,6 +350,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     _slot = null;
     _owner = null;
     _setPhase(CollaborationPhase.off);
+    _syncClipboardState();
     await slot?.close();
   }
 
@@ -345,6 +363,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
       } finally {
         try {
           await _release();
+          await clipboardSync?.close();
         } finally {
           super.dispose();
         }

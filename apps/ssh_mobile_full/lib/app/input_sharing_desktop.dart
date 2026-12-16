@@ -81,7 +81,10 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
   final lan.LanReceiverCoordinator _lan;
   final NetworkRuntime _runtime;
   static const _grantStore = DesktopInputSharingGrantStore();
-  static const _channel = MethodChannel('ssh_mobile/input_sharing');
+
+  /// Shared desktop MethodChannel for input sharing and clipboard callbacks.
+  static const channel = MethodChannel('ssh_mobile/input_sharing');
+  static const _channel = channel;
 
   @override
   Stream<void> get pairingChanges => _lan.inputSharingTrustChanges;

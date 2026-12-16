@@ -22,8 +22,7 @@ void main() {
     final layout = CollaborationLayout(
       displayId: 'display',
       edge: CollaborationEdge.bottom,
-      low: 100,
-      high: 50000,
+      span: (low: 100, high: 50000),
     );
     expect(CollaborationLayout.fromJson(layout.toJson()), layout);
     expect(
@@ -44,7 +43,10 @@ void main() {
     final layout = CollaborationLayout(
       displayId: 'display',
       edge: CollaborationEdge.right,
-      shortcuts: CollaborationShortcuts.physical,
+      options: (
+        shortcuts: CollaborationShortcuts.physical,
+        syncClipboard: true,
+      ),
     );
     expect(layout.place(1, .2).shortcuts, CollaborationShortcuts.physical);
     expect(
@@ -59,6 +61,29 @@ void main() {
     );
     expect(
       CollaborationLayout.fromJson({...layout.toJson(), 'shortcuts': 4}),
+      isNull,
+    );
+  });
+
+  test('clipboard sync persists in layout and defaults to true', () {
+    final disabled = CollaborationLayout(
+      displayId: 'display',
+      edge: CollaborationEdge.right,
+      options: (
+        shortcuts: CollaborationShortcuts.semantic,
+        syncClipboard: false,
+      ),
+    );
+    expect(disabled.place(-1, 0).syncClipboard, isFalse);
+    expect(
+      CollaborationLayout.fromJson(disabled.toJson())?.syncClipboard,
+      isFalse,
+    );
+    final legacy = Map<String, Object>.from(disabled.toJson())
+      ..remove('clipboard');
+    expect(CollaborationLayout.fromJson(legacy)?.syncClipboard, isTrue);
+    expect(
+      CollaborationLayout.fromJson({...disabled.toJson(), 'clipboard': 'yes'}),
       isNull,
     );
   });

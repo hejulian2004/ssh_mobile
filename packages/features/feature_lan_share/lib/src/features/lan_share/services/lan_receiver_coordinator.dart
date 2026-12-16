@@ -144,8 +144,26 @@ final class LanReceiverCoordinator extends ChangeNotifier {
   StreamSubscription<LanDiscoveredPeer>? _announcedPeerSubscription;
   StreamSubscription<List<LanDiscoveredPeer>>? _discoveredPeersSubscription;
   StreamSubscription<IncomingTransferOffer>? _nativeOfferSubscription;
+  StreamSubscription<LanClipboardSyncEvent>? _clipboardSyncSubscription;
+  StreamSubscription<LanCollaborationMediaEvent>?
+  _collaborationMediaSubscription;
+  StreamSubscription<LanCollaborationTransferProgress>?
+  _collaborationProgressSubscription;
+  StreamSubscription<LanDragOfferEvent>? _dragOfferSubscription;
   final StreamController<IncomingTransferOffer> _incomingTransferController =
       StreamController<IncomingTransferOffer>.broadcast();
+  final StreamController<LanClipboardSyncEvent>
+  _incomingClipboardSyncController =
+      StreamController<LanClipboardSyncEvent>.broadcast();
+  final StreamController<LanCollaborationMediaEvent>
+  _incomingCollaborationMediaController =
+      StreamController<LanCollaborationMediaEvent>.broadcast();
+  final StreamController<LanCollaborationTransferProgress>
+  _collaborationProgressController =
+      StreamController<LanCollaborationTransferProgress>.broadcast();
+  final StreamController<LanDragOfferEvent> _incomingDragOfferController =
+      StreamController<LanDragOfferEvent>.broadcast();
+  final Map<String, LanDragOfferEvent> _receivedDragOffers = {};
 
   bool _initialized = false;
   bool _disposed = false;
@@ -160,6 +178,191 @@ final class LanReceiverCoordinator extends ChangeNotifier {
   /// Signals changes to remembered pairings without exposing identity secrets.
   Stream<void> get inputSharingTrustChanges =>
       peerTrustStore.changes.map((_) {});
+
+  /// Publishes ephemeral E2E clipboard sync text received from paired peers.
+  Stream<LanClipboardSyncEvent> get incomingClipboardSyncStream =>
+      _incomingClipboardSyncController.stream;
+
+  /// Publishes completed collaboration image/file batches received from peers.
+  Stream<LanCollaborationMediaEvent> get incomingCollaborationMediaStream =>
+      _incomingCollaborationMediaController.stream;
+
+  /// Publishes real-time collaboration image/file transfer progress snapshots.
+  Stream<LanCollaborationTransferProgress>
+  get collaborationTransferProgressStream =>
+      _collaborationProgressController.stream;
+
+  /// Publishes lightweight drag file promises received from paired peers.
+  Stream<LanDragOfferEvent> get incomingDragOfferStream =>
+      _incomingDragOfferController.stream;
+
+  /// Sends a lightweight drag offer to [peerId] without transferring file data.
+  Future<bool> sendDragOffer(String peerId, List<String> filePaths) async {
+    final transfer = _transferService;
+    final security = _securityService;
+    if (_disposed ||
+        transfer == null ||
+        security == null ||
+        filePaths.isEmpty) {
+      return false;
+    }
+    final peer = _discoveredPeerFor(peerId);
+    if (peer == null) {
+      logger.warning(
+        'Collaboration drag offer skipped: peer endpoint unavailable',
+      );
+      return false;
+    }
+    final pubKey = await security.getPeerX25519PublicKey(peerId);
+    if (pubKey == null) return false;
+    final result = await transfer.sendDragOffer(
+      peer,
+      filePaths,
+      recipientPubKeyBytes: pubKey,
+    );
+    final ok = result is NetworkSuccess<void>;
+    logger.info(
+      'Collaboration drag offer sent: count=${filePaths.length} ok=$ok',
+    );
+    return ok;
+  }
+
+  /// Fetches one promised file on demand directly into [targetPath] after the
+  /// user drops the file icon onto a native OS destination.
+  Future<bool> fetchDragOfferFile({
+    required String offerId,
+    required int fileIndex,
+    required String targetPath,
+  }) async {
+    final transfer = _transferService;
+    final security = _securityService;
+    final offer = _receivedDragOffers[offerId];
+    if (_disposed ||
+        transfer == null ||
+        security == null ||
+        offer == null ||
+        fileIndex < 0 ||
+        fileIndex >= offer.files.length) {
+      logger.warning(
+        'Collaboration drag fetch skipped: offerPresent=${offer != null}',
+      );
+      return false;
+    }
+    final peer = _discoveredPeerFor(offer.peerId);
+    if (peer == null) {
+      logger.warning('Collaboration drag fetch skipped: peer unavailable');
+      return false;
+    }
+    final pubKey = await security.getPeerX25519PublicKey(offer.peerId);
+    if (pubKey == null) {
+      logger.warning('Collaboration drag fetch skipped: pubkey unavailable');
+      return false;
+    }
+    final entry = offer.files[fileIndex];
+    final result = await transfer.fetchDragOfferFile(
+      device: peer,
+      request: (
+        offerId: offerId,
+        fileIndex: fileIndex,
+        fileName: entry.name,
+        fileCount: offer.files.length,
+        totalBytes: entry.size,
+      ),
+      targetPath: targetPath,
+      recipientPubKeyBytes: pubKey,
+    );
+    if (result is NetworkFailure<void>) {
+      logger.warning(
+        'Collaboration drag fetch failed: code=${result.error.code.name}',
+      );
+      return false;
+    }
+    logger.info('Collaboration drag fetch succeeded');
+    return true;
+  }
+
+  /// Sends a PNG clipboard image to a paired, currently reachable peer.
+  Future<bool> sendCollaborationImage(String peerId, Uint8List pngBytes) async {
+    final transfer = _transferService;
+    final security = _securityService;
+    if (_disposed || transfer == null || security == null || pngBytes.isEmpty) {
+      return false;
+    }
+    final peer = _discoveredPeerFor(peerId);
+    if (peer == null) return false;
+    final pubKey = await security.getPeerX25519PublicKey(peerId);
+    if (pubKey == null) return false;
+    final result = await transfer.sendCollaborationImage(
+      peer,
+      pngBytes,
+      recipientPubKeyBytes: pubKey,
+    );
+    return result is NetworkSuccess<void>;
+  }
+
+  /// Sends one or more copied or dragged files to a paired, reachable peer.
+  Future<bool> sendCollaborationFiles(
+    String peerId,
+    List<String> filePaths, {
+    bool isDrag = false,
+  }) async {
+    final transfer = _transferService;
+    final security = _securityService;
+    if (_disposed ||
+        transfer == null ||
+        security == null ||
+        filePaths.isEmpty) {
+      return false;
+    }
+    final peer = _discoveredPeerFor(peerId);
+    if (peer == null) return false;
+    final pubKey = await security.getPeerX25519PublicKey(peerId);
+    if (pubKey == null) return false;
+    final result = await transfer.sendCollaborationFiles(
+      peer,
+      filePaths,
+      recipientPubKeyBytes: pubKey,
+      isDrag: isDrag,
+    );
+    return result is NetworkSuccess<void>;
+  }
+
+  /// Sends ephemeral E2E clipboard text to a paired, currently reachable peer.
+  ///
+  /// Returns `false` when the receiver is not ready, the peer endpoint or E2E
+  /// key is unavailable, or the HTTPS request fails.
+  Future<bool> sendClipboardSync(String peerId, String text) async {
+    final transfer = _transferService;
+    final security = _securityService;
+    if (_disposed || transfer == null || security == null || text.isEmpty) {
+      return false;
+    }
+    final peer = _discoveredPeerFor(peerId);
+    if (peer == null) return false;
+    final pubKey = await security.getPeerX25519PublicKey(peerId);
+    if (pubKey == null) return false;
+    final result = await transfer.sendClipboardSync(
+      peer,
+      text,
+      recipientPubKeyBytes: pubKey,
+    );
+    return result is NetworkSuccess<void>;
+  }
+
+  /// Resolves the freshest known discovery endpoint for [peerId].
+  LanDiscoveredPeer? _discoveredPeerFor(String peerId) {
+    final fromVm = _viewModel?.peerStateFor(peerId)?.discovery;
+    if (fromVm != null && fromVm.ip.trim().isNotEmpty) return fromVm;
+    final peers = _discoveryService?.currentDiscoveredPeers;
+    if (peers != null) {
+      for (final candidate in peers) {
+        if (candidate.deviceId == peerId && candidate.ip.trim().isNotEmpty) {
+          return candidate;
+        }
+      }
+    }
+    return _transferService?.recentAuthenticatedPeer(peerId);
+  }
 
   bool get initialized => _initialized;
 

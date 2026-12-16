@@ -2,6 +2,7 @@
 
 #include "input_sharing_channel.h"
 
+#include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
 #include <wtsapi32.h>
@@ -121,6 +122,39 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
     : window_(window), chinese_(PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE),
       channel_(messenger, "ssh_mobile/input_sharing", &flutter::StandardMethodCodec::GetInstance()) {
   WTSRegisterSessionNotification(window_, NOTIFY_FOR_THIS_SESSION);
+  edge_drop_ = std::make_unique<input_sharing_clipboard::EdgeDropWindow>(
+      [this](std::vector<std::string> paths) {
+        EncodableList list;
+        for (const auto& path : paths) list.emplace_back(EncodableValue(path));
+        channel_.InvokeMethod("dragFilesCrossed",
+                              std::make_unique<EncodableValue>(std::move(list)));
+        if (session_ && session_->Status() == 3) {
+          session_->EnterRemote();
+        }
+      });
+  drag_promise_ = std::make_unique<input_sharing_drag::WindowsDragPromiseHost>(
+      chinese_, [this](const std::string& offer_id, int file_index,
+                       const std::string& temp_path,
+                       input_sharing_drag::WindowsDragPromiseHost::DoneCallback done) {
+        EncodableMap payload{
+            {EncodableValue("offerId"), EncodableValue(offer_id)},
+            {EncodableValue("fileIndex"), EncodableValue(int32_t(file_index))},
+            {EncodableValue("targetPath"), EncodableValue(temp_path)},
+        };
+        auto result_handler =
+            std::make_unique<flutter::MethodResultFunctions<EncodableValue>>(
+                [done](const EncodableValue* val) {
+                  const bool ok = val && std::get_if<bool>(val) && *std::get_if<bool>(val);
+                  done(ok);
+                },
+                [done](const std::string&, const std::string&, const EncodableValue*) {
+                  done(false);
+                },
+                [done]() { done(false); });
+        channel_.InvokeMethod("fulfillDragPromise",
+                              std::make_unique<EncodableValue>(std::move(payload)),
+                              std::move(result_handler));
+      });
   channel_.SetMethodCallHandler([this](const auto& call, auto result) {
     const auto& method = call.method_name();
     if (method == "displays") {
@@ -154,6 +188,80 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
       result->Success();
     } else if (method == "close") {
       Close();
+      result->Success();
+    } else if (method == "clipboardSnapshot") {
+      std::optional<int64_t> last_seq;
+      if (const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr) {
+        if (const auto* seq_val = Value(*args, "lastSeq")) {
+          const auto seq = Integer(seq_val);
+          if (seq >= 0) last_seq = seq;
+        }
+      }
+      result->Success(EncodableValue(input_sharing_clipboard::ReadClipboardSnapshot(last_seq)));
+    } else if (method == "writeClipboardText") {
+      std::string text;
+      if (const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr) {
+        if (const auto* v = Value(*args, "text")) {
+          if (const auto* s = std::get_if<std::string>(v)) text = *s;
+        }
+      }
+      result->Success(EncodableValue(input_sharing_clipboard::WriteClipboardText(text)));
+    } else if (method == "writeClipboardImage") {
+      std::vector<uint8_t> bytes;
+      if (const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr) {
+        if (const auto* v = Value(*args, "bytes")) {
+          if (const auto* b = std::get_if<std::vector<uint8_t>>(v)) bytes = *b;
+        }
+      }
+      result->Success(EncodableValue(input_sharing_clipboard::WriteClipboardImage(bytes)));
+    } else if (method == "writeClipboardFiles") {
+      std::vector<std::string> paths;
+      if (const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr) {
+        if (const auto* v = Value(*args, "paths")) {
+          if (const auto* list = std::get_if<EncodableList>(v)) {
+            for (const auto& item : *list) {
+              if (const auto* s = std::get_if<std::string>(&item)) paths.push_back(*s);
+            }
+          }
+        }
+      }
+      result->Success(EncodableValue(input_sharing_clipboard::WriteClipboardFiles(paths)));
+    } else if (method == "openFolder") {
+      if (const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr) {
+        if (const auto* v = Value(*args, "path")) {
+          if (const auto* s = std::get_if<std::string>(v)) {
+            input_sharing_clipboard::OpenLocalFolder(*s);
+          }
+        }
+      }
+      result->Success();
+    } else if (method == "presentDragOffer") {
+      if (drag_promise_) {
+        if (const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr) {
+          const auto* oid_v = Value(*args, "offerId");
+          const auto* files_v = Value(*args, "files");
+          const auto* oid = oid_v ? std::get_if<std::string>(oid_v) : nullptr;
+          const auto* list = files_v ? std::get_if<EncodableList>(files_v) : nullptr;
+          if (oid && !oid->empty() && list) {
+            std::vector<input_sharing_drag::DragPromiseFile> files;
+            for (const auto& entry : *list) {
+              const auto* m = std::get_if<EncodableMap>(&entry);
+              if (!m) continue;
+              const auto idx = Integer(Value(*m, "index"));
+              const auto sz = Integer(Value(*m, "size"));
+              const auto* nv = Value(*m, "name");
+              const auto* name = nv ? std::get_if<std::string>(nv) : nullptr;
+              if (idx >= 0 && sz > 0 && name && !name->empty()) {
+                files.push_back({static_cast<int>(idx), *name, sz});
+              }
+            }
+            if (!files.empty()) drag_promise_->Present(*oid, std::move(files));
+          }
+        }
+      }
+      result->Success();
+    } else if (method == "dismissDragOffer") {
+      if (drag_promise_) drag_promise_->Dismiss();
       result->Success();
     } else {
       result->NotImplemented();
@@ -219,9 +327,11 @@ bool InputSharingChannel::Attach(const EncodableMap& args) {
   auto session = std::make_unique<WindowsInputSharingSession>(static_cast<uint64_t>(token), api,
       std::move(settings), std::move(displays), std::move(networks), std::move(usages));
   if (!session->Attach()) return false;
+  if (edge_drop_) edge_drop_->Configure(selected->rect, static_cast<int>(edge));
+  if (drag_promise_) drag_promise_->Configure(selected->rect, static_cast<int>(edge));
   session_ = std::move(session);
   UpdateTray();
-  SetTimer(window_, kTrayTimer, 250, nullptr);
+  SetTimer(window_, kTrayTimer, 100, nullptr);
   return true;
 }
 
@@ -263,6 +373,10 @@ void InputSharingChannel::UpdateTray() {
     Close();
     return;
   }
+  if (edge_drop_) {
+    const bool allow_edge_drop = phase == 3 || phase == 6 || phase == 7;
+    edge_drop_->UpdateVisibility(allow_edge_drop);
+  }
   if (tray_ && phase == phase_) return;
   phase_ = phase;
   auto tray = Tray(window_);
@@ -285,6 +399,8 @@ void InputSharingChannel::Release(bool reopen) {
     tray_ = false;
   }
   KillTimer(window_, kTrayTimer);
+  if (edge_drop_) edge_drop_->Reset();
+  if (drag_promise_) drag_promise_->Dismiss();
   session_.reset();
   if (reopen && hidden_) {
     hidden_ = false;

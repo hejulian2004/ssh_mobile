@@ -58,7 +58,7 @@ class CollaborationSettingsCard extends StatelessWidget {
               const SizedBox(height: 12),
               Text(label('选择一块当前连接的显示器。', 'Select a connected display.')),
             ] else
-              _layoutEditor(layout, label),
+              _layoutEditor(layout, theme, label),
             const SizedBox(height: 16),
             _shortcutHint(theme, colors, label),
           ],
@@ -95,20 +95,22 @@ class CollaborationSettingsCard extends StatelessWidget {
     );
   }
 
-  /// Builds a layout with [id] while preserving existing edge and shortcut choices.
+  /// Builds a layout with [id] while preserving existing edge, shortcut, and
+  /// clipboard sync choices.
   CollaborationLayout _replacedDisplay(CollaborationLayout? layout, String id) {
     return CollaborationLayout(
       displayId: id,
       edge: layout?.edge ?? CollaborationEdge.right,
-      low: layout?.low ?? 0,
-      high: layout?.high ?? 65535,
-      shortcuts: layout?.shortcuts ?? CollaborationShortcuts.semantic,
+      span: layout?.span ?? CollaborationLayout.defaultSpan,
+      options: layout?.options ?? CollaborationLayout.defaultOptions,
     );
   }
 
-  /// Renders the proportional drag diagram, edge chips, and shortcut chips.
+  /// Renders the proportional drag diagram, edge chips, shortcut chips, and
+  /// clipboard sync toggle.
   Widget _layoutEditor(
     CollaborationLayout layout,
+    ThemeData theme,
     String Function(String, String) label,
   ) {
     return Column(
@@ -128,6 +130,8 @@ class CollaborationSettingsCard extends StatelessWidget {
         _edgeChoices(layout, label),
         const SizedBox(height: 12),
         _shortcutChoices(layout, label),
+        const SizedBox(height: 8),
+        _clipboardToggle(layout, theme, label),
       ],
     );
   }
@@ -156,7 +160,7 @@ class CollaborationSettingsCard extends StatelessWidget {
                     CollaborationLayout(
                       displayId: layout.displayId,
                       edge: edge,
-                      shortcuts: layout.shortcuts,
+                      options: layout.options,
                     ),
                   ),
           ),
@@ -182,17 +186,55 @@ class CollaborationSettingsCard extends StatelessWidget {
             selected: layout.shortcuts == mode,
             onSelected: data.locked
                 ? null
-                : (_) => onChanged(
-                    CollaborationLayout(
-                      displayId: layout.displayId,
-                      edge: layout.edge,
-                      low: layout.low,
-                      high: layout.high,
-                      shortcuts: mode,
-                    ),
-                  ),
+                : (_) => onChanged(layout.withOptions(shortcuts: mode)),
           ),
       ],
+    );
+  }
+
+  /// Renders the clipboard synchronization switch for active sessions.
+  Widget _clipboardToggle(
+    CollaborationLayout layout,
+    ThemeData theme,
+    String Function(String, String) label,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label('同步剪贴板', 'Sync clipboard'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  label(
+                    '会话期间自动同步文本、图片和文件，并支持拖到边缘传文件',
+                    'Sync copied text, images, and files during a session, including edge drag-and-drop',
+                  ),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Switch.adaptive(
+            value: layout.syncClipboard,
+            onChanged: data.locked
+                ? null
+                : (enabled) =>
+                      onChanged(layout.withOptions(syncClipboard: enabled)),
+          ),
+        ],
+      ),
     );
   }
 

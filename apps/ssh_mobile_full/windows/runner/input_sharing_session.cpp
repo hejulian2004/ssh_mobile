@@ -46,6 +46,9 @@ bool WindowsInputSharingSession::Attach() {
 
 bool WindowsInputSharingSession::Start() const { return !stopping_ && api_.start(token_); }
 void WindowsInputSharingSession::End() const { api_.end(token_); }
+void WindowsInputSharingSession::EnterRemote() const {
+  if (!stopping_) api_.report(token_, 13, 0, 0, 0, 0);
+}
 int WindowsInputSharingSession::Status() const { return stopping_ ? -1 : api_.status(token_); }
 
 void WindowsInputSharingSession::Run(std::promise<bool> ready) {

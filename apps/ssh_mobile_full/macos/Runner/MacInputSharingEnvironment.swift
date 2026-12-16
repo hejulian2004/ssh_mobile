@@ -182,3 +182,127 @@ final class MacInputSharingABI {
 
   deinit { dlclose(library) }
 }
+
+/// Reads and writes macOS pasteboard text, PNG images, file URLs, and drag
+/// pasteboard file lists for desktop collaboration.
+enum MacClipboardBridge {
+  private static let maxImageBytes = 32 * 1024 * 1024
+  private static let maxTextChars = 256 * 1024
+
+  /// Returns a lightweight clipboard snapshot keyed by `NSPasteboard.changeCount`.
+  static func snapshot(lastSeq: Int?) -> (
+    unchanged: Bool,
+    seq: Int,
+    kind: String,
+    text: String?,
+    imageData: Data?,
+    paths: [String]?
+  ) {
+    let pb = NSPasteboard.general
+    let seq = pb.changeCount
+    if let lastSeq, lastSeq == seq {
+      return (true, seq, "none", nil, nil, nil)
+    }
+    let files = extractRegularFiles(from: pb)
+    if !files.isEmpty {
+      return (false, seq, "files", nil, nil, files)
+    }
+    if let png = extractPngImage(from: pb) {
+      return (false, seq, "image", nil, png, nil)
+    }
+    if let text = pb.string(forType: .string), !text.isEmpty, text.count <= maxTextChars {
+      return (false, seq, "text", text, nil, nil)
+    }
+    return (false, seq, "none", nil, nil, nil)
+  }
+
+  /// Writes plain text to the general pasteboard and returns the new sequence.
+  static func writeText(_ text: String) -> Int {
+    let pb = NSPasteboard.general
+    pb.clearContents()
+    pb.setString(text, forType: .string)
+    return pb.changeCount
+  }
+
+  /// Writes PNG image bytes (plus TIFF representation) and returns the new sequence.
+  static func writeImage(_ data: Data?) -> Int {
+    guard let data, !data.isEmpty, data.count <= maxImageBytes else {
+      return NSPasteboard.general.changeCount
+    }
+    let pb = NSPasteboard.general
+    pb.clearContents()
+    pb.setData(data, forType: .png)
+    if let image = NSImage(data: data), let tiff = image.tiffRepresentation {
+      pb.setData(tiff, forType: .tiff)
+    }
+    return pb.changeCount
+  }
+
+  /// Writes local file URLs to the general pasteboard and returns the new sequence.
+  static func writeFiles(_ paths: [String]) -> Int {
+    let urls = paths.compactMap { path -> NSURL? in
+      guard FileManager.default.fileExists(atPath: path) else { return nil }
+      return NSURL(fileURLWithPath: path)
+    }
+    guard !urls.isEmpty else { return NSPasteboard.general.changeCount }
+    let pb = NSPasteboard.general
+    pb.clearContents()
+    pb.writeObjects(urls)
+    return pb.changeCount
+  }
+
+  /// Reads regular files currently held on the macOS drag pasteboard when its
+  /// sequence number advances beyond [lastDragSeq].
+  static func dragFilePaths(lastDragSeq: Int) -> (seq: Int, paths: [String])? {
+    let pb = NSPasteboard(name: .drag)
+    let seq = pb.changeCount
+    if seq == lastDragSeq { return nil }
+    let files = extractRegularFiles(from: pb)
+    return files.isEmpty ? nil : (seq, files)
+  }
+
+  /// Reveals a local folder in Finder.
+  static func openFolder(_ path: String) {
+    guard !path.isEmpty else { return }
+    var isDir: ObjCBool = false
+    guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir) else { return }
+    let url = URL(fileURLWithPath: path)
+    if isDir.boolValue {
+      NSWorkspace.shared.open(url)
+    } else {
+      NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+  }
+
+  /// Extracts existing regular file paths from a pasteboard (directories skipped).
+  private static func extractRegularFiles(from pb: NSPasteboard) -> [String] {
+    let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+    guard let urls = pb.readObjects(forClasses: [NSURL.self], options: options) as? [URL] else {
+      return []
+    }
+    let fm = FileManager.default
+    var result: [String] = []
+    for url in urls {
+      let path = url.path
+      var isDir: ObjCBool = false
+      if fm.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue {
+        result.append(path)
+      }
+    }
+    return result
+  }
+
+  /// Extracts PNG bytes from a pasteboard, converting TIFF images when needed.
+  private static func extractPngImage(from pb: NSPasteboard) -> Data? {
+    if let png = pb.data(forType: .png), !png.isEmpty, png.count <= maxImageBytes {
+      return png
+    }
+    if let tiff = pb.data(forType: .tiff),
+      let rep = NSBitmapImageRep(data: tiff),
+      let png = rep.representation(using: .png, properties: [:]),
+      !png.isEmpty, png.count <= maxImageBytes {
+      return png
+    }
+    return nil
+  }
+}

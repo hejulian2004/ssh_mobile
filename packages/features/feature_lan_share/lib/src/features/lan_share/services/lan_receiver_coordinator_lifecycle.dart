@@ -352,15 +352,30 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
     _lanStorageService = null;
     _initialized = false;
     _receiverActive = false;
-    if (!_pairingRequestController.isClosed) {
-      await attempt(_pairingRequestController.close);
-    }
-    if (!_incomingTransferController.isClosed) {
-      await attempt(_incomingTransferController.close);
-    }
+    await _closeEventStreams(attempt);
+    _receivedDragOffers.clear();
     _disposeNotifier();
     if (firstError != null) {
       Error.throwWithStackTrace(firstError!, firstStackTrace!);
+    }
+  }
+
+  /// Closes all coordinator broadcast stream controllers safely.
+  Future<void> _closeEventStreams(
+    Future<void> Function(FutureOr<void> Function()) attempt,
+  ) async {
+    final controllers = <StreamController<Object?>>[
+      _pairingRequestController,
+      _incomingTransferController,
+      _incomingClipboardSyncController,
+      _incomingCollaborationMediaController,
+      _collaborationProgressController,
+      _incomingDragOfferController,
+    ];
+    for (final controller in controllers) {
+      if (!controller.isClosed) {
+        await attempt(controller.close);
+      }
     }
   }
 }

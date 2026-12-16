@@ -49,6 +49,34 @@ extension LanReceiverCoordinatorObservation on LanReceiverCoordinator {
     _announcedPeerSubscription = transfer.announcedPeerStream.listen(
       _publishIncomingPeer,
     );
+    _clipboardSyncSubscription = transfer.incomingClipboardSyncStream.listen((
+      event,
+    ) {
+      if (!_disposed && !_incomingClipboardSyncController.isClosed) {
+        _incomingClipboardSyncController.add(event);
+      }
+    });
+    _collaborationMediaSubscription = transfer.incomingCollaborationMediaStream
+        .listen((event) {
+          if (!_disposed && !_incomingCollaborationMediaController.isClosed) {
+            _incomingCollaborationMediaController.add(event);
+          }
+        });
+    _collaborationProgressSubscription = transfer
+        .collaborationTransferProgressStream
+        .listen((progress) {
+          if (!_disposed && !_collaborationProgressController.isClosed) {
+            _collaborationProgressController.add(progress);
+          }
+        });
+    _dragOfferSubscription = transfer.incomingDragOfferStream.listen((offer) {
+      if (_disposed || _incomingDragOfferController.isClosed) return;
+      while (_receivedDragOffers.length >= 8) {
+        _receivedDragOffers.remove(_receivedDragOffers.keys.first);
+      }
+      _receivedDragOffers[offer.offerId] = offer;
+      _incomingDragOfferController.add(offer);
+    });
     _discoveredPeersSubscription = discovery.discoveredPeersStream.listen(
       (peers) => unawaited(_syncDiscoveredEndpoints(peers)),
       onError: (Object error, StackTrace stackTrace) {
@@ -153,6 +181,14 @@ extension LanReceiverCoordinatorObservation on LanReceiverCoordinator {
     _pairingInviteSubscription = null;
     await _announcedPeerSubscription?.cancel();
     _announcedPeerSubscription = null;
+    await _clipboardSyncSubscription?.cancel();
+    _clipboardSyncSubscription = null;
+    await _collaborationMediaSubscription?.cancel();
+    _collaborationMediaSubscription = null;
+    await _collaborationProgressSubscription?.cancel();
+    _collaborationProgressSubscription = null;
+    await _dragOfferSubscription?.cancel();
+    _dragOfferSubscription = null;
     await _discoveredPeersSubscription?.cancel();
     _discoveredPeersSubscription = null;
   }

@@ -13,6 +13,9 @@ final class MacInputSharingBridge: NSObject {
   private var suppressedButtons: Set<Int32> = []
   private var localButtons: Set<Int32> = []
   private var displays: [MacInputDisplay] = []
+  private var selectedRect: CGRect?
+  private var selectedEdge: Int32 = -1
+  private var lastDragSeq: Int = -1
   private var networks: [Int32] = []
   private var tap: CFMachPort?
   private var source: CFRunLoopSource?
@@ -22,6 +25,7 @@ final class MacInputSharingBridge: NSObject {
   private var phase: Int32 = 0
   private var anchor: CGPoint?
   private var pendingDown: Set<Int32> = []
+  private var dragPromiseHost: MacDragPromiseHost?
   private let isChinese: Bool
 
   init(messenger: FlutterBinaryMessenger, window: NSWindow) {
@@ -76,6 +80,29 @@ final class MacInputSharingBridge: NSObject {
       result(nil)
     case "close":
       stop()
+      result(nil)
+    case "clipboardSnapshot":
+      let snap = MacClipboardBridge.snapshot(lastSeq: arguments["lastSeq"] as? Int)
+      var payload: [String: Any] = ["unchanged": snap.unchanged, "seq": snap.seq, "kind": snap.kind]
+      if let text = snap.text { payload["text"] = text }
+      if let data = snap.imageData { payload["bytes"] = FlutterStandardTypedData(bytes: data) }
+      if let paths = snap.paths { payload["paths"] = paths }
+      result(payload)
+    case "writeClipboardText":
+      result(MacClipboardBridge.writeText(arguments["text"] as? String ?? ""))
+    case "writeClipboardImage":
+      let data = (arguments["bytes"] as? FlutterStandardTypedData)?.data
+      result(MacClipboardBridge.writeImage(data))
+    case "writeClipboardFiles":
+      result(MacClipboardBridge.writeFiles(arguments["paths"] as? [String] ?? []))
+    case "openFolder":
+      MacClipboardBridge.openFolder(arguments["path"] as? String ?? "")
+      result(nil)
+    case "presentDragOffer":
+      presentDragOffer(arguments)
+      result(nil)
+    case "dismissDragOffer":
+      dragPromiseHost?.dismiss()
       result(nil)
     default: result(FlutterMethodNotImplemented)
     }
@@ -174,6 +201,9 @@ final class MacInputSharingBridge: NSObject {
     }
     input = MacInputInjection(nativeKeys: reverse)
     self.displays = displays
+    selectedRect = displays[selected].rect
+    selectedEdge = edge
+    lastDragSeq = NSPasteboard(name: .drag).changeCount
     self.networks = networks
     self.tap = tap
     self.source = source
@@ -272,7 +302,37 @@ final class MacInputSharingBridge: NSObject {
       phase = current
       tray?.button?.toolTip = statusTitle()
     }
+    checkEdgeDrag(abi)
     drain(abi, input)
+  }
+
+  /// Detects file drags touching the shared edge whether driven by the Mac
+  /// trackpad/mouse or by an injected remote Windows pointer.
+  private func checkEdgeDrag(_ abi: MacInputSharingABI) {
+    guard phase == 3 || phase == 6 || phase == 7,
+      (NSEvent.pressedMouseButtons & 1) != 0,
+      let point = CGEvent(source: nil)?.location,
+      isAtSelectedEdge(point),
+      let dragged = MacClipboardBridge.dragFilePaths(lastDragSeq: lastDragSeq)
+    else { return }
+    lastDragSeq = dragged.seq
+    // Cancel Finder's local drag loop cleanly with Escape.
+    if let down = CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: true),
+      let up = CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: false) {
+      down.post(tap: .cghidEventTap)
+      up.post(tap: .cghidEventTap)
+    }
+    let paths = dragged.paths
+    let currentPhase = phase
+    DispatchQueue.main.async { [weak self] in
+      self?.channel.invokeMethod("dragFilesCrossed", arguments: paths)
+      guard let self, let abi = self.abi, self.owner != 0 else { return }
+      if currentPhase == 3 {
+        _ = abi.report(self.owner, 13, 0, 0, 0, 0)
+      } else if currentPhase == 6 {
+        _ = abi.report(self.owner, 12, 0, 0, 0, 0)
+      }
+    }
   }
 
   private func drain(_ abi: MacInputSharingABI, _ input: MacInputInjection) {
@@ -312,6 +372,8 @@ final class MacInputSharingBridge: NSObject {
     input?.release()
     owner = 0
     phase = 0
+    selectedRect = nil
+    selectedEdge = -1
     input = nil
     abi = nil
     anchor = nil
@@ -323,6 +385,7 @@ final class MacInputSharingBridge: NSObject {
     localButtons.removeAll()
     if let tray { NSStatusBar.system.removeStatusItem(tray) }
     tray = nil
+    dragPromiseHost?.dismiss()
     if restore { showWindow() }
   }
 
@@ -354,5 +417,66 @@ final class MacInputSharingBridge: NSObject {
     window?.deminiaturize(nil)
     window?.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
+  }
+
+  /// Returns `true` when [point] touches the configured crossing edge within 2px.
+  private func isAtSelectedEdge(_ point: CGPoint) -> Bool {
+    guard let rect = selectedRect else { return false }
+    let x = point.x.rounded()
+    let y = point.y.rounded()
+    let inY = y >= rect.minY - 2 && y <= rect.maxY + 2
+    let inX = x >= rect.minX - 2 && x <= rect.maxX + 2
+    switch selectedEdge {
+    case 0: return inY && x <= rect.minX + 2
+    case 1: return inY && x >= rect.maxX - 3
+    case 2: return inX && y <= rect.minY + 2
+    case 3: return inX && y >= rect.maxY - 3
+    default: return false
+    }
+  }
+
+  /// Displays a floating native `NSFilePromiseProvider` card for an incoming
+  /// drag offer; actual file transfer starts only when dropped onto macOS.
+  private func presentDragOffer(_ arguments: [String: Any]) {
+    guard let offerId = arguments["offerId"] as? String, !offerId.isEmpty,
+      let rawFiles = arguments["files"] as? [[String: Any]], !rawFiles.isEmpty
+    else { return }
+    var files: [MacDragPromiseFile] = []
+    for entry in rawFiles {
+      guard let index = (entry["index"] as? NSNumber)?.intValue,
+        let name = entry["name"] as? String, !name.isEmpty,
+        let size = (entry["size"] as? NSNumber)?.int64Value, size > 0
+      else { continue }
+      files.append(MacDragPromiseFile(index: index, name: name, size: size))
+    }
+    guard !files.isEmpty else { return }
+    if dragPromiseHost == nil {
+      dragPromiseHost = MacDragPromiseHost(isChinese: isChinese) { [weak self] offerId, index, targetPath, done in
+        guard let self else { done(false); return }
+        self.channel.invokeMethod(
+          "fulfillDragPromise",
+          arguments: ["offerId": offerId, "fileIndex": index, "targetPath": targetPath]
+        ) { response in
+          done((response as? Bool) == true)
+        }
+      }
+    }
+    let returnFromRemote = phase == 5 && localButtons.contains(1)
+    if returnFromRemote, let abi, owner != 0 {
+      _ = abi.report(owner, 12, 0, 0, 0, 0)
+      if let input {
+        drain(abi, input)
+        input.capture(false)
+      }
+      suppressedButtons.remove(1)
+      phase = abi.status(owner)
+      tray?.button?.toolTip = statusTitle()
+    }
+    dragPromiseHost?.present(
+      offerId: offerId,
+      files: files,
+      displayRect: selectedRect,
+      edge: selectedEdge
+    )
   }
 }
