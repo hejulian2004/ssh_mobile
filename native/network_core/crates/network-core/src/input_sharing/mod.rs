@@ -1,6 +1,8 @@
 //! Desktop input sharing over a consent-bound, non-resuming native stream.
 
 mod focus;
+mod focus_hotkey;
+mod focus_queue;
 mod frame;
 mod keymap;
 mod layout;

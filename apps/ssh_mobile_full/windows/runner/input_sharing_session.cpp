@@ -185,7 +185,8 @@ bool WindowsInputSharingSession::OnMouse(WPARAM type, const MSLLHOOKSTRUCT& even
 }
 
 void WindowsInputSharingSession::RawMotion(HRAWINPUT input) {
-  if (stopping_ || api_.status(token_) != 3) return;
+  const int status = api_.status(token_);
+  if (stopping_ || (status != 3 && status != 6 && status != 7)) return;
   RAWINPUT data{};
   UINT count = sizeof(data);
   if (GetRawInputData(input, RID_INPUT, &data, &count, sizeof(RAWINPUTHEADER)) == UINT(-1) ||

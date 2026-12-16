@@ -155,16 +155,27 @@ fn timed_out_focus_ack_cannot_capture_input_and_stale_queue_is_discarded() {
 }
 
 #[test]
-fn local_receiver_input_ends_intent_before_any_pending_remote_event() {
+fn receiver_local_input_keeps_focus_and_hotkey_releases_cleanly() {
     let now = Instant::now();
     let mut target = focus(false);
     assert!(target.receive(now, Frame::try_from([4, 1, 0, 32768, 0]).unwrap()));
     assert!(target.receive(now, Frame::try_from([10, 1, 4, 1, 0]).unwrap()));
+    assert_eq!(target.action(now).unwrap()[0], 7);
+    assert_eq!(target.action(now).unwrap()[0], 10);
+    // Local click, scroll, and trackpad motion (e.g., 3-finger swipe) keep focus on receiver.
     assert!(!target.local(now, [8, 1, 1, 0, 0]));
+    assert!(!target.local(now, [9, 0, 24, 0, 0]));
+    assert!(!target.local(now, [7, 500, 300, 12, -4]));
+    assert_eq!(target.mode(), FocusMode::Receiving);
+    // Remote moves continue smoothly from where the local trackpad left the cursor.
+    assert!(target.receive(now, Frame::try_from([7, 1, 10, 5, 0]).unwrap()));
+    assert_eq!(target.action(now).unwrap(), [7, 510, 305, 0, 0]);
+    // Ctrl+Alt+Space on receiver returns cleanly to Standby and emits LEAVE.
+    assert!(!target.local(now, [10, 0xe0, 1, 0, 0]));
+    assert!(!target.local(now, [10, 0xe2, 1, 0, 0]));
+    assert!(target.local(now, [10, 0x2c, 1, 0, 0]));
     assert_eq!(target.mode(), FocusMode::Standby);
     assert_eq!(target.action(now).unwrap()[0], 6);
-    assert!(target.action(now).is_none());
-    assert!(target.receive(now, Frame::try_from([10, 1, 5, 1, 0]).unwrap()));
     assert!(target.action(now).is_none());
     // Session stays alive so a new generation ENTER can resume seamlessly.
     assert!(target.receive(
@@ -172,6 +183,97 @@ fn local_receiver_input_ends_intent_before_any_pending_remote_event() {
         Frame::try_from([4, 2, 0, 32768, 0]).unwrap(),
     ));
     assert_eq!(target.mode(), FocusMode::Receiving);
+    // Ctrl+Alt+Esc on receiver stops the session immediately.
+    assert!(!target.local(now, [10, 0xe0, 1, 0, 0]));
+    assert!(!target.local(now, [10, 0xe2, 1, 0, 0]));
+    assert!(target.local(now, [10, 0x29, 1, 0, 0]));
+    assert_eq!(target.mode(), FocusMode::Failed);
+}
+
+#[test]
+fn bidirectional_control_and_direct_handoff_work_both_ways() {
+    let now = Instant::now();
+    let mut win = focus(true); // Edge::Right
+    let mac_layout = Layout::new(
+        vec![Rect::new(0, 0, 1000, 600).unwrap()],
+        0,
+        Edge::Left,
+        0,
+        u16::MAX,
+    )
+    .unwrap();
+    let mut mac = InputFocus::new(mac_layout);
+    mac.activate(false); // Starts in Standby
+
+    // 1. Standby side (Mac) crosses its Left edge to control Windows directly.
+    assert!(!mac.local(now, [7, 0, 300, -8, 0]));
+    assert_eq!(mac.mode(), FocusMode::Entering);
+    let enter1 = mac.outgoing(now).unwrap();
+    assert_eq!(enter1.words()[0], 4);
+    assert_eq!(enter1.words()[1], 1);
+    assert_eq!(enter1.words()[2], Edge::Right as i32);
+    assert!(win.receive(now, enter1));
+    assert_eq!(win.mode(), FocusMode::Receiving);
+    let entered1 = win.outgoing(now).unwrap();
+    assert!(mac.receive(now, entered1));
+    assert_eq!(mac.mode(), FocusMode::Remote);
+
+    // 2. While Windows is Receiving (gen=1), Windows crosses its Right edge directly -> handoff!
+    let later = now + Duration::from_millis(250);
+    // Simulate an in-flight MOVE(gen=1) from Mac that arrives during handoff.
+    assert!(mac.local(later, [7, 10, 10, 4, 2]));
+    let stale_move = mac.outgoing(later).unwrap();
+    assert!(!win.local(later, [7, 999, 300, 8, 0]));
+    assert_eq!(win.mode(), FocusMode::Entering);
+    let leave1 = win.outgoing(later).unwrap();
+    let enter2 = win.outgoing(later).unwrap();
+    assert_eq!(leave1.words()[0], 6);
+    assert_eq!(leave1.words()[1], 1);
+    assert_eq!(enter2.words()[0], 4);
+    assert_eq!(enter2.words()[1], 2);
+    // Stale MOVE(gen=1) arriving at Windows while Entering(gen=2) is safely ignored.
+    assert!(win.receive(later, stale_move));
+    assert_eq!(win.mode(), FocusMode::Entering);
+
+    // Mac receives LEAVE(1) -> Standby, then ENTER(2) -> Receiving(2).
+    assert!(mac.receive(later, leave1));
+    assert_eq!(mac.mode(), FocusMode::Standby);
+    assert!(mac.receive(later, enter2));
+    assert_eq!(mac.mode(), FocusMode::Receiving);
+    let entered2 = mac.outgoing(later).unwrap();
+    assert!(win.receive(later, entered2));
+    assert_eq!(win.mode(), FocusMode::Remote);
+}
+
+#[test]
+fn bidirectional_simultaneous_enter_glare_resolves_for_initiator() {
+    let now = Instant::now();
+    let mut win = focus(true);
+    let mac_layout = Layout::new(
+        vec![Rect::new(0, 0, 1000, 600).unwrap()],
+        0,
+        Edge::Left,
+        0,
+        u16::MAX,
+    )
+    .unwrap();
+    let mut mac = InputFocus::new(mac_layout);
+    mac.activate(false);
+
+    // Both cross simultaneously at gen=1.
+    assert!(!win.local(now, [7, 999, 300, 8, 0]));
+    assert!(!mac.local(now, [7, 0, 300, -8, 0]));
+    let win_enter = win.outgoing(now).unwrap();
+    let mac_enter = mac.outgoing(now).unwrap();
+
+    // Initiator (Windows) ignores peer ENTER; non-initiator (Mac) yields to Receiving.
+    assert!(win.receive(now, mac_enter));
+    assert_eq!(win.mode(), FocusMode::Entering);
+    assert!(mac.receive(now, win_enter));
+    assert_eq!(mac.mode(), FocusMode::Receiving);
+    let mac_entered = mac.outgoing(now).unwrap();
+    assert!(win.receive(now, mac_entered));
+    assert_eq!(win.mode(), FocusMode::Remote);
 }
 
 #[test]

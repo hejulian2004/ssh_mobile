@@ -335,7 +335,7 @@ final class MacInputSharingBridge: NSObject {
     DispatchQueue.main.async { [weak self] in
       self?.channel.invokeMethod("dragFilesCrossed", arguments: paths)
       guard let self, let abi = self.abi, self.owner != 0 else { return }
-      if currentPhase == 3 {
+      if currentPhase == 3 || currentPhase == 7 {
         _ = abi.report(self.owner, 13, 0, 0, 0, 0)
       } else if currentPhase == 6 {
         _ = abi.report(self.owner, 12, 0, 0, 0, 0)

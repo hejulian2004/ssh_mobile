@@ -128,8 +128,11 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
         for (const auto& path : paths) list.emplace_back(EncodableValue(path));
         channel_.InvokeMethod("dragFilesCrossed",
                               std::make_unique<EncodableValue>(std::move(list)));
-        if (session_ && session_->Status() == 3) {
-          session_->EnterRemote();
+        if (session_) {
+          const int status = session_->Status();
+          if (status == 3 || status == 7) {
+            session_->EnterRemote();
+          }
         }
       });
   drag_promise_ = std::make_unique<input_sharing_drag::WindowsDragPromiseHost>(
