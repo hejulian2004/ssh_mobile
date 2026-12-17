@@ -1,6 +1,7 @@
 #include "input_sharing_session.h"
 
 #include <algorithm>
+#include <chrono>
 #include <utility>
 
 namespace {
@@ -32,16 +33,39 @@ WindowsInputSharingSession::WindowsInputSharingSession(uint64_t token, InputShar
 
 WindowsInputSharingSession::~WindowsInputSharingSession() {
   stopping_ = true;
+  env_cv_.notify_all();
   api_.close(token_);
   if (const auto id = thread_id_.load()) PostThreadMessageW(id, WM_QUIT, 0, 0);
   if (thread_.joinable()) thread_.join();
+  if (env_thread_.joinable()) env_thread_.join();
 }
 
 bool WindowsInputSharingSession::Attach() {
   std::promise<bool> ready;
   auto pending = ready.get_future();
   thread_ = std::thread([this, ready = std::move(ready)]() mutable { Run(std::move(ready)); });
-  return pending.get();
+  const bool ok = pending.get();
+  if (ok) {
+    env_thread_ = std::thread([this]() { WatchEnvironment(); });
+  }
+  return ok;
+}
+
+void WindowsInputSharingSession::WatchEnvironment() {
+  std::unique_lock<std::mutex> lock(env_mutex_);
+  while (!stopping_) {
+    if (env_cv_.wait_for(lock, std::chrono::milliseconds(1000), [this]() { return stopping_.load(); })) {
+      return;
+    }
+    lock.unlock();
+    const bool changed = InputSharingDisplays() != displays_ || InputSharingNetworks() != networks_;
+    if (changed) {
+      environment_changed_.store(true, std::memory_order_relaxed);
+      if (const auto id = thread_id_.load()) PostThreadMessageW(id, WM_NULL, 0, 0);
+      return;
+    }
+    lock.lock();
+  }
 }
 
 bool WindowsInputSharingSession::Start() const { return !stopping_ && api_.start(token_); }
@@ -199,10 +223,13 @@ void WindowsInputSharingSession::RawMotion(HRAWINPUT input) {
 }
 
 void WindowsInputSharingSession::Pump() {
+  if (environment_changed_.load(std::memory_order_relaxed)) {
+    stopping_ = true;
+    return;
+  }
   if (const auto now = GetTickCount64(); now >= environment_check_) {
     environment_check_ = now + 250;
-    if (!IsInputSharingDesktop() || InputSharingDisplays() != displays_ ||
-        InputSharingNetworks() != networks_) {
+    if (!IsInputSharingDesktop()) {
       stopping_ = true;
       return;
     }

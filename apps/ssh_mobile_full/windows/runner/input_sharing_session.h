@@ -3,7 +3,9 @@
 
 #include <array>
 #include <atomic>
+#include <condition_variable>
 #include <future>
+#include <mutex>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -28,6 +30,7 @@ class WindowsInputSharingSession {
   static LRESULT CALLBACK Mouse(int code, WPARAM wparam, LPARAM lparam);
 
   void Run(std::promise<bool> ready);
+  void WatchEnvironment();
   bool Install();
   void Pump();
   void RawMotion(HRAWINPUT input);
@@ -61,8 +64,12 @@ class WindowsInputSharingSession {
   bool check_restore_ = false;
   int phase_ = 0;
   ULONGLONG environment_check_ = 0;
+  std::atomic<bool> environment_changed_{false};
   std::atomic<bool> stopping_{false};
   std::atomic<DWORD> thread_id_{0};
+  std::mutex env_mutex_;
+  std::condition_variable env_cv_;
+  std::thread env_thread_;
   std::thread thread_;
 };
 

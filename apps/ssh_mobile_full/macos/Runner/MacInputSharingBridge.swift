@@ -154,47 +154,52 @@ final class MacInputSharingBridge: NSObject {
     return first
   }
 
+  private func failAttach(_ stage: String) -> Bool {
+    NSLog("[MacInputSharing] attach failed: %@", stage)
+    return false
+  }
+
   private func attach(_ arguments: [String: Any]) -> Bool {
-    guard owner == 0, MacInputSharingEnvironment.permitted, MacInputSharingEnvironment.usableDesktop,
-      let token = (arguments["owner"] as? NSNumber)?.uint64Value, token > 0,
+    if owner != 0 { return failAttach("busy") }
+    if !MacInputSharingEnvironment.permitted { return failAttach("permitted") }
+    if !MacInputSharingEnvironment.usableDesktop { return failAttach("usableDesktop") }
+    guard let token = (arguments["owner"] as? NSNumber)?.uint64Value, token > 0,
       let screenID = arguments["display"] as? String,
       let edge = (arguments["edge"] as? NSNumber)?.int32Value,
       let low = (arguments["low"] as? NSNumber)?.int32Value,
       let high = (arguments["high"] as? NSNumber)?.int32Value,
-      let codes = arguments["keys"] as? [Int32], codes.count <= 512, codes.count.isMultiple(of: 2),
-      let native = MacInputSharingABI()
-    else { return false }
+      let codes = arguments["keys"] as? [Int32], codes.count <= 512, codes.count.isMultiple(of: 2)
+    else { return failAttach("args") }
+    guard let native = MacInputSharingABI() else { return failAttach("abi") }
     let displays = MacInputDisplay.list()
     let networks = MacInputSharingEnvironment.networks()
-    guard let selected = displays.firstIndex(where: { $0.id == screenID }),
-      !networks.isEmpty, displays.count <= 16
-    else { return false }
-    let events: [CGEventType] = [
+    guard let selected = displays.firstIndex(where: { $0.id == screenID }), displays.count <= 16
+    else { return failAttach("display") }
+    guard !networks.isEmpty else { return failAttach("networks") }
+    let mask: CGEventMask = [
       .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
       .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown,
       .otherMouseUp, .scrollWheel, .keyDown, .keyUp, .flagsChanged,
-    ]
-    let mask = events.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
+    ].reduce(0) { $0 | (1 << $1.rawValue) }
     guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
       options: .defaultTap, eventsOfInterest: mask,
       callback: { _, type, event, info in
         guard let info else { return Unmanaged.passUnretained(event) }
-        let bridge = Unmanaged<MacInputSharingBridge>.fromOpaque(info).takeUnretainedValue()
-        return bridge.inputEvent(type, event) ? nil : Unmanaged.passUnretained(event)
+        return Unmanaged<MacInputSharingBridge>.fromOpaque(info).takeUnretainedValue()
+          .inputEvent(type, event) ? nil : Unmanaged.passUnretained(event)
       }, userInfo: Unmanaged.passUnretained(self).toOpaque()),
       let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
-    else { return false }
+    else { return failAttach("tap") }
     let shortcuts = (arguments["shortcuts"] as? NSNumber)?.int32Value ?? 1
-    guard shortcuts == 0 || shortcuts == 1,
-      networks.count.isMultiple(of: 2),
+    guard (shortcuts == 0 || shortcuts == 1), networks.count.isMultiple(of: 2),
       let extras = allowedNetworkWords(arguments["allowedNetworks"])
-    else { return false }
+    else { return failAttach("allowedNetworks") }
     let words = [edge, low, high, shortcuts, 1, Int32(selected), Int32(displays.count)] + displays.flatMap {
       [Int32($0.rect.minX), Int32($0.rect.minY), Int32($0.rect.width), Int32($0.rect.height)]
     } + [Int32(networks.count / 2)] + networks + extras
     guard words.withUnsafeBufferPointer({ native.attach(token, $0.baseAddress, $0.count) }) else {
       CFMachPortInvalidate(tap)
-      return false
+      return failAttach("native")
     }
     var reverse: [Int32: Int32] = [:]
     for i in stride(from: 0, to: codes.count, by: 2) {
@@ -472,30 +477,17 @@ final class MacInputSharingBridge: NSObject {
     if dragPromiseHost == nil {
       dragPromiseHost = MacDragPromiseHost(isChinese: isChinese) { [weak self] offerId, index, targetPath, done in
         guard let self else { done(false); return }
-        self.channel.invokeMethod(
-          "fulfillDragPromise",
-          arguments: ["offerId": offerId, "fileIndex": index, "targetPath": targetPath]
-        ) { response in
-          done((response as? Bool) == true)
-        }
+        let args: [String: Any] = ["offerId": offerId, "fileIndex": index, "targetPath": targetPath]
+        self.channel.invokeMethod("fulfillDragPromise", arguments: args) { done(($0 as? Bool) == true) }
       }
     }
-    let returnFromRemote = phase == 5 && localButtons.contains(1)
-    if returnFromRemote, let abi, owner != 0 {
+    if phase == 5 && localButtons.contains(1), let abi, owner != 0 {
       _ = abi.report(owner, 12, 0, 0, 0, 0)
-      if let input {
-        drain(abi, input)
-        input.capture(false)
-      }
+      if let input { drain(abi, input); input.capture(false) }
       suppressedButtons.remove(1)
       phase = abi.status(owner)
       tray?.button?.toolTip = statusTitle()
     }
-    dragPromiseHost?.present(
-      offerId: offerId,
-      files: files,
-      displayRect: selectedRect,
-      edge: selectedEdge
-    )
+    dragPromiseHost?.present(offerId: offerId, files: files, displayRect: selectedRect, edge: selectedEdge)
   }
 }
