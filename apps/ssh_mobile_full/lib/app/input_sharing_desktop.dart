@@ -166,7 +166,16 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
             'width': final int width,
             'height': final int height,
           } when id.isNotEmpty && width > 0 && height > 0)
-            (id: id, label: label, x: x, y: y, width: width, height: height),
+            (
+              id: id,
+              label: label,
+              x: x,
+              y: y,
+              width: width,
+              height: height,
+              widthMm: value['widthMm'] is int ? value['widthMm'] as int : 0,
+              heightMm: value['heightMm'] is int ? value['heightMm'] as int : 0,
+            ),
       ];
     } on MissingPluginException {
       return [];
@@ -197,6 +206,11 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
       attached =
           await _channel.invokeMethod<bool>('attach', {
             ...layout.toJson(),
+            if (layout.edgeMapping ==
+                CollaborationEdgeMapping.proportional) ...{
+              'low': 0,
+              'high': 65535,
+            },
             'owner': lease.token,
             'keys': _physicalKeyMap(),
             'allowedNetworks': [

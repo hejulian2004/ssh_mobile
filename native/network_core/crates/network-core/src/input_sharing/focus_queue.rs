@@ -9,6 +9,18 @@ const CAPACITY: usize = 64;
 pub(super) type Event = [i32; 5];
 pub(super) type Point = (i32, i32);
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(i32)]
+pub enum FocusMode {
+    Failed = -1,
+    Idle = 1,
+    Local = 3,
+    Entering = 4,
+    Remote = 5,
+    Receiving = 6,
+    Standby = 7,
+}
+
 /// Bounded, coalescing outbound frame and local platform action queues.
 #[derive(Default)]
 pub(super) struct FocusQueues {
@@ -16,6 +28,7 @@ pub(super) struct FocusQueues {
     actions: VecDeque<(Instant, Event)>,
     release: bool,
     restore: Option<Point>,
+    entering_motion: Point,
 }
 
 impl FocusQueues {
@@ -30,6 +43,16 @@ impl FocusQueues {
     pub(super) fn clear_all(&mut self) {
         self.outbox.clear();
         self.actions.clear();
+        self.entering_motion = (0, 0);
+    }
+
+    pub(super) fn buffer_entering_motion(&mut self, dx: i32, dy: i32) {
+        self.entering_motion.0 = self.entering_motion.0.saturating_add(dx).clamp(-4096, 4096);
+        self.entering_motion.1 = self.entering_motion.1.saturating_add(dy).clamp(-4096, 4096);
+    }
+
+    pub(super) fn take_entering_motion(&mut self) -> Point {
+        std::mem::take(&mut self.entering_motion)
     }
 
     pub(super) fn set_release(&mut self) {
@@ -38,6 +61,10 @@ impl FocusQueues {
 
     pub(super) fn set_restore(&mut self, point: Point) {
         self.restore = Some(point);
+    }
+
+    pub(super) fn clear_restore(&mut self) {
+        self.restore = None;
     }
 
     pub(super) fn retain_control_frames(&mut self) {

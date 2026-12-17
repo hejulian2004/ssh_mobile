@@ -39,13 +39,15 @@ void main() {
     );
   });
 
-  test('shortcut mode stays with the layout and defaults when omitted', () {
+  test('shortcut mode defaults to physical and migrates legacy semantic', () {
     final layout = CollaborationLayout(
       displayId: 'display',
       edge: CollaborationEdge.right,
       options: (
         shortcuts: CollaborationShortcuts.physical,
         syncClipboard: true,
+        pollingRateHz: 500,
+        edgeMapping: CollaborationEdgeMapping.proportional,
       ),
     );
     expect(layout.place(1, .2).shortcuts, CollaborationShortcuts.physical);
@@ -57,7 +59,14 @@ void main() {
       ..remove('shortcuts');
     expect(
       CollaborationLayout.fromJson(legacy)?.shortcuts,
-      CollaborationShortcuts.semantic,
+      CollaborationShortcuts.physical,
+    );
+    expect(
+      CollaborationLayout.fromJson({
+        ...layout.toJson(),
+        'shortcuts': CollaborationShortcuts.semantic.index,
+      })?.shortcuts,
+      CollaborationShortcuts.physical,
     );
     expect(
       CollaborationLayout.fromJson({...layout.toJson(), 'shortcuts': 4}),
@@ -72,6 +81,8 @@ void main() {
       options: (
         shortcuts: CollaborationShortcuts.semantic,
         syncClipboard: false,
+        pollingRateHz: 500,
+        edgeMapping: CollaborationEdgeMapping.proportional,
       ),
     );
     expect(disabled.place(-1, 0).syncClipboard, isFalse);
@@ -85,6 +96,44 @@ void main() {
     expect(
       CollaborationLayout.fromJson({...disabled.toJson(), 'clipboard': 'yes'}),
       isNull,
+    );
+  });
+
+  test('polling rate persists in layout and defaults to 500 Hz', () {
+    final fast = CollaborationLayout(
+      displayId: 'display',
+      edge: CollaborationEdge.right,
+    ).withOptions(pollingRateHz: 1000);
+    expect(fast.place(-1, 0).pollingRateHz, 1000);
+    expect(CollaborationLayout.fromJson(fast.toJson())?.pollingRateHz, 1000);
+    final legacy = Map<String, Object>.from(fast.toJson())
+      ..remove('pollingRateHz');
+    expect(CollaborationLayout.fromJson(legacy)?.pollingRateHz, 500);
+    expect(
+      CollaborationLayout.fromJson({...fast.toJson(), 'pollingRateHz': 999}),
+      isNull,
+    );
+  });
+
+  test('edgeMapping persists and defaults to proportional', () {
+    final offset = const CollaborationLayout(
+      displayId: 'display',
+      edge: CollaborationEdge.right,
+      span: (low: 10000, high: 50000),
+    );
+    expect(offset.edgeMapping, CollaborationEdgeMapping.proportional);
+    expect(CollaborationLayout.fromJson(offset.toJson()), offset);
+
+    final aligned = offset.withOptions(
+      edgeMapping: CollaborationEdgeMapping.aligned,
+    );
+    expect(aligned.edgeMapping, CollaborationEdgeMapping.aligned);
+    expect(CollaborationLayout.fromJson(aligned.toJson()), aligned);
+    final legacy = Map<String, Object>.from(aligned.toJson())
+      ..remove('edgeMapping');
+    expect(
+      CollaborationLayout.fromJson(legacy)?.edgeMapping,
+      CollaborationEdgeMapping.proportional,
     );
   });
 }

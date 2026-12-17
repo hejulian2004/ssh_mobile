@@ -1,6 +1,7 @@
 #include <winsock2.h>
 
 #include "input_sharing_channel.h"
+#include "resource.h"
 
 #include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
@@ -172,6 +173,8 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
             {EncodableValue("y"), EncodableValue(int32_t(display.rect.top))},
             {EncodableValue("width"), EncodableValue(int32_t(display.rect.right - display.rect.left))},
             {EncodableValue("height"), EncodableValue(int32_t(display.rect.bottom - display.rect.top))},
+            {EncodableValue("widthMm"), EncodableValue(display.width_mm)},
+            {EncodableValue("heightMm"), EncodableValue(display.height_mm)},
         });
       }
       result->Success(EncodableValue(std::move(values)));
@@ -272,18 +275,20 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
       result->NotImplemented();
     }
   });
+  UpdateTray();
 }
 
 InputSharingChannel::~InputSharingChannel() {
   channel_.SetMethodCallHandler(nullptr);
+  hidden_ = false;
   Release(false);
   WTSUnRegisterSessionNotification(window_);
 }
 
 bool InputSharingChannel::HideWhileSharing() {
-  if (!session_) return false;
   ShowWindow(window_, SW_HIDE);
   hidden_ = true;
+  UpdateTray();
   return true;
 }
 
@@ -329,8 +334,10 @@ bool InputSharingChannel::Attach(const EncodableMap& args) {
   const auto extras = AllowedNetworkWords(args);
   if (!extras) return false;
   settings.insert(settings.end(), extras->begin(), extras->end());
+  const auto raw_hz = Integer(Value(args, "pollingRateHz"));
+  const int polling_hz = raw_hz > 0 ? static_cast<int>(raw_hz) : 500;
   auto session = std::make_unique<WindowsInputSharingSession>(static_cast<uint64_t>(token), api,
-      std::move(settings), std::move(displays), std::move(networks), std::move(usages));
+      std::move(settings), std::move(displays), std::move(networks), std::move(usages), polling_hz);
   if (!session->Attach()) return false;
   if (edge_drop_) edge_drop_->Configure(selected->rect, static_cast<int>(edge));
   if (drag_promise_) drag_promise_->Configure(selected->rect, static_cast<int>(edge));
@@ -353,28 +360,62 @@ bool InputSharingChannel::HandleMessage(UINT message, WPARAM wparam, LPARAM lpar
   }
   if (message != kTrayMessage) return false;
   if (lparam == WM_LBUTTONUP || lparam == WM_LBUTTONDBLCLK) {
+    hidden_ = false;
+    ShowWindow(window_, SW_SHOW);
     ShowWindow(window_, SW_RESTORE);
     SetForegroundWindow(window_);
   } else if (lparam == WM_RBUTTONUP) {
     POINT point{};
     GetCursorPos(&point);
+    const int status = session_ ? session_->Status() : -1;
+    const bool active = status >= 3 && status <= 7;
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, 1, chinese_ ? L"打开 SSH Mobile" : L"Open SSH Mobile");
-    AppendMenuW(menu, MF_STRING, 2, chinese_ ? L"停止键鼠共享" : L"End keyboard and mouse sharing");
+    AppendMenuW(menu, MF_STRING, 2, active
+        ? (chinese_ ? L"关闭键鼠共享" : L"Stop Keyboard & Mouse Sharing")
+        : (chinese_ ? L"开启键鼠共享" : L"Start Keyboard & Mouse Sharing"));
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, 3, chinese_ ? L"退出 SSH Mobile" : L"Quit SSH Mobile");
     SetForegroundWindow(window_);
     const UINT choice = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY,
                                       point.x, point.y, 0, window_, nullptr);
     DestroyMenu(menu);
     PostMessageW(window_, WM_NULL, 0, 0);
-    if (choice == 1) ShowWindow(window_, SW_RESTORE);
-    if (choice == 2 && session_) session_->End();
+    if (choice == 1) {
+      hidden_ = false;
+      ShowWindow(window_, SW_SHOW);
+      ShowWindow(window_, SW_RESTORE);
+      SetForegroundWindow(window_);
+    } else if (choice == 2) {
+      if (active && session_) {
+        session_->End();
+      } else {
+        channel_.InvokeMethod(
+            "trayToggleSharing", nullptr,
+            std::make_unique<flutter::MethodResultFunctions<EncodableValue>>(
+                [this](const EncodableValue* value) {
+                  const bool ok = value && std::holds_alternative<bool>(*value) && std::get<bool>(*value);
+                  if (!ok) {
+                    hidden_ = false;
+                    ShowWindow(window_, SW_SHOW);
+                    ShowWindow(window_, SW_RESTORE);
+                    SetForegroundWindow(window_);
+                  }
+                },
+                nullptr, nullptr));
+      }
+    } else if (choice == 3) {
+      hidden_ = false;
+      Release(false);
+      DestroyWindow(window_);
+    }
   }
   return true;
 }
 
 void InputSharingChannel::UpdateTray() {
-  const auto phase = session_ ? session_->Status() : -1;
-  if (phase == -1) {
+  const auto phase = session_ ? session_->Status() : -2;
+  if (session_ && phase == -1) {
     Close();
     return;
   }
@@ -387,8 +428,11 @@ void InputSharingChannel::UpdateTray() {
   auto tray = Tray(window_);
   tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
   tray.uCallbackMessage = kTrayMessage;
-  tray.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
-  const wchar_t* label = chinese_ ? L"SSH Mobile 键鼠共享" : L"SSH Mobile Keyboard & Mouse";
+  tray.hIcon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON));
+  if (!tray.hIcon) tray.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+  const wchar_t* label = session_
+      ? (chinese_ ? L"SSH Mobile 键鼠共享" : L"SSH Mobile Keyboard & Mouse")
+      : L"SSH Mobile";
   if (phase == 5) label = chinese_ ? L"键鼠正在控制另一台电脑" : L"Controlling the other computer";
   if (phase == 6) label = chinese_ ? L"本机正在接收共享键鼠" : L"Receiving shared keyboard and mouse";
   wcsncpy_s(tray.szTip, label, _TRUNCATE);
@@ -398,19 +442,19 @@ void InputSharingChannel::UpdateTray() {
 void InputSharingChannel::Close() { Release(true); }
 
 void InputSharingChannel::Release(bool reopen) {
-  if (tray_) {
-    auto tray = Tray(window_);
-    Shell_NotifyIconW(NIM_DELETE, &tray);
-    tray_ = false;
-  }
   KillTimer(window_, kTrayTimer);
   if (edge_drop_) edge_drop_->Reset();
   if (drag_promise_) drag_promise_->Dismiss();
   session_.reset();
-  if (reopen && hidden_) {
-    hidden_ = false;
-    ShowWindow(window_, SW_SHOW);
-    SetForegroundWindow(window_);
+  if (reopen) {
+    phase_ = -1;
+    UpdateTray();
+    return;
+  }
+  if (tray_) {
+    auto tray = Tray(window_);
+    Shell_NotifyIconW(NIM_DELETE, &tray);
+    tray_ = false;
   }
   hidden_ = false;
 }

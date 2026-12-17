@@ -52,24 +52,32 @@ final class MacInputInjection {
   /// machine, and restores mouse association and visibility upon returning.
   func capture(_ active: Bool, parkAt: CGPoint? = nil) {
     if active {
-      if !mouseDisassociated {
-        mouseDisassociated = CGAssociateMouseAndMouseCursorPosition(0) == .success
-      }
-      if let parkAt {
-        CGWarpMouseCursorPosition(parkAt)
-      }
-      if !cursorHidden {
-        cursorHidden = CGDisplayHideCursor(CGMainDisplayID()) == .success
-      }
+      if CGAssociateMouseAndMouseCursorPosition(0) == .success { mouseDisassociated = true }
+      if let parkAt { CGWarpMouseCursorPosition(parkAt) }
+      if !cursorHidden { cursorHidden = CGDisplayHideCursor(CGMainDisplayID()) == .success }
     } else {
-      if cursorHidden {
-        CGDisplayShowCursor(CGMainDisplayID())
-        cursorHidden = false
-      }
-      if mouseDisassociated {
-        CGAssociateMouseAndMouseCursorPosition(1)
-        mouseDisassociated = false
-      }
+      if cursorHidden { CGDisplayShowCursor(CGMainDisplayID()); cursorHidden = false }
+      if mouseDisassociated { CGAssociateMouseAndMouseCursorPosition(1); mouseDisassociated = false }
+    }
+  }
+
+  /// Parks and hides the local macOS cursor while the shared pointer is on the
+  /// peer (Standby), keeping local mouse association active so touching the Mac
+  /// trackpad/mouse wakes the cursor immediately.
+  func parkAway(at parkAt: CGPoint?) {
+    if let parkAt {
+      CGWarpMouseCursorPosition(parkAt)
+    }
+    if !cursorHidden {
+      cursorHidden = CGDisplayHideCursor(CGMainDisplayID()) == .success
+    }
+  }
+
+  /// Restores cursor visibility when local physical input occurs during Standby.
+  func unhideCursor() {
+    if cursorHidden {
+      CGDisplayShowCursor(CGMainDisplayID())
+      cursorHidden = false
     }
   }
 

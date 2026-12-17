@@ -21,7 +21,7 @@ const HEARTBEAT_INTERVAL: Duration = Duration::from_millis(250);
 const LINK_LOSS_TIMEOUT: Duration = Duration::from_secs(3);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(2);
 const WRITE_TIMEOUT: Duration = Duration::from_millis(500);
-const TICK: Duration = Duration::from_millis(4);
+const TICK: Duration = Duration::from_millis(1);
 const MAX_ENVELOPE: usize = 128;
 
 struct RouteBinding {

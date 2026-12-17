@@ -67,6 +67,9 @@ class SettingsViewModel extends ChangeNotifier {
   /// 是否开启仅保留键鼠共享相关功能的轻量模式。
   bool get lightweightMode => _appSettings.lightweightMode;
 
+  /// 是否在启动时后台自动连接上次键鼠共享设备。
+  bool get inputSharingAutoConnect => _appSettings.inputSharingAutoConnect;
+
   Future<void> setOledDark(bool value) async {
     await _appSettings.setOledDark(value);
   }
@@ -94,6 +97,11 @@ class SettingsViewModel extends ChangeNotifier {
   /// 切换轻量模式并同步持久化到本地设置。
   Future<void> setLightweightMode(bool value) async {
     await _appSettings.setLightweightMode(value);
+  }
+
+  /// 切换启动时后台自动连接上次键鼠共享设备。
+  Future<void> setInputSharingAutoConnect(bool value) async {
+    await _appSettings.setInputSharingAutoConnect(value);
   }
 
   Future<void> configureSecretCache(bool enabled, int ttlMinutes) async {

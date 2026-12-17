@@ -111,6 +111,7 @@ class AppSettings extends ChangeNotifier {
   static const _developerModeKey = 'developer_mode';
   static const _developerPanelFloatingKey = 'developer_panel_floating';
   static const _lightweightModeKey = 'lightweight_mode';
+  static const _inputSharingAutoConnectKey = 'input_sharing_auto_connect';
   static const _powerGuideSeenKey = 'power_guide_seen';
 
   /// 上一次冷启动从原生拿到的电池优化豁免结论，仅供首帧判定使用。
@@ -160,6 +161,7 @@ class AppSettings extends ChangeNotifier {
   bool _developerMode = false;
   bool _developerPanelFloating = false;
   bool _lightweightMode = false;
+  bool _inputSharingAutoConnect = true;
   bool _powerGuideSeen = false;
   bool? _powerExemptionCached;
   bool _coreLoaded = false;
@@ -235,6 +237,9 @@ class AppSettings extends ChangeNotifier {
 
   /// 是否启用轻量模式（仅保留键鼠共享相关的局域网配对与必要设置）。
   bool get lightweightMode => _lightweightMode;
+
+  /// 启动程序后是否在后台自动连接上次使用过的键鼠共享设备（默认开启）。
+  bool get inputSharingAutoConnect => _inputSharingAutoConnect;
   bool get powerGuideSeen => _powerGuideSeen;
 
   /// 上次启动缓存的电池优化豁免结论；null 表示本机还没有来自原生答复的可信结论。
@@ -413,6 +418,8 @@ class AppSettings extends ChangeNotifier {
     _developerPanelFloating =
         prefs.getBool(_developerPanelFloatingKey) ?? false;
     _lightweightMode = prefs.getBool(_lightweightModeKey) ?? false;
+    _inputSharingAutoConnect =
+        prefs.getBool(_inputSharingAutoConnectKey) ?? true;
     _powerGuideSeen = prefs.getBool(_powerGuideSeenKey) ?? false;
     _powerExemptionCached = prefs.getBool(_powerExemptionExemptKey);
   }
@@ -450,6 +457,7 @@ class AppSettings extends ChangeNotifier {
     _developerMode = false;
     _developerPanelFloating = false;
     _lightweightMode = false;
+    _inputSharingAutoConnect = true;
     _powerGuideSeen = false;
     _powerExemptionCached = null;
   }
@@ -1122,6 +1130,19 @@ class AppSettings extends ChangeNotifier {
     AppLogService.instance.info(
       'Lightweight mode updated',
       details: 'lightweightMode=$value',
+    );
+  }
+
+  /// 开启或关闭启动时后台自动连接上次键鼠共享设备，并持久化到本地偏好。
+  Future<void> setInputSharingAutoConnect(bool value) async {
+    if (_inputSharingAutoConnect == value) return;
+    _inputSharingAutoConnect = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_inputSharingAutoConnectKey, value);
+    AppLogService.instance.info(
+      'Input sharing auto-connect updated',
+      details: 'inputSharingAutoConnect=$value',
     );
   }
 }

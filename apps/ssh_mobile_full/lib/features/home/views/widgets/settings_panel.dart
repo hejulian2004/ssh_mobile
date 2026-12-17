@@ -42,6 +42,16 @@ class _SettingsPanel extends StatelessWidget {
         value: lightweightMode,
         onChanged: settings.setLightweightMode,
       ),
+      if (AppInputSharingDesktop.supported)
+        SwitchListTile(
+          key: const ValueKey('settings-input-sharing-auto-connect'),
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.keyboard_outlined),
+          title: Text(strings.inputSharingAutoConnect),
+          subtitle: Text(strings.inputSharingAutoConnectHint),
+          value: appSnapshot.inputSharingAutoConnect,
+          onChanged: settings.setInputSharingAutoConnect,
+        ),
       if (!lightweightMode)
         ListTile(
           key: const ValueKey('settings-ai'),
@@ -168,6 +178,7 @@ class _SettingsAppSnapshot {
   final bool developerMode;
   final bool developerPanelFloating;
   final bool lightweightMode;
+  final bool inputSharingAutoConnect;
 
   /// Captures the immutable subset of settings observed by [_SettingsPanel].
   _SettingsAppSnapshot.from(SettingsViewModel settings)
@@ -179,7 +190,8 @@ class _SettingsAppSnapshot {
       uiStyle = settings.uiStyle,
       developerMode = settings.developerMode,
       developerPanelFloating = settings.developerPanelFloating,
-      lightweightMode = settings.lightweightMode;
+      lightweightMode = settings.lightweightMode,
+      inputSharingAutoConnect = settings.inputSharingAutoConnect;
 
   @override
   bool operator ==(Object other) {
@@ -192,14 +204,15 @@ class _SettingsAppSnapshot {
         other.uiStyle == uiStyle &&
         other.developerMode == developerMode &&
         other.developerPanelFloating == developerPanelFloating &&
-        other.lightweightMode == lightweightMode;
+        other.lightweightMode == lightweightMode &&
+        other.inputSharingAutoConnect == inputSharingAutoConnect;
   }
 
   @override
   // Keep the value-object hash compact: selectors compare snapshots by value,
   // while all fields remain part of the stable hash contract.
   // dart format off
-  int get hashCode => Object.hash(language, isDarkMode, oledDark, colorPalette, visualStyle, uiStyle, developerMode, developerPanelFloating, lightweightMode);
+  int get hashCode => Object.hash(language, isDarkMode, oledDark, colorPalette, visualStyle, uiStyle, developerMode, developerPanelFloating, lightweightMode, inputSharingAutoConnect);
   // dart format on
 }
 

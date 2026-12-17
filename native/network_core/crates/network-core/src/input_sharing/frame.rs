@@ -43,7 +43,8 @@ impl TryFrom<[i32; 5]> for Frame {
             || (generation > 0
                 && match kind {
                     ENTER => (0..=3).contains(&a) && (0..=65535).contains(&b) && c == 0,
-                    ENTERED | LEAVE => [a, b, c] == [0; 3],
+                    ENTERED => [a, b, c] == [0; 3],
+                    LEAVE => (0..=65536).contains(&a) && b == 0 && c == 0,
                     MOVE | SCROLL => bounded(a) && bounded(b) && c == 0,
                     BUTTON => (1..=5).contains(&a) && transition(b) && c == 0,
                     KEY => (4..=0x73).contains(&a) || (0xe0..=0xe7).contains(&a),

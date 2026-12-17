@@ -23,6 +23,7 @@ import 'package:app_ui/app_ui.dart';
 import 'package:app_ui_liquid_glass/app_ui_liquid_glass.dart';
 import 'package:connection_core/connection_core.dart' show CredentialRepository;
 import 'package:ssh_mobile/app/app_runtime.dart';
+import 'package:ssh_mobile/app/input_sharing_desktop.dart';
 import 'package:ssh_mobile/app/apple_documents_page.dart';
 import 'package:ssh_mobile/app/macos_finder_page.dart';
 import 'package:ssh_mobile/app/macos_finder_service.dart';

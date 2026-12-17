@@ -20,7 +20,13 @@ final class MacInputSharingBridge: NSObject {
   private var tap: CFMachPort?
   private var source: CFRunLoopSource?
   private var timer: Timer?
-  private var checkAt = 0.0
+  private var envTimer: DispatchSourceTimer?
+  private let envQueue = DispatchQueue(label: "ssh_mobile.input_sharing.env", qos: .utility)
+  private var reparkAt = 0.0
+  private var skipWarpUntil = 0.0
+  private var lastRemotePoint: CGPoint?
+  private var deltaRemX = 0.0
+  private var deltaRemY = 0.0
   private var tray: NSStatusItem?
   private var phase: Int32 = 0
   private var anchor: CGPoint?
@@ -48,10 +54,12 @@ final class MacInputSharingBridge: NSObject {
       name: NSApplication.willTerminateNotification, object: nil)
     DistributedNotificationCenter.default().addObserver(self, selector: #selector(environmentChanged),
       name: Notification.Name("com.apple.screenIsLocked"), object: nil)
+    showTray()
   }
 
   deinit {
     stop()
+    if let tray { NSStatusBar.system.removeStatusItem(tray) }
     channel.setMethodCallHandler(nil)
     NSWorkspace.shared.notificationCenter.removeObserver(self)
     NotificationCenter.default.removeObserver(self)
@@ -66,7 +74,8 @@ final class MacInputSharingBridge: NSObject {
     case "displays":
       result(MacInputDisplay.list().map { display in
         ["id": display.id, "label": display.label, "x": Int(display.rect.minX),
-          "y": Int(display.rect.minY), "width": Int(display.rect.width), "height": Int(display.rect.height)]
+          "y": Int(display.rect.minY), "width": Int(display.rect.width),
+          "height": Int(display.rect.height), "widthMm": display.widthMm, "heightMm": display.heightMm]
       })
     case "permitted": result(MacInputSharingEnvironment.permitted)
     case "missingPermissions": result(MacInputSharingEnvironment.missing())
@@ -108,52 +117,6 @@ final class MacInputSharingBridge: NSObject {
     }
   }
 
-  /// Count plus network/prefix words. Nil when a prefix is not an aligned private network.
-  private func allowedNetworkWords(_ value: Any?) -> [Int32]? {
-    guard let values = value as? [String], values.count <= 8 else { return nil }
-    var words = [Int32(values.count)]
-    for cidr in values {
-      guard let pair = Self.parseAllowedPrefix(cidr) else { return nil }
-      words.append(contentsOf: pair)
-    }
-    return words
-  }
-
-  /// Host-order IPv4 word and prefix length for one CIDR, or nil when it is rejected.
-  private static func parseAllowedPrefix(_ raw: String) -> [Int32]? {
-    let text = raw.trimmingCharacters(in: .whitespaces)
-    let parts = text.split(separator: "/", omittingEmptySubsequences: false)
-    guard parts.count == 2, let prefix = Int(parts[1]), (8...32).contains(prefix),
-      parts[1] == Substring(String(prefix))
-    else { return nil }
-    let octets = parts[0].split(separator: ".", omittingEmptySubsequences: false)
-    guard octets.count == 4 else { return nil }
-    var ip: UInt32 = 0
-    for octetText in octets {
-      guard let octet = Int(octetText), (0...255).contains(octet),
-        octetText == Substring(String(octet))
-      else { return nil }
-      ip = (ip << 8) | UInt32(octet)
-    }
-    let mask: UInt32 = prefix == 32 ? .max : (.max << UInt32(32 - prefix))
-    if ip & ~mask != 0 { return nil }
-    let last = ip | ~mask
-    guard let start = Self.privateClass(ip), start == Self.privateClass(last) else { return nil }
-    return [Int32(bitPattern: ip), Int32(prefix)]
-  }
-
-  /// Scope class for an allowed unicast prefix; nil for 0/8, loopback, link-local, or >= 224.
-  private static func privateClass(_ ip: UInt32) -> Int? {
-    let first = Int((ip >> 24) & 0xFF)
-    let second = Int((ip >> 16) & 0xFF)
-    if first == 0 || first == 127 || first >= 224 { return nil }
-    if first == 169 && second == 254 { return nil }
-    if first == 10 { return 1000 }
-    if first == 172 { return (16...31).contains(second) ? 1001 : (second < 16 ? 1002 : 1003) }
-    if first == 192 && second == 168 { return 1004 }
-    return first
-  }
-
   private func failAttach(_ stage: String) -> Bool {
     NSLog("[MacInputSharing] attach failed: %@", stage)
     return false
@@ -176,11 +139,11 @@ final class MacInputSharingBridge: NSObject {
     guard let selected = displays.firstIndex(where: { $0.id == screenID }), displays.count <= 16
     else { return failAttach("display") }
     guard !networks.isEmpty else { return failAttach("networks") }
-    let mask: CGEventMask = [
+    let mask: CGEventMask = ([
       .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
       .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown,
       .otherMouseUp, .scrollWheel, .keyDown, .keyUp, .flagsChanged,
-    ].reduce(0) { $0 | (1 << $1.rawValue) }
+    ] as [CGEventType]).reduce(0) { $0 | (1 << $1.rawValue) }
     guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
       options: .defaultTap, eventsOfInterest: mask,
       callback: { _, type, event, info in
@@ -190,9 +153,9 @@ final class MacInputSharingBridge: NSObject {
       }, userInfo: Unmanaged.passUnretained(self).toOpaque()),
       let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
     else { return failAttach("tap") }
-    let shortcuts = (arguments["shortcuts"] as? NSNumber)?.int32Value ?? 1
+    let shortcuts = (arguments["shortcuts"] as? NSNumber)?.int32Value ?? 0
     guard (shortcuts == 0 || shortcuts == 1), networks.count.isMultiple(of: 2),
-      let extras = allowedNetworkWords(arguments["allowedNetworks"])
+      let extras = MacInputSharingEnvironment.allowedNetworkWords(arguments["allowedNetworks"])
     else { return failAttach("allowedNetworks") }
     let words = [edge, low, high, shortcuts, 1, Int32(selected), Int32(displays.count)] + displays.flatMap {
       [Int32($0.rect.minX), Int32($0.rect.minY), Int32($0.rect.width), Int32($0.rect.height)]
@@ -219,10 +182,29 @@ final class MacInputSharingBridge: NSObject {
     CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
     CGEvent.tapEnable(tap: tap, enable: true)
     guard CGEvent.tapIsEnabled(tap: tap) else { stop(); return false }
-    timer = Timer(timeInterval: 0.004, repeats: true) { [weak self] _ in self?.pump() }
+    let hz = min(max((arguments["pollingRateHz"] as? NSNumber)?.intValue ?? 500, 125), 1000)
+    timer = Timer(timeInterval: 1.0 / Double(hz), repeats: true) { [weak self] _ in self?.pump() }
+    timer?.tolerance = 0
     if let timer { RunLoop.main.add(timer, forMode: .common) }
+    startEnvWatcher()
     showTray()
     return true
+  }
+
+  /// Polls macOS permissions, displays, and networks off the main RunLoop.
+  private func startEnvWatcher() {
+    envTimer?.cancel()
+    let (expectedDisplays, expectedNetworks) = (displays, networks)
+    let watcher = DispatchSource.makeTimerSource(queue: envQueue)
+    watcher.schedule(deadline: .now() + 1.0, repeating: 1.0, leeway: .milliseconds(200))
+    watcher.setEventHandler { [weak self] in
+      if !MacInputSharingEnvironment.permitted || !MacInputSharingEnvironment.usableDesktop
+        || MacInputDisplay.list() != expectedDisplays || MacInputSharingEnvironment.networks() != expectedNetworks {
+        DispatchQueue.main.async { [weak self] in self?.stop() }
+      }
+    }
+    watcher.resume()
+    envTimer = watcher
   }
 
   private func inputEvent(_ type: CGEventType, _ event: CGEvent) -> Bool {
@@ -254,9 +236,32 @@ final class MacInputSharingBridge: NSObject {
       if down && suppress { suppressedKeys.insert(usage) }
       if !down && suppressedKeys.remove(usage) != nil { suppress = true }
     case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+      if previous == 7 { input?.unhideCursor() }
       let point = event.location
-      let dx = Int32(clamping: event.getIntegerValueField(.mouseEventDeltaX))
-      let dy = Int32(clamping: event.getIntegerValueField(.mouseEventDeltaY))
+      if (previous == 4 || previous == 5), let park = remoteParkPoint(),
+        abs(point.x - park.x) > 2 || abs(point.y - park.y) > 2 {
+        let moved = lastRemotePoint.map { abs(point.x - $0.x) > 1 || abs(point.y - $0.y) > 1 } ?? true
+        lastRemotePoint = point
+        let now = ProcessInfo.processInfo.systemUptime
+        if moved && now >= reparkAt {
+          reparkAt = now + 0.1
+          captureAndPark(park)
+        }
+      } else {
+        lastRemotePoint = nil
+      }
+      let rawDx = event.getDoubleValueField(.mouseEventDeltaX)
+      let rawDy = event.getDoubleValueField(.mouseEventDeltaY)
+      if ProcessInfo.processInfo.systemUptime < skipWarpUntil && (abs(rawDx) > 80 || abs(rawDy) > 80) {
+        skipWarpUntil = 0
+        return true
+      }
+      deltaRemX += rawDx
+      deltaRemY += rawDy
+      let dx = Int32(clamping: Int64(deltaRemX.rounded(.towardZero)))
+      let dy = Int32(clamping: Int64(deltaRemY.rounded(.towardZero)))
+      deltaRemX -= Double(dx)
+      deltaRemY -= Double(dy)
       suppress = abi.report(owner, 7, Int32(point.x.rounded()), Int32(point.y.rounded()), dx, dy)
     case .scrollWheel:
       var x = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2)
@@ -274,7 +279,13 @@ final class MacInputSharingBridge: NSObject {
       if down && suppress { suppressedButtons.insert(button) }
       if !down && suppressedButtons.remove(button) != nil { suppress = true }
     }
-    if previous == 6 && abi.status(owner) != 6 { input?.release() }
+    let after = abi.status(owner)
+    if previous == 6 && after != 6 { input?.release() }
+    if previous != 4 && after == 4 {
+      anchor = CGEvent(source: nil)?.location
+      captureAndPark(remoteParkPoint())
+      phase = 4
+    }
     return suppress
   }
 
@@ -297,26 +308,24 @@ final class MacInputSharingBridge: NSObject {
 
   private func pump() {
     guard let abi, owner != 0, let input else { return }
-    let now = ProcessInfo.processInfo.systemUptime
-    if now >= checkAt {
-      checkAt = now + 0.25
-      if !MacInputSharingEnvironment.permitted || !MacInputSharingEnvironment.usableDesktop
-        || MacInputDisplay.list() != displays || MacInputSharingEnvironment.networks() != networks {
-        stop()
-        return
-      }
-    }
     let current = abi.status(owner)
     if current == -1 { stop(); return }
     if phase != current {
-      if current == 5 {
-        anchor = CGEvent(source: nil)?.location
+      if current == 4 || current == 5 {
+        if anchor == nil { anchor = CGEvent(source: nil)?.location }
+        captureAndPark(remoteParkPoint())
+      } else {
+        input.capture(false)
+        if phase == 4, let point = anchor {
+          input.anchor(point)
+          anchor = nil
+        } else if phase == 6 && current == 7 {
+          input.parkAway(at: remoteParkPoint())
+        }
       }
-      let parkPoint = current == 5 ? remoteParkPoint() : nil
-      input.capture(current == 5, parkAt: parkPoint)
       if phase == 6 && current != 6 { input.release() }
       phase = current
-      tray?.button?.toolTip = statusTitle()
+      updateTrayMenu()
     }
     checkEdgeDrag(abi)
     drain(abi, input)
@@ -375,9 +384,11 @@ final class MacInputSharingBridge: NSObject {
   }
 
   private func stop() {
-    let restore = owner != 0 && window?.isVisible == false
     timer?.invalidate()
     timer = nil
+    envTimer?.cancel()
+    envTimer = nil
+    (deltaRemX, deltaRemY, lastRemotePoint) = (0, 0, nil)
     if let tap { CFMachPortInvalidate(tap) }
     if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
     tap = nil
@@ -386,23 +397,12 @@ final class MacInputSharingBridge: NSObject {
     input?.capture(false)
     if let anchor { input?.anchor(anchor) }
     input?.release()
-    owner = 0
-    phase = 0
-    selectedRect = nil
-    selectedEdge = -1
-    input = nil
-    abi = nil
-    anchor = nil
-    keyUsages.removeAll()
-    flagsDown.removeAll()
-    suppressedKeys.removeAll()
-    suppressedButtons.removeAll()
-    pendingDown.removeAll()
-    localButtons.removeAll()
-    if let tray { NSStatusBar.system.removeStatusItem(tray) }
-    tray = nil
+    (owner, phase, selectedRect, selectedEdge) = (0, 0, nil, -1)
+    (input, abi, anchor) = (nil, nil, nil)
+    keyUsages.removeAll(); flagsDown.removeAll(); suppressedKeys.removeAll()
+    suppressedButtons.removeAll(); pendingDown.removeAll(); localButtons.removeAll()
     dragPromiseHost?.dismiss()
-    if restore { showWindow() }
+    updateTrayMenu()
   }
 
   private func statusTitle() -> String {
@@ -414,20 +414,37 @@ final class MacInputSharingBridge: NSObject {
   }
 
   private func showTray() {
-    let tray = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    tray.button?.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: statusTitle())
-    let menu = NSMenu()
-    let show = menu.addItem(withTitle: isChinese ? "打开 SSH Mobile" : "Open SSH Mobile",
-      action: #selector(showWindow), keyEquivalent: "")
-    show.target = self
-    let stopItem = menu.addItem(withTitle: isChinese ? "停止键鼠共享" : "End keyboard and mouse sharing",
-      action: #selector(end), keyEquivalent: "")
-    stopItem.target = self
-    tray.menu = menu
-    self.tray = tray
+    if tray == nil {
+      let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+      item.button?.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: statusTitle())
+      tray = item
+    }
+    updateTrayMenu()
   }
 
-  var retainsWindow: Bool { owner != 0 }
+  private func updateTrayMenu() {
+    guard let tray else { return }
+    tray.button?.toolTip = statusTitle()
+    let active = owner != 0 && (phase >= 3 && phase <= 7)
+    let menu = NSMenu()
+    menu.addItem(withTitle: isChinese ? "打开 SSH Mobile" : "Open SSH Mobile",
+      action: #selector(showWindow), keyEquivalent: "").target = self
+    menu.addItem(withTitle: active
+      ? (isChinese ? "关闭键鼠共享" : "Stop Keyboard & Mouse Sharing")
+      : (isChinese ? "开启键鼠共享" : "Start Keyboard & Mouse Sharing"),
+      action: active ? #selector(end) : #selector(toggleSharing), keyEquivalent: "").target = self
+    menu.addItem(.separator())
+    menu.addItem(withTitle: isChinese ? "退出 SSH Mobile" : "Quit SSH Mobile",
+      action: #selector(quitApp), keyEquivalent: "q").target = self
+    tray.menu = menu
+  }
+
+  @objc private func toggleSharing() {
+    channel.invokeMethod("trayToggleSharing", arguments: nil) { [weak self] result in
+      if (result as? Bool) != true { self?.showWindow() }
+    }
+  }
+  @objc private func quitApp() { end(); stop(); NSApp.terminate(nil) }
 
   @objc private func showWindow() {
     window?.deminiaturize(nil)
@@ -435,43 +452,33 @@ final class MacInputSharingBridge: NSObject {
     NSApp.activate(ignoringOtherApps: true)
   }
 
-  /// Parks the local pointer at the bottom-right corner of the active display
-  /// while controlling a remote peer so macOS background cursor visibility
-  /// never leaves a distracting second arrow in the middle of the Mac screen.
+  private func captureAndPark(_ park: CGPoint?) {
+    skipWarpUntil = ProcessInfo.processInfo.systemUptime + 0.05
+    (deltaRemX, deltaRemY) = (0, 0)
+    input?.capture(true, parkAt: park)
+  }
+
   private func remoteParkPoint() -> CGPoint? {
     guard let rect = selectedRect ?? displays.first?.rect else { return nil }
-    return CGPoint(x: rect.maxX - 1, y: rect.maxY - 1)
+    return MacInputDisplay.parkPoint(for: rect, edge: selectedEdge)
   }
 
-  /// Returns `true` when [point] touches the configured crossing edge within 2px.
   private func isAtSelectedEdge(_ point: CGPoint) -> Bool {
     guard let rect = selectedRect else { return false }
-    let x = point.x.rounded()
-    let y = point.y.rounded()
-    let inY = y >= rect.minY - 2 && y <= rect.maxY + 2
-    let inX = x >= rect.minX - 2 && x <= rect.maxX + 2
-    switch selectedEdge {
-    case 0: return inY && x <= rect.minX + 2
-    case 1: return inY && x >= rect.maxX - 3
-    case 2: return inX && y <= rect.minY + 2
-    case 3: return inX && y >= rect.maxY - 3
-    default: return false
-    }
+    return MacInputDisplay.isAtEdge(point, rect: rect, edge: selectedEdge)
   }
 
-  /// Displays a floating native `NSFilePromiseProvider` card for an incoming
-  /// drag offer; actual file transfer starts only when dropped onto macOS.
+  /// Displays a floating native `NSFilePromiseProvider` card for an incoming drag offer.
   private func presentDragOffer(_ arguments: [String: Any]) {
     guard let offerId = arguments["offerId"] as? String, !offerId.isEmpty,
       let rawFiles = arguments["files"] as? [[String: Any]], !rawFiles.isEmpty
     else { return }
-    var files: [MacDragPromiseFile] = []
-    for entry in rawFiles {
+    let files = rawFiles.compactMap { entry -> MacDragPromiseFile? in
       guard let index = (entry["index"] as? NSNumber)?.intValue,
         let name = entry["name"] as? String, !name.isEmpty,
         let size = (entry["size"] as? NSNumber)?.int64Value, size > 0
-      else { continue }
-      files.append(MacDragPromiseFile(index: index, name: name, size: size))
+      else { return nil }
+      return MacDragPromiseFile(index: index, name: name, size: size)
     }
     guard !files.isEmpty else { return }
     if dragPromiseHost == nil {

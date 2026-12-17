@@ -176,7 +176,6 @@ class _CollaborationPageState extends State<CollaborationPage>
     final layout = _draft;
     final active = _sessionActive(phase);
     final localName = label('本机', 'This computer');
-    final controllerHere = _localIsController(phase);
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -198,19 +197,31 @@ class _CollaborationPageState extends State<CollaborationPage>
               const SizedBox(height: 12),
             ],
             if (_result != CollaborationResult.ok) _resultLine(),
-            if (active)
-              _rolePair(
-                controller: controllerHere ? localName : widget.peerName,
-                controlled: controllerHere ? widget.peerName : localName,
-                detail: _phase(phase),
-                action: FilledButton.tonalIcon(
-                  onPressed: _busy ? null : () => _endSession(),
-                  icon: const Icon(Icons.stop_rounded),
-                  label: Text(label('结束', 'End')),
-                ),
-              )
-            else
-              _idleRoleGrid(settings, layout, localName),
+            CollaborationRoleCard(
+              controller: (
+                label: label('本机', 'This computer'),
+                name: localName,
+              ),
+              controlled: (
+                label: label('已配对设备', 'Paired device'),
+                name: widget.peerName,
+              ),
+              detail: active ? _phase(phase) : null,
+              action: active
+                  ? FilledButton.tonalIcon(
+                      onPressed: _busy ? null : () => _endSession(),
+                      icon: const Icon(Icons.stop_rounded),
+                      label: Text(label('结束', 'End')),
+                    )
+                  : Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        _startButton(settings, layout),
+                        _allowButton(settings, layout),
+                      ],
+                    ),
+            ),
             const SizedBox(height: 18),
             CollaborationSettingsCard(
               data: (
@@ -241,46 +252,7 @@ class _CollaborationPageState extends State<CollaborationPage>
     );
   }
 
-  /// Renders the two directional control cards side-by-side on desktop widths.
-  Widget _idleRoleGrid(
-    CollaborationSettings settings,
-    CollaborationLayout? layout,
-    String localName,
-  ) {
-    return CollaborationRoleGrid(
-      controlPeerCard: _rolePair(
-        controller: localName,
-        controlled: widget.peerName,
-        action: _startButton(settings, layout),
-      ),
-      allowPeerCard: _rolePair(
-        controller: widget.peerName,
-        controlled: localName,
-        action: _allowButton(settings, layout),
-      ),
-    );
-  }
-
-  /// This computer supplies the keyboard unless it is receiving the peer's.
-  bool _localIsController(CollaborationPhase phase) =>
-      phase != CollaborationPhase.receiving;
-
-  /// Shows who is using the keyboard and who is receiving it.
-  Widget _rolePair({
-    required String controller,
-    required String controlled,
-    String? detail,
-    Widget? action,
-  }) {
-    return CollaborationRoleCard(
-      controller: (label: label('主控设备', 'Controller'), name: controller),
-      controlled: (label: label('被控设备', 'Controlled'), name: controlled),
-      detail: detail,
-      action: action,
-    );
-  }
-
-  /// Starts a session where this computer controls the peer.
+  /// Starts bidirectional keyboard/mouse sharing with the peer.
   Widget _startButton(
     CollaborationSettings settings,
     CollaborationLayout? layout,

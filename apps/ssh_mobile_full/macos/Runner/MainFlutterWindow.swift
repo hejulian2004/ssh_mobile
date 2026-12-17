@@ -33,10 +33,6 @@ class MainFlutterWindow: NSWindow {
   }
 
   override func close() {
-    if inputSharing?.retainsWindow == true {
-      orderOut(nil)
-      return
-    }
-    super.close()
+    orderOut(nil)
   }
 }

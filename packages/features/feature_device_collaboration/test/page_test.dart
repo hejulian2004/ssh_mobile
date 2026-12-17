@@ -23,12 +23,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Drag the other display into position'), findsOneWidget);
-    expect(find.text('Controller'), findsWidgets);
-    expect(find.text('Controlled'), findsWidgets);
+    expect(find.text('Controller'), findsNothing);
+    expect(find.text('Controlled'), findsNothing);
     expect(find.text('This computer'), findsWidgets);
     expect(find.text('Windows Desktop'), findsWidgets);
-    expect(find.text('Match shortcuts'), findsOneWidget);
-    await tester.tap(find.text('Physical keys'));
+    expect(find.text('Match shortcuts'), findsNothing);
+    expect(find.text('500 Hz'), findsOneWidget);
+    await tester.tap(find.text('1000 Hz'));
     await tester.pump();
     await tester.tap(find.text('Allow'));
     await tester.pumpAndSettle();
@@ -36,6 +37,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(port.layout?.shortcuts, CollaborationShortcuts.physical);
+    expect(port.layout?.pollingRateHz, 1000);
     expect(find.text('Start'), findsOneWidget);
   });
 
@@ -138,8 +140,19 @@ void main() {
           y: 0,
           width: 1080,
           height: 1920,
+          widthMm: 0,
+          heightMm: 0,
         ),
-        (id: 'wide', label: 'Wide', x: 1080, y: 420, width: 2560, height: 1080),
+        (
+          id: 'wide',
+          label: 'Wide',
+          x: 1080,
+          y: 420,
+          width: 2560,
+          height: 1080,
+          widthMm: 0,
+          heightMm: 0,
+        ),
       ]
       ..layout = const CollaborationLayout(
         displayId: 'portrait',
@@ -165,6 +178,60 @@ void main() {
     );
     expect(find.text('Wide'), findsOneWidget);
   });
+
+  testWidgets('arrangement scales screens by physical mm over pixel resolution', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final port = _Port()
+      ..displays = const [
+        (
+          id: 'laptop',
+          label: 'Laptop 14',
+          x: 0,
+          y: 0,
+          width: 3024,
+          height: 1964,
+          widthMm: 302,
+          heightMm: 196,
+        ),
+        (
+          id: 'monitor',
+          label: 'Monitor 27',
+          x: 3024,
+          y: 0,
+          width: 1920,
+          height: 1080,
+          widthMm: 597,
+          heightMm: 336,
+        ),
+      ]
+      ..layout = const CollaborationLayout(
+        displayId: 'laptop',
+        edge: CollaborationEdge.right,
+      );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CollaborationPage(
+          port: port,
+          peerId: 'peer',
+          peerName: 'Windows Desktop',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final laptopSize = tester.getSize(
+      find.byKey(const ValueKey('arrangement_local_selected')),
+    );
+    // 27" monitor (597mm) must render visibly wider than 14" Retina laptop (302mm)
+    // even though the laptop has higher pixel resolution (3024 vs 1920).
+    expect(laptopSize.width / laptopSize.height, closeTo(302 / 196, 0.05));
+    expect(find.text('Monitor 27'), findsOneWidget);
+  });
 }
 
 final class _Port extends ChangeNotifier implements CollaborationPort {
@@ -172,7 +239,16 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
   bool permitted = true;
   List<String> missing = const [];
   List<CollaborationDisplay> displays = const [
-    (id: 'display', label: 'Desk', x: 0, y: 0, width: 1920, height: 1080),
+    (
+      id: 'display',
+      label: 'Desk',
+      x: 0,
+      y: 0,
+      width: 1920,
+      height: 1080,
+      widthMm: 527,
+      heightMm: 296,
+    ),
   ];
   final permissionRequests = <String>[];
 

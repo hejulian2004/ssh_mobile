@@ -11,6 +11,7 @@ fn accepts_only_bounded_typed_frames() {
         [4, 1, 2, 32768, 0],
         [5, 1, 0, 0, 0],
         [6, 1, 0, 0, 0],
+        [6, 1, 49153, 0, 0],
         [7, 1, -400, 300, 0],
         [8, 1, 3, 1, 0],
         [9, 1, -4, 0, 0],
@@ -32,6 +33,8 @@ fn accepts_only_bounded_typed_frames() {
         [4, 1, 1, 65536, 0],
         [5, -1, 0, 0, 0],
         [6, 1, 0, 0, 1],
+        [6, 1, 65537, 0, 0],
+        [6, 1, 0, 1, 0],
         [7, 1, i32::MIN, 0, 0],
         [8, 1, 0, 0, 0],
         [9, 1, 0, 8000, 0],
@@ -93,6 +96,14 @@ fn rejects_invalid_or_fully_blocked_layouts() {
     let (fx, fy) = layout.entry_or_fallback(Edge::Left, 32768);
     assert_eq!(fx, 3);
     assert!((48..=52).contains(&fy));
+    // Partial overhang on a multi-monitor receiver must still map proportionally
+    // instead of snapping upper crossings down to the exposed bottom-left overhang.
+    let tall = Rect::new(0, 0, 2560, 1440).unwrap();
+    let shorter_left = Rect::new(-1920, 0, 1920, 1080).unwrap();
+    let multi = Layout::new(vec![tall, shorter_left], 0, Edge::Left, 0, u16::MAX).unwrap();
+    let (tx, ty) = multi.entry_or_fallback(Edge::Left, u16::MAX / 4);
+    assert_eq!(tx, 3);
+    assert!((ty - 360).abs() <= 4, "expected ~360, got {ty}");
 }
 
 use network_core::input_sharing::{
@@ -120,10 +131,12 @@ fn switches_only_after_current_ack_and_releases_on_return() {
     assert!(!source.local(now, [10, 4, 0, 0, 0]));
     assert!(!source.local(now, [7, 999, 300, 9, 0]));
     assert_eq!(source.mode(), FocusMode::Entering);
+    assert!(source.local(now, [7, 999, 340, 12, 8]));
     assert!(!source.local(now, [9, 0, 1, 0, 0]));
     assert!(target.receive(now, source.outgoing(now).unwrap()));
     assert!(source.receive(now, target.outgoing(now).unwrap()));
     assert_eq!(source.mode(), FocusMode::Remote);
+    assert_eq!(source.outgoing(now).unwrap().words(), [7, 1, 12, 8, 0]);
     assert_eq!(target.action(now).unwrap()[0], 7);
     assert!(source.local(now, [10, 0xe0, 1, 0, 0]));
     assert!(target.receive(now, source.outgoing(now).unwrap()));
@@ -133,6 +146,99 @@ fn switches_only_after_current_ack_and_releases_on_return() {
     assert_eq!(target.action(now).unwrap()[0], 6);
     assert_eq!(source.mode(), FocusMode::Local);
     assert!(!source.local(now, [10, 0xe0, 0, 0, 0]));
+}
+
+#[test]
+fn leave_carries_return_edge_position_back_to_controller() {
+    let now = Instant::now();
+    let mut source = focus(true); // Right edge, 1000x600
+    let mut target = InputFocus::new(
+        Layout::new(
+            vec![Rect::new(0, 0, 1000, 600).unwrap()],
+            0,
+            Edge::Left,
+            0,
+            u16::MAX,
+        )
+        .unwrap(),
+    );
+    target.activate(false);
+    // Enter target near the top edge (y = 100).
+    assert!(!source.local(now, [7, 999, 100, 10, 0]));
+    assert!(target.receive(now, source.outgoing(now).unwrap()));
+    assert!(source.receive(now, target.outgoing(now).unwrap()));
+    assert_eq!(source.mode(), FocusMode::Remote);
+    assert!(target.action(now).is_some());
+    // Move near the bottom of target (x = 0, y ~= 500) and cross back left after RECROSS_DELAY.
+    let later = now + Duration::from_millis(250);
+    assert!(source.local(later, [7, 0, 0, -10, 400]));
+    assert!(target.receive(later, source.outgoing(later).unwrap()));
+    assert!(target.action(later).is_some());
+    assert!(source.local(later, [7, 0, 0, -20, 0]));
+    assert!(target.receive(later, source.outgoing(later).unwrap()));
+    assert_eq!(target.mode(), FocusMode::Entering);
+    // Target sends LEAVE(1) then ENTER(2, Right, fraction) to hand off seamlessly.
+    assert!(source.receive(later, target.outgoing(later).unwrap()));
+    assert!(source.receive(later, target.outgoing(later).unwrap()));
+    assert_eq!(source.mode(), FocusMode::Receiving);
+    assert!(target.receive(later, source.outgoing(later).unwrap()));
+    assert_eq!(target.mode(), FocusMode::Remote);
+    let restore = source.action(later).unwrap();
+    assert_eq!(restore[0], 7);
+    assert!(
+        (restore[2] - 500).abs() <= 4,
+        "expected return near y=500, got y={}",
+        restore[2]
+    );
+}
+
+#[test]
+fn responder_returning_from_initiator_hands_off_keyboard_focus_back_to_responder() {
+    let now = Instant::now();
+    let mut win = focus(true); // Initiator (Windows), Edge::Right
+    let mut mac = InputFocus::new(
+        Layout::new(
+            vec![Rect::new(0, 0, 1000, 600).unwrap()],
+            0,
+            Edge::Left,
+            0,
+            u16::MAX,
+        )
+        .unwrap(),
+    );
+    mac.activate(false); // Responder (Mac), starts Standby
+                         // 1. Mac trackpad crosses Left edge -> controls Windows.
+    assert!(!mac.local(now, [7, 0, 200, -10, 0]));
+    assert!(win.receive(now, mac.outgoing(now).unwrap()));
+    assert!(mac.receive(now, win.outgoing(now).unwrap()));
+    assert_eq!(mac.mode(), FocusMode::Remote);
+    assert_eq!(win.mode(), FocusMode::Receiving);
+    assert!(win.action(now).is_some());
+    // 2. Mac trackpad moves Windows cursor to y ~= 450 at Right edge and crosses back to Mac.
+    let later = now + Duration::from_millis(250);
+    assert!(mac.local(later, [7, 0, 0, 10, 250]));
+    assert!(win.receive(later, mac.outgoing(later).unwrap()));
+    assert!(win.action(later).is_some());
+    assert!(mac.local(later, [7, 0, 0, 20, 0]));
+    assert!(win.receive(later, mac.outgoing(later).unwrap()));
+    assert_eq!(win.mode(), FocusMode::Entering);
+    // Drain LEAVE(1) and ENTER(2) from Windows -> Mac.
+    assert!(mac.receive(later, win.outgoing(later).unwrap()));
+    assert!(mac.receive(later, win.outgoing(later).unwrap()));
+    assert_eq!(mac.mode(), FocusMode::Receiving);
+    // Mac replies ENTERED(2) -> Windows enters Remote (cursor hides, keyboard routes to Mac).
+    assert!(win.receive(later, mac.outgoing(later).unwrap()));
+    assert_eq!(win.mode(), FocusMode::Remote);
+    let entry = mac.action(later).unwrap();
+    assert_eq!(entry[0], 7);
+    assert!((entry[2] - 450).abs() <= 4);
+    // 3. Mac trackpad taps an input box, then Windows physical keyboard types -> arrives on Mac.
+    assert!(!mac.local(later, [8, 1, 1, 0, 0]));
+    assert!(!mac.local(later, [8, 1, 0, 0, 0]));
+    assert_eq!(mac.mode(), FocusMode::Receiving);
+    assert!(win.local(later, [10, 4, 1, 0, 0]));
+    assert!(mac.receive(later, win.outgoing(later).unwrap()));
+    assert_eq!(mac.action(later).unwrap(), [10, 4, 1, 0, 0]);
 }
 
 #[test]
@@ -511,9 +617,47 @@ fn semantic_shortcuts_follow_the_other_desktop() {
     assert_eq!(windows.outgoing(now).unwrap().words(), [10, 1, 0xe3, 1, 0]);
     assert_eq!(windows.outgoing(now).unwrap().words(), [10, 1, 0x2b, 1, 0]);
 
-    let mut physical = controlling(DesktopOs::Mac, DesktopOs::Windows, ShortcutMode::Physical);
-    assert!(physical.local(now, [10, 0xe3, 1, 0, 0]));
-    assert_eq!(physical.outgoing(now).unwrap().words(), [10, 1, 0xe3, 1, 0]);
+    let mut win_to_mac = controlling(DesktopOs::Windows, DesktopOs::Mac, ShortcutMode::Physical);
+    // Win (0xe3/0xe7) -> Mac Option (0xe2/0xe6); Alt (0xe2/0xe6) -> Mac Command (0xe3/0xe7).
+    assert!(win_to_mac.local(now, [10, 0xe3, 1, 0, 0]));
+    assert_eq!(
+        win_to_mac.outgoing(now).unwrap().words(),
+        [10, 1, 0xe2, 1, 0]
+    );
+    assert!(win_to_mac.local(now, [10, 0xe2, 1, 0, 0]));
+    assert_eq!(
+        win_to_mac.outgoing(now).unwrap().words(),
+        [10, 1, 0xe3, 1, 0]
+    );
+    assert!(win_to_mac.local(now, [10, 0xe7, 1, 0, 0]));
+    assert_eq!(
+        win_to_mac.outgoing(now).unwrap().words(),
+        [10, 1, 0xe6, 1, 0]
+    );
+    assert!(win_to_mac.local(now, [10, 0xe6, 1, 0, 0]));
+    assert_eq!(
+        win_to_mac.outgoing(now).unwrap().words(),
+        [10, 1, 0xe7, 1, 0]
+    );
+    // Ctrl stays untouched in physical mode.
+    assert!(win_to_mac.local(now, [10, 0xe0, 1, 0, 0]));
+    assert_eq!(
+        win_to_mac.outgoing(now).unwrap().words(),
+        [10, 1, 0xe0, 1, 0]
+    );
+
+    let mut mac_to_win = controlling(DesktopOs::Mac, DesktopOs::Windows, ShortcutMode::Physical);
+    assert!(mac_to_win.local(now, [10, 0xe3, 1, 0, 0]));
+    assert_eq!(
+        mac_to_win.outgoing(now).unwrap().words(),
+        [10, 1, 0xe2, 1, 0]
+    );
+    assert!(mac_to_win.local(now, [10, 0xe2, 1, 0, 0]));
+    assert_eq!(
+        mac_to_win.outgoing(now).unwrap().words(),
+        [10, 1, 0xe3, 1, 0]
+    );
+
     let mut same = controlling(DesktopOs::Mac, DesktopOs::Mac, ShortcutMode::Semantic);
     assert!(same.local(now, [10, 0xe3, 1, 0, 0]));
     assert_eq!(same.outgoing(now).unwrap().words(), [10, 1, 0xe3, 1, 0]);

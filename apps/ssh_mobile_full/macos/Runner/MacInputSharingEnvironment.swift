@@ -7,18 +7,42 @@ struct MacInputDisplay: Equatable {
   let id: String
   let rect: CGRect
   let label: String
+  let widthMm: Int
+  let heightMm: Int
 
   static func list() -> [MacInputDisplay] {
     NSScreen.screens.compactMap { screen in
       guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
         let uuid = CGDisplayCreateUUIDFromDisplayID(number.uint32Value)?.takeRetainedValue()
       else { return nil }
-      let rect = CGDisplayBounds(number.uint32Value)
+      let displayId = number.uint32Value
+      let rect = CGDisplayBounds(displayId)
+      let mm = CGDisplayScreenSize(displayId)
       return MacInputDisplay(
         id: CFUUIDCreateString(nil, uuid) as String,
         rect: rect,
-        label: screen.localizedName
+        label: screen.localizedName,
+        widthMm: mm.width.isFinite && mm.width > 0 ? Int(mm.width.rounded()) : 0,
+        heightMm: mm.height.isFinite && mm.height > 0 ? Int(mm.height.rounded()) : 0
       )
+    }
+  }
+
+  /// Parks the local pointer in a corner away from the configured crossing edge.
+  static func parkPoint(for rect: CGRect, edge: Int32) -> CGPoint {
+    CGPoint(x: edge == 1 ? rect.minX : rect.maxX - 1, y: edge == 3 ? rect.minY : rect.maxY - 1)
+  }
+
+  /// Returns `true` when `point` touches the configured crossing edge within 2px.
+  static func isAtEdge(_ point: CGPoint, rect: CGRect, edge: Int32) -> Bool {
+    let (x, y) = (point.x.rounded(), point.y.rounded())
+    let (inY, inX) = (y >= rect.minY - 2 && y <= rect.maxY + 2, x >= rect.minX - 2 && x <= rect.maxX + 2)
+    switch edge {
+    case 0: return inY && x <= rect.minX + 2
+    case 1: return inY && x >= rect.maxX - 3
+    case 2: return inX && y <= rect.minY + 2
+    case 3: return inX && y >= rect.maxY - 3
+    default: return false
     }
   }
 }
@@ -128,6 +152,52 @@ enum MacInputSharingEnvironment {
   private static func isRoutableUnicast(_ ip: UInt32) -> Bool {
     let first = (ip >> 24) & 0xFF
     return first != 0 && first != 127 && first < 224
+  }
+
+  /// Count plus network/prefix words. Nil when a prefix is not an aligned unicast network.
+  static func allowedNetworkWords(_ value: Any?) -> [Int32]? {
+    guard let values = value as? [String], values.count <= 8 else { return nil }
+    var words = [Int32(values.count)]
+    for cidr in values {
+      guard let pair = parseAllowedPrefix(cidr) else { return nil }
+      words.append(contentsOf: pair)
+    }
+    return words
+  }
+
+  /// Host-order IPv4 word and prefix length for one CIDR, or nil when it is rejected.
+  private static func parseAllowedPrefix(_ raw: String) -> [Int32]? {
+    let text = raw.trimmingCharacters(in: .whitespaces)
+    let parts = text.split(separator: "/", omittingEmptySubsequences: false)
+    guard parts.count == 2, let prefix = Int(parts[1]), (8...32).contains(prefix),
+      parts[1] == Substring(String(prefix))
+    else { return nil }
+    let octets = parts[0].split(separator: ".", omittingEmptySubsequences: false)
+    guard octets.count == 4 else { return nil }
+    var ip: UInt32 = 0
+    for octetText in octets {
+      guard let octet = Int(octetText), (0...255).contains(octet),
+        octetText == Substring(String(octet))
+      else { return nil }
+      ip = (ip << 8) | UInt32(octet)
+    }
+    let mask: UInt32 = prefix == 32 ? .max : (.max << UInt32(32 - prefix))
+    if ip & ~mask != 0 { return nil }
+    let last = ip | ~mask
+    guard let start = privateClass(ip), start == privateClass(last) else { return nil }
+    return [Int32(bitPattern: ip), Int32(prefix)]
+  }
+
+  /// Scope class for an allowed unicast prefix; nil for 0/8, loopback, link-local, or >= 224.
+  private static func privateClass(_ ip: UInt32) -> Int? {
+    let first = Int((ip >> 24) & 0xFF)
+    let second = Int((ip >> 16) & 0xFF)
+    if first == 0 || first == 127 || first >= 224 { return nil }
+    if first == 169 && second == 254 { return nil }
+    if first == 10 { return 1000 }
+    if first == 172 { return (16...31).contains(second) ? 1001 : (second < 16 ? 1002 : 1003) }
+    if first == 192 && second == 168 { return 1004 }
+    return first
   }
 }
 

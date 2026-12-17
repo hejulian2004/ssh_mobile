@@ -90,9 +90,9 @@ class CollaborationRoleCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   child: Icon(
-                    Icons.arrow_forward_rounded,
-                    size: 18,
-                    color: colors.onSurfaceVariant,
+                    Icons.swap_horiz_rounded,
+                    size: 20,
+                    color: colors.primary,
                   ),
                 ),
                 Expanded(

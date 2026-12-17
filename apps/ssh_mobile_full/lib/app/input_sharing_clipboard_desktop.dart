@@ -24,8 +24,15 @@ final class AppInputSharingClipboardDesktop
   final _dragFilesController = StreamController<List<String>>.broadcast();
   static const _channel = AppInputSharingDesktop.channel;
 
+  /// Optional callback invoked when the desktop tray toggles input sharing.
+  /// Returns `false` when no saved peer is available so the runner opens UI.
+  Future<bool> Function()? onTrayToggleSharing;
+
   /// Handles native callbacks pushed from the macOS/Windows runner.
   Future<Object?> _handleNativeCallback(MethodCall call) async {
+    if (call.method == 'trayToggleSharing') {
+      return await onTrayToggleSharing?.call() ?? false;
+    }
     if (call.method == 'dragFilesCrossed') {
       final raw = call.arguments;
       if (raw is! List) return null;

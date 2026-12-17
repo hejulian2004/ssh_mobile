@@ -129,6 +129,42 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     }),
   );
 
+  /// Starts or stops input sharing for the saved peer from the desktop tray.
+  Future<CollaborationResult> toggleSaved() async {
+    final owner = _owner ?? await _saved();
+    if (owner == null) return CollaborationResult.unavailable;
+    if (_isActivePhase(_phase)) {
+      await stop(owner.peerId);
+      return CollaborationResult.ok;
+    }
+    return start(owner.peerId, owner.layout);
+  }
+
+  /// Automatically connects in the background to the last authorized peer,
+  /// retrying briefly while LAN discovery resolves the peer route on launch.
+  Future<void> autoConnectSaved({required bool Function() enabled}) async {
+    for (var attempt = 0; attempt < 5; attempt++) {
+      if (_closed || !enabled() || _isActivePhase(_phase)) return;
+      final saved = _owner ?? await _saved();
+      if (saved == null) return;
+      final result = await start(saved.peerId, saved.layout);
+      if (result == CollaborationResult.ok ||
+          result != CollaborationResult.route) {
+        return;
+      }
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
+  }
+
+  /// Returns `true` when [phase] represents an active or connecting session.
+  static bool _isActivePhase(CollaborationPhase phase) =>
+      phase == CollaborationPhase.connecting ||
+      phase == CollaborationPhase.local ||
+      phase == CollaborationPhase.crossing ||
+      phase == CollaborationPhase.controlling ||
+      phase == CollaborationPhase.receiving ||
+      phase == CollaborationPhase.standby;
+
   @override
   Future<CollaborationResult> authorize(
     String peerId,

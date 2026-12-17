@@ -22,9 +22,10 @@ bool Submit(INPUT input) { return SendInput(1, &input, sizeof(INPUT)) == 1; }
 
 WindowsInputSharingSession::WindowsInputSharingSession(uint64_t token, InputSharingApi api,
     std::vector<int32_t> settings, std::vector<InputSharingDisplay> displays,
-    std::vector<int32_t> networks, std::unordered_map<int32_t, int32_t> usages)
+    std::vector<int32_t> networks, std::unordered_map<int32_t, int32_t> usages, int polling_hz)
     : token_(token), api_(api), settings_(std::move(settings)), displays_(std::move(displays)),
-      networks_(std::move(networks)), usages_(std::move(usages)) {
+      networks_(std::move(networks)), usages_(std::move(usages)),
+      polling_hz_(std::clamp(polling_hz, 125, 1000)) {
   for (const auto& [scan, usage] : usages_) {
     auto [it, created] = native_keys_.try_emplace(usage, scan);
     if (!created && scan < it->second) it->second = scan;
@@ -83,10 +84,44 @@ void WindowsInputSharingSession::Run(std::promise<bool> ready) {
   const bool installed = IsInputSharingDesktop() && Install();
   ready.set_value(installed);
   if (installed) {
-    while (!stopping_ && GetMessageW(&message, nullptr, 0, 0) > 0) {
-      TranslateMessage(&message);
-      DispatchMessageW(&message);
+    HANDLE pump_timer = CreateWaitableTimerExW(
+        nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    if (!pump_timer) {
+      pump_timer = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
     }
+    const auto arm = [&]() {
+      if (!pump_timer) return;
+      LARGE_INTEGER due{};
+      due.QuadPart = -10000000LL / polling_hz_;  // 100ns units matching configured Hz.
+      SetWaitableTimer(pump_timer, &due, 0, nullptr, nullptr, FALSE);
+    };
+    arm();
+    while (!stopping_) {
+      while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+        if (message.message == WM_QUIT) {
+          stopping_ = true;
+          break;
+        }
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
+      }
+      if (stopping_) break;
+      if (pump_timer && WaitForSingleObject(pump_timer, 0) == WAIT_OBJECT_0) {
+        Pump();
+        arm();
+        continue;
+      }
+      const DWORD waited = pump_timer
+          ? MsgWaitForMultipleObjects(1, &pump_timer, FALSE, INFINITE, QS_ALLINPUT)
+          : (WaitMessage() ? WAIT_OBJECT_0 + 1 : WAIT_FAILED);
+      if (waited == WAIT_OBJECT_0) {
+        Pump();
+        arm();
+      } else if (waited == WAIT_FAILED) {
+        break;
+      }
+    }
+    if (pump_timer) CloseHandle(pump_timer);
   }
   api_.close(token_);
   Capture(false);
@@ -134,7 +169,7 @@ bool WindowsInputSharingSession::Install() {
       api_.report(token_, 10, usage, 1, 0, 0);
     }
   }
-  return SetTimer(window_, kPump, 4, nullptr) != 0;
+  return SetTimer(window_, kPump, 16, nullptr) != 0;
 }
 
 LRESULT CALLBACK WindowsInputSharingSession::Message(HWND window, UINT message,
@@ -178,10 +213,14 @@ bool WindowsInputSharingSession::OnMouse(WPARAM type, const MSLLHOOKSTRUCT& even
   const auto before = api_.status(token_);
   bool suppress = false;
   if (type == WM_MOUSEMOVE) {
-    if (before == 5 && !capture_) Capture(true);
-    const POINT base = before == 5 ? anchor_ : last_pointer_;
-    suppress = api_.report(token_, 7, event.pt.x, event.pt.y, event.pt.x - base.x, event.pt.y - base.y);
-    if (before != 5) last_pointer_ = event.pt;
+    if (before == 5) {
+      if (!capture_) Capture(true);
+      return true;
+    }
+    if (before == 4) return true;
+    suppress = api_.report(token_, 7, event.pt.x, event.pt.y,
+        event.pt.x - last_pointer_.x, event.pt.y - last_pointer_.y);
+    if (!suppress) last_pointer_ = event.pt;
   } else if (type == WM_MOUSEWHEEL || type == WM_MOUSEHWHEEL) {
     const auto delta = static_cast<short>(HIWORD(event.mouseData));
     suppress = api_.report(token_, 9, type == WM_MOUSEHWHEEL ? delta : 0,
@@ -210,12 +249,16 @@ bool WindowsInputSharingSession::OnMouse(WPARAM type, const MSLLHOOKSTRUCT& even
 
 void WindowsInputSharingSession::RawMotion(HRAWINPUT input) {
   const int status = api_.status(token_);
-  if (stopping_ || (status != 3 && status != 6 && status != 7)) return;
+  if (stopping_ || status < 3 || status > 7) return;
   RAWINPUT data{};
   UINT count = sizeof(data);
   if (GetRawInputData(input, RID_INPUT, &data, &count, sizeof(RAWINPUTHEADER)) == UINT(-1) ||
       data.header.dwType != RIM_TYPEMOUSE || !data.header.hDevice ||
       (data.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) return;
+  if (status == 4 || status == 5) {
+    api_.report(token_, 7, 0, 0, data.data.mouse.lLastX, data.data.mouse.lLastY);
+    return;
+  }
   POINT point{};
   if (GetCursorPos(&point)) {
     api_.report(token_, 7, point.x, point.y, data.data.mouse.lLastX, data.data.mouse.lLastY);
@@ -269,6 +312,9 @@ bool WindowsInputSharingSession::Apply(const std::array<int32_t, 5>& action) {
 }
 
 bool WindowsInputSharingSession::Warp(int x, int y) {
+  // SetCursorPos uses the exact rcMonitor virtual-screen coordinate space and
+  // avoids MOUSEEVENTF_VIRTUALDESK multi-monitor / mixed-DPI coordinate jumps.
+  if (SetCursorPos(x, y)) return true;
   const int left = GetSystemMetrics(SM_XVIRTUALSCREEN);
   const int top = GetSystemMetrics(SM_YVIRTUALSCREEN);
   const int width = GetSystemMetrics(SM_CXVIRTUALSCREEN);
@@ -321,8 +367,13 @@ void WindowsInputSharingSession::Capture(bool enabled) {
   if (enabled) {
     GetCursorPos(&anchor_);
     check_restore_ = true;
-    SetWindowPos(cursor_window_, HWND_TOPMOST, anchor_.x, anchor_.y, 1, 1,
+    SetWindowPos(cursor_window_, HWND_TOPMOST, anchor_.x - 8, anchor_.y - 8, 16, 16,
                  SWP_SHOWWINDOW | SWP_NOACTIVATE);
+    // A non-zero injected delta inside the 16x16 topmost window forces Win32k
+    // to deliver WM_SETCURSOR immediately without moving the pointer away from
+    // the crossing edge.
+    Submit(Pointer(MOUSEEVENTF_MOVE, 1, 0));
+    Submit(Pointer(MOUSEEVENTF_MOVE, -1, 0));
     SetCursor(nullptr);
   } else {
     ShowWindow(cursor_window_, SW_HIDE);

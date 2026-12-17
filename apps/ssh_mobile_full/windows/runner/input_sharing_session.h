@@ -16,7 +16,8 @@ class WindowsInputSharingSession {
  public:
   WindowsInputSharingSession(uint64_t token, InputSharingApi api,
       std::vector<int32_t> layout, std::vector<InputSharingDisplay> displays,
-      std::vector<int32_t> networks, std::unordered_map<int32_t, int32_t> usages);
+      std::vector<int32_t> networks, std::unordered_map<int32_t, int32_t> usages,
+      int polling_hz = 500);
   ~WindowsInputSharingSession();
   bool Attach();
   bool Start() const;
@@ -49,6 +50,7 @@ class WindowsInputSharingSession {
   const std::vector<InputSharingDisplay> displays_;
   const std::vector<int32_t> networks_;
   const std::unordered_map<int32_t, int32_t> usages_;
+  const int polling_hz_;
   std::unordered_map<int32_t, int32_t> native_keys_;
   std::unordered_set<int32_t> keys_;
   std::unordered_set<int32_t> buttons_;

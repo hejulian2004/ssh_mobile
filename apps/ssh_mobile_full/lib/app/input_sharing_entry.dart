@@ -11,12 +11,15 @@ import 'input_sharing_desktop.dart';
 final class AppInputSharingEntry implements LanShareInputSharingPort {
   AppInputSharingEntry(AppRuntime runtime, this._navigator)
     : _runtime = runtime,
-      _controller = AppInputSharingCoordinator(
-        backend: AppInputSharingDesktop(runtime),
-        clipboardSync: InputSharingClipboardSync(
-          port: AppInputSharingClipboardDesktop(runtime),
-        ),
-      ) {
+      _clipboardDesktop = AppInputSharingClipboardDesktop(runtime) {
+    _controller = AppInputSharingCoordinator(
+      backend: AppInputSharingDesktop(runtime),
+      clipboardSync: InputSharingClipboardSync(port: _clipboardDesktop),
+    );
+    _clipboardDesktop.onTrayToggleSharing = () async {
+      final result = await _controller.toggleSaved();
+      return result == CollaborationResult.ok;
+    };
     // Record session disconnects and slot closures in the app log.
     _controller.onDiagnostic = (message) =>
         runtime.lanShareModule.coordinator.logger.warning(message);
@@ -24,7 +27,8 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
 
   final AppRuntime _runtime;
   final GlobalKey<NavigatorState> _navigator;
-  final AppInputSharingCoordinator _controller;
+  final AppInputSharingClipboardDesktop _clipboardDesktop;
+  late final AppInputSharingCoordinator _controller;
   bool _open = false;
 
   @override
@@ -55,6 +59,14 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
     }
   }
 
-  Future<void> restore() => _controller.restore();
+  Future<void> restore() async {
+    await _controller.restore();
+    if (_runtime.appSettings.inputSharingAutoConnect) {
+      await _controller.autoConnectSaved(
+        enabled: () => _runtime.appSettings.inputSharingAutoConnect,
+      );
+    }
+  }
+
   Future<void> close() => _controller.close();
 }

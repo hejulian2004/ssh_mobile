@@ -16,6 +16,8 @@ struct InputSharingDisplay {
   std::string id;
   std::string label;
   RECT rect;
+  int32_t width_mm = 0;
+  int32_t height_mm = 0;
   bool operator==(const InputSharingDisplay& other) const;
 };
 

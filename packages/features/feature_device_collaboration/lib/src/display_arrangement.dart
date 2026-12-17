@@ -222,38 +222,88 @@ class _ArrangementMetrics {
   final _ScreenBox peer;
   final List<({String label, _ScreenBox box})> others;
 
-  /// Projects real desktop pixel coordinates into the canvas using a uniform
-  /// scale so every screen preserves its true aspect ratio and relative size.
+  /// Returns physical monitor dimensions in millimeters, falling back to 96 DPI.
+  static ({double w, double h}) _physicalSize(CollaborationDisplay d) {
+    if (d.widthMm > 0 && d.heightMm > 0) {
+      return (
+        w: d.widthMm.clamp(50, 5000).toDouble(),
+        h: d.heightMm.clamp(50, 5000).toDouble(),
+      );
+    }
+    return (
+      w: d.width.clamp(24, 32768) / 3.78,
+      h: d.height.clamp(24, 32768) / 3.78,
+    );
+  }
+
+  /// Projects physical monitor dimensions (in millimeters when EDID reports
+  /// them, falling back to 96 DPI) into the canvas using a uniform scale so
+  /// every screen preserves its real physical size rather than pixel count.
   static _ArrangementMetrics compute({
     required Size canvas,
     required List<CollaborationDisplay> displays,
     required CollaborationLayout layout,
   }) {
-    const fallback = (id: '', label: '', x: 0, y: 0, width: 1920, height: 1080);
+    const fallback = (
+      id: '',
+      label: '',
+      x: 0,
+      y: 0,
+      width: 1920,
+      height: 1080,
+      widthMm: 527,
+      heightMm: 296,
+    );
     final selected = displays.firstWhere(
       (entry) => entry.id == layout.displayId,
       orElse: () => displays.isNotEmpty ? displays.first : fallback,
     );
-    final sw = selected.width.clamp(24, 32768).toDouble();
-    final sh = selected.height.clamp(24, 32768).toDouble();
-    final sx = selected.x.toDouble();
-    final sy = selected.y.toDouble();
+    final selPhys = _physicalSize(selected);
+    final sw = selPhys.w;
+    final sh = selPhys.h;
+    final mmPerPxX = sw / selected.width.clamp(1, 32768);
+    final mmPerPxY = sh / selected.height.clamp(1, 32768);
+
+    final physRects = <({String id, String label, Rect rect})>[];
+    for (final d in displays) {
+      if (d.id == selected.id) continue;
+      final size = _physicalSize(d);
+      double left;
+      double top;
+      if (d.x >= selected.x + selected.width) {
+        left = sw;
+        top = (d.y - selected.y) * mmPerPxY;
+      } else if (d.x + d.width <= selected.x) {
+        left = -size.w;
+        top = (d.y - selected.y) * mmPerPxY;
+      } else if (d.y >= selected.y + selected.height) {
+        top = sh;
+        left = (d.x - selected.x) * mmPerPxX;
+      } else if (d.y + d.height <= selected.y) {
+        top = -size.h;
+        left = (d.x - selected.x) * mmPerPxX;
+      } else {
+        left = (d.x - selected.x) * mmPerPxX;
+        top = (d.y - selected.y) * mmPerPxY;
+      }
+      physRects.add((
+        id: d.id,
+        label: d.label,
+        rect: Rect.fromLTWH(left, top, size.w, size.h),
+      ));
+    }
 
     // Reserve stable space around the selected screen in all 4 directions so
     // dragging the peer between edges never rescales the diagram mid-drag.
-    var minX = sx - sw;
-    var maxX = sx + sw * 2;
-    var minY = sy - sh;
-    var maxY = sy + sh * 2;
-    for (final d in displays) {
-      final left = d.x.toDouble();
-      final top = d.y.toDouble();
-      final right = left + d.width.clamp(24, 32768).toDouble();
-      final bottom = top + d.height.clamp(24, 32768).toDouble();
-      if (left < minX) minX = left;
-      if (right > maxX) maxX = right;
-      if (top < minY) minY = top;
-      if (bottom > maxY) maxY = bottom;
+    var minX = -sw;
+    var maxX = sw * 2;
+    var minY = -sh;
+    var maxY = sh * 2;
+    for (final entry in physRects) {
+      if (entry.rect.left < minX) minX = entry.rect.left;
+      if (entry.rect.right > maxX) maxX = entry.rect.right;
+      if (entry.rect.top < minY) minY = entry.rect.top;
+      if (entry.rect.bottom > maxY) maxY = entry.rect.bottom;
     }
 
     const pad = 16.0;
@@ -269,7 +319,7 @@ class _ArrangementMetrics {
     final worldCenter = Offset((minX + maxX) / 2, (minY + maxY) / 2);
     final canvasCenter = canvas.center(Offset.zero);
 
-    /// Projects one desktop rectangle into canvas coordinates at [scale].
+    /// Projects one physical rectangle (in mm) into canvas coordinates.
     _ScreenBox project(double x, double y, double w, double h) {
       final center = Offset(
         canvasCenter.dx + (x + w / 2 - worldCenter.dx) * scale,
@@ -278,20 +328,19 @@ class _ArrangementMetrics {
       return _ScreenBox(center, w * scale, h * scale);
     }
 
-    final selectedBox = project(sx, sy, sw, sh);
-    final others = <({String label, _ScreenBox box})>[];
-    for (final d in displays) {
-      if (d.id == selected.id) continue;
-      others.add((
-        label: d.label,
-        box: project(
-          d.x.toDouble(),
-          d.y.toDouble(),
-          d.width.clamp(24, 32768).toDouble(),
-          d.height.clamp(24, 32768).toDouble(),
+    final selectedBox = project(0, 0, sw, sh);
+    final others = <({String label, _ScreenBox box})>[
+      for (final entry in physRects)
+        (
+          label: entry.label,
+          box: project(
+            entry.rect.left,
+            entry.rect.top,
+            entry.rect.width,
+            entry.rect.height,
+          ),
         ),
-      ));
-    }
+    ];
 
     final offset = (layout.low + layout.high - 65535) / 65535;
     final peerCenter =

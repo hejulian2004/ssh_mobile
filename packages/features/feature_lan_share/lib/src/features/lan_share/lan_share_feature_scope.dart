@@ -140,162 +140,49 @@ class _LanShareScreenSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final label = strings.isEnglish ? 'This Device: ' : '本机设备：';
 
-    return AppSkeletonizer.zone(
-      enabled: true,
-      semanticsLabel: strings.lanShare,
-      child: AppPageSurface(
-        child: SafeArea(
-          child: Column(
-            children: [
-              // Page Header — mirrors LanShareScreen geometry to avoid jump on load.
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: AppPageHeader(
-                  title: strings.lanShare,
-                  subtitleWidget: hasNearby
-                      ? null
-                      : Text(
-                          strings.lanShareRadarHint,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                  icon: Icons.radar_rounded,
-                  trailing: _headerIcons(),
-                ),
-              ),
-
-              // Self info bar — flat row matching LanSelfDeviceInfoBar.
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.perm_device_info_rounded,
-                      size: 16,
-                      color: colorScheme.primary.withValues(alpha: 0.75),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 4,
-                          horizontal: 4,
-                        ),
-                        child: Text(
-                          '$label Local Device  192.168.1.10',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
+    return AppPageSurface(
+      child: SafeArea(
+        child: Column(
+          children: [
+            // Page Header — matches LanShareScreen geometry without fake
+            // placeholder rows that flash and jump once the receiver is ready.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: AppPageHeader(
+                title: strings.lanShare,
+                subtitleWidget: hasNearby
+                    ? null
+                    : Text(
+                        strings.lanShareRadarHint,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Padding(
-                      padding: EdgeInsets.all(6),
-                      child: Icon(Icons.refresh_rounded, size: 16),
-                    ),
+                icon: Icons.radar_rounded,
+              ),
+            ),
+            if (!lightweightMode)
+              DefaultTabController(
+                length: 2,
+                child: TabBar(
+                  tabs: [
+                    Tab(text: strings.lanShareDeviceList),
+                    Tab(text: strings.lanShareTransferHistory),
                   ],
                 ),
               ),
-
-              // Tabs
-              if (!lightweightMode)
-                DefaultTabController(
-                  length: 2,
-                  child: TabBar(
-                    tabs: [
-                      Tab(text: strings.lanShareDeviceList),
-                      Tab(text: strings.lanShareTransferHistory),
-                    ],
-                  ),
-                ),
-
-              // Body: device row placeholders matching LanPeerDeviceCard list.
-              Expanded(
-                child: ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
-                  itemCount: 3,
-                  separatorBuilder: (_, _) =>
-                      const Divider(height: 1, indent: 52),
-                  itemBuilder: (_, _) => _skeletonDeviceRow(theme, colorScheme),
+            const Expanded(
+              child: Center(
+                child: SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2.2),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ),
-    );
-  }
-
-  /// Mirrors the top-right action bar icons for nearby vs non-nearby builds.
-  Widget _headerIcons() {
-    final icons = <IconData>[
-      if (hasNearby) ...const [
-        Icons.wifi_rounded,
-        Icons.bluetooth_rounded,
-        Icons.wifi_tethering_rounded,
-      ],
-      Icons.qr_code_scanner_rounded,
-      if (!lightweightMode) Icons.qr_code_outlined,
-      if (!hasNearby) Icons.sync_rounded,
-      Icons.more_vert_rounded,
-    ];
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final icon in icons)
-          Padding(
-            padding: const EdgeInsets.all(6),
-            child: Icon(icon, size: 20),
-          ),
-      ],
-    );
-  }
-
-  /// Renders one placeholder device row matching the live device list geometry.
-  Widget _skeletonDeviceRow(ThemeData theme, ColorScheme colorScheme) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.computer_rounded, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Desktop Device',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Online · Paired',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Icon(Icons.more_horiz_rounded, size: 20),
-        ],
       ),
     );
   }

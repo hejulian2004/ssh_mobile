@@ -30,7 +30,14 @@ BOOL CALLBACK ReadDisplay(HMONITOR monitor, HDC, LPRECT, LPARAM argument) {
   const auto label = found && display.DeviceString[0] ? display.DeviceString : info.szDevice;
   auto id = found && display.DeviceID[0] ? Utf8FromUtf16(display.DeviceID) : std::string{};
   if (id.empty()) return TRUE;
-  displays->push_back({std::move(id), Utf8FromUtf16(label), info.rcMonitor});
+  int32_t width_mm = 0;
+  int32_t height_mm = 0;
+  if (HDC dc = CreateDCW(L"DISPLAY", info.szDevice, nullptr, nullptr)) {
+    width_mm = std::max(0, GetDeviceCaps(dc, HORZSIZE));
+    height_mm = std::max(0, GetDeviceCaps(dc, VERTSIZE));
+    DeleteDC(dc);
+  }
+  displays->push_back({std::move(id), Utf8FromUtf16(label), info.rcMonitor, width_mm, height_mm});
   return TRUE;
 }
 // True when `ip` (host byte order) is a usable non-loopback unicast IPv4

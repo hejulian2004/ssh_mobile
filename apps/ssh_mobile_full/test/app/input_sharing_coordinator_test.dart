@@ -167,6 +167,8 @@ class _Backend implements AppInputSharingBackend {
         y: 0,
         width: 1920,
         height: 1080,
+        widthMm: 527,
+        heightMm: 296,
       ),
   ];
   @override

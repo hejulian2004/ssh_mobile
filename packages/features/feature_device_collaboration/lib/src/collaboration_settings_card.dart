@@ -1,6 +1,8 @@
 /// Display selector, proportional screen diagram, and shortcut controls card.
 library;
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'collaboration_layout.dart';
@@ -81,9 +83,7 @@ class CollaborationSettingsCard extends StatelessWidget {
         for (final display in data.settings.displays)
           DropdownMenuItem(
             value: display.id,
-            child: Text(
-              '${display.label} · ${display.width} × ${display.height}',
-            ),
+            child: Text(_displayTitle(display)),
           ),
       ],
       onChanged: data.locked
@@ -93,6 +93,18 @@ class CollaborationSettingsCard extends StatelessWidget {
               onChanged(_replacedDisplay(layout, id));
             },
     );
+  }
+
+  /// Formats a display with its physical diagonal/mm when reported by EDID.
+  String _displayTitle(CollaborationDisplay display) {
+    if (display.widthMm > 0 && display.heightMm > 0) {
+      final diagMm = math.sqrt(
+        display.widthMm * display.widthMm + display.heightMm * display.heightMm,
+      );
+      final inches = (diagMm / 25.4).toStringAsFixed(1);
+      return '${display.label} · $inches" (${display.widthMm} × ${display.heightMm} mm)';
+    }
+    return '${display.label} · ${display.width} × ${display.height}';
   }
 
   /// Builds a layout with [id] while preserving existing edge, shortcut, and
@@ -129,7 +141,9 @@ class CollaborationSettingsCard extends StatelessWidget {
         const SizedBox(height: 12),
         _edgeChoices(layout, label),
         const SizedBox(height: 12),
-        _shortcutChoices(layout, label),
+        _edgeMappingChoices(layout, theme, label),
+        const SizedBox(height: 12),
+        _pollingRateChoices(layout, theme, label),
         const SizedBox(height: 8),
         _clipboardToggle(layout, theme, label),
       ],
@@ -168,26 +182,79 @@ class CollaborationSettingsCard extends StatelessWidget {
     );
   }
 
-  /// Renders the semantic vs. physical shortcut mode chips.
-  Widget _shortcutChoices(
+  /// Renders the proportional vs. aligned edge-crossing mode chips.
+  Widget _edgeMappingChoices(
     CollaborationLayout layout,
+    ThemeData theme,
     String Function(String, String) label,
   ) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final (mode, name) in [
-          (CollaborationShortcuts.semantic, label('自动映射', 'Match shortcuts')),
-          (CollaborationShortcuts.physical, label('物理按键', 'Physical keys')),
-        ])
-          ChoiceChip(
-            label: Text(name),
-            selected: layout.shortcuts == mode,
-            onSelected: data.locked
-                ? null
-                : (_) => onChanged(layout.withOptions(shortcuts: mode)),
+        Text(
+          label('跨屏位置映射', 'Edge position mapping'),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w500,
           ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (mode, name) in [
+              (
+                CollaborationEdgeMapping.proportional,
+                label('按比例映射', 'Proportional'),
+              ),
+              (
+                CollaborationEdgeMapping.aligned,
+                label('按绝对位置（超出拦住）', 'Aligned (block outside)'),
+              ),
+            ])
+              ChoiceChip(
+                label: Text(name),
+                selected: layout.edgeMapping == mode,
+                onSelected: data.locked
+                    ? null
+                    : (_) => onChanged(layout.withOptions(edgeMapping: mode)),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Renders the selectable mouse polling-rate chips.
+  Widget _pollingRateChoices(
+    CollaborationLayout layout,
+    ThemeData theme,
+    String Function(String, String) label,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label('鼠标回报率', 'Mouse polling rate'),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final hz in CollaborationLayout.pollingRatePresets)
+              ChoiceChip(
+                label: Text('$hz Hz'),
+                selected: layout.pollingRateHz == hz,
+                onSelected: data.locked
+                    ? null
+                    : (_) => onChanged(layout.withOptions(pollingRateHz: hz)),
+              ),
+          ],
+        ),
       ],
     );
   }

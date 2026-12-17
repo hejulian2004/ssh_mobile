@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use super::focus_hotkey::{HotkeyAction, LocalHotkeys};
+pub use super::focus_queue::FocusMode;
 use super::focus_queue::{Event, FocusQueues, Point};
 use super::keymap::{DesktopOs, ShortcutMap, ShortcutMode};
 use super::{frame::*, Edge, Layout};
@@ -15,18 +16,6 @@ const RETURN_LOCAL: i32 = 12;
 /// Local-only platform control code that enters remote control during an active
 /// drag-promise handoff while the physical mouse button is held down.
 const ENTER_REMOTE: i32 = 13;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(i32)]
-pub enum FocusMode {
-    Failed = -1,
-    Idle = 1,
-    Local = 3,
-    Entering = 4,
-    Remote = 5,
-    Receiving = 6,
-    Standby = 7,
-}
 
 pub struct InputFocus {
     layout: Layout,
@@ -193,6 +182,11 @@ impl InputFocus {
             FocusMode::Entering => {
                 if matches!(kind, KEY | BUTTON) && b == 1 {
                     self.leave(now, true);
+                    return false;
+                }
+                if kind == MOVE {
+                    self.queues.buffer_entering_motion(c, d);
+                    return true;
                 }
                 false
             }
@@ -312,30 +306,29 @@ impl InputFocus {
             self.fail();
             return;
         };
-        tracing::info!(
-            generation,
-            edge = ?self.edge,
-            fraction,
-            "input_sharing controller sending ENTER"
-        );
+        tracing::info!(generation, edge = ?self.edge, fraction, "input_sharing sending ENTER");
         self.returning = returning;
         self.generation = generation;
         self.mode = FocusMode::Entering;
+        self.queues.take_entering_motion();
         self.deadline = Some(now + CROSS_TIMEOUT);
-        self.send(
-            now,
-            [
-                ENTER,
-                generation,
-                self.edge.opposite() as i32,
-                i32::from(fraction),
-                0,
-            ],
-        );
+        let frame = [
+            ENTER,
+            generation,
+            self.edge.opposite() as i32,
+            i32::from(fraction),
+            0,
+        ];
+        self.send(now, frame);
     }
 
     fn leave(&mut self, now: Instant, notify: bool) {
+        self.leave_with_position(now, notify, None);
+    }
+
+    fn leave_with_position(&mut self, now: Instant, notify: bool, position: Option<u16>) {
         self.deadline = None;
+        self.queues.take_entering_motion();
         self.inhibit = Some(now + RECROSS_DELAY);
         self.queues.clear_actions();
         self.shortcuts.clear();
@@ -343,6 +336,9 @@ impl InputFocus {
         let home = self.home_mode();
         match self.mode {
             FocusMode::Remote => {
+                if let Some(fraction) = position {
+                    self.returning = self.layout.entry_or_fallback(self.edge, fraction);
+                }
                 self.queues.set_restore(self.returning);
                 self.mode = home;
             }
@@ -358,7 +354,8 @@ impl InputFocus {
         // Retain a pending ENTER so its generation is still consumed by the peer.
         self.queues.retain_control_frames();
         if notify {
-            self.send(now, [LEAVE, self.generation, 0, 0, 0]);
+            let encoded = position.map_or(0, |fraction| 1 + i32::from(fraction));
+            self.send(now, [LEAVE, self.generation, encoded, 0, 0]);
         }
     }
 
@@ -366,11 +363,13 @@ impl InputFocus {
         let cursor = self.layout.entry_or_fallback(edge, fraction);
         tracing::info!(
             generation,
-            edge = ?edge,
+            ?edge,
             x = cursor.0,
             y = cursor.1,
-            "input_sharing receiver accepted ENTER"
+            "input_sharing accepted ENTER"
         );
+        self.queues.clear_actions();
+        self.queues.clear_restore();
         self.generation = generation;
         self.cursor = cursor;
         self.edge = edge;
@@ -403,7 +402,6 @@ impl InputFocus {
                 let Ok(edge) = Edge::try_from(a) else {
                     return false;
                 };
-                self.queues.clear_actions();
                 self.accept_enter(now, generation, edge, b as u16);
                 true
             }
@@ -411,13 +409,18 @@ impl InputFocus {
                 tracing::info!(generation, "input_sharing controller received ENTERED");
                 self.deadline = None;
                 self.mode = FocusMode::Remote;
+                let (dx, dy) = self.queues.take_entering_motion();
+                if dx != 0 || dy != 0 {
+                    self.send(now, [MOVE, self.generation, dx, dy, 0]);
+                }
                 true
             }
             (FocusMode::Entering | FocusMode::Remote | FocusMode::Receiving, LEAVE)
                 if generation == self.generation =>
             {
                 tracing::info!(mode = ?self.mode, generation, "input_sharing received LEAVE");
-                self.leave(now, false);
+                let position = (a > 0).then_some((a - 1) as u16);
+                self.leave_with_position(now, false, position);
                 true
             }
             (FocusMode::Receiving, MOVE | BUTTON | KEY | SCROLL)
@@ -443,10 +446,10 @@ impl InputFocus {
             let held = self.held();
             if !held && self.inhibit.is_none_or(|until| now >= until) {
                 if let Some(fraction) = self.layout.crossing(self.edge, self.cursor, (a, b)) {
-                    self.leave(now, true);
-                    if let Some(point) = self.layout.entry(self.edge, fraction) {
-                        self.queues.set_restore(point);
-                    }
+                    // Always hand off on edge return regardless of who initiated,
+                    // so the vacated desktop hides its cursor and routes its
+                    // physical keyboard/mouse to whichever screen holds the cursor.
+                    self.handoff_to_remote(now, fraction);
                     return;
                 }
             }

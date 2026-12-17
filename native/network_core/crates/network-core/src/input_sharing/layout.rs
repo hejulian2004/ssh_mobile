@@ -157,7 +157,8 @@ impl Layout {
         if !on_edge {
             return None;
         }
-        let fraction = ((along - start) * i32::from(u16::MAX) / (end - start)) as u16;
+        let clamped = along.clamp(start, end);
+        let fraction = ((clamped - start) * i32::from(u16::MAX) / (end - start)) as u16;
         (self.start..=self.end).contains(&fraction).then_some(
             ((u32::from(fraction.saturating_sub(self.start)) * u32::from(u16::MAX))
                 / u32::from(self.end - self.start)) as u16,
@@ -179,14 +180,10 @@ impl Layout {
             .map(|along| rect.boundary(edge, along, 3))
     }
 
-    /// Always enters on the user-selected display (`self.selected`): uses the
-    /// exposed edge point when available, otherwise places the pointer 3px
-    /// inside the selected display's `edge` so multi-monitor receivers never
-    /// jump to an unintended screen (such as a virtual or switched-away display).
+    /// Always enters proportionally on the user-selected display (`self.selected`)
+    /// 3px inside `edge`, never snapping away to a partial-overhang corner when
+    /// another local or virtual monitor borders part of `edge`.
     pub fn entry_or_fallback(&self, edge: Edge, fraction: u16) -> Point {
-        if let Some(point) = self.entry(edge, fraction) {
-            return point;
-        }
         let rect = self.displays[self.selected];
         let (lo, hi) = rect.span(edge);
         let ratio = u32::from(self.start)

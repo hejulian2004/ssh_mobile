@@ -9,10 +9,17 @@ enum CollaborationShortcuts { physical, semantic }
 /// Normalized u16 `[low, high]` interval along a shared monitor edge.
 typedef CollaborationEdgeSpan = ({int low, int high});
 
+/// `proportional` maps the entire shared edge proportionally to the peer.
+/// `aligned` only crosses inside the dragged `[low, high]` overlap and blocks
+/// pointer movement outside it.
+enum CollaborationEdgeMapping { proportional, aligned }
+
 /// Behavioral preferences stored alongside a display-edge layout.
 typedef CollaborationOptions = ({
   CollaborationShortcuts shortcuts,
   bool syncClipboard,
+  int pollingRateHz,
+  CollaborationEdgeMapping edgeMapping,
 });
 
 /// Describes one physical monitor and the portion of its edge that opens a
@@ -30,10 +37,18 @@ final class CollaborationLayout {
   /// Full edge span covering `[0, 65535]`.
   static const CollaborationEdgeSpan defaultSpan = (low: 0, high: 65535);
 
-  /// Default shortcut mapping and clipboard sync preferences.
+  /// Supported mouse polling-rate presets (in Hz).
+  static const List<int> pollingRatePresets = [125, 250, 500, 1000];
+
+  /// Default mouse polling rate (in Hz).
+  static const int defaultPollingRateHz = 500;
+
+  /// Default shortcut mapping, clipboard sync, mouse polling, and edge mapping.
   static const CollaborationOptions defaultOptions = (
-    shortcuts: CollaborationShortcuts.semantic,
+    shortcuts: CollaborationShortcuts.physical,
     syncClipboard: true,
+    pollingRateHz: defaultPollingRateHz,
+    edgeMapping: CollaborationEdgeMapping.proportional,
   );
 
   final String displayId;
@@ -58,10 +73,19 @@ final class CollaborationLayout {
   /// collaboration session is active.
   bool get syncClipboard => options.syncClipboard;
 
-  /// Returns a copy with updated behavioral [shortcuts] or [syncClipboard].
+  /// Configured mouse polling rate in Hz.
+  int get pollingRateHz => options.pollingRateHz;
+
+  /// Whether edge crossing scales proportionally across the full edge or
+  /// restricts crossing to the aligned `[low, high]` span.
+  CollaborationEdgeMapping get edgeMapping => options.edgeMapping;
+
+  /// Returns a copy with updated behavioral options.
   CollaborationLayout withOptions({
     CollaborationShortcuts? shortcuts,
     bool? syncClipboard,
+    int? pollingRateHz,
+    CollaborationEdgeMapping? edgeMapping,
   }) => CollaborationLayout(
     displayId: displayId,
     edge: edge,
@@ -69,6 +93,8 @@ final class CollaborationLayout {
     options: (
       shortcuts: shortcuts ?? this.shortcuts,
       syncClipboard: syncClipboard ?? this.syncClipboard,
+      pollingRateHz: pollingRateHz ?? this.pollingRateHz,
+      edgeMapping: edgeMapping ?? this.edgeMapping,
     ),
   );
 
@@ -95,26 +121,52 @@ final class CollaborationLayout {
     'high': high,
     'shortcuts': shortcuts.index,
     'clipboard': syncClipboard,
+    'pollingRateHz': pollingRateHz,
+    'edgeMapping': edgeMapping.index,
   };
 
-  /// Parses behavioral options (`shortcuts` and `clipboard`) from JSON.
+  /// Parses behavioral options from JSON.
   static CollaborationOptions? _parseOptions(Map<Object?, Object?> value) {
     final shortcutValue = value['shortcuts'];
     final clipboardValue = value['clipboard'];
-    final shortcuts = shortcutValue == null
-        ? CollaborationShortcuts.semantic
-        : shortcutValue is int &&
-              shortcutValue >= 0 &&
-              shortcutValue < CollaborationShortcuts.values.length
-        ? CollaborationShortcuts.values[shortcutValue]
+    final pollingValue = value['pollingRateHz'];
+    final mappingValue = value['edgeMapping'];
+    final shortcuts =
+        shortcutValue == null ||
+            (shortcutValue is int &&
+                shortcutValue >= 0 &&
+                shortcutValue < CollaborationShortcuts.values.length)
+        ? CollaborationShortcuts.physical
         : null;
     final syncClipboard = clipboardValue == null
         ? true
         : clipboardValue is bool
         ? clipboardValue
         : null;
-    if (shortcuts == null || syncClipboard == null) return null;
-    return (shortcuts: shortcuts, syncClipboard: syncClipboard);
+    final pollingRateHz = pollingValue == null
+        ? defaultPollingRateHz
+        : pollingValue is int && pollingRatePresets.contains(pollingValue)
+        ? pollingValue
+        : null;
+    final edgeMapping = mappingValue == null
+        ? CollaborationEdgeMapping.proportional
+        : mappingValue is int &&
+              mappingValue >= 0 &&
+              mappingValue < CollaborationEdgeMapping.values.length
+        ? CollaborationEdgeMapping.values[mappingValue]
+        : null;
+    if (shortcuts == null ||
+        syncClipboard == null ||
+        pollingRateHz == null ||
+        edgeMapping == null) {
+      return null;
+    }
+    return (
+      shortcuts: shortcuts,
+      syncClipboard: syncClipboard,
+      pollingRateHz: pollingRateHz,
+      edgeMapping: edgeMapping,
+    );
   }
 
   static CollaborationLayout? fromJson(Object? value) {
@@ -165,4 +217,6 @@ typedef CollaborationDisplay = ({
   int y,
   int width,
   int height,
+  int widthMm,
+  int heightMm,
 });

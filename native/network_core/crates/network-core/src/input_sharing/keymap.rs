@@ -98,7 +98,18 @@ impl ShortcutMap {
             len: 0,
         };
         if self.mode == ShortcutMode::Physical || self.local == self.remote {
-            chord.push(usage, down);
+            let mapped = if self.local != self.remote {
+                match usage {
+                    0xe2 => 0xe3, // Left Alt (Win) <-> Left Command (Mac)
+                    0xe3 => 0xe2, // Left Win (Win) <-> Left Option (Mac)
+                    0xe6 => 0xe7, // Right Alt (Win) <-> Right Command (Mac)
+                    0xe7 => 0xe6, // Right Win (Win) <-> Right Option (Mac)
+                    _ => usage,
+                }
+            } else {
+                usage
+            };
+            chord.push(mapped, down);
             return chord;
         }
         if usage == TAB && down == 0 {
