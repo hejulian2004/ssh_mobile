@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../fakes/lan_share_test_fakes.dart';
 
-/// Checks that the share settings card edits only valid private prefixes.
+/// Checks that the share settings card validates explicit unicast prefixes.
 void main() {
-  testWidgets('adds a private prefix and rejects a public one', (tester) async {
+  testWidgets('rejects loopback and saves explicit unicast prefixes', (
+    tester,
+  ) async {
     final settings = FakeLanShareSettings(english: true);
     addTearDown(settings.dispose);
     await tester.pumpWidget(
@@ -26,13 +28,13 @@ void main() {
 
     await tester.enterText(
       find.byKey(const ValueKey('lan-allowed-input')),
-      '1.1.1.0/24',
+      '127.0.0.0/8',
     );
     await tester.ensureVisible(find.byKey(const ValueKey('lan-allowed-add')));
     await tester.tap(find.byKey(const ValueKey('lan-allowed-add')));
     await tester.pump();
     expect(
-      find.text('Enter a private network such as 172.16.0.0/12'),
+      find.text('Enter an IPv4 network such as 172.16.0.0/12'),
       findsOneWidget,
     );
     expect(settings.allowedNetworks.map((network) => network.cidr), [
@@ -41,14 +43,21 @@ void main() {
       '192.168.0.0/16',
     ]);
 
-    await tester.enterText(
-      find.byKey(const ValueKey('lan-allowed-input')),
-      '10.1.0.0/16',
-    );
-    await tester.ensureVisible(find.byKey(const ValueKey('lan-allowed-add')));
-    await tester.tap(find.byKey(const ValueKey('lan-allowed-add')));
-    await tester.pump();
-    expect(find.text('10.1.0.0/16'), findsOneWidget);
+    // Both private and public unicast require an explicit edit here.
+    for (final cidr in ['10.1.0.0/16', '1.1.1.0/24']) {
+      await tester.enterText(
+        find.byKey(const ValueKey('lan-allowed-input')),
+        cidr,
+      );
+      await tester.ensureVisible(find.byKey(const ValueKey('lan-allowed-add')));
+      await tester.tap(find.byKey(const ValueKey('lan-allowed-add')));
+      await tester.pump();
+      expect(find.widgetWithText(ListTile, cidr), findsOneWidget);
+      expect(
+        settings.allowedNetworks.map((network) => network.cidr),
+        contains(cidr),
+      );
+    }
 
     final delete = find.byKey(const ValueKey('lan-allowed-delete-10.0.0.0/8'));
     await tester.ensureVisible(delete);

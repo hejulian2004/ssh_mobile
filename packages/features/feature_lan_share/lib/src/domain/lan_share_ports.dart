@@ -172,13 +172,13 @@ abstract interface class LanShareSettingsPort
   /// 按主机和端口保存 Relay origin。
   Future<void> setRelayServer({required String host, required int port});
 
-  /// Private prefixes this device may use for LAN share.
+  /// IPv4 prefixes this device may use for LAN share.
   ///
   /// Empty storage is [LanAllowedNetwork.defaults]. Link-local input stays
   /// outside this list.
   List<LanAllowedNetwork> get allowedNetworks;
 
-  /// Saves [networks] when it contains 1 to 8 unique private prefixes.
+  /// Saves [networks] when it contains 1 to 8 unique IPv4 prefixes.
   ///
   /// Returns false and leaves storage unchanged when [networks] is empty,
   /// too long, or contains a duplicate.
@@ -389,6 +389,9 @@ abstract interface class LanShareScreenSharePort {
 
 /// Optional desktop secondary action supplied by the Full App.
 abstract interface class LanShareInputSharingPort {
+  /// Reports whether the peer can open desktop input settings.
   bool canConfigureInputSharing(String peerId);
+
+  /// Opens the app-owned editor for the selected peer and display name.
   Future<void> openInputSharing(String peerId, String displayName);
 }

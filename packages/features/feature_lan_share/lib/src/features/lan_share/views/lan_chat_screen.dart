@@ -130,6 +130,7 @@ class _LanChatScreenState extends State<LanChatScreen> {
     );
   }
 
+  /// Shows the keyboard action only for eligible paired peers.
   Widget? _inputSharingAction(BuildContext context, LanShareStrings strings) {
     final port = context.watch<LanShareInputSharingPort?>();
     if (!_isPaired ||

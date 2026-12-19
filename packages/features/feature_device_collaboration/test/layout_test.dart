@@ -1,6 +1,8 @@
+// Covers placement geometry and persistence of collaboration layouts.
 import 'package:feature_device_collaboration/feature_device_collaboration.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// Verifies display placement and validation of saved layout options.
 void main() {
   test('relative placement snaps to a shared edge and limits its span', () {
     final layout = CollaborationLayout(

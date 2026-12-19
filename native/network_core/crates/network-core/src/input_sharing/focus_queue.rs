@@ -28,7 +28,7 @@ pub(super) struct FocusQueues {
     actions: VecDeque<(Instant, Event)>,
     release: bool,
     restore: Option<Point>,
-    entering_motion: Point,
+    entering: VecDeque<Event>,
 }
 
 impl FocusQueues {
@@ -43,16 +43,36 @@ impl FocusQueues {
     pub(super) fn clear_all(&mut self) {
         self.outbox.clear();
         self.actions.clear();
-        self.entering_motion = (0, 0);
+        self.entering.clear();
     }
 
-    pub(super) fn buffer_entering_motion(&mut self, dx: i32, dy: i32) {
-        self.entering_motion.0 = self.entering_motion.0.saturating_add(dx).clamp(-4096, 4096);
-        self.entering_motion.1 = self.entering_motion.1.saturating_add(dy).clamp(-4096, 4096);
+    /// Preserve movement and wheel order until the peer confirms focus.
+    pub(super) fn buffer_entering(&mut self, event: Event) -> bool {
+        if let Some(last) = self.entering.back_mut() {
+            if merge_delta(last, event, 1) {
+                return true;
+            }
+        }
+        if self.entering.len() == CAPACITY {
+            return false;
+        }
+        self.entering.push_back(event);
+        true
     }
 
-    pub(super) fn take_entering_motion(&mut self) -> Point {
-        std::mem::take(&mut self.entering_motion)
+    /// Discard unacknowledged input on cancellation or generation changes.
+    pub(super) fn cancel_entering(&mut self) {
+        self.entering.clear();
+    }
+
+    /// Only the acknowledged generation may transmit these relative events.
+    pub(super) fn confirm_entering(&mut self, now: Instant, generation: i32) -> bool {
+        while let Some([kind, x, y, ..]) = self.entering.pop_front() {
+            if !self.push_frame(now, [kind, generation, x, y, 0]) {
+                return false;
+            }
+        }
+        true
     }
 
     pub(super) fn set_release(&mut self) {
@@ -76,6 +96,9 @@ impl FocusQueues {
     /// Returns `false` when the bounded queue overflows.
     pub(super) fn push_action(&mut self, now: Instant, event: Event) -> bool {
         if let Some((_, last)) = self.actions.back_mut() {
+            if event[0] == SCROLL && merge_delta(last, event, 1) {
+                return true;
+            }
             if event[0] == MOVE && last[0] == MOVE {
                 *last = event;
                 return true;
@@ -91,13 +114,10 @@ impl FocusQueues {
     /// Queues an outbound frame, coalescing consecutive relative pointer moves.
     /// Returns `false` on overflow or invalid frame encoding.
     pub(super) fn push_frame(&mut self, now: Instant, words: Event) -> bool {
-        if words[0] == MOVE {
+        if matches!(words[0], MOVE | SCROLL) {
             if let Some((_, last)) = self.outbox.back_mut() {
-                let old = last.words();
-                if old[0] == MOVE {
-                    let mut combined = words;
-                    combined[2] += old[2];
-                    combined[3] += old[3];
+                let mut combined = last.words();
+                if combined[1] == words[1] && merge_delta(&mut combined, words, 2) {
                     if let Ok(frame) = Frame::try_from(combined) {
                         *last = frame;
                         return true;
@@ -142,6 +162,22 @@ impl FocusQueues {
         }
         Ok(Some(event))
     }
+}
+
+/// Merge adjacent relative deltas only. Keep the original timestamp and
+/// never cross a click, a key transition or the per-axis wire limit.
+fn merge_delta(last: &mut Event, next: Event, axis: usize) -> bool {
+    if last[0] != next[0] {
+        return false;
+    }
+    let x = last[axis].saturating_add(next[axis]);
+    let y = last[axis + 1].saturating_add(next[axis + 1]);
+    if x.unsigned_abs().max(y.unsigned_abs()) > 4096 {
+        return false;
+    }
+    last[axis] = x;
+    last[axis + 1] = y;
+    true
 }
 
 #[cfg(test)]

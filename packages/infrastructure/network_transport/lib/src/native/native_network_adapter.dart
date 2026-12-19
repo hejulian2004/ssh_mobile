@@ -173,6 +173,7 @@ final class _SshMobileNativeNetworkHandle
       ? NativeOperationStatus.success
       : _runtime.closeRealtimeMediaOwner(token);
 
+  /// Wraps a successful native attachment token in a releasable lease.
   @override
   NetworkInputLease? createInputLease(String peerId, Uint8List pinnedKeys) {
     if (_closed) return null;
@@ -203,6 +204,7 @@ final class _DesktopInputLease implements NetworkInputLease {
   final int token;
   void Function(int)? _close;
 
+  /// Consumes the release callback once, even if close is called again.
   @override
   void close() {
     final close = _close;

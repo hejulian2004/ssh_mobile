@@ -172,15 +172,7 @@ class _LanShareScreenSkeleton extends StatelessWidget {
                   ],
                 ),
               ),
-            const Expanded(
-              child: Center(
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2.2),
-                ),
-              ),
-            ),
+            const Expanded(child: AppLoadingIndicator(strokeWidth: 2.2)),
           ],
         ),
       ),

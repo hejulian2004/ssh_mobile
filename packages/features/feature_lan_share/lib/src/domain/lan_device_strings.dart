@@ -3,6 +3,7 @@ import 'lan_nearby.dart';
 
 /// Feature-owned device list copy shared by every App shell.
 extension LanDeviceStrings on LanShareStrings {
+  /// Labels the desktop input action in a paired device's chat.
   String get lanInputSharing => isEnglish ? 'Keyboard and mouse' : '键鼠共享';
 
   /// Localized LAN share screen label.

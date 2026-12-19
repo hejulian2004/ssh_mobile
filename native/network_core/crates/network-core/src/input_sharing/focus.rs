@@ -1,6 +1,7 @@
+//! Bidirectional focus handoff and ordered desktop input delivery.
 use std::time::{Duration, Instant};
 
-use super::focus_hotkey::{HotkeyAction, LocalHotkeys};
+use super::focus_hotkey::{HotkeyAction, LocalHotkeys, Pressed};
 pub use super::focus_queue::FocusMode;
 use super::focus_queue::{Event, FocusQueues, Point};
 use super::keymap::{DesktopOs, ShortcutMap, ShortcutMode};
@@ -25,8 +26,8 @@ pub struct InputFocus {
     edge: Edge,
     cursor: Point,
     returning: Point,
-    keys: [bool; 232],
-    buttons: [bool; 6],
+    physical: Pressed,
+    injected: Pressed,
     hotkeys: LocalHotkeys,
     toggle_pending: bool,
     deadline: Option<Instant>,
@@ -47,8 +48,8 @@ impl InputFocus {
             edge,
             cursor,
             returning: cursor,
-            keys: [false; 232],
-            buttons: [false; 6],
+            physical: Pressed::empty(),
+            injected: Pressed::empty(),
             hotkeys: LocalHotkeys::default(),
             toggle_pending: false,
             deadline: None,
@@ -81,9 +82,9 @@ impl InputFocus {
         self.mode = self.home_mode();
         // Clear any physical key/button state observed while Idle (before the
         // session started) so a stale down event cannot permanently block
-        // edge crossing or hotkey switching via `self.held()`.
-        self.keys.fill(false);
-        self.buttons.fill(false);
+        // edge crossing or hotkey switching via `self.physical.held()`.
+        self.physical = Pressed::empty();
+        self.injected = Pressed::empty();
         self.hotkeys.reset();
         self.toggle_pending = false;
         self.deadline = None;
@@ -104,8 +105,7 @@ impl InputFocus {
             self.queues.set_restore(self.returning);
         }
         if self.mode == FocusMode::Receiving {
-            self.keys.fill(false);
-            self.buttons.fill(false);
+            self.injected = Pressed::empty();
         }
         self.edge = self.layout.edge;
         self.hotkeys.clear_receiver_mods();
@@ -134,13 +134,13 @@ impl InputFocus {
         if kind == RETURN_LOCAL {
             if matches!(self.mode, FocusMode::Remote | FocusMode::Receiving) {
                 self.leave(now, true);
-                self.buttons.fill(false);
+                self.physical.buttons.fill(false);
             }
             return false;
         }
         if kind == ENTER_REMOTE {
             if matches!(self.mode, FocusMode::Local | FocusMode::Standby) {
-                self.buttons.fill(false);
+                self.physical.buttons.fill(false);
                 self.enter(now, u16::MAX / 2);
             } else if self.mode == FocusMode::Receiving {
                 self.handoff_to_remote(now, u16::MAX / 2);
@@ -155,26 +155,29 @@ impl InputFocus {
             _ => false,
         };
         if !is_input {
-            return self.mode == FocusMode::Remote && kind == MOVE;
+            return matches!(self.mode, FocusMode::Remote | FocusMode::Entering)
+                && matches!(kind, MOVE | SCROLL);
         }
+        let switch_input = self.mode == FocusMode::Remote
+            && self
+                .shortcuts
+                .shift_tapped(now, [kind, a, b, c, d], self.physical.held());
+        self.physical.update(kind, a, b);
         if self.mode == FocusMode::Receiving {
             return self.local_while_receiving(now, kind, a, b, c, d);
         }
-        self.track_physical(kind, a, b);
         if kind == KEY && self.hotkey(now, a, b) {
             return true;
         }
 
         match self.mode {
             FocusMode::Local | FocusMode::Standby => {
-                if !self.held() && self.toggle_pending {
+                if !self.physical.held() && self.toggle_pending {
                     self.toggle_pending = false;
                     self.enter(now, u16::MAX / 2);
-                } else if kind == MOVE && !self.held() {
+                } else if kind == MOVE && !self.physical.held() {
                     if let Some(position) = self.layout.crossing(self.edge, (a, b), (c, d)) {
-                        if c.unsigned_abs().max(d.unsigned_abs()) >= 2 {
-                            self.enter(now, position);
-                        }
+                        self.enter(now, position);
                     }
                 }
                 false
@@ -184,16 +187,32 @@ impl InputFocus {
                     self.leave(now, true);
                     return false;
                 }
-                if kind == MOVE {
-                    self.queues.buffer_entering_motion(c, d);
+                if matches!(kind, MOVE | SCROLL) {
+                    let (x, y) = if kind == MOVE { (c, d) } else { (a, b) };
+                    if !self.queues.buffer_entering([
+                        kind,
+                        x.clamp(-4096, 4096),
+                        y.clamp(-4096, 4096),
+                        0,
+                        0,
+                    ]) {
+                        self.fail();
+                    }
                     return true;
                 }
                 false
             }
             FocusMode::Remote => {
                 if kind == KEY {
-                    for (usage, down) in self.shortcuts.translate(&self.keys, a, b).iter() {
+                    for (usage, down) in self.shortcuts.translate(&self.physical.keys, a, b).iter()
+                    {
                         self.send(now, [KEY, self.generation, usage, down, 0]);
+                    }
+                    if switch_input {
+                        // macOS Control-Space must follow the physical Shift release.
+                        for (usage, down) in [(0xe0, 1), (0x2c, 1), (0x2c, 0), (0xe0, 0)] {
+                            self.send(now, [KEY, self.generation, usage, down, 0]);
+                        }
                     }
                 } else {
                     let (a, b) = if kind == MOVE { (c, d) } else { (a, b) };
@@ -238,11 +257,12 @@ impl InputFocus {
             // Keep the receiver cursor aligned with local trackpad motion so
             // subsequent remote moves continue smoothly without jumping.
             self.cursor = (a, b);
-            if !self.held() && self.inhibit.is_none_or(|until| now >= until) {
+            if !self.physical.held()
+                && !self.injected.held()
+                && self.inhibit.is_none_or(|until| now >= until)
+            {
                 if let Some(position) = self.layout.crossing(self.edge, (a, b), (c, d)) {
-                    if c.unsigned_abs().max(d.unsigned_abs()) >= 2 {
-                        self.handoff_to_remote(now, position);
-                    }
+                    self.handoff_to_remote(now, position);
                 }
             }
         }
@@ -255,30 +275,10 @@ impl InputFocus {
         self.enter(now, fraction);
     }
 
-    fn track_physical(&mut self, kind: i32, code: i32, down: i32) {
-        if self.mode == FocusMode::Idle {
-            return;
-        }
-        if kind == KEY {
-            self.keys[code as usize] = down == 1;
-        } else if kind == BUTTON {
-            self.buttons[code as usize] = down == 1;
-        }
-    }
-
-    fn held(&self) -> bool {
-        // Caps Lock (0x39) is a latching lock key on macOS, not a held drag/chord key.
-        self.keys
-            .iter()
-            .enumerate()
-            .any(|(usage, held)| *held && usage != 0x39)
-            || self.buttons.iter().any(|held| *held)
-    }
-
     fn hotkey(&mut self, now: Instant, usage: i32, down: i32) -> bool {
         match self
             .hotkeys
-            .check_active(&self.keys, self.mode, usage, down)
+            .check_active(&self.physical.keys, self.mode, usage, down)
         {
             HotkeyAction::None => false,
             HotkeyAction::Suppress => true,
@@ -310,7 +310,7 @@ impl InputFocus {
         self.returning = returning;
         self.generation = generation;
         self.mode = FocusMode::Entering;
-        self.queues.take_entering_motion();
+        self.queues.cancel_entering();
         self.deadline = Some(now + CROSS_TIMEOUT);
         let frame = [
             ENTER,
@@ -328,7 +328,7 @@ impl InputFocus {
 
     fn leave_with_position(&mut self, now: Instant, notify: bool, position: Option<u16>) {
         self.deadline = None;
-        self.queues.take_entering_motion();
+        self.queues.cancel_entering();
         self.inhibit = Some(now + RECROSS_DELAY);
         self.queues.clear_actions();
         self.shortcuts.clear();
@@ -343,8 +343,7 @@ impl InputFocus {
                 self.mode = home;
             }
             FocusMode::Receiving => {
-                self.keys.fill(false);
-                self.buttons.fill(false);
+                self.injected = Pressed::empty();
                 self.queues.set_release();
                 self.mode = home;
             }
@@ -370,6 +369,7 @@ impl InputFocus {
         );
         self.queues.clear_actions();
         self.queues.clear_restore();
+        self.queues.cancel_entering();
         self.generation = generation;
         self.cursor = cursor;
         self.edge = edge;
@@ -405,13 +405,14 @@ impl InputFocus {
                 self.accept_enter(now, generation, edge, b as u16);
                 true
             }
-            (FocusMode::Entering, ENTERED) if generation == self.generation && !self.held() => {
+            (FocusMode::Entering, ENTERED)
+                if generation == self.generation && !self.physical.held() =>
+            {
                 tracing::info!(generation, "input_sharing controller received ENTERED");
                 self.deadline = None;
                 self.mode = FocusMode::Remote;
-                let (dx, dy) = self.queues.take_entering_motion();
-                if dx != 0 || dy != 0 {
-                    self.send(now, [MOVE, self.generation, dx, dy, 0]);
+                if !self.queues.confirm_entering(now, self.generation) {
+                    self.fail();
                 }
                 true
             }
@@ -443,9 +444,10 @@ impl InputFocus {
 
     fn inject(&mut self, now: Instant, kind: i32, a: i32, b: i32) {
         if kind == MOVE {
-            let held = self.held();
+            let held = self.physical.held() || self.injected.held();
             if !held && self.inhibit.is_none_or(|until| now >= until) {
-                if let Some(fraction) = self.layout.crossing(self.edge, self.cursor, (a, b)) {
+                if let Some(fraction) = self.layout.return_crossing(self.edge, self.cursor, (a, b))
+                {
                     // Always hand off on edge return regardless of who initiated,
                     // so the vacated desktop hides its cursor and routes its
                     // physical keyboard/mouse to whichever screen holds the cursor.
@@ -456,7 +458,7 @@ impl InputFocus {
             self.cursor = self.layout.move_pointer(self.cursor, (a, b));
             self.queue_action(now, [MOVE, self.cursor.0, self.cursor.1, 0, 0]);
         } else {
-            self.track_physical(kind, a, b);
+            self.injected.update(kind, a, b);
             self.queue_action(now, [kind, a, b, 0, 0]);
         }
     }

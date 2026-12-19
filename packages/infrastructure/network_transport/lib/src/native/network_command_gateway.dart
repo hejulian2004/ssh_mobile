@@ -17,11 +17,15 @@ abstract interface class NetworkCommandGateway {
 
 /// Optional desktop capability of an App-owned command gateway.
 abstract interface class NetworkInputSharingGateway {
+  /// Requests an exclusive desktop lease bound to the peer's pinned keys.
   NetworkInputLease? createInputLease(String peerId, Uint8List pinnedKeys);
 }
 
 /// One desktop adapter lease. Closing it never stops the shared runtime.
 abstract interface class NetworkInputLease {
+  /// Identifies the native input owner without exposing a runtime pointer.
   int get token;
+
+  /// Releases only the input owner associated with this lease.
   void close();
 }

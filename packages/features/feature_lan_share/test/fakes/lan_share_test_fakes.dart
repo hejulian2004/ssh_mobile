@@ -589,17 +589,21 @@ final class FakeLanTransferService extends Fake implements LanTransferService {
   Stream<LanPairingDirectionNotice> get pairingDirectionStream =>
       const Stream.empty();
 
+  /// Keeps clipboard events idle in tests without a sharing session.
   @override
   Stream<LanClipboardSyncEvent> get incomingClipboardSyncStream =>
       const Stream.empty();
 
+  /// Supplies an empty media stream for the fake transfer service.
   @override
   Stream<LanCollaborationMediaEvent> get incomingCollaborationMediaStream =>
       const Stream.empty();
 
+  /// Simulates a peer that sends no drag offers.
   @override
   Stream<LanDragOfferEvent> get incomingDragOfferStream => const Stream.empty();
 
+  /// Keeps progress listeners idle when no transfer is running.
   @override
   Stream<LanCollaborationTransferProgress>
   get collaborationTransferProgressStream => const Stream.empty();

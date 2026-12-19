@@ -1,11 +1,10 @@
-// User-edited private IPv4 prefixes for the whole LAN share feature.
+// User-edited IPv4 prefixes for the whole LAN share feature.
 import 'dart:io';
 
-/// One aligned private IPv4 prefix the share feature may use.
+/// One aligned IPv4 prefix the share feature may use.
 ///
-/// The prefix must lie wholly inside `10.0.0.0/8`, `172.16.0.0/12`, or
-/// `192.168.0.0/16`. Public addresses, carrier-grade NAT, and link-local
-/// ranges are not configurable here.
+/// Defaults are private. Explicit entries may include overlay or public
+/// unicast space without changing device pairing or authorization.
 final class LanAllowedNetwork {
   const LanAllowedNetwork._(this._network, this.prefixLength);
 
@@ -30,8 +29,8 @@ final class LanAllowedNetwork {
 
   /// Parses `a.b.c.d/prefix`.
   ///
-  /// Returns null for a public prefix, a prefix shorter than 8, a prefix that
-  /// crosses two private classes, or a network whose host bits are not zero.
+  /// Requires a canonical, aligned /8 to /32 prefix whose first and last
+  /// addresses pass the same scope check as the native input adapter.
   static LanAllowedNetwork? tryParse(String raw) {
     final text = raw.trim();
     final slash = text.split('/');

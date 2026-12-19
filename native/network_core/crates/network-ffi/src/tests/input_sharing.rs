@@ -1,3 +1,4 @@
+//! Desktop input FFI validates network settings and owns one lease per runtime.
 use crate::{
     input_sharing::{
         ssh_net_input_attach, ssh_net_input_create, ssh_net_input_end, ssh_net_input_local,
@@ -6,12 +7,13 @@ use crate::{
     ssh_net_runtime_create, ssh_net_runtime_destroy, ssh_net_runtime_start, ssh_net_runtime_stop,
 };
 
+/// Reject invalid adapters and CIDRs before attaching a valid mixed scope.
 #[test]
 fn opaque_input_owner_is_exclusive_validated_and_revoked_on_runtime_stop() {
     let mut runtime = std::ptr::null_mut();
     let peer = b"test-paired-desktop";
     let keys = [3u8; 64];
-    let settings = [
+    let loopback_adapter = [
         1,
         0,
         65535,
@@ -24,11 +26,11 @@ fn opaque_input_owner_is_exclusive_validated_and_revoked_on_runtime_stop() {
         1920,
         1080,
         1,
-        192_168_001_u32 as i32,
+        0x7f00_0001,
         24,
         0,
     ];
-    let public_extra = [
+    let multicast_extra = [
         1,
         0,
         65535,
@@ -44,7 +46,7 @@ fn opaque_input_owner_is_exclusive_validated_and_revoked_on_runtime_stop() {
         0xc0a80109_u32 as i32,
         24,
         1,
-        0x01010100_u32 as i32,
+        0xe000_0000_u32 as i32,
         24,
     ];
     let configured = [
@@ -60,12 +62,18 @@ fn opaque_input_owner_is_exclusive_validated_and_revoked_on_runtime_stop() {
         1920,
         1080,
         1,
-        0xc0a80109_u32 as i32,
+        // Active unicast adapters and explicit prefixes may use public space.
+        192_168_001_u32 as i32,
         24,
-        1,
+        2,
         0xac100000_u32 as i32,
         12,
+        0x0101_0100,
+        24,
     ];
+    // A single invalid prefix rejects the entire list, including valid entries.
+    let mut unaligned = configured;
+    unaligned[17] |= 1;
     unsafe {
         assert_eq!(ssh_net_runtime_create(&mut runtime), 0);
         assert_eq!(
@@ -82,13 +90,18 @@ fn opaque_input_owner_is_exclusive_validated_and_revoked_on_runtime_stop() {
         assert_eq!(ssh_net_input_status(owner), 0);
         assert!(!ssh_net_input_attach(
             owner,
-            settings.as_ptr(),
-            settings.len()
+            loopback_adapter.as_ptr(),
+            loopback_adapter.len()
         ));
         assert!(!ssh_net_input_attach(
             owner,
-            public_extra.as_ptr(),
-            public_extra.len()
+            multicast_extra.as_ptr(),
+            multicast_extra.len()
+        ));
+        assert!(!ssh_net_input_attach(
+            owner,
+            unaligned.as_ptr(),
+            unaligned.len()
         ));
         assert!(ssh_net_input_attach(
             owner,

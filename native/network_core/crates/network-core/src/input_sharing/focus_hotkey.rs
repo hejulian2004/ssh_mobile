@@ -1,4 +1,40 @@
+//! Physical and injected input state and local focus shortcuts.
 use super::focus::FocusMode;
+use super::frame::{BUTTON, KEY};
+
+/// Physical and injected holds have independent release events during a handoff.
+pub(super) struct Pressed {
+    pub(super) keys: [bool; 232],
+    pub(super) buttons: [bool; 6],
+}
+
+impl Pressed {
+    /// Start a new input stream without inheriting stale presses.
+    pub(super) fn empty() -> Self {
+        Self {
+            keys: [false; 232],
+            buttons: [false; 6],
+        }
+    }
+
+    /// Apply a validated transition to just the originating input stream.
+    pub(super) fn update(&mut self, kind: i32, code: i32, down: i32) {
+        match kind {
+            KEY => self.keys[code as usize] = down == 1,
+            BUTTON => self.buttons[code as usize] = down == 1,
+            _ => {}
+        }
+    }
+
+    /// Caps Lock is latched and must not pin the cursor to this desktop.
+    pub(super) fn held(&self) -> bool {
+        self.keys
+            .iter()
+            .enumerate()
+            .any(|(usage, down)| *down && usage != 0x39)
+            || self.buttons.iter().any(|down| *down)
+    }
+}
 
 /// Local physical hotkey detector for emergency stop (`Ctrl+Alt+Esc`) and
 /// manual focus toggle (`Ctrl+Alt+Space`). Tracks receiver-side local

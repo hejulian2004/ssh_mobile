@@ -44,10 +44,10 @@ impl LocalNetwork {
     }
 }
 
-/// One user-configured non-public prefix. This is not an adapter network.
+/// An explicit IPv4 prefix, independent of the active adapter list.
 ///
-/// The prefix must be aligned and lie wholly inside one RFC1918 or RFC6598
-/// (`100.64.0.0/10`) class. Public and link-local prefixes stay out of this list.
+/// Both ends of an aligned prefix must have the same accepted scope tag.
+/// Overlay and public unicast ranges are eligible when explicitly configured.
 #[derive(Clone, Copy)]
 pub struct AllowedPrefix {
     network: u32,
@@ -80,8 +80,8 @@ impl AllowedPrefix {
 /// Accept an input peer on the local prefix or inside `allowed` when no pinned
 /// endpoint is stored locally (for example, an inbound cross-subnet peer).
 ///
-/// An empty adapter list fails closed. Public addresses and this adapter's own
-/// address stay rejected even when a configured prefix would otherwise contain them.
+/// Requires an active adapter. The configured-prefix fallback excludes
+/// the local adapters' own addresses.
 pub fn allows_input_address(
     networks: &[LocalNetwork],
     allowed: &[AllowedPrefix],
@@ -103,11 +103,11 @@ pub fn allows_input_address(
             .any(|prefix| prefix.contains(IpAddr::V4(address_v4)))
 }
 
-/// Accept an input peer on the local prefix, inside `allowed`, or at the exact pinned private endpoint.
+/// Accept an input peer on the local prefix, inside `allowed`, or at the exact pinned unicast endpoint.
 ///
 /// `pinned` is the paired device's stored direct address. An empty adapter
-/// list fails closed. Public addresses and this adapter's own address stay
-/// rejected even when a configured prefix would otherwise contain them.
+/// list fails closed. The pinned fallback requires an exact unicast match
+/// and rejects the local adapters' own addresses.
 pub fn allows_input_endpoint(
     networks: &[LocalNetwork],
     allowed: &[AllowedPrefix],
@@ -130,15 +130,14 @@ pub fn allows_input_endpoint(
     address_v4 == pinned_v4 && pinned_private_unicast(address_v4) && not_self
 }
 
-/// True when both ends of a prefix stay within one allowed unicast block
-/// (never crossing out of RFC1918 or a single /8 routable block).
+/// Match the first and last address tags using the same rule as LAN settings.
 fn same_private_class(start: u32, end: u32) -> bool {
     private_class(start).is_some_and(|class| private_class(end) == Some(class))
 }
 
 /// Scope tag for an allowed unicast prefix; rejects 0/8, loopback 127/8,
 /// link-local 169.254/16, and multicast/reserved ranges (>= 224.0.0.0), and
-/// prevents any prefix from straddling an RFC1918 boundary.
+/// assigns separate tags to the RFC 1918 ranges.
 fn private_class(ip: u32) -> Option<u16> {
     match ip.to_be_bytes() {
         [0 | 127 | 224..=255, ..] => None,

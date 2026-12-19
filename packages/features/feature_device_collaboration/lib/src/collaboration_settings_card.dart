@@ -247,7 +247,7 @@ class CollaborationSettingsCard extends StatelessWidget {
           children: [
             for (final hz in CollaborationLayout.pollingRatePresets)
               ChoiceChip(
-                label: Text('$hz Hz'),
+                label: Text(label('$hz 赫兹', '$hz Hz')),
                 selected: layout.pollingRateHz == hz,
                 onSelected: data.locked
                     ? null

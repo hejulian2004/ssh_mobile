@@ -1,3 +1,4 @@
+// Projects LAN pairing trust into a grant for direct desktop input sharing.
 part of 'lan_native_transfer_coordinator.dart';
 
 /// A pairing projection for desktop input authorization. Bearer credentials and
@@ -11,6 +12,7 @@ final class LanInputSharingGrant {
 }
 
 extension LanInputSharingControl on LanNativeTransferCoordinator {
+  /// Returns a grant only while the peer remains eligible for direct input.
   Future<LanInputSharingGrant?> inputSharingGrant(String peerId) async {
     final trust = await _inputTrust(peerId);
     return trust == null ? null : _inputGrant(trust);
@@ -52,6 +54,7 @@ extension LanInputSharingControl on LanNativeTransferCoordinator {
         (await inputSharingGrant(grant.peerId))?.pairing == grant.pairing;
   }
 
+  /// Rejects self, revoked, blocked and non-direct peers before exposing trust.
   Future<LanPeerTrustRecord?> _inputTrust(String peerId) async {
     if (_disposed || peerId == _transferService.currentDeviceId) return null;
     final result = await _policyPort.getPeerPolicy(peerId);
@@ -69,6 +72,7 @@ extension LanInputSharingControl on LanNativeTransferCoordinator {
   }
 }
 
+/// Binds approval to the pairing generation, credentials and pinned keys.
 LanInputSharingGrant _inputGrant(LanPeerTrustRecord trust) {
   final keys = Uint8List.fromList([
     ...trust.networkIdentityPublicKey,

@@ -208,14 +208,14 @@ impl InputOwner {
         })
     }
 
-    /// Accepts on-link addresses and configured private prefixes when no pinned
+    /// Accepts on-link addresses and configured unicast prefixes when no pinned
     /// endpoint is stored locally (such as an inbound cross-subnet peer).
     pub(crate) fn allows(&self, addr: IpAddr) -> bool {
         let state = self.state.lock().expect("input owner");
         !state.closed && allows_input_address(&state.networks, &state.allowed, addr)
     }
 
-    /// On-link addresses use [`allows`]. Configured prefixes and the exact pinned private endpoint are also accepted.
+    /// On-link addresses use [`allows`]. Configured prefixes and the exact pinned unicast endpoint are also accepted.
     pub(crate) fn allows_endpoint(&self, addr: IpAddr, pinned: IpAddr) -> bool {
         let state = self.state.lock().expect("input owner");
         !state.closed && allows_input_endpoint(&state.networks, &state.allowed, addr, pinned)

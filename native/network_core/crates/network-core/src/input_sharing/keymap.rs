@@ -1,6 +1,8 @@
 //! Maps a physical shortcut to the other desktop's equivalent.
-//! Physical mode sends the HID usage unchanged. Semantic mode only rewrites a
-//! chord when the two systems name that shortcut differently.
+//! Physical mode preserves key positions across platforms. A standalone Windows
+//! Shift tap requests the Mac input-source shortcut after Shift is released.
+use super::frame::{KEY, MOVE};
+use std::time::{Duration, Instant};
 
 const TAB: i32 = 0x2b;
 
@@ -48,6 +50,7 @@ pub(crate) struct ShortcutMap {
     mode: ShortcutMode,
     /// HID usage currently held on the wire for each physical modifier, or 0.
     wire: [i32; 8],
+    shift_tap: Option<(i32, Instant)>,
 }
 
 pub(crate) struct KeyChord {
@@ -76,6 +79,7 @@ impl ShortcutMap {
             remote: local,
             mode,
             wire: [0; 8],
+            shift_tap: None,
         }
     }
 
@@ -89,6 +93,27 @@ impl ShortcutMap {
 
     pub(crate) fn clear(&mut self) {
         self.wire = [0; 8];
+        self.shift_tap = None;
+    }
+
+    /// Cancel on chords, clicks, drags and scrolling. A bare pointer move
+    /// may be trackpad jitter and carries no modifier action on its own.
+    pub(super) fn shift_tapped(&mut self, now: Instant, event: [i32; 5], held: bool) -> bool {
+        let [kind, key, down, ..] = event;
+        if self.local != DesktopOs::Windows || self.remote != DesktopOs::Mac || kind == MOVE {
+            return false;
+        }
+        let pending = self.shift_tap.take();
+        if kind != KEY || !matches!(key, 0xe1 | 0xe5) {
+            return false;
+        }
+        if down == 1 && !held {
+            self.shift_tap = Some((key, now));
+        }
+        down == 0
+            && pending.is_some_and(|(usage, start)| {
+                usage == key && now.saturating_duration_since(start) <= Duration::from_millis(500)
+            })
     }
 
     /// `keys` already includes this physical transition.

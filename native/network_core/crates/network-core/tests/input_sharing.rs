@@ -132,11 +132,13 @@ fn switches_only_after_current_ack_and_releases_on_return() {
     assert!(!source.local(now, [7, 999, 300, 9, 0]));
     assert_eq!(source.mode(), FocusMode::Entering);
     assert!(source.local(now, [7, 999, 340, 12, 8]));
-    assert!(!source.local(now, [9, 0, 1, 0, 0]));
+    // The parked desktop must not consume a scroll while waiting for ENTERED.
+    assert!(source.local(now, [9, 0, 1, 0, 0]));
     assert!(target.receive(now, source.outgoing(now).unwrap()));
     assert!(source.receive(now, target.outgoing(now).unwrap()));
     assert_eq!(source.mode(), FocusMode::Remote);
     assert_eq!(source.outgoing(now).unwrap().words(), [7, 1, 12, 8, 0]);
+    assert_eq!(source.outgoing(now).unwrap().words(), [9, 1, 0, 1, 0]);
     assert_eq!(target.action(now).unwrap()[0], 7);
     assert!(source.local(now, [10, 0xe0, 1, 0, 0]));
     assert!(target.receive(now, source.outgoing(now).unwrap()));

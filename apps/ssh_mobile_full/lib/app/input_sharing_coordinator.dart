@@ -1,3 +1,4 @@
+// Coordinates desktop input grants, native sessions and clipboard lifetime.
 import 'dart:async';
 import 'dart:convert';
 
@@ -6,18 +7,38 @@ import 'package:flutter/foundation.dart';
 
 import 'input_sharing_clipboard_sync.dart';
 
+/// Public failure categories contain no peer, route or native exception data.
+enum InputSharingFailure { connection, desktop, status }
+
 abstract interface class AppInputSharingBackend {
+  /// Signals when the saved pairing must be checked again.
   Stream<void> get pairingChanges;
+
+  /// Reads the serialized grant, if the user has saved one.
   Future<String?> load();
+
+  /// Stores a grant or clears it when given null.
   Future<void> save(String? value);
+
+  /// Looks up the pairing fingerprint, optionally activating the LAN receiver.
   Future<String?> pairing(String peerId, {required bool activate});
+
+  /// Verifies the pairing and prepares a direct route to the selected peer.
   Future<bool> prepareDirect(String peerId, String pairing);
+
+  /// Reports whether the OS currently allows desktop input sharing.
   Future<bool> permitted();
 
   /// Kinds still closed. Each value opens one system settings list.
   Future<List<String>> missingPermissions();
+
+  /// Opens the system permission prompt or settings for the requested kind.
   Future<bool> requestPermission(String kind);
+
+  /// Lists displays available for attaching an input session.
   Future<List<CollaborationDisplay>> displays();
+
+  /// Binds an authorized layout to a native slot, or returns null on failure.
   Future<AppInputSharingSlot?> attach(
     String peerId,
     String pairing,
@@ -26,14 +47,20 @@ abstract interface class AppInputSharingBackend {
 }
 
 abstract interface class AppInputSharingSlot {
+  /// Reads the current state of the attached desktop adapter.
   Future<CollaborationPhase> phase();
+
+  /// Requests a connection and reports whether the adapter accepted it.
   Future<bool> start();
+
+  /// Ends the session while keeping the adapter attached.
   Future<void> end();
+
+  /// Releases this adapter and its network lease.
   Future<void> close();
 }
 
-/// Owns one native input adapter independently of the route. The backend
-/// borrows the existing network runtime and LAN identity authority.
+/// Owns one adapter across routes and borrows LAN trust and network services.
 final class AppInputSharingCoordinator extends ChangeNotifier
     implements CollaborationPort {
   AppInputSharingCoordinator({
@@ -51,6 +78,9 @@ final class AppInputSharingCoordinator extends ChangeNotifier
 
   /// Optional ephemeral clipboard synchronizer bound to active sessions.
   final InputSharingClipboardSync? clipboardSync;
+
+  /// Reports an unexpected loss once when leaving an active phase.
+  void Function(InputSharingFailure failure)? onFailure;
 
   /// Optional diagnostic sink for recording disconnect and recovery events.
   void Function(String message)? onDiagnostic;
@@ -73,12 +103,14 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   Timer? _recoveryTimer;
   CollaborationPhase _phase = CollaborationPhase.off;
 
+  /// Queues operations in order while returning errors to the original caller.
   Future<T> _serial<T>(Future<T> Function() operation) {
     final result = _tail.then((_) => operation());
     _tail = _ignore(result);
     return result;
   }
 
+  /// Absorbs background errors so later cleanup can still run.
   static Future<void> _ignore(Future<Object?> future) async {
     try {
       await future;
@@ -87,13 +119,16 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     }
   }
 
+  /// Validates the stored authorization before any attempt to reuse it.
   Future<_Authorization?> _saved() async =>
       _Authorization.decode(await _backend.load());
 
+  /// Shows an active phase only to the peer that owns the slot.
   @override
   CollaborationPhase phaseFor(String peerId) =>
       _owner?.peerId == peerId ? _phase : CollaborationPhase.off;
 
+  /// Returns the saved layout only if the current pairing still matches.
   @override
   Future<CollaborationSettings> settings(String peerId) => _serial(() async {
     final saved = await _saved();
@@ -109,10 +144,12 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     );
   });
 
+  /// Delegates an explicit permission request to the desktop.
   @override
   Future<bool> requestPermission(String kind) =>
       _backend.requestPermission(kind);
 
+  /// Revalidates the saved pairing and retries attachment after display changes.
   Future<void> restore() => _ignore(
     _serial<void>(() async {
       final saved = await _saved();
@@ -140,18 +177,14 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     return start(owner.peerId, owner.layout);
   }
 
-  /// Automatically connects in the background to the last authorized peer,
-  /// retrying briefly while LAN discovery resolves the peer route on launch.
+  /// Retries the saved peer at launch while LAN discovery resolves its route.
   Future<void> autoConnectSaved({required bool Function() enabled}) async {
     for (var attempt = 0; attempt < 5; attempt++) {
       if (_closed || !enabled() || _isActivePhase(_phase)) return;
       final saved = _owner ?? await _saved();
       if (saved == null) return;
       final result = await start(saved.peerId, saved.layout);
-      if (result == CollaborationResult.ok ||
-          result != CollaborationResult.route) {
-        return;
-      }
+      if (result != CollaborationResult.route) return;
       await Future<void>.delayed(const Duration(seconds: 2));
     }
   }
@@ -165,6 +198,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
       phase == CollaborationPhase.receiving ||
       phase == CollaborationPhase.standby;
 
+  /// Saves approval for the current pairing before attaching its adapter.
   @override
   Future<CollaborationResult> authorize(
     String peerId,
@@ -182,6 +216,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
         : CollaborationResult.unavailable;
   });
 
+  /// Checks trust, display and direct reachability before starting a session.
   @override
   Future<CollaborationResult> start(
     String peerId,
@@ -212,12 +247,14 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     return CollaborationResult.ok;
   });
 
+  /// Protects another peer's active session from being replaced.
   bool _usesAnotherPeer(String peerId) =>
       _owner != null &&
       _owner!.peerId != peerId &&
       _phase != CollaborationPhase.ready &&
       _phase != CollaborationPhase.disconnected;
 
+  /// Requires system access and a currently connected target display.
   Future<CollaborationResult> _validateLayout(
     CollaborationLayout layout,
   ) async {
@@ -229,6 +266,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
         : CollaborationResult.layout;
   }
 
+  /// Reuses a matching live slot or releases it before attaching a new one.
   Future<bool> _attach(_Authorization approval) async {
     if (_closed) return false;
     final current = _owner;
@@ -259,64 +297,52 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     return true;
   }
 
+  /// Polls once at a time and recovers a lost or unresponsive native slot.
   void _poll() {
     if (_closed || _polling) return;
     _polling = true;
+    // Serialize with user actions so an intentional stop cannot race a poll.
     unawaited(
-      _ignore(
-        _serial<void>(() async {
-          var lost = false;
-          try {
-            final slot = _slot;
-            if (_closed || slot == null) return;
-            final phase = await slot.phase().timeout(
-              const Duration(seconds: 2),
-            );
-            if (phase == CollaborationPhase.off) {
-              onDiagnostic?.call(
-                'Input sharing native slot closed (previous=$_phase)',
-              );
-              lost = true;
-              await _release();
-            } else {
-              _setPhase(phase);
-            }
-          } catch (error) {
-            onDiagnostic?.call(
-              'Input sharing status poll failed: ${error.runtimeType}',
-            );
-            lost = true;
-            await _release();
-          } finally {
-            _polling = false;
-          }
-          if (lost && !_closed) {
-            await _recoverSaved();
-            if (_slot == null && !_closed) _scheduleRecovery();
-          }
-        }),
-      ),
+      _ignore(_serial(_checkSlot).whenComplete(() => _polling = false)),
     );
   }
 
-  /// Schedules periodic re-attach attempts after a display hot-plug or desktop
-  /// transition closes the native slot while an authorization is still saved.
+  /// Distinguishes a dropped connection from loss of the desktop adapter.
+  Future<void> _checkSlot() async {
+    final slot = _slot;
+    if (_closed || slot == null) return;
+    var failure = InputSharingFailure.desktop;
+    try {
+      final phase = await slot.phase().timeout(const Duration(seconds: 2));
+      if (_closed) return;
+      if (phase != CollaborationPhase.off) {
+        _setPhase(phase);
+        return;
+      }
+      onDiagnostic?.call('Input sharing native slot closed (previous=$_phase)');
+    } catch (error) {
+      failure = InputSharingFailure.status;
+      onDiagnostic?.call(
+        'Input sharing status poll failed: ${error.runtimeType}',
+      );
+    }
+    final active = _isActivePhase(_phase);
+    await _release();
+    if (_closed) return;
+    if (active) onFailure?.call(failure);
+    await _recoverSaved();
+    if (_slot == null && !_closed) _scheduleRecovery();
+  }
+
+  /// Retries the saved grant after display or desktop changes close the slot.
   void _scheduleRecovery() {
     if (_closed || _slot != null || _recoveryTimer != null) return;
     _recoveryTimer = Timer.periodic(reattachInterval, (_) {
       if (_closed || _recovering || _slot != null) return;
       _recovering = true;
-      unawaited(
-        _ignore(
-          _serial<void>(() async {
-            try {
-              await _recoverSaved();
-            } finally {
-              _recovering = false;
-            }
-          }),
-        ),
-      );
+      // Retry only after the previous recovery operation has finished.
+      final attempt = _serial(_recoverSaved);
+      unawaited(_ignore(attempt.whenComplete(() => _recovering = false)));
     });
   }
 
@@ -345,12 +371,16 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     await _attach(saved);
   }
 
+  /// Updates clipboard eligibility before notifying observers of a phase change.
   void _setPhase(CollaborationPhase phase) {
     if (_phase == phase) return;
     final previous = _phase;
     _phase = phase;
     if (phase == CollaborationPhase.disconnected) {
       onDiagnostic?.call('Input sharing disconnected (previous=$previous)');
+      if (!_closed && _isActivePhase(previous)) {
+        onFailure?.call(InputSharingFailure.connection);
+      }
     }
     _syncClipboardState();
     if (!_closed) notifyListeners();
@@ -365,6 +395,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     );
   }
 
+  /// Revokes access if the LAN pairing was replaced or removed.
   Future<void> _verifyCurrent() async {
     if (_closed) return;
     final approval = _owner ?? await _saved();
@@ -375,14 +406,19 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     }
   }
 
+  /// Ends only the selected peer's session and keeps its authorization.
   @override
   Future<void> stop(String peerId) => _serial(() async {
-    if (_owner?.peerId == peerId) await _slot?.end();
+    if (_owner?.peerId != peerId) return;
+    await _slot?.end();
+    _setPhase(CollaborationPhase.ready);
   });
 
+  /// Serializes removal of the selected peer's authorization.
   @override
   Future<void> revoke(String peerId) => _serial(() => _invalidate(peerId));
 
+  /// Clears the saved grant even if releasing the matching slot fails.
   Future<void> _invalidate(String peerId) async {
     _cancelRecovery();
     try {
@@ -392,6 +428,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     }
   }
 
+  /// Stops polling and detaches clipboard state before closing the slot.
   Future<void> _release() async {
     final slot = _slot;
     _timer?.cancel();
@@ -403,6 +440,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     await slot?.close();
   }
 
+  /// Stops recovery immediately and queues one shutdown after pending work.
   Future<void> close() {
     _closed = true;
     _cancelRecovery();
@@ -427,12 +465,14 @@ final class _Authorization {
   final String pairing;
   final CollaborationLayout layout;
 
+  /// Stores the layout together with the peer and pairing it was approved for.
   String encode() => jsonEncode({
     'peer': peerId,
     'pairing': pairing,
     'layout': layout.toJson(),
   });
 
+  /// Rejects malformed, oversized or incomplete saved grants.
   static _Authorization? decode(String? value) {
     if (value == null || value.length > 2048) return null;
     try {

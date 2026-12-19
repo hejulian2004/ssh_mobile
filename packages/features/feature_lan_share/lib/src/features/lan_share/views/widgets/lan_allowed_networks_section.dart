@@ -1,4 +1,4 @@
-// Editable private-network allowlist for the whole LAN share feature.
+// Editable IPv4 allowlist for the whole LAN share feature.
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,7 +29,7 @@ class _LanAllowedNetworksSectionState extends State<LanAllowedNetworksSection> {
     super.dispose();
   }
 
-  /// Adds one prefix when it is private, aligned, and still under the cap.
+  /// Adds one prefix when it is valid, aligned, and still under the cap.
   Future<void> _add() async {
     final parsed = LanAllowedNetwork.tryParse(_input.text);
     if (parsed == null) {
@@ -71,8 +71,8 @@ class _LanAllowedNetworksSectionState extends State<LanAllowedNetworksSection> {
 
   /// Message shown when the typed prefix cannot be saved.
   String get _invalidLabel => _english
-      ? 'Enter a private network such as 172.16.0.0/12'
-      : '请输入私网网段，例如 172.16.0.0/12';
+      ? 'Enter an IPv4 network such as 172.16.0.0/12'
+      : '请输入 IPv4 网段，例如 172.16.0.0/12';
 
   /// Shows the saved prefixes and the controls that edit them.
   @override
@@ -85,8 +85,8 @@ class _LanAllowedNetworksSectionState extends State<LanAllowedNetworksSection> {
         return AppSectionCard(
           title: _english ? 'Allowed networks' : '放行网段',
           subtitle: _english
-              ? 'LAN share uses only these private networks.'
-              : '局域网分享只使用这些私网网段。',
+              ? 'Only add networks you trust. Public IPv4 ranges are allowed.'
+              : '可添加公网 IPv4 网段，请只添加你信任的网络。',
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

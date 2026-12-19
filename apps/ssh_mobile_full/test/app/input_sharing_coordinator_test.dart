@@ -1,15 +1,84 @@
+// Exercises input authorization, single-slot ownership and hot-plug recovery.
 import 'dart:async';
 
 import 'package:feature_device_collaboration/feature_device_collaboration.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ssh_mobile/app/input_sharing_coordinator.dart';
+import 'package:ssh_mobile/app/input_sharing_entry.dart';
+import 'package:ssh_mobile/services/app_settings.dart';
 
 const _layout = CollaborationLayout(
   displayId: 'display',
   edge: CollaborationEdge.right,
 );
 
+/// Checks grant validation, session transitions and display recovery.
 void main() {
+  test('active session loss warns once and manual stop stays quiet', () async {
+    final backend = _Backend();
+    final controller = AppInputSharingCoordinator(
+      backend: backend,
+      pollInterval: const Duration(milliseconds: 10),
+    );
+    addTearDown(controller.close);
+    final warnings = <InputSharingFailure>[];
+    var reported = Completer<void>();
+    // Wait for actual poll results without relying on wall-clock scheduling.
+    controller.onFailure = (failure) {
+      warnings.add(failure);
+      if (!reported.isCompleted) reported.complete();
+    };
+    await controller.authorize('paired', _layout);
+    await controller.start('paired', _layout);
+    final slot = backend.slots.single;
+    slot.currentPhase = CollaborationPhase.disconnected;
+    await reported.future.timeout(const Duration(seconds: 2));
+    await slot.nextPoll.future.timeout(const Duration(seconds: 2));
+    expect(warnings, [InputSharingFailure.connection]);
+
+    await controller.start('paired', _layout);
+    await controller.stop('paired');
+    expect(controller.phaseFor('paired'), CollaborationPhase.ready);
+    expect(warnings, hasLength(1));
+
+    reported = Completer<void>();
+    await controller.start('paired', _layout);
+    slot.currentPhase = CollaborationPhase.off;
+    await reported.future.timeout(const Duration(seconds: 2));
+    expect(warnings.last, InputSharingFailure.desktop);
+
+    reported = Completer<void>();
+    await controller.start('paired', _layout);
+    backend.slots.last.failPoll = true;
+    await reported.future.timeout(const Duration(seconds: 2));
+    expect(warnings, [
+      InputSharingFailure.connection,
+      InputSharingFailure.desktop,
+      InputSharingFailure.status,
+    ]);
+  });
+
+  testWidgets('desktop interruption is visible and dismissible in the client', (
+    tester,
+  ) async {
+    final key = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(navigatorKey: key, home: const Scaffold()),
+    );
+    final strings = AppStrings(AppLanguage.zh);
+    showInputSharingFailure(
+      key.currentContext!,
+      strings,
+      InputSharingFailure.connection,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(strings.inputSharingConnectionLost), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    expect(find.text(strings.inputSharingConnectionLost), findsNothing);
+  });
+
   test(
     'remembered consent can receive after startup and starts only on intent',
     () async {
@@ -137,17 +206,28 @@ class _Backend implements AppInputSharingBackend {
   bool route = true;
   final slots = <_Slot>[];
 
+  /// Keeps trust changes under explicit test control.
   @override
   Stream<void> get pairingChanges => const Stream.empty();
+
+  /// Returns the in-memory serialized grant.
   @override
   Future<String?> load() async => saved;
+
+  /// Records grant updates and deletions for assertions.
   @override
   Future<void> save(String? value) async => saved = value;
+
+  /// Simulates a rotated or removed pairing via the fixture fingerprint.
   @override
   Future<String?> pairing(String peerId, {required bool activate}) async =>
       fingerprint;
+
+  /// Returns the configured route availability without opening a socket.
   @override
   Future<bool> prepareDirect(String peerId, String pairing) async => route;
+
+  /// Reports the fixture's system access state.
   @override
   Future<bool> permitted() async => allowed;
 
@@ -155,8 +235,12 @@ class _Backend implements AppInputSharingBackend {
   @override
   Future<List<String>> missingPermissions() async =>
       allowed ? const [] : const ['listen'];
+
+  /// Simulates the outcome without opening system settings.
   @override
   Future<bool> requestPermission(String kind) async => allowed;
+
+  /// Omits the test display while it is unplugged.
   @override
   Future<List<CollaborationDisplay>> displays() async => [
     if (connected)
@@ -171,6 +255,8 @@ class _Backend implements AppInputSharingBackend {
         heightMm: 296,
       ),
   ];
+
+  /// Records each attachment so tests can detect slot replacement.
   @override
   Future<AppInputSharingSlot?> attach(
     String peerId,
@@ -185,14 +271,29 @@ class _Backend implements AppInputSharingBackend {
 
 class _Slot implements AppInputSharingSlot {
   bool closed = false;
+  bool failPoll = false;
+  Completer<void> nextPoll = Completer<void>();
   int starts = 0;
   CollaborationPhase currentPhase = CollaborationPhase.ready;
+
+  /// Records release of this specific slot.
   @override
   Future<void> close() async => closed = true;
+
+  /// Leaves the simulated adapter available after a stop.
   @override
-  Future<void> end() async {}
+  Future<void> end() async => currentPhase = CollaborationPhase.ready;
+
+  /// Exposes the phase selected by the test.
   @override
-  Future<CollaborationPhase> phase() async => currentPhase;
+  Future<CollaborationPhase> phase() async {
+    nextPoll.complete();
+    nextPoll = Completer<void>();
+    if (failPoll) throw StateError('unavailable');
+    return currentPhase;
+  }
+
+  /// Counts accepted start requests.
   @override
   Future<bool> start() async {
     starts += 1;

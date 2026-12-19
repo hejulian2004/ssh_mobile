@@ -193,6 +193,25 @@ impl Layout {
         rect.boundary(edge, preferred, 3)
     }
 
+    /// A coalesced swipe may overshoot the edge in one sample. Check the
+    /// clamped destination too, but keep tangential movement on this screen.
+    pub(super) fn return_crossing(&self, edge: Edge, point: Point, delta: Point) -> Option<u16> {
+        if let Some(hit) = self.crossing(edge, point, delta) {
+            return Some(hit);
+        }
+        let rect = self.displays[self.selected];
+        let normal = edge.outward(delta);
+        let tangent = if edge.vertical() { delta.1 } else { delta.0 };
+        if !rect.contains(point) || normal <= tangent.abs() {
+            return None;
+        }
+        let next = self.move_pointer(point, delta);
+        if next == (point.0 + delta.0, point.1 + delta.1) {
+            return None;
+        }
+        self.crossing(edge, next, delta)
+    }
+
     pub fn move_pointer(&self, point: Point, (dx, dy): Point) -> Point {
         let next = (point.0.saturating_add(dx), point.1.saturating_add(dy));
         if self.displays.iter().any(|rect| rect.contains(next)) {

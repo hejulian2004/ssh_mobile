@@ -1,4 +1,4 @@
-// Share allowlist parsing: private prefixes only, with a safe default.
+// Share allowlist parsing: explicit IPv4 prefixes and private defaults.
 import 'dart:io';
 
 import 'package:feature_lan_share/feature_lan_share.dart';
@@ -18,7 +18,7 @@ void main() {
     );
   });
 
-  test('accepts an aligned prefix inside one non-public class', () {
+  test('accepts an aligned prefix for private and overlay addresses', () {
     final campus = LanAllowedNetwork.tryParse('172.16.0.0/12');
     final subnet = LanAllowedNetwork.tryParse('10.1.0.0/16');
     final overlay = LanAllowedNetwork.tryParse('100.64.0.0/10');

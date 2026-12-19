@@ -1,7 +1,9 @@
+// Connects LAN chat, desktop tray actions and the app-owned sharing session.
 import 'package:feature_device_collaboration/feature_device_collaboration.dart';
 import 'package:feature_lan_share/feature_lan_share.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/app_settings.dart';
 import 'app_runtime.dart';
 import 'input_sharing_clipboard_desktop.dart';
 import 'input_sharing_clipboard_sync.dart';
@@ -20,6 +22,13 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
       final result = await _controller.toggleSaved();
       return result == CollaborationResult.ok;
     };
+    // Use the app navigator so closing the settings page keeps warnings visible.
+    _controller.onFailure = (failure) {
+      final context = _navigator.currentContext;
+      if (context == null || !context.mounted) return;
+      final strings = AppStrings(runtime.appSettings.language);
+      showInputSharingFailure(context, strings, failure);
+    };
     // Record session disconnects and slot closures in the app log.
     _controller.onDiagnostic = (message) =>
         runtime.lanShareModule.coordinator.logger.warning(message);
@@ -31,6 +40,7 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
   late final AppInputSharingCoordinator _controller;
   bool _open = false;
 
+  /// Requires a supported desktop and a trusted LAN peer.
   @override
   bool canConfigureInputSharing(String peerId) =>
       AppInputSharingDesktop.supported &&
@@ -39,6 +49,7 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
               ?.isTrusted ==
           true;
 
+  /// Opens at most one settings route while the app retains the session.
   @override
   Future<void> openInputSharing(String peerId, String displayName) async {
     final navigator = _navigator.currentState;
@@ -59,6 +70,7 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
     }
   }
 
+  /// Restores the grant before honoring the launch-time connection preference.
   Future<void> restore() async {
     await _controller.restore();
     if (_runtime.appSettings.inputSharingAutoConnect) {
@@ -68,5 +80,22 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
     }
   }
 
+  /// Shuts down the coordinator when the app releases its sharing entry.
   Future<void> close() => _controller.close();
+}
+
+/// Keeps a redacted, actionable warning visible if the window is in the tray.
+void showInputSharingFailure(
+  BuildContext context,
+  AppStrings strings,
+  InputSharingFailure failure,
+) {
+  final message = switch (failure) {
+    InputSharingFailure.connection => strings.inputSharingConnectionLost,
+    InputSharingFailure.desktop => strings.inputSharingDesktopLost,
+    InputSharingFailure.status => strings.inputSharingStatusLost,
+  };
+  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+    SnackBar(content: Text(message), showCloseIcon: true, persist: true),
+  );
 }

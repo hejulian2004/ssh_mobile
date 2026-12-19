@@ -1,3 +1,4 @@
+// Models display placement and the options saved with a desktop pairing.
 import 'dart:math' as math;
 
 enum CollaborationEdge { left, right, top, bottom }
@@ -98,6 +99,7 @@ final class CollaborationLayout {
     ),
   );
 
+  /// Converts a drag offset into an edge and a bounded overlap interval.
   CollaborationLayout place(double x, double y) {
     if (!x.isFinite || !y.isFinite) return this;
     final lateral = x.abs() >= y.abs();
@@ -114,6 +116,7 @@ final class CollaborationLayout {
     );
   }
 
+  /// Encodes the display, crossing interval and sharing preferences.
   Map<String, Object> toJson() => {
     'display': displayId,
     'edge': edge.index,
@@ -169,6 +172,7 @@ final class CollaborationLayout {
     );
   }
 
+  /// Rejects invalid display identifiers, spans, edges or option values.
   static CollaborationLayout? fromJson(Object? value) {
     if (value is! Map) return null;
     final display = value['display'];
@@ -198,6 +202,7 @@ final class CollaborationLayout {
     );
   }
 
+  /// Compares placement and options so the editor can detect unsaved changes.
   @override
   bool operator ==(Object other) =>
       other is CollaborationLayout &&
@@ -206,6 +211,7 @@ final class CollaborationLayout {
       span == other.span &&
       options == other.options;
 
+  /// Hashes the same display, edge, span and options used for equality.
   @override
   int get hashCode => Object.hash(displayId, edge, span, options);
 }

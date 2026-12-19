@@ -1,7 +1,9 @@
+// Exercises the collaboration settings route with a local port fixture.
 import 'package:feature_device_collaboration/feature_device_collaboration.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// Checks permission actions, layout editing and display scaling.
 void main() {
   testWidgets('authorization stores the selected shortcut mode', (
     tester,
@@ -252,9 +254,11 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
   ];
   final permissionRequests = <String>[];
 
+  /// Keeps the fixture idle while settings are edited.
   @override
   CollaborationPhase phaseFor(String peerId) => CollaborationPhase.off;
 
+  /// Returns the test displays and the last authorized layout.
   @override
   Future<CollaborationSettings> settings(String peerId) async => (
     displays: displays,
@@ -264,12 +268,14 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
     missing: missing,
   );
 
+  /// Records which system settings action the user selected.
   @override
   Future<bool> requestPermission(String kind) async {
     permissionRequests.add(kind);
     return permitted;
   }
 
+  /// Saves the draft and notifies the listening page.
   @override
   Future<CollaborationResult> authorize(
     String peerId,
@@ -280,15 +286,18 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
     return CollaborationResult.ok;
   }
 
+  /// Accepts a start request without a native desktop session.
   @override
   Future<CollaborationResult> start(
     String peerId,
     CollaborationLayout layout,
   ) async => CollaborationResult.ok;
 
+  /// Completes immediately because the fixture has no live connection.
   @override
   Future<void> stop(String peerId) async {}
 
+  /// Completes without accessing persistent credentials.
   @override
   Future<void> revoke(String peerId) async {}
 }

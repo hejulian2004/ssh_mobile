@@ -232,6 +232,7 @@ final class _RuntimeCommandGateway
 
   final NativeNetworkHandle _handle;
 
+  /// Forwards lease requests only to handles that support desktop input.
   @override
   NetworkInputLease? createInputLease(String peerId, Uint8List pinnedKeys) {
     final handle = _handle;

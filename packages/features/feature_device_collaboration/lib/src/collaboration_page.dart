@@ -1,3 +1,4 @@
+// Presents display placement, permission prompts and peer session controls.
 import 'package:app_ui/app_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,6 +20,7 @@ class CollaborationPage extends StatefulWidget {
   final String peerId;
   final String peerName;
 
+  /// Creates route-local state for the selected peer.
   @override
   State<CollaborationPage> createState() => _CollaborationPageState();
 }
@@ -32,9 +34,13 @@ class _CollaborationPageState extends State<CollaborationPage>
   CollaborationResult _result = CollaborationResult.ok;
   CollaborationPhase _lastPhase = CollaborationPhase.off;
 
+  /// Selects Chinese copy for Chinese locales.
   bool get _zh => Localizations.localeOf(context).languageCode == 'zh';
+
+  /// Chooses the localized label for this route.
   String label(String chinese, String english) => _zh ? chinese : english;
 
+  /// Observes session and app changes before loading the initial settings.
   @override
   void initState() {
     super.initState();
@@ -81,6 +87,7 @@ class _CollaborationPageState extends State<CollaborationPage>
     }
   }
 
+  /// Keeps a draft on refresh only while its display is still connected.
   Future<void> _load({bool keepDraft = false}) async {
     final settings = await widget.port.settings(widget.peerId);
     if (!mounted) return;
@@ -107,6 +114,7 @@ class _CollaborationPageState extends State<CollaborationPage>
     });
   }
 
+  /// Tracks busy state and converts failed actions into a bounded UI result.
   Future<void> _run(Future<CollaborationResult> Function() action) async {
     setState(() => _busy = true);
     try {
@@ -124,6 +132,7 @@ class _CollaborationPageState extends State<CollaborationPage>
     }
   }
 
+  /// Confirms first-time access before saving the selected layout.
   Future<void> _authorize() async {
     final layout = _draft;
     if (layout == null) return;
@@ -147,6 +156,7 @@ class _CollaborationPageState extends State<CollaborationPage>
     });
   }
 
+  /// Shows the initial load state or the selected peer's settings.
   @override
   Widget build(BuildContext context) {
     final settings = _settings;
@@ -171,6 +181,7 @@ class _CollaborationPageState extends State<CollaborationPage>
     );
   }
 
+  /// Builds the permission, display and session controls from current settings.
   Widget _content(CollaborationSettings settings) {
     final phase = widget.port.phaseFor(widget.peerId);
     final layout = _draft;
@@ -283,6 +294,7 @@ class _CollaborationPageState extends State<CollaborationPage>
     );
   }
 
+  /// Identifies phases in which the user can end an existing session.
   bool _sessionActive(CollaborationPhase phase) => switch (phase) {
     CollaborationPhase.connecting ||
     CollaborationPhase.local ||
@@ -293,17 +305,20 @@ class _CollaborationPageState extends State<CollaborationPage>
     _ => false,
   };
 
+  /// Refreshes settings without losing a valid unsaved layout.
   Future<void> _reload() => _run(() async {
     await _load(keepDraft: true);
     return CollaborationResult.ok;
   });
 
+  /// Requests one system permission and refreshes the permission list.
   Future<void> _requestAccess(String kind) => _run(() async {
     await widget.port.requestPermission(kind);
     await _load(keepDraft: true);
     return CollaborationResult.ok;
   });
 
+  /// Displays the latest action error in the theme's error color.
   Widget _resultLine() {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -314,17 +329,20 @@ class _CollaborationPageState extends State<CollaborationPage>
     );
   }
 
+  /// Stops sharing without revoking the saved grant.
   Future<void> _endSession() => _run(() async {
     await widget.port.stop(widget.peerId);
     return CollaborationResult.ok;
   });
 
+  /// Removes access and reloads the peer's authorization state.
   Future<void> _revoke() => _run(() async {
     await widget.port.revoke(widget.peerId);
     await _load(keepDraft: true);
     return CollaborationResult.ok;
   });
 
+  /// Describes the current connection or focus state in the active locale.
   String _phase(CollaborationPhase phase) => switch (phase) {
     CollaborationPhase.off => label('已暂停', 'Paused'),
     CollaborationPhase.ready => label('可接收', 'Ready to receive'),
@@ -340,6 +358,7 @@ class _CollaborationPageState extends State<CollaborationPage>
     CollaborationPhase.disconnected => label('会话已断开', 'Session disconnected'),
   };
 
+  /// Maps the last operation result to guidance for the user.
   String _resultMessage() => switch (_result) {
     CollaborationResult.ok => '',
     CollaborationResult.unavailable => label(

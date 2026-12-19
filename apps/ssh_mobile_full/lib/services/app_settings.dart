@@ -178,7 +178,7 @@ class AppSettings extends ChangeNotifier {
   String get lanDeviceId => _lanDeviceId;
   String get lanDeviceAlias => _lanDeviceAlias;
 
-  /// Comma-separated private prefixes. Empty means the share defaults.
+  /// Comma-separated IPv4 prefixes. Empty means the share defaults.
   String get lanAllowedNetworks => _lanAllowedNetworks;
   String get relayEndpoint => _relayEndpoint;
   String get relayHost => Uri.tryParse(_relayEndpoint)?.host ?? '';

@@ -1,3 +1,4 @@
+// Bridges LAN trust and the shared runtime to desktop input channels.
 import 'package:feature_device_collaboration/feature_device_collaboration.dart';
 import 'package:feature_lan_share/feature_lan_share.dart' as lan;
 import 'package:flutter/foundation.dart';
@@ -73,6 +74,7 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
     : _lan = runtime.lanShareModule.coordinator,
       _runtime = runtime.networkRuntime;
 
+  /// Limits input sharing to native Windows and macOS runners.
   static bool get supported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.macOS ||
@@ -86,15 +88,19 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
   static const channel = MethodChannel('ssh_mobile/input_sharing');
   static const _channel = channel;
 
+  /// Forwards changes from the LAN trust store.
   @override
   Stream<void> get pairingChanges => _lan.inputSharingTrustChanges;
 
+  /// Reads the saved desktop grant through the secure store.
   @override
   Future<String?> load() => _grantStore.load();
 
+  /// Persists the grant or deletes it on revocation.
   @override
   Future<void> save(String? value) => _grantStore.save(value);
 
+  /// Optionally activates the receiver before reading the pairing fingerprint.
   @override
   Future<String?> pairing(String peerId, {required bool activate}) async {
     if (activate) await _lan.activateReceiver();
@@ -103,6 +109,7 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
     ))?.pairing;
   }
 
+  /// Refreshes the discovered endpoint only for the expected pairing.
   @override
   Future<bool> prepareDirect(String peerId, String pairing) async {
     final coordinator = _lan.nativeTransferCoordinator;
@@ -114,6 +121,7 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
     return coordinator.prepareInputSharing(grant, discovery);
   }
 
+  /// Checks desktop input access through the platform channel.
   @override
   Future<bool> permitted() => _flag('permitted');
 
@@ -130,6 +138,7 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
     }
   }
 
+  /// Requests one permission and reports unavailable platform calls as false.
   @override
   Future<bool> requestPermission(String kind) async {
     try {
@@ -142,6 +151,7 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
     }
   }
 
+  /// Requires an explicit positive response from the platform.
   Future<bool> _flag(String method) async {
     try {
       return await _channel.invokeMethod<bool>(method) == true;
@@ -152,6 +162,7 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
     }
   }
 
+  /// Filters malformed display records and preserves optional physical sizes.
   @override
   Future<List<CollaborationDisplay>> displays() async {
     try {
@@ -184,6 +195,7 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
     }
   }
 
+  /// Rechecks trust and releases the lease if native attachment fails.
   @override
   Future<AppInputSharingSlot?> attach(
     String peerId,
@@ -227,6 +239,7 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
     }
   }
 
+  /// Pairs platform key codes with supported USB keyboard usages.
   static List<int> _physicalKeyMap() {
     final map = defaultTargetPlatform == TargetPlatform.macOS
         ? kMacOsToPhysicalKey
@@ -250,19 +263,23 @@ final class _DesktopSlot implements AppInputSharingSlot {
   final NetworkInputLease _lease;
   static const _channel = AppInputSharingDesktop._channel;
 
+  /// Asks the attached desktop to initiate sharing.
   @override
   Future<bool> start() async =>
       await _channel.invokeMethod<bool>('start') == true;
 
+  /// Ends the connection while preserving the attached slot.
   @override
   Future<void> end() => _channel.invokeMethod<void>('end');
 
+  /// Releases the native lease before closing the platform adapter.
   @override
   Future<void> close() async {
     _lease.close();
     await _channel.invokeMethod<void>('close');
   }
 
+  /// Maps platform status codes to phases, treating unknown values as off.
   @override
   Future<CollaborationPhase> phase() async =>
       switch (await _channel.invokeMethod<int>('status')) {
