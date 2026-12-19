@@ -30,6 +30,7 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
       await _startReceiverRuntime();
       final vm = await ensureViewModel();
       await vm.initialize();
+      unawaited(vm.startNearby());
       _receiverActive = true;
       _notifyListeners();
     } finally {
@@ -112,12 +113,14 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
       final deviceAlias = appSettings.lanDeviceAlias;
       discovery =
           discoveryServiceOverride ??
-          LanDiscoveryService(
-            currentDeviceId: deviceId,
-            currentDeviceAlias: deviceAlias,
-            localAddressSelectionPort: localAddressSelectionPort,
-            discoveryBridge: discoveryBridge,
-          );
+          (LanDiscoveryService(
+              currentDeviceId: deviceId,
+              currentDeviceAlias: deviceAlias,
+              localAddressSelectionPort: localAddressSelectionPort,
+              discoveryBridge: discoveryBridge,
+            )
+            ..shareAddressAllowed = (address) =>
+                _shareAddressAllowed(appSettings, address));
       // Network identity belongs to App Scope and is needed by LAN security
       // even when this Feature's listener/runtime activation is disabled.
       // `initializeNetwork` only gates native capability/listener borrowing.
@@ -140,15 +143,17 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
       );
       transfer =
           transferServiceOverride ??
-          LanTransferService(
-            currentDeviceId: deviceId,
-            securityService: security,
-            storageService: lanStorage,
-            networkIdentityPublicKeyProvider: () async => identity.publicKey,
-            nativeTransferPortProvider: () => networkRuntime.boundLocalPort,
-            onPairingCommitted: _registerNewlyPairedPeer,
-            discoveryBridge: discoveryBridge,
-          );
+          (LanTransferService(
+              currentDeviceId: deviceId,
+              securityService: security,
+              storageService: lanStorage,
+              networkIdentityPublicKeyProvider: () async => identity.publicKey,
+              nativeTransferPortProvider: () => networkRuntime.boundLocalPort,
+              onPairingCommitted: _registerNewlyPairedPeer,
+              discoveryBridge: discoveryBridge,
+            )
+            ..shareAddressAllowed = (address) =>
+                _shareAddressAllowed(appSettings, address));
       if (nearby != null) transfer.nearbyNonce = () => nearby?.activeNonce;
       final configuredTransfer = transfer;
       configuredTransfer.onPairingCommitted ??= _registerNewlyPairedPeer;
@@ -243,7 +248,7 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
       networkFacade: facade,
       policyPort: peerRegistry,
       storageService: storage,
-    );
+    )..allowedNetworks = () => appSettings.allowedNetworks;
     await _bindNativeOfferStream(_nativeTransferCoordinator!);
     final discoveredPeers = discovery.currentDiscoveredPeers;
     if (discoveredPeers.isNotEmpty) {
@@ -347,17 +352,39 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
     _lanStorageService = null;
     _initialized = false;
     _receiverActive = false;
-    if (!_pairingRequestController.isClosed) {
-      await attempt(_pairingRequestController.close);
-    }
-    if (!_incomingTransferController.isClosed) {
-      await attempt(_incomingTransferController.close);
-    }
+    await _closeEventStreams(attempt);
+    _receivedDragOffers.clear();
     _disposeNotifier();
     if (firstError != null) {
       Error.throwWithStackTrace(firstError!, firstStackTrace!);
     }
   }
+
+  /// Closes all coordinator broadcast stream controllers safely.
+  Future<void> _closeEventStreams(
+    Future<void> Function(FutureOr<void> Function()) attempt,
+  ) async {
+    final controllers = <StreamController<Object?>>[
+      _pairingRequestController,
+      _incomingTransferController,
+      _incomingClipboardSyncController,
+      _incomingCollaborationMediaController,
+      _collaborationProgressController,
+      _incomingDragOfferController,
+    ];
+    for (final controller in controllers) {
+      if (!controller.isClosed) {
+        await attempt(controller.close);
+      }
+    }
+  }
+}
+
+/// Re-reads the saved allowlist so a settings edit applies on the next lookup.
+bool _shareAddressAllowed(LanShareSettingsPort settings, String address) {
+  return settings.allowedNetworks.any(
+    (network) => network.containsHost(address),
+  );
 }
 
 /// 将 App Scope Runtime 端口收窄为 Relay Owner 可借用的单一能力。

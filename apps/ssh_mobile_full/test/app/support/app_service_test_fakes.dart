@@ -33,6 +33,9 @@ final class FakeAppSettings extends Fake implements AppSettings {
   @override
   String lanDeviceAlias = 'My Phone';
   @override
+  String lanAllowedNetworks = '';
+  final List<String> allowedNetworkWrites = <String>[];
+  @override
   String relayEndpoint = 'https://relay.example.test';
   @override
   String relayHost = 'relay.example.test';
@@ -108,6 +111,13 @@ final class FakeAppSettings extends Fake implements AppSettings {
   @override
   Future<void> setLanDeviceAlias(String alias) async {
     lanAliases.add(alias);
+  }
+
+  /// Records the encoded allowlist without touching shared preferences.
+  @override
+  Future<void> setLanAllowedNetworks(String encoded) async {
+    lanAllowedNetworks = encoded;
+    allowedNetworkWrites.add(encoded);
   }
 
   @override

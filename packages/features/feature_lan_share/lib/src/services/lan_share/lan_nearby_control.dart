@@ -30,6 +30,8 @@ extension LanNearbyControl on LanTransferService {
       if (local.contains(address) || !NearbyDescriptor.isLocal(address)) {
         continue;
       }
+      final allowed = shareAddressAllowed;
+      if (allowed != null && !allowed(address)) continue;
       final client = await _createHttpClient(allowUntrusted: true);
       const limit = Duration(seconds: 4);
       try {

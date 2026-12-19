@@ -309,10 +309,16 @@ void main() {
         await releaseNativeRegistration.future;
       },
     );
+    final sandboxB = await Directory.systemTemp.createTemp('lan-e2e-sandbox-');
+    addTearDown(() async {
+      if (await sandboxB.exists()) await sandboxB.delete(recursive: true);
+    });
     final serviceB = LanTransferService(
       currentDeviceId: 'device-b',
       securityService: securityB,
-      storageService: LanStorageService(),
+      storageService: LanStorageService(
+        sandboxDirectoryProvider: () async => sandboxB,
+      ),
       networkIdentityPublicKeyProvider: () async =>
           Uint8List.fromList(List<int>.filled(32, 4)),
     );
@@ -477,6 +483,143 @@ void main() {
     await vm.clearChatHistory('device-b');
     expect(await db.lanHistoryDao.getAllRecords(), isEmpty);
     expect(await securityA.peerTrustStore.read('device-b'), isNotNull);
+
+    // Ephemeral E2E clipboard sync must reach the peer stream without
+    // polluting incoming chat messages or history.
+    final incomingSyncs = <LanClipboardSyncEvent>[];
+    final incomingChats = <LanMessage>[];
+    final syncSub = serviceB.incomingClipboardSyncStream.listen(
+      incomingSyncs.add,
+    );
+    final chatSub = serviceB.incomingMessageStream.listen(incomingChats.add);
+    addTearDown(() async {
+      await syncSub.cancel();
+      await chatSub.cancel();
+    });
+    final peerBPubKey = await securityA.getPeerX25519PublicKey('device-b');
+    expect(peerBPubKey, isNotNull);
+    expect(
+      await _runWithRealHttpClient(
+        () => serviceA.sendClipboardSync(
+          peerB,
+          'synced-clipboard',
+          recipientPubKeyBytes: peerBPubKey!,
+        ),
+      ),
+      isA<NetworkSuccess<void>>(),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(incomingSyncs, [(peerId: 'device-a', text: 'synced-clipboard')]);
+    expect(incomingChats, isEmpty);
+    expect(
+      await serviceA.sendClipboardSync(
+        peerB,
+        '',
+        recipientPubKeyBytes: peerBPubKey!,
+      ),
+      isA<NetworkFailure<void>>(),
+    );
+
+    // Streaming collaboration image and file transfer with progress snapshots.
+    final incomingMedia = <LanCollaborationMediaEvent>[];
+    final progressEvents = <LanCollaborationTransferProgress>[];
+    final mediaSub = serviceB.incomingCollaborationMediaStream.listen(
+      incomingMedia.add,
+    );
+    final progressSub = serviceB.collaborationTransferProgressStream.listen(
+      progressEvents.add,
+    );
+    addTearDown(() async {
+      await mediaSub.cancel();
+      await progressSub.cancel();
+    });
+
+    final imageBytes = Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10, 1]);
+    expect(
+      await _runWithRealHttpClient(
+        () => serviceA.sendCollaborationImage(
+          peerB,
+          imageBytes,
+          recipientPubKeyBytes: peerBPubKey,
+        ),
+      ),
+      isA<NetworkSuccess<void>>(),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(incomingMedia, hasLength(1));
+    expect(incomingMedia.first.kind, LanCollaborationMediaKind.image);
+    expect(
+      File(incomingMedia.first.paths.single).readAsBytesSync(),
+      imageBytes,
+    );
+
+    final sharedFile = File('${directory.path}/drag_sample.txt')
+      ..writeAsStringSync('dragged-file-body');
+    expect(
+      await _runWithRealHttpClient(
+        () => serviceA.sendCollaborationFiles(
+          peerB,
+          [sharedFile.path],
+          recipientPubKeyBytes: peerBPubKey,
+          isDrag: true,
+        ),
+      ),
+      isA<NetworkSuccess<void>>(),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(incomingMedia, hasLength(2));
+    expect(incomingMedia.last.kind, LanCollaborationMediaKind.dragFile);
+    expect(
+      File(incomingMedia.last.paths.single).readAsStringSync(),
+      'dragged-file-body',
+    );
+    expect(progressEvents.any((event) => event.completed), isTrue);
+    expect(incomingChats, isEmpty);
+
+    // Drag file promise: offer sends metadata only; fetch streams on drop.
+    final incomingOffers = <LanDragOfferEvent>[];
+    final offerSub = serviceB.incomingDragOfferStream.listen(
+      incomingOffers.add,
+    );
+    addTearDown(offerSub.cancel);
+
+    final promisedFile = File('${directory.path}/promised_note.txt')
+      ..writeAsStringSync('lazy-promise-payload');
+    expect(
+      await _runWithRealHttpClient(
+        () => serviceA.sendDragOffer(peerB, [
+          promisedFile.path,
+        ], recipientPubKeyBytes: peerBPubKey),
+      ),
+      isA<NetworkSuccess<void>>(),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(incomingOffers, hasLength(1));
+    final offer = incomingOffers.single;
+    expect(offer.peerId, 'device-a');
+    expect(offer.files.single.name, 'promised_note.txt');
+
+    final peerAPubKey = await securityB.getPeerX25519PublicKey('device-a');
+    expect(peerAPubKey, isNotNull);
+    final dropDestination = '${sandboxB.path}/desktop_drop/promised_note.txt';
+    expect(
+      await _runWithRealHttpClient(
+        () => serviceB.fetchDragOfferFile(
+          device: _peer('device-a', serviceA.activePort, 'Device A'),
+          request: (
+            offerId: offer.offerId,
+            fileIndex: 0,
+            fileName: offer.files.single.name,
+            fileCount: offer.files.length,
+            totalBytes: offer.files.single.size,
+          ),
+          targetPath: dropDestination,
+          recipientPubKeyBytes: peerAPubKey!,
+        ),
+      ),
+      isA<NetworkSuccess<void>>(),
+    );
+    expect(File(dropDestination).readAsStringSync(), 'lazy-promise-payload');
   });
 }
 

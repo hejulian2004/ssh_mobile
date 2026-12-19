@@ -333,6 +333,33 @@ void main() {
     });
   });
 
+  testWidgets('lightweight home keeps LAN and settings across window sizes', (
+    tester,
+  ) async {
+    await withWindowsPlatform(tester, () async {
+      await runtime.appSettings.setVisualStyle(AppVisualStyle.liquidGlass);
+      await runtime.appSettings.setLightweightMode(true);
+      await pumpApp(tester);
+      await pushRoute(tester, AppShellRouteNames.performance);
+      expectRoute(tester, HomeScreen);
+      final lan = find.byKey(const ValueKey('home-lightweight-lan-share'));
+      final rail = find.byKey(const ValueKey('home-lightweight-rail'));
+      expect(lan, findsOneWidget);
+      expect(rail, findsOneWidget);
+      expect(find.byType(NavigationRail), findsNothing);
+      expect(runtime.appSettings.visualStyle, AppVisualStyle.liquidGlass);
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pump();
+      expect(lan, findsOneWidget);
+      expect(rail, findsNothing);
+      expect(
+        find.byTooltip(AppStrings(runtime.appSettings.language).settings),
+        findsOneWidget,
+      );
+      await disposeTree(tester);
+    });
+  });
+
   testWidgets('home AI tab activates in the same rendered frame', (
     tester,
   ) async {

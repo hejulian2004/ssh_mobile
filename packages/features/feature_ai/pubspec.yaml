@@ -29,6 +29,7 @@ dependencies:
   flutter_animate: ^4.5.2
   gpt_markdown: ^1.4.1
   http: ^1.6.0
+  path_provider: ^2.1.6
   provider: ^6.1.5+1
   uuid: ^4.6.0
 

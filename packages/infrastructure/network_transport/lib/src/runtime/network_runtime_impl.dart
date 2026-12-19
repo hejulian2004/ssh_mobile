@@ -226,10 +226,22 @@ final class NetworkRuntimeImpl implements NetworkRuntime {
 }
 
 /// 将 Runtime-owned native handle 暴露为不拥有资源的 gateway。
-final class _RuntimeCommandGateway implements NetworkCommandGateway {
+final class _RuntimeCommandGateway
+    implements NetworkCommandGateway, NetworkInputSharingGateway {
   _RuntimeCommandGateway(this._handle);
 
   final NativeNetworkHandle _handle;
+
+  /// Forwards lease requests only to handles that support desktop input.
+  @override
+  NetworkInputLease? createInputLease(String peerId, Uint8List pinnedKeys) {
+    final handle = _handle;
+    if (handle is! NetworkInputSharingGateway) return null;
+    return (handle as NetworkInputSharingGateway).createInputLease(
+      peerId,
+      pinnedKeys,
+    );
+  }
 
   @override
   Stream<Uint8List> get events => _handle.rawEvents;

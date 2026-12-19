@@ -1,4 +1,4 @@
-// Owns one opt-in foreground BLE visibility window per LAN receiver.
+// Keeps BLE nearby discovery on for the life of the LAN receiver.
 import 'dart:async';
 import 'lan_nearby_network.dart';
 import 'package:flutter/foundation.dart';
@@ -17,15 +17,16 @@ final class LanNearbyCoordinator extends ChangeNotifier {
   Future<void>? _closing;
   NearbyDescriptor? _local;
   int _generation = 0;
-  int _remaining = 0;
+  int _elapsed = 0;
+  bool _running = false;
   bool _starting = false;
   NearbyIssue? _issue;
 
-  /// Only answer an HTTPS correlation request during an active window.
-  String? get activeNonce => _remaining > 0 ? _local?.nonce : null;
+  /// Only answer an HTTPS correlation request while Bluetooth is on.
+  String? get activeNonce => _running ? _local?.nonce : null;
 
-  /// Foreground seconds remaining.
-  int get remaining => _remaining;
+  /// Positive while Bluetooth stays on. This is not a countdown.
+  int get remaining => _running ? 1 : 0;
 
   /// Indicates a pending permission or start request.
   bool get starting => _starting;
@@ -44,7 +45,7 @@ final class LanNearbyCoordinator extends ChangeNotifier {
 
   /// Serialize new starts behind cleanup, invalidating pending operations eagerly.
   Future<void> start(Future<NearbyDescriptor> Function() prepare) {
-    if (_closing != null || _starting || _remaining > 0) return _tail;
+    if (_closing != null || _starting || _running) return _tail;
     _issue = null;
     _starting = true;
     final generation = ++_generation;
@@ -71,10 +72,8 @@ final class LanNearbyCoordinator extends ChangeNotifier {
           final old = _seen[hint.nonce];
           if (old == null && _seen.length >= 32) return;
           if (old != null && old.hint.binding != hint.binding) return;
-          _seen[hint.nonce] = (
-            hint: old?.hint ?? hint,
-            tick: _starting ? 120 : _remaining,
-          );
+          _seen[hint.nonce] = (hint: old?.hint ?? hint, tick: _elapsed);
+          _armExpiry();
           if (old == null) notifyListeners();
         },
         onError: (Object error) {
@@ -83,21 +82,35 @@ final class LanNearbyCoordinator extends ChangeNotifier {
       );
       await _radio.start(local.encode()).timeout(const Duration(seconds: 30));
       if (generation != _generation) return;
-      _remaining = 120;
+      _elapsed = 0;
+      _running = true;
       _starting = false;
-      _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-        _remaining = 120 - timer.tick;
-        if (_remaining <= 0) {
-          unawaited(stop());
-          return;
-        }
-        _seen.removeWhere((_, value) => value.tick - _remaining >= 30);
-        notifyListeners();
-      });
+      _armExpiry();
       notifyListeners();
     } on Object catch (error) {
       if (generation == _generation) _fail(error);
     }
+  }
+
+  /// Drops sightings that have not been seen again for 30 seconds.
+  void _armExpiry() {
+    _timer?.cancel();
+    _timer = null;
+    if (!_running || _seen.isEmpty) return;
+    var wait = 30;
+    for (final row in _seen.values) {
+      final left = 30 - (_elapsed - row.tick);
+      if (left < wait) wait = left;
+    }
+    if (wait < 1) wait = 1;
+    _timer = Timer(Duration(seconds: wait), () {
+      _elapsed += wait;
+      final before = _seen.length;
+      final elapsed = _elapsed;
+      _seen.removeWhere((_, value) => elapsed - value.tick >= 30);
+      if (_seen.length != before) notifyListeners();
+      _armExpiry();
+    });
   }
 
   /// Preserve only a stable error classification across shutdown.
@@ -108,12 +121,13 @@ final class LanNearbyCoordinator extends ChangeNotifier {
 
   /// Revoke all hints before draining subscriptions and platform work.
   Future<void> stop() {
-    if (!_starting && _remaining == 0 && _local == null) return _tail;
+    if (!_starting && !_running && _local == null) return _tail;
     ++_generation;
     _timer?.cancel();
     _timer = null;
     _local = null;
-    _remaining = 0;
+    _elapsed = 0;
+    _running = false;
     _starting = false;
     _seen.clear();
     final subscription = _subscription;

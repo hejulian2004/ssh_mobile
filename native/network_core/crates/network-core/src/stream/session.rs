@@ -67,7 +67,7 @@ async fn command_stream_opener(
         return Err(StreamError::InvalidArgument);
     };
     let manager = state.stream_manager(peer_id).await;
-    if manager.is_open(opener, stream_id).await {
+    if manager.public_stream_is_open(opener, stream_id).await {
         Ok((opener, stream_id))
     } else {
         Err(StreamError::NotFound)
@@ -157,6 +157,9 @@ pub(crate) async fn open_stream(
     service: &str,
     consumer: StreamConsumer,
 ) -> Result<(), StreamError> {
+    if service == crate::input_sharing::SERVICE {
+        return Err(StreamError::InvalidArgument);
+    }
     crate::transfer::ensure_business_path(
         state,
         peer_id,
@@ -169,6 +172,17 @@ pub(crate) async fn open_stream(
     let lease = select_business_path_lease(state, peer_id, CAPABILITY_RELIABLE_STREAM)
         .await
         .map_err(|_| StreamError::NotConnected)?;
+    open_stream_on_path(state, peer_id, stream_id, service, consumer, lease).await
+}
+
+pub(crate) async fn open_stream_on_path(
+    state: &Arc<RuntimeState>,
+    peer_id: &str,
+    stream_id: u16,
+    service: &str,
+    consumer: StreamConsumer,
+    lease: crate::connect::PathLease,
+) -> Result<(), StreamError> {
     let opener_peer_id = local_stream_opener_peer_id(state).await?;
     let manager = state.stream_manager(peer_id).await;
     // Reserve the lease before emitting any wire bytes.  This prevents a

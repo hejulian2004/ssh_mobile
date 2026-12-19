@@ -25,6 +25,9 @@ part 'lan_transfer_client.dart';
 part 'lan_transfer_http_routes.dart';
 part 'lan_transfer_peer_routes.dart';
 part 'lan_transfer_content_routes.dart';
+part 'lan_transfer_collaboration_media.dart';
+part 'lan_transfer_collaboration_client.dart';
+part 'lan_transfer_collaboration_drag.dart';
 part 'lan_transfer_websockets.dart';
 part 'lan_pairing_commit.dart';
 part 'lan_pairing_client.dart';
@@ -114,6 +117,17 @@ class LanTransferService {
       StreamController<LanDiscoveredPeer>.broadcast();
   final _pairingDirectionController =
       StreamController<LanPairingDirectionNotice>.broadcast();
+  final _incomingClipboardSyncController =
+      StreamController<LanClipboardSyncEvent>.broadcast();
+  final _incomingCollaborationMediaController =
+      StreamController<LanCollaborationMediaEvent>.broadcast();
+  final _collaborationTransferProgressController =
+      StreamController<LanCollaborationTransferProgress>.broadcast();
+  final _incomingDragOfferController =
+      StreamController<LanDragOfferEvent>.broadcast();
+  final Map<String, Map<int, String>> _pendingCollaborationBatches = {};
+  final Map<String, _OutboundDragOffer> _outboundDragOffers = {};
+  final Map<String, String> _recentAuthenticatedPeerIps = {};
 
   /// 使用安全与存储依赖创建 LAN 传输服务。
   LanTransferService({
@@ -132,6 +146,12 @@ class LanTransferService {
   }
 
   final LanShareDiscoveryBridgePort? discoveryBridge;
+
+  /// When set, nearby resolution skips addresses outside the share allowlist.
+  ///
+  /// Null keeps the structural private-IPv4 check. Production assigns this
+  /// only on the real service, never on a test double.
+  bool Function(String address)? shareAddressAllowed;
 
   /// Resolves only live, platform-owned local port mappings.
   LanDiscoveredPeer resolvePeer(LanDiscoveredPeer peer) =>
@@ -154,6 +174,58 @@ class LanTransferService {
   /// 发布已配对对端发来的撤回请求。
   Stream<LanRecallRequest> get recalledMessageIdStream =>
       _recalledMessageIdController.stream;
+
+  /// 发布已配对对端发来的实时剪贴板同步文本（仅用于协同会话，不写入聊天记录）。
+  Stream<LanClipboardSyncEvent> get incomingClipboardSyncStream =>
+      _incomingClipboardSyncController.stream;
+
+  /// 发布已配对对端发来的协同图片或文件批次（仅落盘到协同缓存目录，不写入聊天记录）。
+  Stream<LanCollaborationMediaEvent> get incomingCollaborationMediaStream =>
+      _incomingCollaborationMediaController.stream;
+
+  /// 发布协同图片/文件的实时上传与下载进度。
+  Stream<LanCollaborationTransferProgress>
+  get collaborationTransferProgressStream =>
+      _collaborationTransferProgressController.stream;
+
+  /// 发布已配对对端发来的跨屏拖拽延迟文件承诺（松手后再按需拉取）。
+  Stream<LanDragOfferEvent> get incomingDragOfferStream =>
+      _incomingDragOfferController.stream;
+
+  /// Records the transient remote IPv4 of an already-authenticated inbound
+  /// paired peer request in memory so cross-subnet reverse requests (such as
+  /// clipboard sync and drag promises) work even when mDNS cannot see the peer.
+  void _recordAuthenticatedPeerIp(String peerId, HttpRequest request) {
+    final String raw;
+    try {
+      raw = request.connectionInfo?.remoteAddress.address.trim() ?? '';
+    } catch (_) {
+      return;
+    }
+    final normalized = raw.startsWith('::ffff:') ? raw.substring(7) : raw;
+    final parsed = InternetAddress.tryParse(normalized);
+    if (parsed == null ||
+        parsed.type != InternetAddressType.IPv4 ||
+        parsed.isLoopback) {
+      return;
+    }
+    _recentAuthenticatedPeerIps[peerId] = normalized;
+  }
+
+  /// Returns a transient discovery record built from the most recent
+  /// authenticated inbound request from [peerId], or `null` if none was seen.
+  LanDiscoveredPeer? recentAuthenticatedPeer(String peerId) {
+    final ip = _recentAuthenticatedPeerIps[peerId];
+    if (ip == null || ip.isEmpty) return null;
+    return LanDiscoveredPeer(
+      deviceId: peerId,
+      alias: peerId,
+      ip: ip,
+      controlPort: defaultHttpPort,
+      os: 'unknown',
+      lastSeen: DateTime.now().toUtc(),
+    );
+  }
 
   /// 发布握手成功的传入设备。
   Stream<LanDiscoveredPeer> get handshakeSuccessPeerStream =>
@@ -448,6 +520,9 @@ class LanTransferService {
     _requestOperations.clear();
     _pendingPairingHandshakes.clear();
     _reciprocalPairing.clear();
+    _pendingCollaborationBatches.clear();
+    _outboundDragOffers.clear();
+    _recentAuthenticatedPeerIps.clear();
     await Future.wait([
       _incomingMessageController.close(),
       _messageProgressController.close(),
@@ -457,6 +532,10 @@ class LanTransferService {
       _pairingInviteController.close(),
       _observedPeerController.close(),
       _pairingDirectionController.close(),
+      _incomingClipboardSyncController.close(),
+      _incomingCollaborationMediaController.close(),
+      _collaborationTransferProgressController.close(),
+      _incomingDragOfferController.close(),
       _connectionStateController.close(),
     ]);
     _closed = true;
@@ -467,3 +546,7 @@ class LanTransferService {
     unawaited(close());
   }
 }
+
+/// Ephemeral E2E clipboard text delivered by a paired peer during desktop
+/// collaboration. Never persisted to chat history or logged.
+typedef LanClipboardSyncEvent = ({String peerId, String text});

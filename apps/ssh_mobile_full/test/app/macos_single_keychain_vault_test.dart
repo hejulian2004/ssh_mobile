@@ -51,9 +51,64 @@ void main() {
       delegate: delegate,
       supportDirectoryProvider: () async => tempDir,
     );
-    await expectLater(vault.readAll(options: {}), throwsStateError);
+    await expectLater(
+      vault.write(key: 'secret', value: 'value', options: {}),
+      throwsStateError,
+    );
     expect(delegate.writeCount, 0);
   });
+
+  test(
+    'read, containsKey, delete, readAll, and deleteAll skip master key when vault file is absent',
+    () async {
+      var reads = 0;
+      final vault = MacosSingleKeychainVaultPlatform(
+        delegate: delegate,
+        supportDirectoryProvider: () async => tempDir,
+        readMasterKey: () async {
+          reads += 1;
+          return 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc';
+        },
+      );
+
+      expect(await vault.read(key: 'missing', options: const {}), isNull);
+      expect(
+        await vault.containsKey(key: 'missing', options: const {}),
+        isFalse,
+      );
+      expect(await vault.readAll(options: const {}), isEmpty);
+      await vault.delete(key: 'missing', options: const {});
+      await vault.deleteAll(options: const {});
+      expect(reads, 0);
+      expect(delegate.readCount, 0);
+      expect(delegate.writeCount, 0);
+
+      await vault.write(key: 'first', value: '1', options: const {});
+      expect(reads, 1);
+      expect(await vault.read(key: 'first', options: const {}), '1');
+    },
+  );
+
+  test(
+    'a supplied master-key reader is used once for the whole vault',
+    () async {
+      var reads = 0;
+      final vault = MacosSingleKeychainVaultPlatform(
+        delegate: delegate,
+        supportDirectoryProvider: () async => tempDir,
+        readMasterKey: () async {
+          reads += 1;
+          return 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc';
+        },
+      );
+      await vault.write(key: 'a', value: '1', options: const {});
+      await vault.write(key: 'b', value: '2', options: const {});
+      expect(await vault.read(key: 'a', options: const {}), '1');
+      expect(reads, 1);
+      expect(delegate.readCount, 0);
+      expect(delegate.writeCount, 0);
+    },
+  );
 
   test('stores many keys behind one single Keychain master key access', () async {
     final vault1 = MacosSingleKeychainVaultPlatform(

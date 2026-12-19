@@ -19,6 +19,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 mod diagnostics;
 #[cfg(test)]
 mod diagnostics_tests;
+mod input_sharing;
 mod realtime_media;
 
 pub const SSH_NET_ABI_VERSION: u32 = 1;

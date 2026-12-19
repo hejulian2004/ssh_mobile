@@ -1,4 +1,4 @@
-> Last updated: 2026-12-11
+> Last updated: 2026-12-16
 
 # Validation Matrix
 
@@ -10,6 +10,14 @@ shared boundary. Run only commands actually available on the host.
 
 - Linux/WSL uses `scripts/bash/**/*.sh`; native Windows uses the matching
   `scripts/powershell/**/*.ps1` in PowerShell 7. Never cross-launch toolchains.
+- When developing on macOS and a Windows build or Mac↔Windows joint
+  debugging/testing is required, connect to the Windows host via `ssh vcc-h`,
+  whose independent repository checkout lives at `D:\coding\ssh_mobile`. Sync
+  code through Git (never copy build artifacts across hosts) and run native
+  Windows builds, scripts, or runtime tests directly on that host. Prefer
+  `bash scripts/bash/platform/sync_and_debug_desktop.sh` (`--reset-win`,
+  `--launch`, `--probe`) for one-command sync, parallel build, launch, and
+  cross-subnet port probing.
 - Keep OS-specific PATH, `PUB_CACHE`, `.dart_tool`, Cargo/Rustup caches, build
   artifacts, and temporary directories separate. Windows coverage clears WSL
   `TMPDIR` and uses native TEMP/TMP. Use the

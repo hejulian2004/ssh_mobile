@@ -20,7 +20,12 @@ impl NetworkRuntime {
     /// 创建运行时。调用 `start` 并提交配置命令后才开始使用网络；
     /// 生命周期转换前不会启动 worker。
     pub fn new() -> Result<Self, NetworkError> {
+        let worker_threads = std::thread::available_parallelism()
+            .map(|count| count.get().clamp(1, 2))
+            .unwrap_or(2);
         let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(worker_threads)
+            .max_blocking_threads(8)
             .enable_all()
             .thread_name("ssh-net-worker")
             .build()
@@ -371,6 +376,7 @@ impl NetworkRuntime {
     /// registered in the supervisor before releasing the runtime state.
     fn shutdown_listener(&self, state: Arc<RuntimeState>) {
         self.runtime.block_on(async move {
+            crate::input_sharing::stop_runtime_owner(&state);
             state.task_supervisor.cancel_root();
             crate::realtime_media::invalidate_all(&state);
             state.peer_supervisors.stop_all();
@@ -424,6 +430,7 @@ impl Drop for NetworkRuntime {
         }
         if let Ok(mut state) = self.state.lock() {
             if let Some(state) = state.take() {
+                crate::input_sharing::stop_runtime_owner(&state);
                 if let Ok(mut endpoint) = state.lifecycle.endpoint.try_write() {
                     if let Some(endpoint) = endpoint.take() {
                         endpoint.close(quinn::VarInt::from_u32(0), b"runtime dropped");

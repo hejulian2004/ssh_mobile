@@ -214,6 +214,16 @@ final class _FakeSettings extends ChangeNotifier
     required String host,
     required int port,
   }) async {}
+
+  /// Current allowlist, always the three private defaults.
+  @override
+  List<LanAllowedNetwork> get allowedNetworks =>
+      List.unmodifiable(LanAllowedNetwork.defaults);
+
+  /// Accepts only a valid allowlist. This fake does not persist it.
+  @override
+  Future<bool> setAllowedNetworks(List<LanAllowedNetwork> networks) async =>
+      LanAllowedNetwork.accepts(networks);
 }
 
 final class _FakeStrings implements LanShareStrings {

@@ -1,0 +1,196 @@
+// Tests the desktop channel, key maps, session phases and native lease release.
+import 'package:feature_device_collaboration/feature_device_collaboration.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:network_transport/network_transport.dart';
+import 'package:ssh_mobile/app/app_runtime.dart';
+import 'package:ssh_mobile/app/input_sharing_desktop.dart';
+
+import 'support/app_runtime_test_support.dart';
+
+const _layout = CollaborationLayout(
+  displayId: 'main',
+  edge: CollaborationEdge.left,
+  span: (low: 12, high: 60000),
+);
+
+final class _IdleRealtime extends Fake implements NetworkRealtimeGateway {
+  /// Allows passive observation without creating a native media session.
+  @override
+  Stream<Never> get events => const Stream.empty();
+}
+
+final class _Lease implements NetworkInputLease {
+  int releases = 0;
+
+  /// Opaque fixture identifier returned to the runner.
+  @override
+  int get token => 42;
+
+  /// Records exactly how many times ownership was relinquished.
+  @override
+  void close() => releases++;
+}
+
+/// Verifies the platform boundary without real input access or a listener.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  const channel = AppInputSharingDesktop.channel;
+  late AppRuntime runtime;
+  late AppInputSharingDesktop desktop;
+  setUp(() async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final harness = await newRuntimeHarness(
+      networkRuntime: FakeNetworkRuntime(realtimeGateway: _IdleRealtime()),
+      disposeLogger: false,
+      startPendingInitialization: false,
+    );
+    addTearDown(harness.close);
+    runtime = await harness.createFuture;
+    addTearDown(runtime.dispose);
+    desktop = AppInputSharingDesktop(runtime);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  });
+
+  test('no grant or gateway can bypass LAN authorization', () async {
+    expect(await desktop.pairing('unknown', activate: false), isNull);
+    expect(await desktop.prepareDirect('unknown', 'stale'), isFalse);
+    expect(await desktop.attach('unknown', 'stale', _layout), isNull);
+    await desktop.save('value');
+    expect(await desktop.load(), 'value');
+    await desktop.save(null);
+    expect(await desktop.load(), isNull);
+    expect(desktop.pairingChanges.isBroadcast, isTrue);
+  });
+
+  test(
+    'desktop permissions fail closed and malformed displays are omitted',
+    () async {
+      for (final missing in [true, false]) {
+        messenger.setMockMethodCallHandler(
+          channel,
+          missing
+              ? null
+              : (_) async => throw PlatformException(code: 'unavailable'),
+        );
+        expect(await desktop.permitted(), isFalse);
+        expect(await desktop.missingPermissions(), isEmpty);
+        expect(await desktop.requestPermission('listen'), isFalse);
+        expect(await desktop.displays(), isEmpty);
+      }
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => switch (call.method) {
+          'permitted' => true,
+          'missingPermissions' => ['listen'],
+          'requestPermission' => call.arguments == 'listen',
+          'displays' => [
+            null,
+            {'id': 'bad'},
+            {
+              'id': 'main',
+              'label': 'Screen',
+              'x': -100,
+              'y': 0,
+              'width': 100,
+              'height': 200,
+              'widthMm': 120,
+            },
+          ],
+          _ => throw StateError(call.method),
+        },
+      );
+      expect(await desktop.permitted(), isTrue);
+      expect(await desktop.missingPermissions(), ['listen']);
+      expect(await desktop.requestPermission('listen'), isTrue);
+      final screen = (await desktop.displays()).single;
+      expect(screen.id, 'main');
+      expect(screen.widthMm, 120);
+      expect(screen.heightMm, 0);
+      expect(screen.x, -100);
+    },
+  );
+
+  test(
+    'both runners receive physical Shift usages and release one lease',
+    () async {
+      for (final platform in [TargetPlatform.windows, TargetPlatform.macOS]) {
+        debugDefaultTargetPlatformOverride = platform;
+        final lease = _Lease();
+        final calls = <MethodCall>[];
+        var status = 0;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return switch (call.method) {
+            'start' || 'attach' => true,
+            'status' => status,
+            _ => null,
+          };
+        });
+        final settings = runtime.lanReceiverCoordinator.appSettings;
+        final slot = (await DesktopInputSharingSlot.attach(
+          lease,
+          _layout,
+          settings,
+        ))!;
+        final args = calls.single.arguments as Map;
+        expect(args['owner'], lease.token);
+        expect(
+          args['allowedNetworks'],
+          settings.allowedNetworks.map((network) => network.cidr).toList(),
+        );
+        expect(args['low'], 0);
+        expect(args['high'], 65535);
+        final words = (args['keys'] as List).cast<int>();
+        final keys = {
+          for (var i = 0; i < words.length; i += 2) words[i]: words[i + 1],
+        };
+        expect(keys.values, containsAll([0xe1, 0xe5]));
+        expect(lease.releases, 0);
+        expect(await slot.start(), isTrue);
+        for (final entry in {
+          1: CollaborationPhase.ready,
+          2: CollaborationPhase.connecting,
+          3: CollaborationPhase.local,
+          4: CollaborationPhase.crossing,
+          5: CollaborationPhase.controlling,
+          6: CollaborationPhase.receiving,
+          7: CollaborationPhase.standby,
+          -2: CollaborationPhase.disconnected,
+          99: CollaborationPhase.off,
+        }.entries) {
+          status = entry.key;
+          expect(await slot.phase(), entry.value);
+        }
+        await slot.end();
+        expect(lease.releases, 0);
+        await slot.close();
+        expect(lease.releases, 1);
+        expect(calls.last.method, 'close');
+      }
+    },
+  );
+
+  test('native refusal and errors release the unattached lease', () async {
+    for (final throws in [true, false]) {
+      final lease = _Lease();
+      messenger.setMockMethodCallHandler(channel, (_) async {
+        if (throws) throw PlatformException(code: 'busy');
+        return false;
+      });
+      expect(
+        await DesktopInputSharingSlot.attach(
+          lease,
+          _layout,
+          runtime.lanReceiverCoordinator.appSettings,
+        ),
+        isNull,
+      );
+      expect(lease.releases, 1);
+    }
+  });
+}

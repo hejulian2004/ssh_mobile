@@ -28,7 +28,12 @@ QueryExecutor openAppLogDatabaseConnection({
       await directory.create(recursive: true);
     }
     final file = File(p.join(directory.path, '$appLogDatabaseName.sqlite'));
-    return NativeDatabase.createInBackground(file);
+    return NativeDatabase(
+      file,
+      setup: (database) {
+        database.execute('PRAGMA cache_size = -512;');
+      },
+    );
   });
 }
 

@@ -46,8 +46,11 @@ class LanStorageService {
       if (!await directory.exists()) await directory.create(recursive: true);
       return directory;
     }
-    final docsDir = await getApplicationDocumentsDirectory();
-    final cacheDir = Directory(p.join(docsDir.path, _cacheFolderName));
+    // Non-sandboxed macOS builds keep internal sandbox files out of ~/Documents.
+    final baseDir = Platform.isMacOS
+        ? await getApplicationSupportDirectory()
+        : await getApplicationDocumentsDirectory();
+    final cacheDir = Directory(p.join(baseDir.path, _cacheFolderName));
     if (!await cacheDir.exists()) {
       await cacheDir.create(recursive: true);
     }

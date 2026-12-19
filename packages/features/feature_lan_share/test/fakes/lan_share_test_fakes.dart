@@ -104,6 +104,24 @@ final class FakeLanShareSettings extends ChangeNotifier
     required String host,
     required int port,
   }) async {}
+
+  List<LanAllowedNetwork> _allowedNetworks = List.of(
+    LanAllowedNetwork.defaults,
+  );
+
+  /// Current allowlist, defaulting to the three private ranges.
+  @override
+  List<LanAllowedNetwork> get allowedNetworks =>
+      List.unmodifiable(_allowedNetworks);
+
+  /// Saves a valid allowlist and reports whether the list was accepted.
+  @override
+  Future<bool> setAllowedNetworks(List<LanAllowedNetwork> networks) async {
+    if (!LanAllowedNetwork.accepts(networks)) return false;
+    _allowedNetworks = List.of(networks);
+    notifyListeners();
+    return true;
+  }
 }
 
 final class FakeLanShareLogger implements LanShareLoggerPort {
@@ -570,6 +588,25 @@ final class FakeLanTransferService extends Fake implements LanTransferService {
   @override
   Stream<LanPairingDirectionNotice> get pairingDirectionStream =>
       const Stream.empty();
+
+  /// Keeps clipboard events idle in tests without a sharing session.
+  @override
+  Stream<LanClipboardSyncEvent> get incomingClipboardSyncStream =>
+      const Stream.empty();
+
+  /// Supplies an empty media stream for the fake transfer service.
+  @override
+  Stream<LanCollaborationMediaEvent> get incomingCollaborationMediaStream =>
+      const Stream.empty();
+
+  /// Simulates a peer that sends no drag offers.
+  @override
+  Stream<LanDragOfferEvent> get incomingDragOfferStream => const Stream.empty();
+
+  /// Keeps progress listeners idle when no transfer is running.
+  @override
+  Stream<LanCollaborationTransferProgress>
+  get collaborationTransferProgressStream => const Stream.empty();
 
   @override
   LanPairingDirectionNotice? pairingDirectionFor(String peerId) => null;

@@ -267,7 +267,7 @@ features_shard_scopes() {
     0) printf '%s\n' feature_lan_share ;;
     1) printf '%s\n' feature_connection feature_mcp feature_playbook feature_webview ;;
     2) printf '%s\n' feature_ai feature_sftp feature_system_admin feature_screen_share ;;
-    *) printf '%s\n' feature_rag feature_monitoring feature_developer feature_terminal ;;
+    *) printf '%s\n' feature_rag feature_monitoring feature_developer feature_terminal feature_device_collaboration ;;
   esac
 }
 

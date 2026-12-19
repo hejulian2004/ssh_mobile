@@ -75,7 +75,12 @@ QueryExecutor openTelemetryDatabaseConnection({
     final file = File(
       p.join(directory.path, '$telemetryDatabaseFileName.sqlite'),
     );
-    return NativeDatabase.createInBackground(file);
+    return NativeDatabase(
+      file,
+      setup: (database) {
+        database.execute('PRAGMA cache_size = -512;');
+      },
+    );
   });
 }
 

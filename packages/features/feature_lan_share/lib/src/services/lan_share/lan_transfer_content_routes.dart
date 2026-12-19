@@ -144,4 +144,47 @@ extension LanTransferContentRoutes on LanTransferService {
     request.response.write(jsonEncode({'messageId': messageId}));
     await request.response.close();
   }
+
+  /// Maximum character length accepted for ephemeral clipboard synchronization.
+  static const int maxClipboardSyncChars = 256 * 1024;
+
+  /// 校验并接收已配对对端发来的实时剪贴板同步文本。
+  ///
+  /// Requires pairing authentication and application E2E encryption. Emits the
+  /// text on [LanTransferService.incomingClipboardSyncStream] without writing
+  /// to chat history or logging user clipboard content.
+  Future<void> _handleClipboardSyncRequest(HttpRequest request) async {
+    final senderDeviceId = await _protocolGuard.authorize(request);
+    _recordAuthenticatedPeerIp(senderDeviceId, request);
+    if (request.headers.value('x-e2e-pubkey') != '1') {
+      throw const LanHttpException(
+        HttpStatus.upgradeRequired,
+        'LAN clipboard sync requires application E2E encryption.',
+      );
+    }
+    final json = await _readEncryptedMetadata(request);
+    final text = json['text'];
+    if (text is! String ||
+        text.isEmpty ||
+        text.length > maxClipboardSyncChars) {
+      throw const LanHttpException(
+        HttpStatus.badRequest,
+        'Invalid clipboard sync payload.',
+      );
+    }
+    if (_closing || _closed) {
+      throw const LanHttpException(
+        HttpStatus.serviceUnavailable,
+        'LAN transfer service is shutting down.',
+      );
+    }
+    _emit(_incomingClipboardSyncController, (
+      peerId: senderDeviceId,
+      text: text,
+    ));
+    request.response.statusCode = HttpStatus.ok;
+    request.response.headers.contentType = ContentType.json;
+    request.response.write(jsonEncode({'ok': true}));
+    await request.response.close();
+  }
 }

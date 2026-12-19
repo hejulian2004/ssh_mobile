@@ -46,7 +46,8 @@ final class LanDiscoveryIdentity {
 
 /// 负责 LAN 设备发现（mDNS 与 UDP 备用路径）以及 Web Share 服务。
 class LanDiscoveryService {
-  static const String serviceType = '_ssh-mobile-share._tcp';
+  /// DNS-SD 服务名最多 15 个字符。更长的类型会被 nsd 在发包前拒绝。
+  static const String serviceType = '_ssh-mobile._tcp';
   static const int defaultPort = 53317;
   static const int udpDiscoveryPort = 53318;
   // 手动输入和二维码解析得到的对端需要比一分钟配对会话存活更久，
@@ -110,6 +111,7 @@ class LanDiscoveryService {
   final _discoveredPeersController =
       StreamController<List<LanDiscoveredPeer>>.broadcast();
   final Map<String, LanDiscoveredPeer> _peerMap = {};
+  final Map<String, String> _knownPeerAddresses = {};
   final Set<String> _nsdPeerIds = {};
 
   bool _isScanning = false;
@@ -145,6 +147,12 @@ class LanDiscoveryService {
   /// Latest local address resolution result, retained for Feature-local UI.
   LanShareLocalAddressSelectionResult? get webShareAddressSelectionResult =>
       _webShareAddressSelectionResult;
+
+  /// When set, discovery keeps an address only if this returns true.
+  ///
+  /// Production assigns the share allowlist. Null keeps the historical
+  /// usable-IPv4 check so existing tests can still use public hosts.
+  bool Function(String address)? shareAddressAllowed;
 
   /// 使用注入的地址 selector 和可选的平台组播锁创建发现服务。
   LanDiscoveryService({
@@ -287,9 +295,9 @@ class LanDiscoveryService {
     if (_isScanning) return const NetworkSuccess<void>(null);
     _isScanning = true;
     final generation = ++_discoveryGeneration;
-    _peerMap.clear();
-    _nsdPeerIds.clear();
-    _notifyPeersUpdated();
+    // Preserve fresh peers (e.g. BLE-resolved or recently observed devices)
+    // across tab switches instead of blanking the list; only sweep stale ones.
+    removeStaleDevices();
 
     try {
       await _enqueueDiscoveryLifecycle(
@@ -489,6 +497,7 @@ class LanDiscoveryService {
       stopWebShareServer(),
     ]);
     await _bridgeBinding.close();
+    _knownPeerAddresses.clear();
     if (!_discoveredPeersController.isClosed) {
       await _discoveredPeersController.close();
     }

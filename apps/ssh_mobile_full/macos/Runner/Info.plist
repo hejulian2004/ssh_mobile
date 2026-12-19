@@ -30,13 +30,25 @@
 	<string>Find nearby devices when you turn on Nearby sharing.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>This app needs access to your local network to discover and transfer files to nearby devices.</string>
+	<key>NSInputMonitoringUsageDescription</key>
+	<string>SSH Mobile monitors the keyboard and mouse so one paired computer can control the other. Input is sent only to a device you allow on your local network.</string>
+	<key>NSAccessibilityUsageDescription</key>
+	<string>SSH Mobile uses accessibility access to type and move the pointer on this Mac while a paired computer is controlling it.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>SSH Mobile saves files you drag from a paired computer directly onto your Desktop.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>SSH Mobile saves files you drag from a paired computer directly into your Documents folder.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>SSH Mobile saves files you drag from a paired computer directly into your Downloads folder.</string>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_ssh-mobile-share._tcp</string>
+		<string>_ssh-mobile._tcp</string>
 	</array>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>FLTEnableImpeller</key>
+	<false/>
 </dict>
 </plist>

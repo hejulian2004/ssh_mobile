@@ -46,6 +46,8 @@ dependencies:
     path: ../../packages/features/feature_terminal
   feature_lan_share:
     path: ../../packages/features/feature_lan_share
+  feature_device_collaboration:
+    path: ../../packages/features/feature_device_collaboration
   feature_screen_share:
     path: ../../packages/features/feature_screen_share
   feature_mcp:

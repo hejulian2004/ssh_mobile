@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "input_sharing_channel.h"
 #include "win32_window.h"
 #include "window_fullscreen.h"
 
@@ -32,6 +33,7 @@ class FlutterWindow : public Win32Window {
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<WindowFullscreenLease> fullscreen_;
+  std::unique_ptr<InputSharingChannel> input_sharing_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_channel_;
 };

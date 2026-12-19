@@ -935,6 +935,7 @@ jobs:
           - feature_ai
           - feature_connection
           - feature_developer
+          - feature_device_collaboration
           - feature_lan_share
           - feature_mcp
           - feature_monitoring

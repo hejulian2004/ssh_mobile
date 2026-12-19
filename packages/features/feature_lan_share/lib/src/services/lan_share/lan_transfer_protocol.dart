@@ -11,6 +11,7 @@ import 'lan_web_share_request_handler.dart';
 /// Defines the canonical LAN Control Protocol version.
 abstract final class LanControlProtocol {
   static const int version = 2;
+  static const int desktopInputVersion = 1;
 }
 
 /// LAN HTTP 边界异常，供服务端将安全诊断转换为统一 JSON 响应。

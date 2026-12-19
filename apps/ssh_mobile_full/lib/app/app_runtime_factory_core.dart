@@ -3,6 +3,11 @@ part of 'app_runtime_factory.dart';
 /// Builds logging, persistence, identity, and lightweight App Shell resources.
 extension _AppRuntimeFactoryCore on _AppRuntimeFactoryContext {
   Future<void> _prepareCoreResources() async {
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.macOS &&
+        connections.database == null) {
+      await migrateMacosDocumentsStorage();
+    }
     runtimeConnectionDatabase =
         connections.database ?? connection_core.ConnectionDatabase();
     cleanup.add(

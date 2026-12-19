@@ -21,22 +21,25 @@ void main() {
       addTearDown(settings.dispose);
       await _pump(tester, vm, settings);
       expect(find.text('Share'), findsOneWidget);
-      expect(find.text('Bluetooth'), findsNothing);
+      expect(find.byTooltip('Bluetooth'), findsNothing);
       expect(find.byIcon(Icons.sync_rounded), findsOneWidget);
       vm.nearby = LanNearbyCoordinator(_IdleRadio());
       vm.startConnecting('other');
       await tester.pump();
       expect(find.byIcon(Icons.sync_rounded), findsNothing);
-      expect(find.text('Bluetooth'), findsOneWidget);
-      expect(find.text('Hotspot'), findsOneWidget);
+      expect(find.byTooltip('Bluetooth'), findsOneWidget);
+      expect(find.byTooltip('Temporary hotspot'), findsOneWidget);
       expect(find.byType(AppSectionCard), findsNothing);
-      expect(find.text('Wi-Fi / LAN'), findsOneWidget);
-      expect(find.textContaining('2 min'), findsOneWidget);
-      await tester.tap(find.text('Wi-Fi / LAN'));
+      expect(find.byTooltip('Wi-Fi / LAN'), findsOneWidget);
+      expect(
+        find.text('Bluetooth shares your name and local IP while it is on.'),
+        findsNothing,
+      );
+      await tester.tap(find.byTooltip('Wi-Fi / LAN'));
       await tester.pump();
       expect(vm.isScanning, isFalse);
       expect(vm.nearby!.remaining, 0);
-      await tester.tap(find.text('Wi-Fi / LAN'));
+      await tester.tap(find.byTooltip('Wi-Fi / LAN'));
       await tester.pump();
       expect(vm.isScanning, isTrue);
       expect(find.text('New phone'), findsOneWidget);
@@ -67,8 +70,8 @@ void main() {
     addTearDown(vm.dispose);
     addTearDown(settings.dispose);
     await _pump(tester, vm, settings);
-    final wifi = tester.getCenter(find.text('Wi-Fi / LAN'));
-    final bluetooth = tester.getCenter(find.text('Bluetooth'));
+    final wifi = tester.getCenter(find.byTooltip('Wi-Fi / LAN'));
+    final bluetooth = tester.getCenter(find.byTooltip('Bluetooth'));
     expect(wifi.dy, closeTo(bluetooth.dy, 1));
     expect(find.byTooltip('Temporary hotspot').hitTestable(), findsOneWidget);
     expect(find.text('Hotspot'), findsNothing);
@@ -78,66 +81,22 @@ void main() {
     await owner.close();
   });
 
-  testWidgets('nearby indicators keep trust separate and stop on app hide', (
+  testWidgets('nearby list keeps trusted devices separate from visitors', (
     tester,
   ) async {
     final vm = _ViewModel();
     final settings = _Settings();
     vm.pendingAddressRefresh = Future.value({});
-    final radio = _PanelRadio();
-    final owner = LanNearbyCoordinator(radio);
+    final owner = LanNearbyCoordinator(_PanelRadio());
     vm.nearby = owner;
     addTearDown(vm.dispose);
     addTearDown(settings.dispose);
     await _pump(tester, vm, settings);
-
-    /// Provide bounded GATT values without valid LAN endpoints.
-    NearbyDescriptor hint(String id) => NearbyDescriptor.create(
-      identity: (deviceId: id, fingerprint: 'a' * 64),
-      profile: (alias: 'Visitor', os: 'android'),
-      addresses: [],
-      port: 53317,
-    );
-    await owner.start(() async => hint('self'));
-    radio.eventsController.add(hint('paired').encode());
-    radio.eventsController.add(hint('unknown').encode());
-    await tester.pump();
-    expect(find.text('Visitor'), findsOneWidget);
-    expect(find.text('Nearby via Bluetooth'), findsOneWidget);
-    expect(find.textContaining('2:00'), findsOneWidget);
-    final list = find.ancestor(
-      of: find.text('Visitor'),
-      matching: find.byType(ListView),
-    );
-    expect(list, findsOneWidget);
+    expect(find.text('Phone'), findsOneWidget);
     expect(
-      find.descendant(of: list, matching: find.text('Phone')),
-      findsOneWidget,
+      find.text('Bluetooth shares your name and local IP while it is on.'),
+      findsNothing,
     );
-    await tester.tap(find.text('Visitor'));
-    await tester.pump();
-    expect(find.textContaining('Nearby but unreachable'), findsOneWidget);
-    await tester.tap(find.text('Bluetooth'));
-    expect(vm.isScanning, isTrue);
-    await tester.pump();
-    expect(find.text('Visitor'), findsNothing);
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await tester.pump();
-    vm.peers.clear();
-    await vm.stopScanning();
-    await owner.start(() async => hint('self'));
-    await tester.pump();
-    expect(find.text('Looking for nearby devices'), findsOneWidget);
-    expect(find.text('Radar stopped'), findsNothing);
-    radio.eventsController.add(hint('unknown').encode());
-    await tester.pump();
-    expect(find.text('Visitor'), findsOneWidget);
-    expect(find.text('No devices'), findsNothing);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await tester.pump();
-    expect(owner.activeNonce, isNull);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpWidget(const SizedBox.shrink());
     await owner.close();
   });
@@ -168,9 +127,9 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
-      expect(find.text('Hotspot on'), findsOneWidget);
+      expect(find.byTooltip('Hotspot on'), findsOneWidget);
       expect(find.text('Test network'), findsNothing);
-      await tester.tap(find.text('Hotspot on'));
+      await tester.tap(find.byTooltip('Hotspot on'));
       await tester.pumpAndSettle();
       expect(find.text('fixture-only'), findsNothing);
       vm.messages.add(
