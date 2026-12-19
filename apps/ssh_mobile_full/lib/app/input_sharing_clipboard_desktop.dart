@@ -18,8 +18,10 @@ final class AppInputSharingClipboardDesktop
   AppInputSharingClipboardDesktop(AppRuntime runtime)
     : _lan = runtime.lanShareModule.coordinator {
     _channel.setMethodCallHandler(_handleNativeCallback);
+    _active = this;
   }
 
+  static AppInputSharingClipboardDesktop? _active;
   final lan.LanReceiverCoordinator _lan;
   final _dragFilesController = StreamController<List<String>>.broadcast();
   static const _channel = AppInputSharingDesktop.channel;
@@ -27,6 +29,16 @@ final class AppInputSharingClipboardDesktop
   /// Optional callback invoked when the desktop tray toggles input sharing.
   /// Returns `false` when no saved peer is available so the runner opens UI.
   Future<bool> Function()? onTrayToggleSharing;
+
+  /// Unregisters callbacks only if this bridge still owns the desktop channel.
+  Future<void> close() async {
+    if (identical(_active, this)) {
+      _active = null;
+      _channel.setMethodCallHandler(null);
+    }
+    onTrayToggleSharing = null;
+    await _dragFilesController.close();
+  }
 
   /// Handles native callbacks pushed from the macOS/Windows runner.
   Future<Object?> _handleNativeCallback(MethodCall call) async {

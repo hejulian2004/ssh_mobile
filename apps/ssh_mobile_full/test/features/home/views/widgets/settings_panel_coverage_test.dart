@@ -357,13 +357,13 @@ void main() {
   testWidgets('the interface switch groups the settings drawer into faces', (
     tester,
   ) async {
-    // 分组之间那 6 条 Divider 属于「交给留白」的分隔：新体系里每个分组各占一张
+    // 分组之间的 Divider 属于「交给留白」的分隔：新体系里每个分组各占一张
     // 内容面，Divider 全部消失；旧抽屉必须逐像素保持原样。
     Finder groupSeparators() => find.byWidgetPredicate(
       (widget) => widget is Divider && widget.height == 24,
     );
 
-    // 抽屉列表是懒建的：给一个足够高的视口，保证 7 个分组与它们之间的分隔都入树。
+    // 抽屉列表是懒建的：给一个足够高的视口，保证 8 个分组与它们之间的分隔都入树。
     tester.view.physicalSize = const Size(900, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -372,10 +372,14 @@ void main() {
     await pumpHome(tester);
     await openSettings(tester);
     expect(
-      groupSeparators(),
-      findsNWidgets(6),
-      reason: '旧抽屉必须还是用 Divider 分隔七个分组',
+      find.byKey(const ValueKey('settings-lightweight-mode')),
+      findsOneWidget,
     );
+    expect(
+      find.byKey(const ValueKey('settings-input-sharing-auto-connect')),
+      findsNothing,
+    );
+    expect(groupSeparators(), findsNWidgets(7), reason: '旧抽屉用 Divider 分隔八个分组');
 
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
@@ -388,11 +392,19 @@ void main() {
       ),
     );
     await openSettings(tester);
+    expect(
+      find.byKey(const ValueKey('settings-lightweight-mode')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-input-sharing-auto-connect')),
+      findsNothing,
+    );
     expect(groupSeparators(), findsNothing, reason: '少线：分组之间不再画线');
     expect(
       find.byKey(const ValueKey('app-card-shell')),
-      findsNWidgets(7),
-      reason: 'AI/外观/安全/功能/备份/开发者/关于 各自一张内容面',
+      findsNWidgets(8),
+      reason: '轻量模式/AI/外观/安全/功能/备份/开发者/关于 各自一张内容面',
     );
     expect(find.text('Appearance'), findsOneWidget, reason: '翻面不许丢内容');
     expect(tester.takeException(), isNull);

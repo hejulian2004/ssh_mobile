@@ -81,7 +81,13 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
   }
 
   /// Shuts down the coordinator when the app releases its sharing entry.
-  Future<void> close() => _controller.close();
+  Future<void> close() async {
+    try {
+      await _controller.close();
+    } finally {
+      await _clipboardDesktop.close();
+    }
+  }
 }
 
 /// Keeps a redacted, actionable warning visible if the window is in the tray.

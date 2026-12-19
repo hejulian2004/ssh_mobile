@@ -15,6 +15,54 @@ const _layout = CollaborationLayout(
 
 /// Checks grant validation, session transitions and display recovery.
 void main() {
+  test(
+    'tray, startup and revoked trust share one saved authorization',
+    () async {
+      final changes = StreamController<void>.broadcast(sync: true);
+      addTearDown(changes.close);
+      final backend = _Backend()..pairingChanges = changes.stream;
+      final controller = AppInputSharingCoordinator(backend: backend);
+      addTearDown(controller.close);
+      expect(await controller.toggleSaved(), CollaborationResult.unavailable);
+      expect(await controller.requestPermission('listen'), isTrue);
+      await controller.authorize('paired', _layout);
+      expect((await controller.settings('paired')).layout, _layout);
+      await controller.autoConnectSaved(enabled: () => false);
+      expect(backend.slots.single.starts, 0);
+      await controller.autoConnectSaved(enabled: () => true);
+      expect(backend.slots.single.starts, 1);
+      expect(
+        await controller.authorize('other', _layout),
+        CollaborationResult.busy,
+      );
+      expect(await controller.toggleSaved(), CollaborationResult.ok);
+      expect(controller.phaseFor('paired'), CollaborationPhase.ready);
+      expect(await controller.toggleSaved(), CollaborationResult.ok);
+      expect(backend.slots.single.starts, 2);
+      backend.fingerprint = null;
+      changes.add(null);
+      expect((await controller.settings('paired')).authorized, isFalse);
+      expect(backend.slots.single.closed, isTrue);
+      expect(backend.saved, isNull);
+    },
+  );
+
+  test(
+    'restore drops corrupt or replaced approvals without attaching',
+    () async {
+      final backend = _Backend()..saved = '{';
+      final controller = AppInputSharingCoordinator(backend: backend);
+      addTearDown(controller.close);
+      await controller.restore();
+      expect(backend.slots, isEmpty);
+      await controller.authorize('paired', _layout);
+      backend.fingerprint = 'rotated';
+      await controller.restore();
+      expect(backend.saved, isNull);
+      expect(backend.slots.single.closed, isTrue);
+    },
+  );
+
   test('active session loss warns once and manual stop stays quiet', () async {
     final backend = _Backend();
     final controller = AppInputSharingCoordinator(
@@ -208,7 +256,7 @@ class _Backend implements AppInputSharingBackend {
 
   /// Keeps trust changes under explicit test control.
   @override
-  Stream<void> get pairingChanges => const Stream.empty();
+  Stream<void> pairingChanges = const Stream.empty();
 
   /// Returns the in-memory serialized grant.
   @override

@@ -213,6 +213,23 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
       grant.pinnedKeys,
     );
     if (lease == null) return null;
+    return DesktopInputSharingSlot.attach(lease, layout, _lan.appSettings);
+  }
+}
+
+/// Owns a verified network lease from attachment until the runner closes.
+final class DesktopInputSharingSlot implements AppInputSharingSlot {
+  DesktopInputSharingSlot._(this._lease);
+
+  final NetworkInputLease _lease;
+  static const _channel = AppInputSharingDesktop.channel;
+
+  /// Transfers the lease to the desktop slot, releasing it on any failure.
+  static Future<DesktopInputSharingSlot?> attach(
+    NetworkInputLease lease,
+    CollaborationLayout layout,
+    lan.LanShareSettingsPort settings,
+  ) async {
     var attached = false;
     try {
       attached =
@@ -226,12 +243,11 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
             'owner': lease.token,
             'keys': _physicalKeyMap(),
             'allowedNetworks': [
-              for (final network in _lan.appSettings.allowedNetworks)
-                network.cidr,
+              for (final network in settings.allowedNetworks) network.cidr,
             ],
           }) ==
           true;
-      return attached ? _DesktopSlot(lease) : null;
+      return attached ? DesktopInputSharingSlot._(lease) : null;
     } on PlatformException {
       return null;
     } finally {
@@ -255,13 +271,6 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
     }
     return words;
   }
-}
-
-final class _DesktopSlot implements AppInputSharingSlot {
-  _DesktopSlot(this._lease);
-
-  final NetworkInputLease _lease;
-  static const _channel = AppInputSharingDesktop._channel;
 
   /// Asks the attached desktop to initiate sharing.
   @override

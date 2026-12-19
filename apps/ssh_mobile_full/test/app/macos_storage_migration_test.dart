@@ -13,6 +13,46 @@ void main() {
   });
 
   test(
+    'creates missing support directory and records default preferences',
+    () async {
+      final docs = await Directory.systemTemp.createTemp('migration-create');
+      addTearDown(() => docs.delete(recursive: true));
+      final support = Directory(p.join(docs.path, 'support'));
+      await migrateMacosDocumentsStorage(
+        documentsDirectory: () async => docs,
+        supportDirectory: () async => support,
+      );
+      expect(await support.exists(), isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(macosStorageMigratedPrefKey), isTrue);
+    },
+  );
+
+  test('conflicting destination types leave originals intact', () async {
+    final root = await Directory.systemTemp.createTemp('migration-conflict');
+    addTearDown(() => root.delete(recursive: true));
+    final docs = await Directory(p.join(root.path, 'docs')).create();
+    final support = await Directory(p.join(root.path, 'support')).create();
+    final original = await File(
+      p.join(docs.path, 'connection.sqlite'),
+    ).writeAsString('original');
+    final sandbox = await Directory(
+      p.join(docs.path, 'lan_share_sandbox'),
+    ).create();
+    await Directory(p.join(support.path, 'connection.sqlite')).create();
+    final existing = await File(
+      p.join(support.path, 'lan_share_sandbox'),
+    ).writeAsString('existing');
+    await migrateMacosDocumentsStorage(
+      documentsDirectory: () async => docs,
+      supportDirectory: () async => support,
+    );
+    expect(await original.readAsString(), 'original');
+    expect(await sandbox.exists(), isTrue);
+    expect(await existing.readAsString(), 'existing');
+  });
+
+  test(
     'moves sqlite files, sidecars, and sandbox once without overwriting',
     () async {
       final root = await Directory.systemTemp.createTemp(
