@@ -30,48 +30,9 @@ class _NearbyDevices extends StatefulWidget {
   State<_NearbyDevices> createState() => _NearbyDevicesState();
 }
 
-class _NearbyDevicesState extends State<_NearbyDevices>
-    with WidgetsBindingObserver {
+class _NearbyDevicesState extends State<_NearbyDevices> {
   NearbyDescriptor? _pending;
   NearbyIssue? _error;
-
-  /// Listen only while the device tab is mounted.
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  /// System permission dialogs may briefly mark a visible app inactive.
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.detached) {
-      unawaited(widget.owner.stop());
-    }
-  }
-
-  /// Stop when navigation covers the list even if Flutter keeps it mounted.
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (ModalRoute.isCurrentOf(context) == false) {
-      final owner = widget.owner;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        unawaited(owner.stop());
-      });
-    }
-  }
-
-  /// Release the discovery window without notifying descendants mid-unmount.
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    final owner = widget.owner;
-    scheduleMicrotask(owner.stop);
-    super.dispose();
-  }
 
   /// Resolve only on selection and ignore completions after stop or navigation.
   Future<void> _select(NearbyDescriptor hint) async {
@@ -124,7 +85,7 @@ class _NearbyDevicesState extends State<_NearbyDevices>
       other.sort((a, b) => a.alias.compareTo(b.alias));
       return Column(
         children: [
-          _controls(context, active, problem),
+          if (problem != null) _errorBanner(context, problem),
           Expanded(
             child: widget.content((
               linked: linked,
@@ -138,177 +99,66 @@ class _NearbyDevicesState extends State<_NearbyDevices>
     },
   );
 
-  /// Present independent discovery actions together, with a single status line.
-  Widget _controls(BuildContext context, bool active, NearbyIssue? problem) {
-    final owner = widget.owner;
-    final strings = widget.strings;
+  /// Shows only actionable nearby errors; normal on/off state lives in header icons.
+  Widget _errorBanner(BuildContext context, NearbyIssue problem) {
     final theme = Theme.of(context);
-    final network = owner.network;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) => Row(
-              children: [
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 300),
-                      child: _methods(active),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                if (network == null)
-                  _hotspot(false, constraints.maxWidth)
-                else
-                  ListenableBuilder(
-                    listenable: network,
-                    builder: (_, _) =>
-                        _hotspot(network.lease != null, constraints.maxWidth),
-                  ),
-              ],
-            ),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          widget.strings.nearbyProblem(problem),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.error,
           ),
-          const SizedBox(height: 2),
-          Text(
-            problem == null
-                ? strings.nearbyStatus(owner.remaining, owner.starting)
-                : strings.nearbyProblem(problem),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: problem == null
-                  ? theme.colorScheme.onSurfaceVariant
-                  : theme.colorScheme.error,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Toggling either method leaves the other unchanged.
-  Widget _methods(bool active) {
-    final vm = widget.vm;
-    final owner = widget.owner;
-    final strings = widget.strings;
-    return Row(
-      children: [
-        Expanded(
-          child: _toggle(
-            label: strings.localDiscovery,
-            icon: Icons.wifi_rounded,
-            enabled: vm.isScanning,
-            onTap: () {
-              if (vm.isScanning) {
-                vm.stopScanning();
-              } else {
-                vm.startScanning();
-              }
-            },
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _toggle(
-            label: strings.bluetoothDiscovery,
-            icon: active
-                ? Icons.bluetooth_searching_rounded
-                : Icons.bluetooth_rounded,
-            enabled: active,
-            onTap: () {
-              setState(() {
-                _error = null;
-              });
-              unawaited(active ? owner.stop() : vm.startNearby());
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// Match both tap targets without implying that the methods are exclusive.
-  Widget _toggle({
-    required String label,
-    required IconData icon,
-    required bool enabled,
-    required VoidCallback onTap,
-  }) {
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      toggled: enabled,
-      child: TextButton(
-        onPressed: onTap,
-        style: TextButton.styleFrom(
-          textStyle: Theme.of(context).textTheme.labelLarge,
-          minimumSize: const Size(0, 40),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          foregroundColor: enabled
-              ? colors.onPrimaryContainer
-              : colors.onSurfaceVariant,
-          backgroundColor: enabled
-              ? colors.primaryContainer
-              : colors.surfaceContainerHigh,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 18),
-            const SizedBox(width: 6),
-            Flexible(child: Text(label, textAlign: TextAlign.center)),
-            if (enabled) ...[
-              const SizedBox(width: 4),
-              const Icon(Icons.check_rounded, size: 15),
-            ],
-          ],
         ),
       ),
     );
   }
+}
 
-  /// A hotspot remains manageable after the discovery window has closed.
-  Widget _hotspot(bool active, double width) {
-    final strings = widget.strings;
-    final tooltip = active ? strings.hotspotActive : strings.hotspotTitle;
-    final scaled = MediaQuery.textScalerOf(context).scale(14);
-    if (width < (strings.isEnglish ? 378 : 323) || scaled > 17) {
-      return IconButton(
-        isSelected: active,
-        tooltip: tooltip,
-        icon: const Icon(Icons.wifi_tethering_rounded),
-        selectedIcon: Icon(
-          Icons.wifi_tethering_rounded,
-          color: Theme.of(context).colorScheme.primary,
-        ),
-        onPressed: _openHotspot,
-      );
-    }
-    return Tooltip(
-      message: tooltip,
-      child: TextButton.icon(
-        onPressed: _openHotspot,
-        style: TextButton.styleFrom(
-          textStyle: Theme.of(context).textTheme.labelLarge,
-        ),
-        icon: const Icon(Icons.wifi_tethering_rounded, size: 18),
-        label: Text(active ? strings.hotspotActive : strings.hotspotShort),
-      ),
-    );
-  }
+/// Top-right hotspot icon button reflecting whether a temporary hotspot is live.
+Widget _nearbyHotspotButton(
+  BuildContext context,
+  LanShareViewModel vm,
+  LanShareStrings strings,
+) {
+  final owner = vm.nearby!;
+  final network = owner.network;
+  // Builds the icon button with active styling when a temporary hotspot is live.
+  Widget buildButton(bool active) => IconButton(
+    style: IconButton.styleFrom(
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      minimumSize: const Size(34, 34),
+      padding: const EdgeInsets.all(6),
+    ),
+    isSelected: active,
+    tooltip: active ? strings.hotspotActive : strings.hotspotTitle,
+    icon: const Icon(Icons.wifi_tethering_rounded, size: 20),
+    selectedIcon: Icon(
+      Icons.wifi_tethering_rounded,
+      size: 20,
+      color: Theme.of(context).colorScheme.primary,
+    ),
+    onPressed: () => _openNearbyHotspot(context, vm, strings),
+  );
+  if (network == null) return buildButton(false);
+  return ListenableBuilder(
+    listenable: network,
+    builder: (_, _) => buildButton(network.lease != null),
+  );
+}
 
-  /// Leave discovery before opening a system-assisted network flow.
-  Future<void> _openHotspot() async {
-    await widget.owner.stop();
-    if (!mounted) return;
-    await AppDialog.present<void>(
-      context: context,
-      builder: (_) => _NearbyNetworkDialog(widget.vm, widget.strings),
-    );
-  }
+/// Stops BLE discovery before opening the system-assisted hotspot dialog.
+Future<void> _openNearbyHotspot(
+  BuildContext context,
+  LanShareViewModel vm,
+  LanShareStrings strings,
+) async {
+  await vm.nearby?.stop();
+  if (!context.mounted) return;
+  await AppDialog.present<void>(
+    context: context,
+    builder: (_) => _NearbyNetworkDialog(vm, strings),
+  );
 }

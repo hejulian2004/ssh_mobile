@@ -5,6 +5,15 @@ import 'dart:io';
 import 'package:nsd/nsd.dart' as nsd;
 
 void main() {
+  test('mDNS service type fits the DNS-SD label limit', () {
+    expect(
+      RegExp(
+        r'^_[a-zA-Z0-9-]{1,15}\._(tcp|udp)$',
+      ).hasMatch(LanDiscoveryService.serviceType),
+      isTrue,
+    );
+  });
+
   test('mDNS uses resolved IPv4 instead of a canonical hostname', () async {
     final service = _NsdDiscovery();
     addTearDown(service.close);
@@ -90,6 +99,24 @@ void main() {
     );
     expect(service.currentDiscoveredPeers, isEmpty);
   });
+
+  test(
+    'starting discovery preserves fresh peers and only sweeps stale entries',
+    () async {
+      final service = _NsdDiscovery();
+      addTearDown(service.close);
+      final now = DateTime.now();
+      service.registerDiscoveredPeer(_peer('fresh-peer', now));
+      service.registerDiscoveredPeer(
+        _peer('stale-peer', now.subtract(const Duration(seconds: 120))),
+      );
+
+      await service.startDiscovery();
+      expect(service.currentDiscoveredPeers.map((peer) => peer.deviceId), [
+        'fresh-peer',
+      ]);
+    },
+  );
 }
 
 class _NsdDiscovery extends LanDiscoveryService {

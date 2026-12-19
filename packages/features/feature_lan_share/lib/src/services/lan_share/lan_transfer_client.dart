@@ -198,6 +198,83 @@ extension LanTransferClientApi on LanTransferService {
     );
   }
 
+  /// 在已认证且应用层 E2E 加密的 LAN 通道上向已配对对端发送实时剪贴板文本。
+  ///
+  /// Rejects empty or oversized payloads before opening a socket.
+  Future<NetworkResult<void>> sendClipboardSync(
+    LanDiscoveredPeer device,
+    String text, {
+    required Uint8List recipientPubKeyBytes,
+  }) async {
+    if (text.isEmpty ||
+        text.length > LanTransferContentRoutes.maxClipboardSyncChars) {
+      return NetworkFailure(
+        NetworkError(
+          code: NetworkErrorCode.invalidArgument,
+          message: 'Clipboard sync payload is empty or too large.',
+          operation: NetworkOperation.sendMeta,
+          peerId: device.deviceId,
+        ),
+      );
+    }
+    try {
+      final url = _lanEndpoint(device, '/api/lan/clipboard_sync');
+      final client = await _createHttpClient(peerDeviceId: device.deviceId);
+      try {
+        final request = await client
+            .postUrl(url)
+            .timeout(const Duration(seconds: 4));
+        request.followRedirects = false;
+        final authorization = await addPairingAuthorization(
+          request.headers,
+          device.deviceId,
+        );
+        if (authorization is NetworkFailure<void>) {
+          return authorization;
+        }
+        final jsonBytes = utf8.encode(jsonEncode({'text': text}));
+        final encrypted = await securityService.encryptE2EFor(
+          Uint8List.fromList(jsonBytes),
+          recipientPubKeyBytes,
+        );
+        request.headers.set('x-e2e-pubkey', '1');
+        request.headers.contentType = ContentType.binary;
+        request.headers.contentLength = encrypted.length;
+        request.add(encrypted);
+
+        final response = await request.close().timeout(
+          const Duration(seconds: 4),
+        );
+        final json = await readBoundedJsonResponse(
+          response,
+          timeout: const Duration(seconds: 4),
+        );
+        if (response.statusCode != HttpStatus.ok || json['ok'] != true) {
+          throw lanHttpException(
+            response: LanHttpErrorResponse(
+              statusCode: response.statusCode,
+              body: json,
+              peerId: device.deviceId,
+              fallbackMessage: 'LAN clipboard sync request was rejected.',
+            ),
+            operation: NetworkOperation.sendMeta,
+          );
+        }
+        return const NetworkSuccess<void>(null);
+      } finally {
+        client.close();
+      }
+    } catch (error) {
+      return NetworkFailure(
+        lanNetworkError(
+          error,
+          operation: NetworkOperation.sendMeta,
+          peerId: device.deviceId,
+        ),
+      );
+    }
+  }
+
   /// 为之前发送的消息发送撤回信号。
   Future<NetworkResult<void>> sendRecall(
     LanDiscoveredPeer device,

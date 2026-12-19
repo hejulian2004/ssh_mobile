@@ -25,30 +25,41 @@ bool _sqliteTempDirectoryConfigured = false;
 
 /// 打开 MCP 数据库的执行器。
 ///
-/// Android 冷启动实测：drift_flutter 的默认执行器给每个库 `Isolate.spawn` 一个
-/// 专属 worker isolate，多个库并行打开仍要 ~730ms 且同时收敛。本库在启动波次里
-/// 打开，改为同 isolate 后同一套迁移接近 0ms；库里只有活动记录级的小事务，留在
-/// UI isolate 不产生可测的帧延迟。其它平台保持 drift_flutter 原路径，行为不变。
+/// 全原生平台均在当前 isolate 打开，避免为每个独立库 `Isolate.spawn` 专属
+/// worker isolate（降低桌面端常驻内存与线程数，并保持 Android 冷启动优势）。
+/// 库里只有活动记录级的小事务，留在 UI isolate 不产生可测帧延迟；同时通过
+/// `PRAGMA cache_size = -512` 约束 SQLite 页缓存上限。macOS 仍使用 Application
+/// Support 目录，其它原生平台使用 Documents 目录，文件名不变。
 ///
-/// [directoryProvider] 只给测试用；生产必须由平台给出文档目录。
+/// [directoryProvider] 只给测试用；生产必须由平台给出对应目录。
 QueryExecutor openMcpDatabaseExecutor({
   @visibleForTesting Future<Directory> Function()? directoryProvider,
 }) {
-  if (defaultTargetPlatform != TargetPlatform.android) {
+  if (kIsWeb) {
     return driftDatabase(name: mcpDatabaseName);
   }
   return LazyDatabase(() async {
-    if (directoryProvider == null && !_sqliteTempDirectoryConfigured) {
+    if (defaultTargetPlatform == TargetPlatform.android &&
+        directoryProvider == null &&
+        !_sqliteTempDirectoryConfigured) {
       // sqlite3 默认往 /tmp 落临时文件，Android 上不可写；与 drift_flutter
       // 一样显式指向缓存目录。这是进程级全局设置，做一次即可。
       sqlite3.tempDirectory = (await getTemporaryDirectory()).path;
       _sqliteTempDirectoryConfigured = true;
     }
-    final directory =
-        await (directoryProvider ?? getApplicationDocumentsDirectory)();
+    final defaultDirectory = defaultTargetPlatform == TargetPlatform.macOS
+        ? getApplicationSupportDirectory
+        : getApplicationDocumentsDirectory;
+    final directory = await (directoryProvider ?? defaultDirectory)();
+    if (!await directory.exists()) {
+      await directory.create(recursive: true);
+    }
     // 文件名与 drift_flutter 的默认布局保持一致，换执行器不得换存储位置。
     return NativeDatabase(
       File(p.join(directory.path, '$mcpDatabaseName.sqlite')),
+      setup: (database) {
+        database.execute('PRAGMA cache_size = -512;');
+      },
     );
   });
 }

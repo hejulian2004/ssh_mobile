@@ -59,6 +59,31 @@ impl RuntimeState {
         Ok(lease)
     }
 
+    /// For a business operation whose approval is exclusively for Direct.
+    pub(crate) async fn acquire_direct_stream_path(
+        &self,
+        peer_id: &str,
+    ) -> Result<crate::connect::PathLease, CoreNetworkError> {
+        if !self
+            .route_is_authorized(peer_id, crate::connection::RouteTopology::Direct)
+            .await
+        {
+            return Err(CoreNetworkError::NoRoute);
+        }
+        let manager = self
+            .peer_path_managers
+            .read()
+            .await
+            .get(peer_id)
+            .cloned()
+            .ok_or(CoreNetworkError::NoRoute)?;
+        let (_, lease) = manager
+            .lock()
+            .expect("peer path manager lock")
+            .acquire_with_authorization(crate::connect::CAPABILITY_RELIABLE_STREAM, true, false)?;
+        Ok(lease)
+    }
+
     /// Acquire the current Relay path for Relay-only business I/O. Generic
     /// path selection prefers Direct and therefore cannot preserve Relay
     /// reservation identity for these operations.

@@ -1,4 +1,4 @@
-最新更新时间：2026-12-14
+最新更新时间：2026-12-15
 
 # ssh_mobile_full 维护约束
 
@@ -101,6 +101,11 @@ be retried. The background host may reopen the same operation or stop it, never
 create another session. App shutdown closes screen shares before AppRuntime.
 Screen-share routes disable transition snapshotting: native video textures
 remain live across navigation and must not be flattened into route images.
+
+Desktop input sharing may hide the main window while its native session is
+attached. The status item keeps that session. Ending the session or quitting
+the app releases it. Closing the window must not destroy an attached session.
+The main Mac app is not sandboxed; the Finder extension stays sandboxed.
 
 The receiving route's window-presentation controller owns one native fullscreen
 snapshot lease, separate from media/session ownership. Serialize enter/restore;

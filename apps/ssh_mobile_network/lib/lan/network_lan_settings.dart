@@ -41,6 +41,7 @@ final class NetworkLanSettings extends ChangeNotifier
   String _deviceId = '';
   String _alias = '';
   String _relayEndpoint = '';
+  String _allowedNetworks = '';
   Future<void>? _ensureFuture;
   bool _disposed = false;
 
@@ -87,6 +88,8 @@ final class NetworkLanSettings extends ChangeNotifier
         await secrets.read(NetworkLanStorageKeys.deviceAlias) ?? '';
     final storedRelay =
         await secrets.read(NetworkLanStorageKeys.relayEndpoint) ?? '';
+    final storedNetworks =
+        await secrets.read(NetworkLanStorageKeys.allowedNetworks) ?? '';
     final deviceId = storedId.isEmpty ? _newDeviceId() : storedId;
     final alias = storedAlias.isEmpty ? '本机' : storedAlias;
     if (storedId.isEmpty) {
@@ -97,6 +100,7 @@ final class NetworkLanSettings extends ChangeNotifier
     }
     _deviceId = deviceId;
     _alias = alias;
+    _allowedNetworks = storedNetworks;
     final relay = _normalizeRelayEndpoint(storedRelay);
     if (relay != null) _relayEndpoint = relay;
     notifyListeners();
@@ -117,6 +121,23 @@ final class NetworkLanSettings extends ChangeNotifier
     await secrets.write(NetworkLanStorageKeys.relayEndpoint, normalized);
     _relayEndpoint = normalized;
     notifyListeners();
+  }
+
+  /// Empty storage reads as the three private defaults.
+  @override
+  List<LanAllowedNetwork> get allowedNetworks =>
+      LanAllowedNetwork.parseList(_allowedNetworks);
+
+  /// Saves a valid allowlist. Invalid lists leave the stored value unchanged.
+  @override
+  Future<bool> setAllowedNetworks(List<LanAllowedNetwork> networks) async {
+    if (!LanAllowedNetwork.accepts(networks)) return false;
+    final encoded = LanAllowedNetwork.encode(networks);
+    if (_allowedNetworks == encoded) return true;
+    await secrets.write(NetworkLanStorageKeys.allowedNetworks, encoded);
+    _allowedNetworks = encoded;
+    if (!_disposed) notifyListeners();
+    return true;
   }
 
   @override

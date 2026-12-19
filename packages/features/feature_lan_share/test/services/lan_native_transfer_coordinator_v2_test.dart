@@ -21,6 +21,47 @@ void main() {
   });
 
   test(
+    'input sharing requires pinned capabilities and never connects through the facade',
+    () async {
+      final fixture = await _Fixture.create(
+        trusted: true,
+        relayAuthorized: true,
+      );
+      addTearDown(fixture.dispose);
+      final grant = (await fixture.coordinator.inputSharingGrant('peer-a'))!;
+      HttpOverrides.global = _CapabilitiesHttpOverrides(
+        getNativePort: () => 43123,
+        expectedIdentityKey: Uint8List(32),
+        expectedX25519Key: Uint8List(32),
+      );
+      final discovery = _device('peer-a').copyWith(ip: '192.168.4.9');
+      expect(
+        await fixture.coordinator.prepareInputSharing(grant, discovery),
+        isFalse,
+      );
+      expect(fixture.updatedEndpoints, isEmpty);
+      HttpOverrides.global = _CapabilitiesHttpOverrides(
+        getNativePort: () => 43123,
+        expectedIdentityKey: Uint8List(32),
+        expectedX25519Key: Uint8List(32),
+        capabilityFields: {'desktopInputVersion': 1},
+      );
+      expect(
+        await fixture.coordinator.prepareInputSharing(grant, discovery),
+        isTrue,
+      );
+      expect(fixture.updatedEndpoints, ['peer-a:192.168.4.9:43123']);
+      expect(fixture.facade.connectCalls, 0);
+      await fixture.store.delete('peer-a');
+      expect(
+        await fixture.coordinator.prepareInputSharing(grant, discovery),
+        isFalse,
+      );
+      expect(await fixture.coordinator.inputSharingGrant('peer-a'), isNull);
+    },
+  );
+
+  test(
     'screen sharing prepares a mapped direct connection without transferring a file',
     () async {
       HttpOverrides.global = _CapabilitiesHttpOverrides(

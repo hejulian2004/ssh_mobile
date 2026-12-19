@@ -39,12 +39,26 @@ pub(crate) async fn handle_inbound_stream_frame(
     payload: &[u8],
     path: InboundPath,
 ) -> Result<(), StreamError> {
+    let route_id = match &path {
+        InboundPath::Generic(route_id) => Some(*route_id),
+        _ => None,
+    };
     match kind {
         GenericFrameKind::StreamOpen => {
             let (opener_peer_id, stream_id, service) = decode_stream_open_frame(payload)?;
             if inbound_stream_opener(state, peer_id, &opener_peer_id).await? != StreamOpener::Remote
             {
                 return Err(StreamError::InvalidFrame);
+            }
+            if service == crate::input_sharing::SERVICE {
+                return crate::input_sharing::accept(
+                    Arc::clone(state),
+                    peer_id,
+                    stream_id,
+                    path,
+                    None,
+                )
+                .await;
             }
             handle_inbound_open(
                 state,
@@ -60,6 +74,12 @@ pub(crate) async fn handle_inbound_stream_frame(
             let (opener_peer_id, stream_id, seq, data) = decode_stream_bytes_frame(payload)?;
             let opener = inbound_stream_opener(state, peer_id, &opener_peer_id).await?;
             let manager = state.stream_manager(peer_id).await;
+            if !manager
+                .permits_generic_input(opener, stream_id, route_id)
+                .await
+            {
+                return Err(StreamError::InvalidFrame);
+            }
             manager
                 .handle_bytes(peer_id, opener, stream_id, seq, data.to_vec())
                 .await
@@ -68,6 +88,12 @@ pub(crate) async fn handle_inbound_stream_frame(
             let (opener_peer_id, stream_id) = decode_stream_close_frame(payload)?;
             let opener = inbound_stream_opener(state, peer_id, &opener_peer_id).await?;
             let manager = state.stream_manager(peer_id).await;
+            if !manager
+                .permits_generic_input(opener, stream_id, route_id)
+                .await
+            {
+                return Err(StreamError::InvalidFrame);
+            }
             manager.handle_close(peer_id, opener, stream_id).await
         }
         _ => Err(StreamError::InvalidFrame),
@@ -131,6 +157,17 @@ pub(crate) async fn handle_incoming_quic_stream(
     send: quinn::SendStream,
     receive: quinn::RecvStream,
 ) {
+    if service == crate::input_sharing::SERVICE {
+        let _ = crate::input_sharing::accept(
+            state,
+            &peer_id,
+            stream_id,
+            InboundPath::Quic(connection),
+            Some((send, receive)),
+        )
+        .await;
+        return;
+    }
     let consumer = if service == STREAM_SERVICE_SSH {
         StreamConsumer::Bridge
     } else {

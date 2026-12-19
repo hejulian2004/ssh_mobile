@@ -21,6 +21,8 @@ pub(crate) enum StreamConsumer {
     /// Buffered and drained by `receive_stream` (programmatic API).
     #[allow(dead_code)] // programmatic API consumer; exercised by tests
     Poll,
+    /// Session-scoped input consumer. Bytes cannot reach public stream events.
+    Input,
 }
 
 struct StreamEntry {
@@ -43,6 +45,7 @@ struct StreamEntry {
     /// One business path reservation held from StreamOpen through StreamClose.
     /// It is never replaced by a later path/session selection.
     path_lease: Option<PathLease>,
+    input_generic_route: Option<crate::connection::GenericRouteId>,
 }
 
 impl StreamEntry {

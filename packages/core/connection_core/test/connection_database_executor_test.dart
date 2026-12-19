@@ -6,7 +6,6 @@ import 'package:connection_core/connection_core.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -33,20 +32,17 @@ void main() {
     expect(await (executor as LazyDatabase).opener(), isA<NativeDatabase>());
   });
 
-  test('非 Android 平台保持 drift_flutter 原路径', () async {
+  test('桌面平台同样留在当前 isolate，不派生 worker', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    // drift_flutter 会立刻去要平台目录，单测里必须把通道 mock 掉。
     final directory = await tempDirectory();
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          const MethodChannel('plugins.flutter.io/path_provider'),
-          (call) async => directory.path,
-        );
 
-    final executor = openConnectionDatabaseExecutor();
-    expect(executor, isA<DatabaseConnection>());
-    await (executor as DatabaseConnection).close();
+    final executor = openConnectionDatabaseExecutor(
+      directoryProvider: () async => directory,
+    );
+    expect(executor, isA<LazyDatabase>());
+    expect(executor, isNot(isA<DatabaseConnection>()));
+    expect(await (executor as LazyDatabase).opener(), isA<NativeDatabase>());
   });
 
   test('同 isolate 执行器打开同名文件并真实落盘可读回', () async {

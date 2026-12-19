@@ -5,11 +5,13 @@ final class _HomeShellLayout {
     required this.useRailNavigation,
     required this.isDesktopPlatform,
     required this.compactKeyboardLayout,
+    this.lightweightMode = false,
   });
 
   final bool useRailNavigation;
   final bool isDesktopPlatform;
   final bool compactKeyboardLayout;
+  final bool lightweightMode;
 }
 
 final class _HomeAdaptiveShellRequest {
@@ -61,6 +63,7 @@ extension _HomeScreenNavigation on _HomeScreenState {
     final useRailNavigation = request.layout.useRailNavigation;
     final isDesktopPlatform = request.layout.isDesktopPlatform;
     final compactKeyboardLayout = request.layout.compactKeyboardLayout;
+    final lightweightMode = request.layout.lightweightMode;
     final colorScheme = Theme.of(context).colorScheme;
     final size = MediaQuery.sizeOf(context);
     final width = size.width;
@@ -69,6 +72,7 @@ extension _HomeScreenNavigation on _HomeScreenState {
     final isNarrowDesktop = isDesktopPlatform && width < AppBreakpoints.desktop;
 
     final settingsButton = IconButton(
+      key: const ValueKey<String>('home-settings-button'),
       tooltip: strings.settings,
       icon: const Icon(Icons.settings_outlined, size: 20),
       style: IconButton.styleFrom(
@@ -78,6 +82,15 @@ extension _HomeScreenNavigation on _HomeScreenState {
       ),
       onPressed: () => _openSettings(context),
     );
+
+    if (lightweightMode) {
+      return _buildLightweightShell(
+        colorScheme: colorScheme,
+        useRailNavigation: useRailNavigation,
+        settingsButton: settingsButton,
+        contentSlot: contentSlot,
+      );
+    }
 
     final navigationRail = NavigationRail(
       backgroundColor: Colors.transparent,
@@ -172,6 +185,57 @@ extension _HomeScreenNavigation on _HomeScreenState {
             ),
             child: navigationRail,
           ),
+        contentSlot,
+      ],
+    );
+  }
+
+  /// 轻量模式壳层：隐藏其余导航页签，只保留键鼠共享主区域与设置入口。
+  Widget _buildLightweightShell({
+    required ColorScheme colorScheme,
+    required bool useRailNavigation,
+    required Widget settingsButton,
+    required Widget contentSlot,
+  }) {
+    if (!useRailNavigation) {
+      return Stack(
+        children: [
+          Row(children: [contentSlot]),
+          Positioned(
+            left: 12,
+            bottom: 12,
+            child: Material(
+              color: colorScheme.surfaceContainerHigh,
+              shape: const CircleBorder(),
+              elevation: 2,
+              child: settingsButton,
+            ),
+          ),
+        ],
+      );
+    }
+    final divider = BorderSide(
+      color: colorScheme.outlineVariant.withValues(alpha: 0.8),
+    );
+    return Row(
+      children: [
+        Container(
+          key: const ValueKey<String>('home-lightweight-rail'),
+          width: 56,
+          decoration: BoxDecoration(
+            color: colorScheme.surface,
+            border: Border(right: divider),
+          ),
+          child: Column(
+            children: [
+              const SizedBox(height: 16),
+              Icon(Icons.bolt_rounded, color: colorScheme.primary, size: 22),
+              const Spacer(),
+              settingsButton,
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
         contentSlot,
       ],
     );

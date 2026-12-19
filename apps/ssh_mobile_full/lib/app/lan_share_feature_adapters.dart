@@ -71,6 +71,21 @@ final class AppLanShareSettingsAdapter extends ChangeNotifier
   Future<void> setRelayServer({required String host, required int port}) =>
       _settings.setRelayServer(host: host, port: port);
 
+  /// Empty or damaged storage reads as the three private defaults.
+  @override
+  List<lan.LanAllowedNetwork> get allowedNetworks =>
+      lan.LanAllowedNetwork.parseList(_settings.lanAllowedNetworks);
+
+  /// Writes the encoded list only when it is a valid share allowlist.
+  @override
+  Future<bool> setAllowedNetworks(List<lan.LanAllowedNetwork> networks) async {
+    if (!lan.LanAllowedNetwork.accepts(networks)) return false;
+    await _settings.setLanAllowedNetworks(
+      lan.LanAllowedNetwork.encode(networks),
+    );
+    return true;
+  }
+
   void _forwardChange() {
     if (!_disposed) notifyListeners();
   }

@@ -1,0 +1,239 @@
+// Desktop MethodChannel and LAN E2E adapter for collaboration clipboard sync
+// and lazy drag-and-drop file promises.
+
+import 'dart:async';
+
+import 'package:feature_lan_share/feature_lan_share.dart' as lan;
+import 'package:flutter/services.dart';
+
+import 'app_runtime.dart';
+import 'input_sharing_clipboard_sync.dart';
+import 'input_sharing_desktop.dart';
+
+/// Bridges desktop system clipboard I/O, edge drag-and-drop file promises, and
+/// the authenticated E2E LAN clipboard/media sync channels.
+final class AppInputSharingClipboardDesktop
+    implements AppInputSharingClipboardPort {
+  /// Creates a desktop clipboard bridge backed by [runtime]'s LAN coordinator.
+  AppInputSharingClipboardDesktop(AppRuntime runtime)
+    : _lan = runtime.lanShareModule.coordinator {
+    _channel.setMethodCallHandler(_handleNativeCallback);
+  }
+
+  final lan.LanReceiverCoordinator _lan;
+  final _dragFilesController = StreamController<List<String>>.broadcast();
+  static const _channel = AppInputSharingDesktop.channel;
+
+  /// Optional callback invoked when the desktop tray toggles input sharing.
+  /// Returns `false` when no saved peer is available so the runner opens UI.
+  Future<bool> Function()? onTrayToggleSharing;
+
+  /// Handles native callbacks pushed from the macOS/Windows runner.
+  Future<Object?> _handleNativeCallback(MethodCall call) async {
+    if (call.method == 'trayToggleSharing') {
+      return await onTrayToggleSharing?.call() ?? false;
+    }
+    if (call.method == 'dragFilesCrossed') {
+      final raw = call.arguments;
+      if (raw is! List) return null;
+      final paths = [
+        for (final item in raw)
+          if (item is String && item.isNotEmpty) item,
+      ];
+      if (paths.isNotEmpty && !_dragFilesController.isClosed) {
+        _dragFilesController.add(paths);
+      }
+      return null;
+    }
+    if (call.method == 'fulfillDragPromise') {
+      final raw = call.arguments;
+      if (raw is! Map) return false;
+      final offerId = raw['offerId'];
+      final fileIndex = raw['fileIndex'];
+      final targetPath = raw['targetPath'];
+      if (offerId is! String ||
+          offerId.isEmpty ||
+          fileIndex is! int ||
+          targetPath is! String ||
+          targetPath.isEmpty) {
+        return false;
+      }
+      return _lan.fetchDragOfferFile(
+        offerId: offerId,
+        fileIndex: fileIndex,
+        targetPath: targetPath,
+      );
+    }
+    return null;
+  }
+
+  /// Stream of ephemeral E2E plain-text clipboard sync events from peers.
+  @override
+  Stream<ClipboardSyncEvent> get incomingText =>
+      _lan.incomingClipboardSyncStream;
+
+  /// Stream of completed E2E image/file batches received from paired peers.
+  @override
+  Stream<CollaborationMediaPayload> get incomingMedia =>
+      _lan.incomingCollaborationMediaStream.map(
+        (event) => (
+          peerId: event.peerId,
+          kind: event.kind == lan.LanCollaborationMediaKind.image
+              ? ClipboardContentKind.image
+              : ClipboardContentKind.files,
+          paths: event.paths,
+        ),
+      );
+
+  /// Stream of lightweight drag file promises received from paired peers.
+  @override
+  Stream<DragOfferEvent> get incomingDragOffers => _lan.incomingDragOfferStream;
+
+  /// Stream of local file paths captured when dragging onto the shared edge.
+  @override
+  Stream<List<String>> get draggedFiles => _dragFilesController.stream;
+
+  /// Reads the native OS clipboard snapshot keyed by sequence number.
+  @override
+  Future<ClipboardSnapshot?> readSnapshot({int? lastSeq}) async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, Object?>(
+        'clipboardSnapshot',
+        {'lastSeq': ?lastSeq},
+      );
+      if (raw == null) return null;
+      final seq = raw['seq'];
+      if (seq is! int) return null;
+      final unchanged = raw['unchanged'] == true;
+      final kind = switch (raw['kind']) {
+        'text' => ClipboardContentKind.text,
+        'image' => ClipboardContentKind.image,
+        'files' => ClipboardContentKind.files,
+        _ => ClipboardContentKind.none,
+      };
+      final rawPaths = raw['paths'];
+      final paths = rawPaths is List
+          ? [
+              for (final item in rawPaths)
+                if (item is String && item.isNotEmpty) item,
+            ]
+          : null;
+      return (
+        unchanged: unchanged,
+        seq: seq,
+        kind: kind,
+        text: raw['text'] is String ? raw['text']! as String : null,
+        imageBytes: raw['bytes'] is Uint8List
+            ? raw['bytes']! as Uint8List
+            : null,
+        filePaths: paths,
+      );
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  /// Sends plain [text] to [peerId] via the authenticated E2E LAN channel.
+  @override
+  Future<bool> sendText(String peerId, String text) =>
+      _lan.sendClipboardSync(peerId, text);
+
+  /// Sends PNG [pngBytes] to [peerId] via the authenticated streaming channel.
+  @override
+  Future<bool> sendImage(String peerId, Uint8List pngBytes) =>
+      _lan.sendCollaborationImage(peerId, pngBytes);
+
+  /// Sends local file [paths] to [peerId] via the authenticated streaming
+  /// channel.
+  @override
+  Future<bool> sendFiles(
+    String peerId,
+    List<String> paths, {
+    bool isDrag = false,
+  }) => _lan.sendCollaborationFiles(peerId, paths, isDrag: isDrag);
+
+  /// Sends a lightweight drag file promise to [peerId] without transferring
+  /// file bodies until the peer drops the icon.
+  @override
+  Future<bool> sendDragOffer(String peerId, List<String> paths) =>
+      _lan.sendDragOffer(peerId, paths);
+
+  /// Presents a native floating drag card so the user can drag the promised
+  /// file icons directly onto Desktop or Finder / File Explorer.
+  @override
+  Future<void> presentDragOffer(DragOfferEvent offer) async {
+    if (!AppInputSharingDesktop.supported) return;
+    try {
+      await _channel.invokeMethod<void>('presentDragOffer', {
+        'offerId': offer.offerId,
+        'files': [
+          for (final file in offer.files)
+            {'index': file.index, 'name': file.name, 'size': file.size},
+        ],
+      });
+    } on MissingPluginException {
+      // Non-desktop targets do not implement presentDragOffer.
+    } on PlatformException {
+      // Ignore transient native presentation errors.
+    }
+  }
+
+  /// Dismisses any visible floating drag promise card.
+  @override
+  Future<void> dismissDragOffer() async {
+    if (!AppInputSharingDesktop.supported) return;
+    try {
+      await _channel.invokeMethod<void>('dismissDragOffer');
+    } on MissingPluginException {
+      // Non-desktop targets do not implement dismissDragOffer.
+    } on PlatformException {
+      // Ignore transient native dismissal errors.
+    }
+  }
+
+  /// Writes plain [text] to the native clipboard and returns the new sequence.
+  @override
+  Future<int?> writeText(String text) async {
+    try {
+      return await _channel.invokeMethod<int>('writeClipboardText', {
+        'text': text,
+      });
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  /// Writes PNG [pngBytes] to the native clipboard and returns the new
+  /// sequence.
+  @override
+  Future<int?> writeImage(Uint8List pngBytes) async {
+    try {
+      return await _channel.invokeMethod<int>('writeClipboardImage', {
+        'bytes': pngBytes,
+      });
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  /// Writes local file [paths] to the native clipboard and returns the new
+  /// sequence.
+  @override
+  Future<int?> writeFiles(List<String> paths) async {
+    try {
+      return await _channel.invokeMethod<int>('writeClipboardFiles', {
+        'paths': paths,
+      });
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+}

@@ -471,4 +471,21 @@ mixin _AppFeatureSettingsStrings on _AppLanguageStrings {
   String get developerPanelFloatingHint => _en
       ? 'View the developer panel as a floating ball on every page.'
       : '在各页面以悬浮球形式查看开发者面板。';
+
+  /// Localized lightweight mode label.
+  String get lightweightMode => _en ? 'Lightweight Mode' : '轻量模式';
+
+  /// Localized lightweight mode hint.
+  String get lightweightModeHint => _en
+      ? 'Keep only keyboard/mouse sharing and LAN pairing, hiding Servers, SFTP, AI, and Admin.'
+      : '仅保留键鼠共享与局域网设备配对等必要功能，隐藏服务器、SFTP、AI 与运维页。';
+
+  /// Localized startup input-sharing auto-connect label.
+  String get inputSharingAutoConnect =>
+      _en ? 'Auto-connect keyboard & mouse sharing' : '启动时自动连接键鼠共享';
+
+  /// Localized startup input-sharing auto-connect hint.
+  String get inputSharingAutoConnectHint => _en
+      ? 'Automatically connect to the last shared device in the background on launch.'
+      : '打开程序后在后台自动连接上一个已连接过的键鼠共享设备。';
 }

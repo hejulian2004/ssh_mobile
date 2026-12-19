@@ -14,12 +14,24 @@ extension _LanShareDevices on _LanShareScreenState {
       content: (results) => _lanCards(strings, vm, nearby: results),
       open: (peer) {
         if (vm.peerStateFor(peer.deviceId)?.isTrusted == true) {
-          _openChat(context, peer.deviceId, peer.alias);
+          _openTrustedPeer(context, peer.deviceId, peer.alias);
         } else {
           unawaited(_requestPairingWithFeedback(context, vm, peer, strings));
         }
       },
     );
+  }
+
+  /// Opens input sharing directly in lightweight mode, or device chat in full mode.
+  void _openTrustedPeer(BuildContext context, String id, String alias) {
+    if (widget.lightweightMode) {
+      final inputSharing = context.read<LanShareInputSharingPort?>();
+      if (inputSharing != null && inputSharing.canConfigureInputSharing(id)) {
+        unawaited(inputSharing.openInputSharing(id, alias));
+      }
+      return;
+    }
+    _openChat(context, id, alias);
   }
 
   /// Reuse the existing device chat after a pinned TLS observation.
@@ -89,7 +101,7 @@ extension _LanShareDevices on _LanShareScreenState {
                   nearby != null) {
                 nearby.select(hint);
               } else if (state.isTrusted) {
-                _openChat(context, state.peerId, state.displayAlias);
+                _openTrustedPeer(context, state.peerId, state.displayAlias);
               } else if (device != null) {
                 await _requestPairingWithFeedback(context, vm, device, strings);
               }

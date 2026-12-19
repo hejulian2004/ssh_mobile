@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -25,6 +26,7 @@ final class MacosSingleKeychainVaultPlatform
   MacosSingleKeychainVaultPlatform({
     required FlutterSecureStoragePlatform delegate,
     Future<Directory> Function()? supportDirectoryProvider,
+    this._readMasterKey,
   }) : _keychain = delegate,
        _supportDirectoryProvider =
            supportDirectoryProvider ?? getApplicationSupportDirectory;
@@ -41,6 +43,8 @@ final class MacosSingleKeychainVaultPlatform
 
   final FlutterSecureStoragePlatform _keychain;
   final Future<Directory> Function() _supportDirectoryProvider;
+  final Future<String?> Function()? _readMasterKey;
+  static const _channel = MethodChannel('ssh_mobile/macos_vault_key');
   final AesGcm _aesGcm = AesGcm.with256bits();
 
   Future<void> _queue = Future<void>.value();
@@ -55,8 +59,13 @@ final class MacosSingleKeychainVaultPlatform
     if (current is MacosSingleKeychainVaultPlatform) return;
     FlutterSecureStoragePlatform.instance = MacosSingleKeychainVaultPlatform(
       delegate: current,
+      readMasterKey: _readNativeMasterKey,
     );
   }
+
+  /// One native lookup. The plugin's existence check queries the keychain twice.
+  static Future<String?> _readNativeMasterKey() =>
+      _channel.invokeMethod<String>('readOrCreate');
 
   /// Order vault operations to prevent overlapping updates.
   Future<T> _serialized<T>(Future<T> Function() action) {
@@ -78,7 +87,6 @@ final class MacosSingleKeychainVaultPlatform
     final existing = _entries;
     if (existing != null) return existing;
 
-    final masterKey = await _ensureMasterKey();
     final file = await _resolveVaultFile();
     if (!await file.exists()) {
       final fresh = <String, String>{};
@@ -92,6 +100,7 @@ final class MacosSingleKeychainVaultPlatform
       _entries = fresh;
       return fresh;
     }
+    final masterKey = await _ensureMasterKey();
     final decoded = await _decryptEntries(raw, masterKey);
     _entries = decoded;
     return decoded;
@@ -102,10 +111,12 @@ final class MacosSingleKeychainVaultPlatform
     final cached = _masterKey;
     if (cached != null) return cached;
 
-    final stored = await _keychain.read(
-      key: masterKeyAccount,
-      options: _macosKeychainOptions,
-    );
+    final stored = _readMasterKey == null
+        ? await _keychain.read(
+            key: masterKeyAccount,
+            options: _macosKeychainOptions,
+          )
+        : await _readMasterKey();
     if (stored != null && stored.isNotEmpty) {
       final bytes = base64Url.decode(base64Url.normalize(stored));
       if (bytes.length != 32) {
@@ -116,6 +127,9 @@ final class MacosSingleKeychainVaultPlatform
       return key;
     }
 
+    if (_readMasterKey != null) {
+      throw StateError('macOS vault master key is unavailable.');
+    }
     final generated = await _aesGcm.newSecretKey();
     final keyBytes = await generated.extractBytes();
     final encoded = base64UrlEncode(keyBytes).replaceAll('=', '');

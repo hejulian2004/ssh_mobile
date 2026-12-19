@@ -30,6 +30,11 @@ final class AppBootstrap {
     await runZonedGuarded(
       () async {
         WidgetsFlutterBinding.ensureInitialized();
+        // 限制图片解码缓存上限（Flutter 默认 1000 张 / 100 MiB），避免剪贴板
+        // 图片预览或图标缓存把桌面常驻内存推高。
+        PaintingBinding.instance.imageCache
+          ..maximumSize = 100
+          ..maximumSizeBytes = 24 * 1024 * 1024;
         MacosSingleKeychainVaultPlatform.installIfNeeded();
         StartupInstrumentation.instance.recordMainStart();
 

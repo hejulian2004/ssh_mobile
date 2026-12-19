@@ -220,7 +220,9 @@ extension LanNativeTransferValidation on LanNativeTransferCoordinator {
           operation: NetworkOperation.fetchCapabilities,
         );
       }
-      return NetworkSuccess(_NativeCapability(mappedPort));
+      return NetworkSuccess(
+        _NativeCapability(mappedPort, body['desktopInputVersion']),
+      );
     } catch (error) {
       return NetworkFailure(
         lanNetworkError(

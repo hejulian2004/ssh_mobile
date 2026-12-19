@@ -39,9 +39,21 @@ extension _SshMobileAppRoutes on _SshMobileAppState {
   /// Builds the Material/Shad shell from the AppRuntime providers.
   Widget _buildAppWithRoutes(BuildContext context) {
     final visualSettings = context
-        .select<AppSettings, AppVisualSettingsSnapshot>(
-          (settings) => settings.visualSettings,
-        );
+        .select<AppSettings, AppVisualSettingsSnapshot>((settings) {
+          final snapshot = settings.visualSettings;
+          if (!settings.lightweightMode ||
+              snapshot.visualStyle == AppVisualStyle.standard) {
+            return snapshot;
+          }
+          // 轻量模式下自动暂停液态玻璃着色器与离屏模糊纹理，保留用户原偏好。
+          return AppVisualSettingsSnapshot(
+            themeMode: snapshot.themeMode,
+            oledDark: snapshot.oledDark,
+            colorPalette: snapshot.colorPalette,
+            visualStyle: AppVisualStyle.standard,
+            uiStyle: snapshot.uiStyle,
+          );
+        });
     final language = context.select<AppSettings, AppLanguage>(
       (settings) => settings.language,
     );

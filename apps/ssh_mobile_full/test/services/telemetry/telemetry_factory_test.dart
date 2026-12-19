@@ -7,6 +7,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:network_sdk/network_sdk.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ssh_mobile/services/telemetry/build_metadata_provider.dart';
 import 'package:ssh_mobile/services/telemetry/telemetry_factory.dart';
 import 'package:ssh_mobile/services/telemetry/drift_telemetry_storage.dart';
@@ -249,6 +250,38 @@ void main() {
       expect(await storage.fetchPendingBatch(10), hasLength(1));
     },
   );
+
+  test(
+    'skips secure storage delete when no telemetry secret was persisted',
+    () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final storage = _MemorySecureStorage();
+      final relay = _FakeRelayEnrollment();
+      final provider = RelayTelemetryEnrollmentProvider(
+        relayEnrollment: relay,
+        expectedDeviceId: 'device-a',
+        secureStorage: storage,
+      );
+
+      // First cleanup after upgrade still clears once, then caches absence.
+      await provider.clearPersistedSecret();
+      expect(storage.deleteCalls, 1);
+
+      // Subsequent cold starts skip secure storage completely.
+      await provider.clearPersistedSecret();
+      expect(storage.deleteCalls, 1);
+
+      // Persisting a secret re-enables cleanup on the next disable.
+      await provider.persistSecret('a' * 64);
+      await provider.clearPersistedSecret();
+      expect(storage.deleteCalls, 2);
+      expect(storage.values.containsKey(telemetryDeviceSecretKey), isFalse);
+
+      // And once cleared again, further calls skip secure storage.
+      await provider.clearPersistedSecret();
+      expect(storage.deleteCalls, 2);
+    },
+  );
 }
 
 final class _MemorySecureStorage implements FlutterSecureStorage {
@@ -256,6 +289,7 @@ final class _MemorySecureStorage implements FlutterSecureStorage {
 
   final Object? readError;
   final Map<String, String> values = <String, String>{};
+  int deleteCalls = 0;
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
@@ -269,6 +303,7 @@ final class _MemorySecureStorage implements FlutterSecureStorage {
         if (key != null && value != null) values[key] = value;
         return Future<void>.value();
       case #delete:
+        deleteCalls++;
         if (key != null) values.remove(key);
         return Future<void>.value();
       default:

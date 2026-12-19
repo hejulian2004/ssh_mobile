@@ -1,0 +1,296 @@
+// Bridges LAN trust and the shared runtime to desktop input channels.
+import 'package:feature_device_collaboration/feature_device_collaboration.dart';
+import 'package:feature_lan_share/feature_lan_share.dart' as lan;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:network_transport/network_transport.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'app_runtime.dart';
+import 'input_sharing_coordinator.dart';
+
+/// Persists the desktop input-sharing grant behind a non-secret presence hint
+/// so cold starts with no saved grant avoid unlocking platform keychains.
+final class DesktopInputSharingGrantStore {
+  const DesktopInputSharingGrantStore({
+    this._storage = const FlutterSecureStorage(),
+  });
+
+  static const _storageKey = 'desktop_input_sharing_grant_v1';
+  static const _hasGrantPrefKey = 'desktop_input_sharing.has_grant';
+
+  final FlutterSecureStorage _storage;
+
+  /// Reads the saved grant, skipping secure storage when absence is cached.
+  Future<String?> load() async {
+    final prefs = await _readPreferences();
+    if (prefs?.getBool(_hasGrantPrefKey) == false) return null;
+    final value = await _storage.read(key: _storageKey);
+    if (value == null || value.isEmpty) {
+      await _writePresenceHint(prefs, false);
+    }
+    return value;
+  }
+
+  /// Saves or deletes the grant and updates the non-secret presence hint.
+  Future<void> save(String? value) async {
+    final prefs = await _readPreferences();
+    if (value == null) {
+      if (prefs?.getBool(_hasGrantPrefKey) == false) return;
+      await _storage.delete(key: _storageKey);
+      await _writePresenceHint(prefs, false);
+      return;
+    }
+    await _storage.write(key: _storageKey, value: value);
+    await _writePresenceHint(prefs, true);
+  }
+
+  /// Returns shared preferences when available, or `null` on failure.
+  Future<SharedPreferences?> _readPreferences() async {
+    try {
+      return await SharedPreferences.getInstance();
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Records the non-secret presence hint without failing grant operations.
+  Future<void> _writePresenceHint(
+    SharedPreferences? prefs,
+    bool present,
+  ) async {
+    if (prefs == null) return;
+    try {
+      await prefs.setBool(_hasGrantPrefKey, present);
+    } on Object {
+      // Presence hint is best-effort; secure storage remains authoritative.
+    }
+  }
+}
+
+final class AppInputSharingDesktop implements AppInputSharingBackend {
+  AppInputSharingDesktop(AppRuntime runtime)
+    : _lan = runtime.lanShareModule.coordinator,
+      _runtime = runtime.networkRuntime;
+
+  /// Limits input sharing to native Windows and macOS runners.
+  static bool get supported =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.macOS ||
+          defaultTargetPlatform == TargetPlatform.windows);
+
+  final lan.LanReceiverCoordinator _lan;
+  final NetworkRuntime _runtime;
+  static const _grantStore = DesktopInputSharingGrantStore();
+
+  /// Shared desktop MethodChannel for input sharing and clipboard callbacks.
+  static const channel = MethodChannel('ssh_mobile/input_sharing');
+  static const _channel = channel;
+
+  /// Forwards changes from the LAN trust store.
+  @override
+  Stream<void> get pairingChanges => _lan.inputSharingTrustChanges;
+
+  /// Reads the saved desktop grant through the secure store.
+  @override
+  Future<String?> load() => _grantStore.load();
+
+  /// Persists the grant or deletes it on revocation.
+  @override
+  Future<void> save(String? value) => _grantStore.save(value);
+
+  /// Optionally activates the receiver before reading the pairing fingerprint.
+  @override
+  Future<String?> pairing(String peerId, {required bool activate}) async {
+    if (activate) await _lan.activateReceiver();
+    return (await _lan.nativeTransferCoordinator?.inputSharingGrant(
+      peerId,
+    ))?.pairing;
+  }
+
+  /// Refreshes the discovered endpoint only for the expected pairing.
+  @override
+  Future<bool> prepareDirect(String peerId, String pairing) async {
+    final coordinator = _lan.nativeTransferCoordinator;
+    final grant = await coordinator?.inputSharingGrant(peerId);
+    if (grant == null || grant.pairing != pairing || coordinator == null) {
+      return false;
+    }
+    final discovery = _lan.viewModel?.peerStateFor(peerId)?.discovery;
+    return coordinator.prepareInputSharing(grant, discovery);
+  }
+
+  /// Checks desktop input access through the platform channel.
+  @override
+  Future<bool> permitted() => _flag('permitted');
+
+  /// Kinds still closed on this desktop. An empty list means none are missing.
+  @override
+  Future<List<String>> missingPermissions() async {
+    try {
+      return await _channel.invokeListMethod<String>('missingPermissions') ??
+          const [];
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  /// Requests one permission and reports unavailable platform calls as false.
+  @override
+  Future<bool> requestPermission(String kind) async {
+    try {
+      return await _channel.invokeMethod<bool>('requestPermission', kind) ==
+          true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Requires an explicit positive response from the platform.
+  Future<bool> _flag(String method) async {
+    try {
+      return await _channel.invokeMethod<bool>(method) == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Filters malformed display records and preserves optional physical sizes.
+  @override
+  Future<List<CollaborationDisplay>> displays() async {
+    try {
+      final values = await _channel.invokeListMethod<Object?>('displays');
+      return [
+        for (final value in values ?? const [])
+          if (value case {
+            'id': final String id,
+            'label': final String label,
+            'x': final int x,
+            'y': final int y,
+            'width': final int width,
+            'height': final int height,
+          } when id.isNotEmpty && width > 0 && height > 0)
+            (
+              id: id,
+              label: label,
+              x: x,
+              y: y,
+              width: width,
+              height: height,
+              widthMm: value['widthMm'] is int ? value['widthMm'] as int : 0,
+              heightMm: value['heightMm'] is int ? value['heightMm'] as int : 0,
+            ),
+      ];
+    } on MissingPluginException {
+      return [];
+    } on PlatformException {
+      return [];
+    }
+  }
+
+  /// Rechecks trust and releases the lease if native attachment fails.
+  @override
+  Future<AppInputSharingSlot?> attach(
+    String peerId,
+    String pairing,
+    CollaborationLayout layout,
+  ) async {
+    final sender = await _runtime.openCommandGateway();
+    if (sender is! NetworkInputSharingGateway) return null;
+    final grant = await _lan.nativeTransferCoordinator?.inputSharingGrant(
+      peerId,
+    );
+    if (grant == null || grant.pairing != pairing) return null;
+    final lease = (sender as NetworkInputSharingGateway).createInputLease(
+      peerId,
+      grant.pinnedKeys,
+    );
+    if (lease == null) return null;
+    var attached = false;
+    try {
+      attached =
+          await _channel.invokeMethod<bool>('attach', {
+            ...layout.toJson(),
+            if (layout.edgeMapping ==
+                CollaborationEdgeMapping.proportional) ...{
+              'low': 0,
+              'high': 65535,
+            },
+            'owner': lease.token,
+            'keys': _physicalKeyMap(),
+            'allowedNetworks': [
+              for (final network in _lan.appSettings.allowedNetworks)
+                network.cidr,
+            ],
+          }) ==
+          true;
+      return attached ? _DesktopSlot(lease) : null;
+    } on PlatformException {
+      return null;
+    } finally {
+      if (!attached) lease.close();
+    }
+  }
+
+  /// Pairs platform key codes with supported USB keyboard usages.
+  static List<int> _physicalKeyMap() {
+    final map = defaultTargetPlatform == TargetPlatform.macOS
+        ? kMacOsToPhysicalKey
+        : kWindowsToPhysicalKey;
+    final words = <int>[];
+    for (final entry in map.entries) {
+      final hid = entry.value.usbHidUsage;
+      final usage = hid & 0xffff;
+      if (hid >> 16 == 7 &&
+          ((usage >= 4 && usage <= 0x73) || (usage >= 0xe0 && usage <= 0xe7))) {
+        words.addAll([entry.key, usage]);
+      }
+    }
+    return words;
+  }
+}
+
+final class _DesktopSlot implements AppInputSharingSlot {
+  _DesktopSlot(this._lease);
+
+  final NetworkInputLease _lease;
+  static const _channel = AppInputSharingDesktop._channel;
+
+  /// Asks the attached desktop to initiate sharing.
+  @override
+  Future<bool> start() async =>
+      await _channel.invokeMethod<bool>('start') == true;
+
+  /// Ends the connection while preserving the attached slot.
+  @override
+  Future<void> end() => _channel.invokeMethod<void>('end');
+
+  /// Releases the native lease before closing the platform adapter.
+  @override
+  Future<void> close() async {
+    _lease.close();
+    await _channel.invokeMethod<void>('close');
+  }
+
+  /// Maps platform status codes to phases, treating unknown values as off.
+  @override
+  Future<CollaborationPhase> phase() async =>
+      switch (await _channel.invokeMethod<int>('status')) {
+        1 => CollaborationPhase.ready,
+        2 => CollaborationPhase.connecting,
+        3 => CollaborationPhase.local,
+        4 => CollaborationPhase.crossing,
+        5 => CollaborationPhase.controlling,
+        6 => CollaborationPhase.receiving,
+        7 => CollaborationPhase.standby,
+        -2 => CollaborationPhase.disconnected,
+        _ => CollaborationPhase.off,
+      };
+}

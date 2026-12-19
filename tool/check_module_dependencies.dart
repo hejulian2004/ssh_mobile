@@ -20,6 +20,7 @@ const businessDomainForwardDependencies = <String, Set<String>>{
     'ssh_core',
   },
   'feature_connection': <String>{'app_core', 'app_ui', 'connection_core'},
+  'feature_device_collaboration': <String>{'app_ui'},
   'feature_developer': <String>{'app_core', 'app_ui'},
   'feature_lan_share': <String>{'app_core', 'app_ui', 'network_sdk'},
   'feature_mcp': <String>{'app_core', 'app_ui'},

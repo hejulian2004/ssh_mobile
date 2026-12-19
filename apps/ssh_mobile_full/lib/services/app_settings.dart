@@ -106,9 +106,12 @@ class AppSettings extends ChangeNotifier {
   static const _serverListLayoutModeKey = 'server_list_layout_mode';
   static const _lanDeviceIdKey = 'lan_device_id';
   static const _lanDeviceAliasKey = 'lan_device_alias';
+  static const _lanAllowedNetworksKey = 'lan_allowed_networks_v1';
   static const _relayEndpointKey = 'relay_endpoint';
   static const _developerModeKey = 'developer_mode';
   static const _developerPanelFloatingKey = 'developer_panel_floating';
+  static const _lightweightModeKey = 'lightweight_mode';
+  static const _inputSharingAutoConnectKey = 'input_sharing_auto_connect';
   static const _powerGuideSeenKey = 'power_guide_seen';
 
   /// 上一次冷启动从原生拿到的电池优化豁免结论，仅供首帧判定使用。
@@ -153,9 +156,12 @@ class AppSettings extends ChangeNotifier {
   String _serverListLayoutMode = 'list';
   String _lanDeviceId = '';
   String _lanDeviceAlias = '';
+  String _lanAllowedNetworks = '';
   String _relayEndpoint = '';
   bool _developerMode = false;
   bool _developerPanelFloating = false;
+  bool _lightweightMode = false;
+  bool _inputSharingAutoConnect = true;
   bool _powerGuideSeen = false;
   bool? _powerExemptionCached;
   bool _coreLoaded = false;
@@ -171,6 +177,9 @@ class AppSettings extends ChangeNotifier {
   ThemeMode get themeMode => _themeMode;
   String get lanDeviceId => _lanDeviceId;
   String get lanDeviceAlias => _lanDeviceAlias;
+
+  /// Comma-separated IPv4 prefixes. Empty means the share defaults.
+  String get lanAllowedNetworks => _lanAllowedNetworks;
   String get relayEndpoint => _relayEndpoint;
   String get relayHost => Uri.tryParse(_relayEndpoint)?.host ?? '';
   int get relayPort {
@@ -225,6 +234,12 @@ class AppSettings extends ChangeNotifier {
   String get serverListLayoutMode => _serverListLayoutMode;
   bool get developerMode => _developerMode;
   bool get developerPanelFloating => _developerPanelFloating;
+
+  /// 是否启用轻量模式（仅保留键鼠共享相关的局域网配对与必要设置）。
+  bool get lightweightMode => _lightweightMode;
+
+  /// 启动程序后是否在后台自动连接上次使用过的键鼠共享设备（默认开启）。
+  bool get inputSharingAutoConnect => _inputSharingAutoConnect;
   bool get powerGuideSeen => _powerGuideSeen;
 
   /// 上次启动缓存的电池优化豁免结论；null 表示本机还没有来自原生答复的可信结论。
@@ -274,6 +289,7 @@ class AppSettings extends ChangeNotifier {
     _applyMcpCorePreferences(prefs);
     _applyAppearancePreferences(prefs);
     _applyStoredRelayEndpoint(prefs);
+    _lanAllowedNetworks = prefs.getString(_lanAllowedNetworksKey) ?? '';
     _applyDeveloperAndPowerPreferences(prefs);
   }
 
@@ -401,6 +417,9 @@ class AppSettings extends ChangeNotifier {
     _developerMode = prefs.getBool(_developerModeKey) ?? false;
     _developerPanelFloating =
         prefs.getBool(_developerPanelFloatingKey) ?? false;
+    _lightweightMode = prefs.getBool(_lightweightModeKey) ?? false;
+    _inputSharingAutoConnect =
+        prefs.getBool(_inputSharingAutoConnectKey) ?? true;
     _powerGuideSeen = prefs.getBool(_powerGuideSeenKey) ?? false;
     _powerExemptionCached = prefs.getBool(_powerExemptionExemptKey);
   }
@@ -433,9 +452,12 @@ class AppSettings extends ChangeNotifier {
     _terminalThemeId = 'default';
     _terminalFontFamily = '';
     _serverListLayoutMode = 'list';
+    _lanAllowedNetworks = '';
     _relayEndpoint = '';
     _developerMode = false;
     _developerPanelFloating = false;
+    _lightweightMode = false;
+    _inputSharingAutoConnect = true;
     _powerGuideSeen = false;
     _powerExemptionCached = null;
   }
@@ -544,6 +566,15 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_powerExemptionExemptKey, exempt);
+  }
+
+  /// Persists the share allowlist. An empty string restores the defaults.
+  Future<void> setLanAllowedNetworks(String encoded) async {
+    if (_lanAllowedNetworks == encoded) return;
+    _lanAllowedNetworks = encoded;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_lanAllowedNetworksKey, encoded);
   }
 
   Future<void> setLanDeviceAlias(String alias) async {
@@ -1084,6 +1115,34 @@ class AppSettings extends ChangeNotifier {
     AppLogService.instance.info(
       'Developer panel floating updated',
       details: 'developerPanelFloating=$value',
+    );
+  }
+
+  /// 切换并持久化轻量模式。
+  ///
+  /// 开启后仅保留键鼠共享所需的局域网配对页面与基础设置，并卸载其余导航页。
+  Future<void> setLightweightMode(bool value) async {
+    if (_lightweightMode == value) return;
+    _lightweightMode = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_lightweightModeKey, value);
+    AppLogService.instance.info(
+      'Lightweight mode updated',
+      details: 'lightweightMode=$value',
+    );
+  }
+
+  /// 开启或关闭启动时后台自动连接上次键鼠共享设备，并持久化到本地偏好。
+  Future<void> setInputSharingAutoConnect(bool value) async {
+    if (_inputSharingAutoConnect == value) return;
+    _inputSharingAutoConnect = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_inputSharingAutoConnectKey, value);
+    AppLogService.instance.info(
+      'Input sharing auto-connect updated',
+      details: 'inputSharingAutoConnect=$value',
     );
   }
 }

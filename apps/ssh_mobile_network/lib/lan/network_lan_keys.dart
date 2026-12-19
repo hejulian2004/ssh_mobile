@@ -12,6 +12,9 @@ abstract final class NetworkLanStorageKeys {
   /// Relay HTTPS origin. Enrollment tokens are never stored here.
   static const relayEndpoint = 'network_app_relay_endpoint_v1';
 
+  /// Comma-separated IPv4 prefixes for LAN share. This is not a credential.
+  static const allowedNetworks = 'network_app_lan_allowed_networks_v1';
+
   /// Ed25519 seed for this app's network identity.
   static const ed25519Seed = 'network_app_ed25519_seed_v1';
 

@@ -36,6 +36,21 @@ class AppStrings extends _AppLanguageStrings
   String credentialCacheMinutes(int minutes) =>
       _en ? '${minutes}m' : '$minutes 分钟';
 
+  /// A previously active direct link is no longer available.
+  String get inputSharingConnectionLost => _en
+      ? 'Keyboard and mouse sharing disconnected. Check both devices and reconnect.'
+      : '键鼠共享连接已断开，请检查两台设备的网络并重新连接。';
+
+  /// The native input adapter closed while the session was active.
+  String get inputSharingDesktopLost => _en
+      ? 'Keyboard and mouse sharing stopped. Check displays and input permissions.'
+      : '键鼠共享已停止，请检查显示器连接和系统输入权限。';
+
+  /// The platform channel could no longer confirm the active session.
+  String get inputSharingStatusLost => _en
+      ? 'Keyboard and mouse sharing stopped responding. Try reconnecting.'
+      : '键鼠共享无响应，已停止共享，请尝试重新连接。';
+
   String get appTitle => 'SSH Mobile';
   String get switchToChinese => '中文';
   String get switchToEnglish => 'EN';

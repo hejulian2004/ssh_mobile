@@ -1,4 +1,4 @@
-最新更新时间：2026-12-14
+最新更新时间：2026-12-19
 
 # feature_lan_share 维护约束
 
@@ -37,6 +37,14 @@
   reconfigures App Facade/NetworkRuntime/native handle. `LanRelayCoordinator`
   owns endpoint observation, enrollment/refresh, Relay subscriptions and bounded
   retry timers through `LanRelay*Port` only.
+- `LanShareSettingsPort.allowedNetworks` stores 1 to 8 distinct, aligned IPv4
+  prefixes (/8 to /32). Empty or corrupt storage restores the RFC 1918 defaults
+  `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16`. Explicit entries can
+  include overlay and public unicast networks. Keep Dart and Rust validation
+  aligned. Both endpoints must pass the same address-class check, excluding
+  0/8, loopback, link-local, multicast and reserved endpoints. A prefix never
+  grants device trust or triggers a subnet scan. Native input also checks
+  active adapters and the paired peer's pinned direct endpoint separately.
 - Screen sharing is a peer-scoped secondary action on the device chat header.
   Use the public `LanShareScreenSharePort`; never import `feature_screen_share`,
   access the TrustStore from App Shell, or replace the existing device-tap Chat

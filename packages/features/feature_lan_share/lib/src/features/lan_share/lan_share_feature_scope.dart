@@ -14,7 +14,14 @@ import 'viewmodels/lan_share_viewmodel.dart';
 class LanShareFeatureScope extends StatefulWidget {
   final Widget child;
 
-  const LanShareFeatureScope({super.key, required this.child});
+  /// 是否处于轻量模式；开启时加载骨架屏同步隐藏传输历史页签与网页分享图标。
+  final bool lightweightMode;
+
+  const LanShareFeatureScope({
+    super.key,
+    required this.child,
+    this.lightweightMode = false,
+  });
 
   @override
   State<LanShareFeatureScope> createState() => _LanShareFeatureScopeState();
@@ -106,111 +113,56 @@ class _LanShareFeatureScopeState extends State<LanShareFeatureScope> {
             ),
           );
         }
-        return Scaffold(body: _LanShareScreenSkeleton(strings: strings));
+        return Scaffold(
+          body: _LanShareScreenSkeleton(
+            strings: strings,
+            hasNearby: _coordinator?.nearby != null,
+            lightweightMode: widget.lightweightMode,
+          ),
+        );
       },
     );
   }
 }
 
 class _LanShareScreenSkeleton extends StatelessWidget {
-  const _LanShareScreenSkeleton({required this.strings});
+  const _LanShareScreenSkeleton({
+    required this.strings,
+    required this.hasNearby,
+    required this.lightweightMode,
+  });
 
   final LanShareStrings strings;
+  final bool hasNearby;
+  final bool lightweightMode;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final label = strings.isEnglish ? 'This Device: ' : '本机设备：';
 
-    return AppSkeletonizer.zone(
-      enabled: true,
-      semanticsLabel: strings.lanShare,
-      child: AppPageSurface(
-        child: SafeArea(
-          child: Column(
-            children: [
-              // Page Header
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: AppPageHeader(
-                  title: strings.lanShare,
-                  subtitleWidget: Text(
-                    strings.lanShareRadarHint,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  icon: Icons.radar_rounded,
-                  trailing: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.qr_code_scanner_rounded, size: 22),
-                      SizedBox(width: 14),
-                      Icon(Icons.qr_code_outlined, size: 22),
-                      SizedBox(width: 14),
-                      Icon(Icons.sync_rounded, size: 22),
-                      SizedBox(width: 14),
-                      Icon(Icons.more_vert_rounded, size: 22),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Self info bar
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer.withValues(alpha: 0.28),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: colorScheme.primary.withValues(alpha: 0.18),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.perm_device_info_rounded,
-                        size: 16,
-                        color: colorScheme.primary.withValues(alpha: 0.75),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Text(
-                              label,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
-                            ),
-                            Text(
-                              'Local Device',
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
+    return AppPageSurface(
+      child: SafeArea(
+        child: Column(
+          children: [
+            // Page Header — matches LanShareScreen geometry without fake
+            // placeholder rows that flash and jump once the receiver is ready.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: AppPageHeader(
+                title: strings.lanShare,
+                subtitleWidget: hasNearby
+                    ? null
+                    : Text(
+                        strings.lanShareRadarHint,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
                         ),
                       ),
-                      Icon(
-                        Icons.arrow_drop_down_rounded,
-                        size: 18,
-                        color: colorScheme.primary.withValues(alpha: 0.8),
-                      ),
-                    ],
-                  ),
-                ),
+                icon: Icons.radar_rounded,
               ),
-
-              // Tabs
+            ),
+            if (!lightweightMode)
               DefaultTabController(
                 length: 2,
                 child: TabBar(
@@ -220,17 +172,8 @@ class _LanShareScreenSkeleton extends StatelessWidget {
                   ],
                 ),
               ),
-
-              // Body: Radar Scanning state
-              Expanded(
-                child: AppEmptyState(
-                  icon: Icons.radar_rounded,
-                  title: strings.lanShareNoDevices,
-                  message: strings.lanShareRadarHint,
-                ),
-              ),
-            ],
-          ),
+            const Expanded(child: AppLoadingIndicator(strokeWidth: 2.2)),
+          ],
         ),
       ),
     );

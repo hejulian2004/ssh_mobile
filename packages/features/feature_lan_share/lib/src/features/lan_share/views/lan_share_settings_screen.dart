@@ -11,6 +11,7 @@ import '../utils/lan_platform_capabilities.dart';
 import '../viewmodels/lan_relay_settings_viewmodel.dart';
 import '../viewmodels/lan_ui_outcome.dart';
 import '../viewmodels/lan_share_viewmodel.dart';
+import 'widgets/lan_allowed_networks_section.dart';
 
 class LanShareSettingsScreen extends StatefulWidget {
   const LanShareSettingsScreen({super.key, this.coordinator});
@@ -147,6 +148,8 @@ class _LanShareSettingsScreenState extends State<LanShareSettingsScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: 14),
+            LanAllowedNetworksSection(settings: settings),
             if (_supportsRuntimePermissions) ...[
               const SizedBox(height: 14),
               AppSectionCard(

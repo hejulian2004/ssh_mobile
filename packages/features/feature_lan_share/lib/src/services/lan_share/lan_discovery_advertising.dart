@@ -154,6 +154,9 @@ extension LanDiscoveryAdvertisingOperations on LanDiscoveryService {
         onPeer: (peer) {
           _nsdPeerIds.remove(peer.deviceId);
           _peerMap[peer.deviceId] = peer;
+          LanDiscoveryPeerOperations(
+            this,
+          )._rememberKnownPeerAddress(peer.deviceId, peer.ip);
           LanDiscoveryPeerOperations(this)._notifyPeersUpdated();
         },
         onRemove: (id) {
@@ -256,17 +259,16 @@ extension LanDiscoveryAdvertisingOperations on LanDiscoveryService {
     });
   }
 
-  /// 返回 [ip] 是否属于私有 IPv4 地址范围。
+  /// 返回 [ip] 是否属于可路由的单播 IPv4 地址（排除 0/8、回环、链路本地与组播）。
   bool _isPrivateIPv4(String ip) {
     try {
       final parts = ip.split('.');
       if (parts.length != 4) return false;
       final first = int.parse(parts[0]);
       final second = int.parse(parts[1]);
-      if (first == 192 && second == 168) return true;
-      if (first == 10) return true;
-      if (first == 172 && second >= 16 && second <= 31) return true;
-      return false;
+      if (first == 0 || first == 127 || first >= 224) return false;
+      if (first == 169 && second == 254) return false;
+      return true;
     } catch (_) {
       return false;
     }
@@ -294,18 +296,30 @@ extension LanDiscoveryAdvertisingOperations on LanDiscoveryService {
   }
 
   /// 周期性的 /24 单播备用路径可帮助屏蔽广播的热点实现。
-  void _probePrivateSubnet(
+  /// 分批发送并在批间让出事件循环，避免在 Flutter UI Isolate 上同步阻塞渲染帧。
+  Future<void> _probePrivateSubnet(
     RawDatagramSocket socket,
     List<int> bytes,
     String ip,
-  ) {
+  ) async {
     if (!_isPrivateIPv4(ip)) return;
+    // A removed prefix is not probed. Null keeps today's private-/24 probe.
+    final allowed = shareAddressAllowed;
+    if (allowed != null && !allowed(ip)) return;
     final parts = ip.split('.');
     if (parts.length != 4) return;
     final prefix = '${parts[0]}.${parts[1]}.${parts[2]}';
     final selfHost = int.tryParse(parts[3]);
+    const batchSize = 16;
+    var sentInBatch = 0;
     for (var i = 1; i <= 254; i++) {
       if (i == selfHost) continue; // 跳过本机。
+      if (!identical(_udpSocket, socket) ||
+          !_isScanning ||
+          _closing ||
+          _closed) {
+        return;
+      }
       try {
         socket.send(
           bytes,
@@ -313,6 +327,11 @@ extension LanDiscoveryAdvertisingOperations on LanDiscoveryService {
           LanDiscoveryService.udpDiscoveryPort,
         );
       } catch (_) {}
+      sentInBatch++;
+      if (sentInBatch >= batchSize) {
+        sentInBatch = 0;
+        await Future<void>.delayed(const Duration(milliseconds: 4));
+      }
     }
   }
 
@@ -359,9 +378,53 @@ extension LanDiscoveryAdvertisingOperations on LanDiscoveryService {
         final shouldProbeSubnet =
             _udpBroadcastCount <= 1 || _udpBroadcastCount % 6 == 0;
         if (shouldProbeSubnet) {
-          _probePrivateSubnet(socket, bytes, ip);
+          await _probePrivateSubnet(socket, bytes, ip);
         }
       }
+
+      // 4. 向内存里记录的跨子网已知对端发送定向单播 PING，
+      // 保持跨网段在线状态并在对方重启后自动重连发现。
+      _probeKnownPeers(socket, bytes);
     } catch (_) {}
+  }
+
+  /// Sends a single unicast UDP discovery PING to [ip] when permitted by the
+  /// active share allowlist, so a newly resolved cross-subnet peer can also
+  /// discover this host and reply with its native port.
+  void _sendUnicastUdpPing(String ip) {
+    final socket = _udpSocket;
+    if (socket == null || _closing || _closed) return;
+    final usable = LanDiscoveryPeerOperations(this)._usableDiscoveryIpv4(ip);
+    if (usable == null) return;
+    try {
+      final bytes = utf8.encode(
+        jsonEncode(
+          _udpPingPayload(
+            _advertisedPort ?? LanDiscoveryService.defaultPort,
+            _advertisedNativePort,
+          ),
+        ),
+      );
+      socket.send(
+        bytes,
+        InternetAddress(usable),
+        LanDiscoveryService.udpDiscoveryPort,
+      );
+    } catch (_) {}
+  }
+
+  /// Probes in-memory cross-subnet peer addresses with unicast UDP PINGs.
+  void _probeKnownPeers(RawDatagramSocket socket, List<int> bytes) {
+    for (final ip in Set<String>.of(_knownPeerAddresses.values)) {
+      final usable = LanDiscoveryPeerOperations(this)._usableDiscoveryIpv4(ip);
+      if (usable == null) continue;
+      try {
+        socket.send(
+          bytes,
+          InternetAddress(usable),
+          LanDiscoveryService.udpDiscoveryPort,
+        );
+      } catch (_) {}
+    }
   }
 }

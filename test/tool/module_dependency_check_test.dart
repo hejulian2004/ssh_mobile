@@ -15,7 +15,7 @@ void _testCurrentRepositoryPasses() {
     repositoryRoot: Directory.current,
   ).audit();
   _expect(report.isValid, '当前 workspace 不应有依赖违规：${report.violations}');
-  _expect(report.packages.length == 34, '应审计根 workspace 的 34 个成员。');
+  _expect(report.packages.length == 35, '应审计根 workspace 的 35 个成员。');
   final nearbyOwners = report.edges
       .where((edge) => edge.target.name == 'nearby_bluetooth')
       .map((edge) => edge.source.name)

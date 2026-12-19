@@ -1,0 +1,21 @@
+name: feature_device_collaboration
+description: Desktop workspace layout and authorization UI for paired devices.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.12.0
+  flutter: '>=3.44.0'
+
+dependencies:
+  app_ui:
+    path: ../../core/app_ui
+  material_ui: ^1.0.0
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  leak_tracker_flutter_testing: 3.0.10

@@ -166,6 +166,7 @@ extension LanShareViewModelLifecycle on LanShareViewModel {
       }
 
       _isInitialized = true;
+      _attachNearbyAutoResolve();
       _startKeepAliveTimer();
     } catch (_) {
       appSettings.removeListener(_settingsChangedListener);
@@ -209,6 +210,7 @@ extension LanShareViewModelLifecycle on LanShareViewModel {
             records.map((record) => MapEntry(record.deviceId, record)),
           );
         _applyDiscoveredPeers(_devices);
+        _autoResolveTrustedNearby();
         _notifyStateChanged();
       });
     } catch (_) {}
@@ -252,6 +254,7 @@ extension LanShareViewModelLifecycle on LanShareViewModel {
     _observedPeerSubscription = null;
     _connectionStateSubscription = null;
     _trustSubscription = null;
+    _detachNearbyAutoResolve();
     _keepAliveTimer?.cancel();
     _keepAliveTimer = null;
     if (firstError != null) {

@@ -35,6 +35,29 @@ impl ConnectivityAttemptCoordinator {
                 Instant::now(),
             )
         };
+        self.try_direct_candidates(
+            peer_id,
+            peer,
+            endpoint,
+            identity,
+            capability,
+            candidates,
+            remote_epoch,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) async fn try_direct_candidates(
+        &self,
+        peer_id: &str,
+        peer: &crate::runtime::PeerConfig,
+        endpoint: quinn::Endpoint,
+        identity: Arc<network_identity::DeviceIdentity>,
+        capability: u8,
+        candidates: Vec<Candidate>,
+        remote_epoch: Option<RuntimeEpoch>,
+    ) -> Result<bool, ProtocolError> {
         if candidates.is_empty() {
             return Ok(false);
         }

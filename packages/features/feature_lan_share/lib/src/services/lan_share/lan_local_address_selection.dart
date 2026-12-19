@@ -20,7 +20,7 @@ final class DartLanShareLocalIpv4CandidateSource
     );
     final candidates = <LanShareLocalIpv4Candidate>[];
     for (final interface in interfaces) {
-      if (_isVirtualNetworkInterface(interface.name)) continue;
+      if (_isContainerOrVmBridge(interface.name)) continue;
       for (final address in interface.addresses) {
         if (address.type != InternetAddressType.IPv4 ||
             address.isLoopback ||
@@ -39,26 +39,10 @@ final class DartLanShareLocalIpv4CandidateSource
     return sortLanShareLocalIpv4Candidates(candidates);
   }
 
-  static bool _isVirtualNetworkInterface(String name) {
+  /// 仅过滤容器与虚拟机本地网桥，保留物理网卡与用户主动启用的 VPN/覆盖网卡。
+  static bool _isContainerOrVmBridge(String name) {
     final lowerName = name.toLowerCase();
-    const markers = <String>[
-      'docker',
-      'vethernet',
-      'vbox',
-      'vmnet',
-      'wireguard',
-      'wintun',
-      'tailscale',
-      'zerotier',
-      'hamachi',
-      'nordlynx',
-      'mullvad',
-      'vpn',
-      'tun',
-      'tap',
-      'utun',
-      'ppp',
-    ];
+    const markers = <String>['docker', 'vethernet', 'vbox', 'vmnet', 'hamachi'];
     return markers.any(lowerName.contains);
   }
 }
