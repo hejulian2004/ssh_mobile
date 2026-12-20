@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:network_transport/network_transport.dart';
 import 'package:ssh_mobile/app/app_runtime.dart';
 import 'package:ssh_mobile/app/input_sharing_desktop.dart';
+import 'package:ssh_mobile/services/app_settings.dart';
 
 import 'support/app_runtime_test_support.dart';
 
@@ -179,6 +180,52 @@ void main() {
       }
     },
   );
+
+  test('the desktop reads the current route for each connection', () async {
+    expect(desktop.priority, InputSharingRoute.lanOnly);
+    for (final route in [
+      InputSharingRoute.bluetoothFirst,
+      InputSharingRoute.lanFirst,
+      InputSharingRoute.lanOnly,
+    ]) {
+      await runtime.appSettings.setInputSharingRoute(route);
+      expect(desktop.priority, route);
+    }
+  });
+
+  test('missing or failed Bluetooth leaves the LAN lease usable', () async {
+    for (final missing in [true, false]) {
+      final lease = _Lease();
+      final methods = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        methods.add(call.method);
+        if (call.method == 'enableBluetooth' ||
+            call.method == 'startBluetooth') {
+          if (missing) throw MissingPluginException();
+          throw PlatformException(code: 'radio_unavailable');
+        }
+        return true;
+      });
+      final slot = (await DesktopInputSharingSlot.attach(
+        lease,
+        _layout,
+        runtime.lanReceiverCoordinator.appSettings,
+      ))!;
+      await slot.enableBluetooth(true);
+      expect(await slot.startBluetooth(), isFalse);
+      expect(lease.releases, 0);
+      expect(await slot.start(), isTrue);
+      await slot.close();
+      expect(lease.releases, 1);
+      expect(methods, [
+        'attach',
+        'enableBluetooth',
+        'startBluetooth',
+        'start',
+        'close',
+      ]);
+    }
+  });
 
   test('native refusal and errors release the unattached lease', () async {
     for (final throws in [true, false]) {
