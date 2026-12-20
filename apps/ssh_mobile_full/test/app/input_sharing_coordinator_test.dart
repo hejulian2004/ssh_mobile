@@ -15,6 +15,99 @@ const _layout = CollaborationLayout(
 
 /// Checks grant validation, session transitions and display recovery.
 void main() {
+  test('only an authorized manual start can open system pairing', () async {
+    final backend = _Backend()..priority = InputSharingRoute.bluetoothFirst;
+    final controller = AppInputSharingCoordinator(backend: backend);
+    addTearDown(controller.close);
+    expect(
+      await controller.pairAndStart('paired', _layout),
+      CollaborationResult.trust,
+    );
+    await controller.authorize('paired', _layout);
+    final slot = backend.slots.single;
+    await controller.autoConnectSaved(enabled: () => true);
+    expect(slot.prompts, isEmpty);
+    await controller.stop('paired');
+    await controller.toggleSaved();
+    expect(slot.prompts, [false]);
+    await controller.stop('paired');
+    slot.outcome = BluetoothPreparation.selected;
+    expect(
+      await controller.toggleSaved(chooseBluetooth: true),
+      CollaborationResult.ok,
+    );
+    expect(slot.prompts, [false, true]);
+    expect(backend.attempts, ['bluetooth', 'bluetooth', 'selected']);
+    await controller.stop('paired');
+    backend.priority = InputSharingRoute.lanOnly;
+    expect(
+      await controller.pairAndStart('paired', _layout),
+      CollaborationResult.unavailable,
+    );
+    expect(slot.prompts, hasLength(2));
+  });
+
+  test(
+    'cancel does not dial, pairing errors can still fall back to LAN',
+    () async {
+      final backend = _Backend()..priority = InputSharingRoute.bluetoothFirst;
+      final controller = AppInputSharingCoordinator(backend: backend);
+      addTearDown(controller.close);
+      await controller.authorize('paired', _layout);
+      final slot = backend.slots.single
+        ..outcome = BluetoothPreparation.cancelled;
+      expect(
+        await controller.start('paired', _layout),
+        CollaborationResult.cancelled,
+      );
+      expect(backend.attempts, isEmpty);
+      slot.outcome = BluetoothPreparation.failed;
+      expect(await controller.start('paired', _layout), CollaborationResult.ok);
+      expect(backend.attempts, ['lan']);
+      await controller.stop('paired');
+      backend.route = false;
+      expect(
+        await controller.pairAndStart('paired', _layout),
+        CollaborationResult.pairing,
+      );
+    },
+  );
+
+  test(
+    'a late OS selection cannot outlive a stop, revoke or changed grant',
+    () async {
+      for (final action in ['stop', 'revoke', 'replace', 'disable', 'close']) {
+        final backend = _Backend()..priority = InputSharingRoute.bluetoothFirst;
+        final controller = AppInputSharingCoordinator(backend: backend);
+        addTearDown(controller.close);
+        await controller.authorize('paired', _layout);
+        final slot = backend.slots.single
+          ..pending = Completer<BluetoothPreparation>();
+        final start = controller.pairAndStart('paired', _layout);
+        await slot.pickerOpened.future;
+        expect(
+          await controller.start('paired', _layout),
+          CollaborationResult.busy,
+        );
+        switch (action) {
+          case 'stop':
+            await controller.stop('paired');
+          case 'revoke':
+            await controller.revoke('paired');
+          case 'replace':
+            backend.fingerprint = 'different';
+          case 'disable':
+            backend.priority = InputSharingRoute.lanOnly;
+          case 'close':
+            await controller.close();
+        }
+        slot.pending!.complete(BluetoothPreparation.selected);
+        expect(await start, isNot(CollaborationResult.ok));
+        expect(backend.attempts, isEmpty);
+      }
+    },
+  );
+
   test(
     'revocation during alternate route setup cannot resurrect the slot',
     () async {
@@ -466,10 +559,23 @@ class _Slot implements AppInputSharingSlot {
   _Slot(this.backend);
   final _Backend backend;
 
+  BluetoothPreparation outcome = BluetoothPreparation.ready;
+  final prompts = <bool>[];
+  final pickerOpened = Completer<void>();
+  Completer<BluetoothPreparation>? pending;
+
+  /// Simulates returning from the native picker without pairing real devices.
+  @override
+  Future<BluetoothPreparation> prepareBluetooth({required bool choose}) async {
+    prompts.add(choose);
+    if (!pickerOpened.isCompleted) pickerOpened.complete();
+    return pending == null ? outcome : await pending!.future;
+  }
+
   /// Simulates a desktop accepting or refusing the radio operation.
   @override
-  Future<bool> startBluetooth() async {
-    backend.attempts.add('bluetooth');
+  Future<bool> startBluetooth({bool selected = false}) async {
+    backend.attempts.add(selected ? 'selected' : 'bluetooth');
     return backend.radio;
   }
 

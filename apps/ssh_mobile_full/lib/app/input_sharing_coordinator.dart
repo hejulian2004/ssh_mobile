@@ -48,6 +48,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   bool _recovering = false;
   bool? _fallbackRadio;
   bool? _listening;
+  Object? _pairingIntent;
 
   _Authorization? _owner;
   AppInputSharingSlot? _slot;
@@ -119,9 +120,12 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   );
 
   /// Starts or stops input sharing for the saved peer from the desktop tray.
-  Future<CollaborationResult> toggleSaved() async {
+  Future<CollaborationResult> toggleSaved({
+    bool chooseBluetooth = false,
+  }) async {
     final owner = _owner ?? await _saved();
     if (owner == null) return CollaborationResult.unavailable;
+    if (chooseBluetooth) return pairAndStart(owner.peerId, owner.layout);
     if (_isActivePhase(_phase)) {
       await stop(owner.peerId);
       return CollaborationResult.ok;
@@ -135,7 +139,11 @@ final class AppInputSharingCoordinator extends ChangeNotifier
       if (_closed || !enabled() || _isActivePhase(_phase)) return;
       final saved = _owner ?? await _saved();
       if (saved == null) return;
-      final result = await start(saved.peerId, saved.layout);
+      final result = await _requestStart(
+        saved.peerId,
+        saved.layout,
+        _Launch.background,
+      );
       if (result != CollaborationResult.route) return;
       await Future<void>.delayed(const Duration(seconds: 2));
     }
@@ -173,8 +181,26 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   Future<CollaborationResult> start(
     String peerId,
     CollaborationLayout layout,
-  ) => _serial(() async {
+  ) => _requestStart(peerId, layout, _Launch.manual);
+
+  /// Only show the system picker after Bluetooth is enabled in settings.
+  @override
+  bool get bluetoothEnabled => _backend.priority != InputSharingRoute.lanOnly;
+
+  /// An explicit selection overrides the route order for this attempt only.
+  @override
+  Future<CollaborationResult> pairAndStart(
+    String peerId,
+    CollaborationLayout layout,
+  ) => _requestStart(peerId, layout, _Launch.choose);
+
+  /// Attach only after validating the saved application identity.
+  Future<CollaborationResult> _prepareStart(
+    String peerId,
+    CollaborationLayout layout,
+  ) async {
     if (_closed) return CollaborationResult.unavailable;
+    if (_pairingIntent != null) return CollaborationResult.busy;
     final saved = await _saved();
     if (saved == null || saved.peerId != peerId) {
       return CollaborationResult.trust;
@@ -190,10 +216,10 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     final approval = _Authorization(peerId, saved.pairing, layout);
     if (!await _attach(approval)) return CollaborationResult.unavailable;
     if (layout != saved.layout) await _backend.save(approval.encode());
-    final slot = _slot;
-    if (_closed || slot == null) return CollaborationResult.unavailable;
-    return _startPreferred(approval, slot);
-  });
+    return _closed || _slot == null
+        ? CollaborationResult.unavailable
+        : CollaborationResult.ok;
+  }
 
   /// Protects another peer's active session from being replaced.
   bool _usesAnotherPeer(String peerId) =>
@@ -369,6 +395,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   Future<void> stop(String peerId) => _serial(() async {
     if (_owner?.peerId != peerId) return;
     _fallbackRadio = null;
+    _pairingIntent = null;
     await _slot?.end();
     _setPhase(CollaborationPhase.ready);
   });
@@ -393,6 +420,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     _timer?.cancel();
     _timer = null;
     _fallbackRadio = null;
+    _pairingIntent = null;
     _listening = null;
     _slot = null;
     _owner = null;

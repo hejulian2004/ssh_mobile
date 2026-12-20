@@ -80,9 +80,15 @@ bool WindowsInputSharingSession::EnableBluetooth(bool enabled) {
   return true;
 }
 
-// Queue discovery without blocking the window or hook thread.
-bool WindowsInputSharingSession::StartBluetooth() const {
-  return !stopping_ && radio_ && radio_->Start();
+// Never offer the system picker during an active or connecting session.
+bool WindowsInputSharingSession::CanPairBluetooth() const {
+  const int phase = Status();
+  return radio_ && (phase == 1 || phase == -2);
+}
+
+// Pass the one-shot selection to the socket worker after Dart rechecks trust.
+bool WindowsInputSharingSession::StartBluetooth(uint64_t selected) const {
+  return !stopping_ && radio_ && radio_->Start(selected);
 }
 
 // Clear any previous radio discovery failure before trying LAN.

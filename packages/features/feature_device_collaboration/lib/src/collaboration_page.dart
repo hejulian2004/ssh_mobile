@@ -230,6 +230,25 @@ class _CollaborationPageState extends State<CollaborationPage>
                       children: [
                         _startButton(settings, layout),
                         _allowButton(settings, layout),
+                        if (widget.port.bluetoothEnabled && settings.authorized)
+                          OutlinedButton.icon(
+                            onPressed:
+                                _busy || !settings.permitted || layout == null
+                                ? null
+                                : () => _run(
+                                    () => widget.port.pairAndStart(
+                                      widget.peerId,
+                                      layout,
+                                    ),
+                                  ),
+                            icon: const Icon(Icons.bluetooth_searching),
+                            label: Text(
+                              label(
+                                '蓝牙配对并连接',
+                                'Pair and connect via Bluetooth',
+                              ),
+                            ),
+                          ),
                       ],
                     ),
             ),
@@ -376,6 +395,14 @@ class _CollaborationPageState extends State<CollaborationPage>
     CollaborationResult.trust => label(
       '请在两台设备上授权键鼠共享。',
       'Allow keyboard and mouse sharing on both computers.',
+    ),
+    CollaborationResult.cancelled => label(
+      '已取消蓝牙配对。',
+      'Bluetooth pairing cancelled.',
+    ),
+    CollaborationResult.pairing => label(
+      '蓝牙配对失败。请确认两台电脑已开启蓝牙，对方可被发现，再重试。',
+      'Bluetooth pairing failed. Turn on Bluetooth on both computers and make the other computer discoverable.',
     ),
     CollaborationResult.route => label(
       '无法连接，请检查两端的键鼠共享设置、蓝牙配对或局域网连接。',

@@ -24,7 +24,8 @@ class WindowsInputSharingSession {
   ~WindowsInputSharingSession();
   bool Attach();
   bool EnableBluetooth(bool enabled);
-  bool StartBluetooth() const;
+  bool CanPairBluetooth() const;
+  bool StartBluetooth(uint64_t selected) const;
   bool Start() const;
   void End() const;
   void EnterRemote() const;

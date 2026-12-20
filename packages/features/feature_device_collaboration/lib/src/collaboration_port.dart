@@ -22,6 +22,8 @@ enum CollaborationResult {
   layout,
   trust,
   route,
+  cancelled,
+  pairing,
   busy,
 }
 
@@ -53,6 +55,15 @@ abstract interface class CollaborationPort implements Listenable {
 
   /// Starts a direct session for an authorized peer.
   Future<CollaborationResult> start(String peerId, CollaborationLayout layout);
+
+  /// Whether the user has opted into Bluetooth for input sharing.
+  bool get bluetoothEnabled;
+
+  /// Chooses a system Bluetooth device and connects using the existing grant.
+  Future<CollaborationResult> pairAndStart(
+    String peerId,
+    CollaborationLayout layout,
+  );
 
   /// Ends an active session while retaining permission for future sessions.
   Future<void> stop(String peerId);

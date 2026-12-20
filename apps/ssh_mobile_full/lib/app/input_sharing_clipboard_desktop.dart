@@ -28,7 +28,7 @@ final class AppInputSharingClipboardDesktop
 
   /// Optional callback invoked when the desktop tray toggles input sharing.
   /// Returns `false` when no saved peer is available so the runner opens UI.
-  Future<bool> Function()? onTrayToggleSharing;
+  Future<bool> Function(bool chooseBluetooth)? onTrayToggleSharing;
 
   /// Unregisters callbacks only if this bridge still owns the desktop channel.
   Future<void> close() async {
@@ -43,7 +43,7 @@ final class AppInputSharingClipboardDesktop
   /// Handles native callbacks pushed from the macOS/Windows runner.
   Future<Object?> _handleNativeCallback(MethodCall call) async {
     if (call.method == 'trayToggleSharing') {
-      return await onTrayToggleSharing?.call() ?? false;
+      return await onTrayToggleSharing?.call(call.arguments == true) ?? false;
     }
     if (call.method == 'dragFilesCrossed') {
       final raw = call.arguments;

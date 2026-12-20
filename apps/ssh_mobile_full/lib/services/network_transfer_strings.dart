@@ -8,8 +8,8 @@ mixin _AppNetworkTransferStrings on _AppLanguageStrings {
 
   /// Explains both fallback directions before enabling a new transport.
   String get inputRouteHint => _en
-      ? 'Pair the computers in Bluetooth settings and enable Bluetooth sharing here on both. If the preferred connection fails, the other is tried. Applies next time.'
-      : '先在系统蓝牙设置中配对，两端都选择支持蓝牙的模式。首选方式连不上时会尝试另一种，下次连接生效。';
+      ? 'Enable Bluetooth sharing here on both computers. Use “Pair and connect via Bluetooth” in Keyboard and mouse to choose a computer. If the preferred connection fails, the other is tried. Applies next time.'
+      : '两端都选择支持蓝牙的模式。可在键鼠共享页点“蓝牙配对并连接”选择电脑。首选方式连不上时会尝试另一种，下次连接生效。';
 
   /// Name of a saved route preference.
   String inputRouteLabel(InputSharingRoute route) => switch (route) {

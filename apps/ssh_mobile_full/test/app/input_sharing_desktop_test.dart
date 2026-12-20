@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:network_transport/network_transport.dart';
 import 'package:ssh_mobile/app/app_runtime.dart';
+import 'package:ssh_mobile/app/input_sharing_coordinator.dart';
 import 'package:ssh_mobile/app/input_sharing_desktop.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 
@@ -193,13 +194,45 @@ void main() {
     }
   });
 
+  test(
+    'the system picker returns only a bounded outcome and consumes the selection',
+    () async {
+      final calls = <MethodCall>[];
+      var reply = 'ready';
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return call.method == 'prepareBluetooth' ? reply : true;
+      });
+      final slot = (await DesktopInputSharingSlot.attach(
+        _Lease(),
+        _layout,
+        runtime.lanReceiverCoordinator.appSettings,
+      ))!;
+      for (final outcome in BluetoothPreparation.values) {
+        reply = outcome.name;
+        expect(await slot.prepareBluetooth(choose: true), outcome);
+        expect(calls.last.arguments, true);
+      }
+      reply = 'unknown';
+      expect(
+        await slot.prepareBluetooth(choose: false),
+        BluetoothPreparation.failed,
+      );
+      expect(calls.last.arguments, false);
+      expect(await slot.startBluetooth(selected: true), isTrue);
+      expect(calls.last.arguments, true);
+      await slot.close();
+    },
+  );
+
   test('missing or failed Bluetooth leaves the LAN lease usable', () async {
     for (final missing in [true, false]) {
       final lease = _Lease();
       final methods = <String>[];
       messenger.setMockMethodCallHandler(channel, (call) async {
         methods.add(call.method);
-        if (call.method == 'enableBluetooth' ||
+        if (call.method == 'prepareBluetooth' ||
+            call.method == 'enableBluetooth' ||
             call.method == 'startBluetooth') {
           if (missing) throw MissingPluginException();
           throw PlatformException(code: 'radio_unavailable');
@@ -212,6 +245,10 @@ void main() {
         runtime.lanReceiverCoordinator.appSettings,
       ))!;
       await slot.enableBluetooth(true);
+      expect(
+        await slot.prepareBluetooth(choose: true),
+        BluetoothPreparation.failed,
+      );
       expect(await slot.startBluetooth(), isFalse);
       expect(lease.releases, 0);
       expect(await slot.start(), isTrue);
@@ -220,6 +257,7 @@ void main() {
       expect(methods, [
         'attach',
         'enableBluetooth',
+        'prepareBluetooth',
         'startBluetooth',
         'start',
         'close',

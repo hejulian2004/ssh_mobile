@@ -1,6 +1,7 @@
 // Desktop-only RFCOMM carrier. Rust owns authentication, ordering and input.
 import Foundation
 import IOBluetooth
+import IOBluetoothUI
 
 final class MacInputBluetooth: NSObject, IOBluetoothRFCOMMChannelDelegate {
   private typealias Open = @convention(c) (UInt64, Bool) -> UInt64
@@ -75,13 +76,79 @@ final class MacInputBluetooth: NSObject, IOBluetoothRFCOMMChannelDelegate {
     return failed ? -2 : current
   }
 
+  private var selection: IOBluetoothDevice?
+  private var presenting = false
+  private var stopped = false
+
+  /// Some computers do not advertise their class until service discovery.
+  static func validSelection(count: Int, paired: Bool, major: BluetoothDeviceClassMajor) -> Bool {
+    count == 1 && paired && (major == kBluetoothDeviceClassMajorComputer || major == 0)
+  }
+
+  /// Enumerate cached computers only. Background connections never run a picker.
+  private static func computers() -> [IOBluetoothDevice] {
+    (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []).filter {
+      validSelection(count: 1, paired: $0.isPaired(), major: $0.deviceClassMajor)
+    }
+  }
+
+  /// Let macOS own inquiry and numeric confirmation. Keep the result native,
+  /// scoped to the current radio and consumed by a single foreground dial.
+  func prepare(choose: Bool) -> String {
+    guard !stopped, !presenting, status == 1 || status == -2 else { return "failed" }
+    selection = nil
+    if !choose && !Self.computers().isEmpty { return "ready" }
+    guard IOBluetoothHostController.default()?.powerState == kBluetoothHCIPowerStateON else {
+      return "failed"
+    }
+    presenting = true
+    defer { presenting = false }
+    NSApp.activate(ignoringOtherApps: true)
+    let panel = IOBluetoothPairingController()
+    let response = Self.pickComputer(panel)
+    if response == kIOBluetoothUIUserCanceledErr { return "cancelled" }
+    guard !stopped, response == kIOBluetoothUISuccess,
+          let devices = panel.getResults() as? [IOBluetoothDevice], let device = devices.first,
+          Self.validSelection(count: devices.count, paired: device.isPaired(), major: device.deviceClassMajor)
+    else { return "failed" }
+    selection = device
+    return "selected"
+  }
+
+  /// Retain the search criteria for the complete system modal session.
+  private static func pickComputer(_ panel: IOBluetoothPairingController) -> Int32 {
+    var computer = IOBluetoothDeviceSearchDeviceAttributes()
+    computer.serviceClassMajor = BluetoothServiceClassMajor(kBluetoothServiceClassMajorAny)
+    computer.deviceClassMajor = BluetoothDeviceClassMajor(kBluetoothDeviceClassMajorComputer)
+    computer.deviceClassMinor = BluetoothDeviceClassMinor(kBluetoothDeviceClassMinorAny)
+    var unknown = computer
+    unknown.deviceClassMajor = 0
+    var classes = [computer, unknown]
+    return classes.withUnsafeMutableBufferPointer { buffer in
+      var filter = IOBluetoothDeviceSearchAttributes()
+      filter.deviceAttributeCount = IOItemCount(buffer.count)
+      filter.attributeList = buffer.baseAddress
+      return withUnsafePointer(to: &filter) { criteria in
+        panel.setSearchAttributes(criteria)
+        defer { panel.setSearchAttributes(nil) }
+        return panel.runModal()
+      }
+    }
+  }
+
   /// Limit service discovery to paired computers. No device ID is persisted.
-  func start() -> Bool {
+  func start(selected: Bool) -> Bool {
     guard status == 1 || status == -2 else { return false }
     end()
     listen()
-    let devices = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? [])
-      .filter { $0.deviceClassMajor == kBluetoothDeviceClassMajorComputer || $0.deviceClassMajor == 0 }
+    let devices: [IOBluetoothDevice]
+    defer { selection = nil }
+    if selected {
+      guard let selection, selection.isPaired() else { return false }
+      devices = [selection]
+    } else {
+      devices = Self.computers()
+    }
     deadline = ProcessInfo.processInfo.systemUptime + 6
     for device in devices.prefix(8) {
       let query = RadioQuery(self)
@@ -203,6 +270,8 @@ final class MacInputBluetooth: NSObject, IOBluetoothRFCOMMChannelDelegate {
 
   /// Release the listener before closing the final connection.
   func shutdown() {
+    stopped = true
+    selection = nil
     listener?.unregister()
     listener = nil
     record?.remove()

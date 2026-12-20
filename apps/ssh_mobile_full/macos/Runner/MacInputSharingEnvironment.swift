@@ -49,6 +49,14 @@ struct MacInputDisplay: Equatable {
 }
 
 enum MacInputSharingEnvironment {
+  /// Localized status for the menu bar and accessibility label.
+  static func statusTitle(_ phase: Int32, chinese isChinese: Bool) -> String {
+    switch phase {
+    case 5: return isChinese ? "键鼠正在控制另一台电脑" : "Controlling the other computer"
+    case 6: return isChinese ? "本机正在接收共享键鼠" : "Receiving shared keyboard and mouse"
+    default: return isChinese ? "SSH Mobile 键鼠共享" : "SSH Mobile Keyboard & Mouse"
+    }
+  }
   /// Live Accessibility check; `CGPreflightPostEventAccess()` can stay cached
   /// until restart on some macOS releases whereas `AXIsProcessTrusted()` updates
   /// as soon as the user toggles Accessibility in System Settings.

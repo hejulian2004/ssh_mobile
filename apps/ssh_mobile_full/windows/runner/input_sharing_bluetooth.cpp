@@ -65,8 +65,24 @@ SOCKET Listen(SOCKADDR_BTH& local) {
   return server;
 }
 
-// Only use the system pairing cache. Never perform a general device inquiry.
-std::vector<BTH_ADDR> Computers() {
+// Filter the picker and the cache identically, including unclassified PCs.
+BOOL CALLBACK IsComputer(LPVOID, const BLUETOOTH_DEVICE_INFO* device) {
+  if (!device) return FALSE;
+  const auto major = (device->ulClassofDevice >> 8) & 31;
+  return major == 1 || major == 0;
+}
+
+// Trust neither a dialog success alone nor an unconfirmed selection.
+BTH_ADDR SelectedComputer(const BLUETOOTH_SELECT_DEVICE_PARAMS& selection) {
+  const auto* device = selection.pDevices;
+  if (selection.cNumDevices != 1 || !IsComputer(nullptr, device) ||
+      !device->fAuthenticated || !device->fRemembered) return 0;
+  return device->Address.ullLong;
+}
+
+// Read the pairing cache without an inquiry. A selected dial cannot spill
+// onto another paired device, even if its original bond has been removed.
+std::vector<BTH_ADDR> Computers(BTH_ADDR selected = 0) {
   BLUETOOTH_DEVICE_SEARCH_PARAMS query{};
   query.dwSize = sizeof(query);
   query.fReturnAuthenticated = TRUE;
@@ -77,8 +93,11 @@ std::vector<BTH_ADDR> Computers() {
   auto list = BluetoothFindFirstDevice(&query, &device);
   if (list) {
     do {
-      const auto major = (device.ulClassofDevice >> 8) & 31;
-      if (device.fAuthenticated && (major == 1 || major == 0)) result.push_back(device.Address.ullLong);
+      if (device.fAuthenticated && IsComputer(nullptr, &device) &&
+          (!selected || device.Address.ullLong == selected)) {
+        result.push_back(device.Address.ullLong);
+        if (selected) break;
+      }
     } while (result.size() < 8 && BluetoothFindNextDevice(list, &device));
     BluetoothFindDeviceClose(list);
   }
@@ -140,10 +159,34 @@ InputBluetooth::~InputBluetooth() {
   if (worker_.joinable()) worker_.join();
 }
 
+// The system owns discovery, authentication UI and the persistent bond.
+// No address, name, PIN or authentication callback is exposed to Flutter.
+const char* InputBluetooth::Prepare(HWND parent, bool choose, uint64_t& selected) {
+  selected = 0;
+  if (!choose && !Computers().empty()) return "ready";
+  BLUETOOTH_SELECT_DEVICE_PARAMS picker{};
+  picker.dwSize = sizeof(picker);
+  picker.hwndParent = IsWindowVisible(parent) ? parent : nullptr;
+  picker.fShowAuthenticated = TRUE;
+  picker.fShowRemembered = TRUE;
+  picker.fShowUnknown = TRUE;
+  picker.fForceAuthentication = TRUE;
+  picker.fSkipServicesPage = TRUE;
+  picker.pfnDeviceCallback = IsComputer;
+  picker.cNumDevices = 1;
+  if (!BluetoothSelectDevices(&picker)) {
+    return GetLastError() == ERROR_CANCELLED ? "cancelled" : "failed";
+  }
+  selected = SelectedComputer(picker);
+  BluetoothSelectDevicesFree(&picker);
+  return selected ? "selected" : "failed";
+}
+
 // Request a single bounded outgoing attempt.
-bool InputBluetooth::Start() {
+bool InputBluetooth::Start(uint64_t selected) {
   const auto status = Status();
   if (stop_ || (status != 1 && status != -2)) return false;
+  selected_ = selected;
   ++generation_;
   search_ = 2;
   return true;
@@ -160,6 +203,7 @@ int InputBluetooth::Status() const {
 void InputBluetooth::Cancel() {
   ++generation_;
   search_ = 0;
+  selected_ = 0;
 }
 
 // Accept a paired incoming socket while dialing. Windows yields to an
@@ -213,7 +257,7 @@ void InputBluetooth::Run() {
           const auto now = GetTickCount64();
           if (!deadline) {
             if (server == INVALID_SOCKET) server = Listen(local);
-            candidates = Computers();
+            candidates = Computers(selected_.load());
             deadline = now + 6000;
           }
           if (now >= deadline || (link == INVALID_SOCKET && candidates.empty())) {

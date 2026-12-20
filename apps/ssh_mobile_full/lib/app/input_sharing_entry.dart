@@ -18,8 +18,8 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
       backend: AppInputSharingDesktop(runtime),
       clipboardSync: InputSharingClipboardSync(port: _clipboardDesktop),
     );
-    _clipboardDesktop.onTrayToggleSharing = () async {
-      final result = await _controller.toggleSaved();
+    _clipboardDesktop.onTrayToggleSharing = (choose) async {
+      final result = await _controller.toggleSaved(chooseBluetooth: choose);
       return result == CollaborationResult.ok;
     };
     // Use the app navigator so closing the settings page keeps warnings visible.

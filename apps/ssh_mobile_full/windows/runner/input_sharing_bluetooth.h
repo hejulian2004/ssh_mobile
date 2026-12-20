@@ -8,7 +8,8 @@ class InputBluetooth {
  public:
   InputBluetooth(uint64_t owner, InputSharingApi api);
   ~InputBluetooth();
-  bool Start();
+  static const char* Prepare(HWND parent, bool choose, uint64_t& selected);
+  bool Start(uint64_t selected);
   int Status() const;
   void Cancel();
 
@@ -18,6 +19,7 @@ class InputBluetooth {
   const InputSharingApi api_;
   std::atomic<bool> stop_{false};
   std::atomic<int> search_{0};
+  std::atomic<uint64_t> selected_{0};
   std::atomic<uint64_t> generation_{0};
   std::thread worker_;
 };

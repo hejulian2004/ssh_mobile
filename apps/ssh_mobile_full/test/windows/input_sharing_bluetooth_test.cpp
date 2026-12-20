@@ -1,5 +1,5 @@
 // Standalone MSVC test of the production radio pump using a local stream pair.
-// Compile this translation unit alone and link Ws2_32.lib and Bthprops.lib.
+// Compile this translation unit alone and link Ws2_32.lib, User32.lib and Bthprops.lib.
 #include "../../windows/runner/input_sharing_bluetooth.cpp"
 #include <cassert>
 
@@ -25,6 +25,22 @@ static bool Collect(uint64_t owner, uint64_t serial, const uint8_t* input, size_
 
 // No physical radio, desktop input or authenticated production peer is needed.
 int main() {
+  // A successful picker must still contain a single authenticated computer.
+  BLUETOOTH_DEVICE_INFO device{};
+  device.ulClassofDevice = 1 << 8;
+  device.Address.ullLong = 42;
+  BLUETOOTH_SELECT_DEVICE_PARAMS selection{};
+  selection.cNumDevices = 1;
+  selection.pDevices = &device;
+  assert(SelectedComputer(selection) == 0);
+  device.fAuthenticated = TRUE;
+  device.fRemembered = TRUE;
+  assert(SelectedComputer(selection) == 42);
+  selection.cNumDevices = 2;
+  assert(SelectedComputer(selection) == 0);
+  selection.cNumDevices = 1;
+  device.ulClassofDevice = 2 << 8;
+  assert(SelectedComputer(selection) == 0);
   WSADATA data{};
   assert(WSAStartup(MAKEWORD(2, 2), &data) == 0);
   SOCKET server = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);

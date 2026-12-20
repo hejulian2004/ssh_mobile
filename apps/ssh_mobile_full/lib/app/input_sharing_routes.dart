@@ -4,6 +4,11 @@ part of 'input_sharing_coordinator.dart';
 /// Public failure categories contain no peer, route or native exception data.
 enum InputSharingFailure { connection, desktop, status }
 
+/// Redacted outcome of a foreground system pairing request.
+enum BluetoothPreparation { ready, selected, cancelled, failed }
+
+enum _Launch { manual, background, choose }
+
 abstract interface class AppInputSharingBackend {
   /// Reads the current user preference without acquiring the radio.
   InputSharingRoute get priority;
@@ -50,8 +55,11 @@ abstract interface class AppInputSharingSlot {
   /// Allows paired Bluetooth connections only after settings opt-in.
   Future<void> enableBluetooth(bool enabled);
 
-  /// Starts a bounded native Bluetooth attempt without LAN discovery.
-  Future<bool> startBluetooth();
+  /// Use the system picker if requested or if there are no paired computers.
+  Future<BluetoothPreparation> prepareBluetooth({required bool choose});
+
+  /// Optionally restrict this attempt to the device just selected by the user.
+  Future<bool> startBluetooth({bool selected = false});
 
   /// Requests a connection and reports whether the adapter accepted it.
   Future<bool> start();
@@ -72,16 +80,92 @@ extension _InputRoutes on AppInputSharingCoordinator {
     _listening = enabled;
   }
 
+  /// Keep the native dialog outside the serial queue so revocation, shutdown
+  /// and status checks are never queued behind an unanswered user prompt.
+  Future<CollaborationResult> _requestStart(
+    String peerId,
+    CollaborationLayout layout,
+    _Launch launch,
+  ) async {
+    final intent = Object();
+    Future<BluetoothPreparation>? pending;
+    final result = await _serial(() async {
+      if (launch == _Launch.choose && !bluetoothEnabled) {
+        return CollaborationResult.unavailable;
+      }
+      final prepared = await _prepareStart(peerId, layout);
+      if (prepared != CollaborationResult.ok) return prepared;
+      final slot = _slot!;
+      await _configureListener(slot);
+      final choose = launch == _Launch.choose;
+      if (!choose &&
+          (launch == _Launch.background ||
+              _backend.priority != InputSharingRoute.bluetoothFirst)) {
+        return _startPreferred(_owner!, slot);
+      }
+      if (_closed || !bluetoothEnabled) return CollaborationResult.unavailable;
+      _pairingIntent = intent;
+      pending = _prepareRadio(slot, choose);
+      return CollaborationResult.ok;
+    });
+    if (pending == null) return result;
+    final outcome = await pending!;
+    return _serial(() => _finishPairing(intent, outcome));
+  }
+
+  /// Unexpected channel failures must not leave future starts permanently busy.
+  Future<BluetoothPreparation> _prepareRadio(
+    AppInputSharingSlot slot,
+    bool choose,
+  ) async {
+    try {
+      return await slot.prepareBluetooth(choose: choose);
+    } on Object {
+      return BluetoothPreparation.failed;
+    }
+  }
+
+  /// Discard stale completions and recheck the grant before any native dial.
+  Future<CollaborationResult> _finishPairing(
+    Object intent,
+    BluetoothPreparation outcome,
+  ) async {
+    if (_closed || _pairingIntent != intent) {
+      return CollaborationResult.unavailable;
+    }
+    _pairingIntent = null;
+    if (!bluetoothEnabled || _slot == null || _owner == null) {
+      return CollaborationResult.unavailable;
+    }
+    if (AppInputSharingCoordinator._isActivePhase(_phase)) {
+      return CollaborationResult.busy;
+    }
+    if (outcome == BluetoothPreparation.cancelled) {
+      return CollaborationResult.cancelled;
+    }
+    if (outcome == BluetoothPreparation.failed) {
+      final result = await _begin(_owner!, _slot!, false);
+      return result == CollaborationResult.route
+          ? CollaborationResult.pairing
+          : result;
+    }
+    return _startPreferred(
+      _owner!,
+      _slot!,
+      selected: outcome == BluetoothPreparation.selected,
+    );
+  }
+
   /// Remember the second choice only until the first handshake succeeds.
   Future<CollaborationResult> _startPreferred(
     _Authorization grant,
-    AppInputSharingSlot slot,
-  ) async {
+    AppInputSharingSlot slot, {
+    bool selected = false,
+  }) async {
     final priority = _backend.priority;
-    final radio = priority == InputSharingRoute.bluetoothFirst;
-    await _configureListener(slot);
+    final radio = selected || priority == InputSharingRoute.bluetoothFirst;
     _fallbackRadio = priority == InputSharingRoute.lanOnly ? null : !radio;
-    final result = await _begin(grant, slot, radio);
+    final result = await _begin(grant, slot, radio, selected: selected);
     if (result == CollaborationResult.route && await _tryFallback(slot)) {
       return CollaborationResult.ok;
     }
@@ -102,8 +186,9 @@ extension _InputRoutes on AppInputSharingCoordinator {
   Future<CollaborationResult> _begin(
     _Authorization grant,
     AppInputSharingSlot slot,
-    bool radio,
-  ) async {
+    bool radio, {
+    bool selected = false,
+  }) async {
     if (radio && _backend.priority == InputSharingRoute.lanOnly) {
       return CollaborationResult.route;
     }
@@ -123,7 +208,10 @@ extension _InputRoutes on AppInputSharingCoordinator {
       return CollaborationResult.trust;
     }
     if (_closed) return CollaborationResult.unavailable;
-    final accepted = radio ? await slot.startBluetooth() : await slot.start();
+    if (radio && !bluetoothEnabled) return CollaborationResult.route;
+    final accepted = radio
+        ? await slot.startBluetooth(selected: selected)
+        : await slot.start();
     if (!accepted) {
       final current = await slot.phase();
       if (current == CollaborationPhase.ready ||

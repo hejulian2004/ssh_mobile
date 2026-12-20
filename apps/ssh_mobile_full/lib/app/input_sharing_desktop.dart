@@ -297,9 +297,27 @@ final class DesktopInputSharingSlot implements AppInputSharingSlot {
     await _bluetooth('enableBluetooth', enabled);
   }
 
-  /// Start the system-paired desktop search.
+  /// Never forward a Bluetooth name, address or confirmation code to Flutter.
   @override
-  Future<bool> startBluetooth() => _bluetooth('startBluetooth');
+  Future<BluetoothPreparation> prepareBluetooth({required bool choose}) async {
+    try {
+      final value = await _channel.invokeMethod<Object?>(
+        'prepareBluetooth',
+        choose,
+      );
+      return BluetoothPreparation.values.asNameMap()[value] ??
+          BluetoothPreparation.failed;
+    } on MissingPluginException {
+      return BluetoothPreparation.failed;
+    } on PlatformException {
+      return BluetoothPreparation.failed;
+    }
+  }
+
+  /// Consume an explicit selection only for its own connection attempt.
+  @override
+  Future<bool> startBluetooth({bool selected = false}) =>
+      _bluetooth('startBluetooth', selected);
 
   /// Asks the attached desktop to initiate sharing.
   @override

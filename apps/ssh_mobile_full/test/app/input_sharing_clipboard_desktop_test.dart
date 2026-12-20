@@ -153,9 +153,15 @@ void main() {
       expect(await bridge.sendDragOffer('unknown', ['a.png']), isFalse);
       final next = AppInputSharingClipboardDesktop(await harness.createFuture);
       addTearDown(next.close);
-      next.onTrayToggleSharing = () async => true;
+      final selections = <bool>[];
+      next.onTrayToggleSharing = (choose) async {
+        selections.add(choose);
+        return true;
+      };
       await bridge.close();
       expect(await _callback('trayToggleSharing'), isTrue);
+      expect(await _callback('trayToggleSharing', true), isTrue);
+      expect(selections, [false, true]);
     },
   );
 }

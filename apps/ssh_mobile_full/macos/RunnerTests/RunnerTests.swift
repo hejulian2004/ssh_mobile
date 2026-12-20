@@ -3,6 +3,15 @@ import XCTest
 @testable import ssh_mobile
 
 final class RunnerTests: XCTestCase {
+  /// A successful dialog alone never authorizes a missing or unpaired selection.
+  func testPairingRequiresOneAuthenticatedComputer() {
+    XCTAssertTrue(MacInputBluetooth.validSelection(count: 1, paired: true, major: 1))
+    XCTAssertTrue(MacInputBluetooth.validSelection(count: 1, paired: true, major: 0))
+    XCTAssertFalse(MacInputBluetooth.validSelection(count: 1, paired: false, major: 1))
+    XCTAssertFalse(MacInputBluetooth.validSelection(count: 2, paired: true, major: 1))
+    XCTAssertFalse(MacInputBluetooth.validSelection(count: 1, paired: true, major: 2))
+  }
+
   /// Refuse oversize reads and split records to the negotiated channel MTU.
   func testRadioChunkBounds() {
     XCTAssertEqual(MacInputBluetooth.service.length, 16)
