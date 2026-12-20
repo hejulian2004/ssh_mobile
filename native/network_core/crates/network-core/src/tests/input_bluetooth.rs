@@ -14,6 +14,16 @@ fn desktop(
     peer: &DeviceIdentity,
     os: DesktopOs,
 ) -> (NetworkRuntime, Arc<InputOwner>) {
+    with_adapters(me, peer, os, &[])
+}
+
+/// Supply synthetic adapter addresses without opening a network socket.
+fn with_adapters(
+    me: &DeviceIdentity,
+    peer: &DeviceIdentity,
+    os: DesktopOs,
+    addresses: &[u32],
+) -> (NetworkRuntime, Arc<InputOwner>) {
     let runtime = NetworkRuntime::new().unwrap();
     runtime.start().unwrap();
     let state = runtime.state.lock().unwrap().clone().unwrap();
@@ -54,8 +64,11 @@ fn desktop(
             65535
         )
         .unwrap(),
-        vec![],
-        vec![],
+        addresses
+            .iter()
+            .map(|ip| LocalNetwork::new(*ip, 24).unwrap())
+            .collect(),
+        vec![AllowedPrefix::new(0x0a000000, 8).unwrap()],
         os,
         ShortcutMode::Physical
     ));
@@ -166,6 +179,127 @@ fn bluetooth_rejects_unpinned_identity_and_invalid_lengths() {
     assert_ne!(b.status(), 7);
     assert!(b.bluetooth_write(y, &[255, 255]));
     drive(&a, x, &b, y, || b.status() == STATUS_DISCONNECTED);
+    ra.stop().unwrap();
+    rb.stop().unwrap();
+}
+
+/// The radio publishes only allowed adapter candidates, with a bounded retry
+/// interval and a generation-scoped ticket. No network is dialed in this test.
+#[test]
+fn bluetooth_candidates_rotate_without_replaying_old_grants() {
+    let me = DeviceIdentity::from_private_keys("mac".into(), [1; 32], [2; 32]);
+    let peer = DeviceIdentity::from_private_keys("win".into(), [3; 32], [4; 32]);
+    let (ra, a) = with_adapters(&me, &peer, DesktopOs::Mac, &[0x0a000001]);
+    let (rb, b) = with_adapters(
+        &peer,
+        &me,
+        DesktopOs::Windows,
+        &[0x0a000001, 0x0a010002, 0x0a010002, 0x0a020003, 0xc0a80101],
+    );
+    assert_eq!(a.lan_candidate(7111), 0);
+    assert_eq!(b.lan_candidate(7222), 0);
+    let x = a.bluetooth_open(true).unwrap();
+    let y = b.bluetooth_open(false).unwrap();
+    assert_eq!(a.lan_candidate(7111), 0);
+    drive(&a, x, &b, y, || a.status() == 3 && b.status() == 7);
+    let mut ticket = 0;
+    drive(&a, x, &b, y, || {
+        ticket = a.lan_candidate(7111);
+        ticket != 0
+    });
+    assert_eq!((ticket >> 16) as u32, 0x0a010002);
+    assert_eq!(ticket as u16, 7222);
+    assert!(!a.lan_verified(ticket + 1));
+    assert_eq!(a.lan_candidate(7111), 0);
+    let mut next = 0;
+    drive(&a, x, &b, y, || {
+        next = a.lan_candidate(7111);
+        next != 0
+    });
+    assert_eq!((next >> 16) as u32, 0x0a020003);
+    assert!(!a.lan_verified(ticket));
+    assert_eq!(b.lan_candidate(7222), 0);
+    assert!(a.lan_verified(next));
+    drive(&a, x, &b, y, || {
+        let id = a.lan_candidate(7111);
+        id != 0 && (id >> 16) as u32 == 0x0a010002
+    });
+    assert_eq!(a.status(), 3);
+    a.end_session();
+    assert!(!a.lan_verified(next));
+    assert_eq!(a.lan_candidate(7111), 0);
+    ra.stop().unwrap();
+    rb.stop().unwrap();
+}
+
+/// Simulate the authenticated Direct stream's JOIN/COMMIT exchange while
+/// driving both real RFCOMM writers and keeping a physical key held.
+#[test]
+fn bluetooth_handover_preserves_focus_and_key_order() {
+    let me = DeviceIdentity::from_private_keys("mac".into(), [1; 32], [2; 32]);
+    let peer = DeviceIdentity::from_private_keys("win".into(), [3; 32], [4; 32]);
+    let (ra, a) = with_adapters(&me, &peer, DesktopOs::Mac, &[0x0a000001]);
+    let (rb, b) = with_adapters(&peer, &me, DesktopOs::Windows, &[0x0a020003]);
+    a.lan_candidate(7123);
+    b.lan_candidate(7234);
+    let x = a.bluetooth_open(true).unwrap();
+    let y = b.bluetooth_open(false).unwrap();
+    let mut ticket = 0;
+    drive(&a, x, &b, y, || {
+        ticket = a.lan_candidate(7123);
+        ticket != 0
+    });
+    assert!(!a.local([7, 999, 300, 9, 0]));
+    drive(&a, x, &b, y, || a.status() == 5 && b.status() == 6);
+    assert_eq!(b.next_action().unwrap()[0], 7);
+    let (left, tx) = a.promotion(Some(ticket)).unwrap();
+    let (right, rx) = b.promotion(None).unwrap();
+    assert!(b.promotion(None).is_none());
+    assert!(a.promotion(Some(ticket)).is_none());
+    assert!(a.local([10, 4, 1, 0, 0]));
+    ra.handle().block_on(async {
+        assert!(tx.drain(&left, 9, tx.greeting()).await.is_err());
+        let transfer = async {
+            let (one, two) = tokio::join!(
+                tx.drain(&left, 9, rx.greeting()),
+                rx.drain(&right, 9, tx.greeting())
+            );
+            assert_eq!(one.unwrap(), two.unwrap());
+        };
+        let radio = async {
+            loop {
+                forward(&a, x, &b, y);
+                forward(&b, y, &a, x);
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        };
+        tokio::select! {
+            _=transfer=>{},
+            _=radio=>unreachable!(),
+            _=tokio::time::sleep(Duration::from_secs(1))=>panic!("handover stalled")
+        }
+    });
+    assert!(a.promoted(x));
+    // The peer's RFCOMM close can beat the last Direct commit read.
+    b.bluetooth_close(y);
+    assert!(b.promoted(y));
+    a.bluetooth_close(x);
+    b.bluetooth_close(y);
+    assert_eq!(a.status(), 5);
+    assert_eq!(b.status(), 6);
+    let pressed = b.next_action().or_else(|| {
+        assert!(right.receive(left.outgoing().unwrap()));
+        b.next_action()
+    });
+    assert_eq!(pressed, Some([10, 4, 1, 0, 0]));
+    assert!(a.local([10, 4, 0, 0, 0]));
+    assert!(right.receive(left.outgoing().unwrap()));
+    assert_eq!(b.next_action(), Some([10, 4, 0, 0, 0]));
+    assert!(b.next_action().is_none());
+    assert_eq!(a.lan_candidate(7123), 0);
+    drop((tx, rx, left, right));
+    a.end_session();
+    b.end_session();
     ra.stop().unwrap();
     rb.stop().unwrap();
 }

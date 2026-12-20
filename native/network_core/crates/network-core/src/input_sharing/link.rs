@@ -15,6 +15,7 @@ use crate::stream::{
     StreamConsumer, StreamError, StreamOpener,
 };
 
+use super::upgrade::Promotion;
 use super::{frame::*, owner::Attempt, DesktopOs, InputOwner, SERVICE};
 
 const HEARTBEAT_INTERVAL: Duration = Duration::from_millis(250);
@@ -92,16 +93,37 @@ fn carrier_address(carrier: &StreamCarrier) -> Option<SocketAddr> {
 
 struct Link {
     state: Arc<RuntimeState>,
-    attempt: Attempt,
+    attempt: Arc<Attempt>,
+    promotion: Option<Promotion>,
     binding: RouteBinding,
     opener: StreamOpener,
     id: u16,
 }
 
-pub(super) async fn start(state: Arc<RuntimeState>, attempt: Attempt) {
+pub(super) async fn start(
+    state: Arc<RuntimeState>,
+    attempt: Arc<Attempt>,
+    promotion: Option<Promotion>,
+) {
     let peer = &attempt.owner.peer.id;
     if !attempt.owner.approved(&state).await {
         return;
+    }
+    let target = promotion.as_ref().and_then(|p| p.ip);
+    if let Some(ip) = target {
+        if !attempt.owner.allows(ip)
+            || !attempt.healthy()
+            || state
+                .peers
+                .read()
+                .await
+                .get(peer)
+                .and_then(|p| p.endpoint)
+                .map(|e| e.ip())
+                != Some(ip)
+        {
+            return;
+        }
     }
     let lease = match state.acquire_direct_stream_path(peer).await {
         Ok(lease) => lease,
@@ -117,6 +139,9 @@ pub(super) async fn start(state: Arc<RuntimeState>, attempt: Attempt) {
             else {
                 return;
             };
+            if target.is_some_and(|ip| ip != address.ip()) || !attempt.healthy() {
+                return;
+            }
             let result = ConnectivityAttemptCoordinator::new(Arc::clone(&state))
                 .probe_input_path(peer, address)
                 .await;
@@ -132,6 +157,9 @@ pub(super) async fn start(state: Arc<RuntimeState>, attempt: Attempt) {
     let Some(binding) = RouteBinding::new(&state, &attempt.owner, &lease).await else {
         return;
     };
+    if !attempt.healthy() || target.is_some_and(|ip| ip != binding.address.ip()) {
+        return;
+    }
     let id = rand::random::<u16>().max(1);
     let opened = tokio::time::timeout(
         HANDSHAKE_TIMEOUT,
@@ -142,6 +170,7 @@ pub(super) async fn start(state: Arc<RuntimeState>, attempt: Attempt) {
         Link {
             state,
             attempt,
+            promotion,
             binding,
             opener: StreamOpener::Local,
             id,
@@ -182,7 +211,11 @@ pub(crate) async fn accept(
     let binding = RouteBinding::new(&state, &owner, &lease)
         .await
         .ok_or(StreamError::NotConnected)?;
-    let attempt = owner.claim().ok_or(StreamError::Closed)?;
+    let (attempt, promotion) = if let Some((attempt, promotion)) = owner.promotion(None) {
+        (attempt, Some(promotion))
+    } else {
+        (owner.claim().ok_or(StreamError::Closed)?, None)
+    };
     let manager = state.stream_manager(peer).await;
     let opener = StreamOpener::Remote;
     manager
@@ -199,6 +232,7 @@ pub(crate) async fn accept(
         let link = Link {
             state: Arc::clone(&state),
             attempt,
+            promotion,
             binding,
             opener,
             id,
@@ -219,6 +253,18 @@ impl Link {
     async fn run(self) {
         let controller = self.opener == StreamOpener::Local;
         let handshake = async {
+            if let Some(promotion) = &self.promotion {
+                self.write(promotion.greeting()).await?;
+                let commit = promotion
+                    .drain(&self.attempt, self.id, self.read().await?)
+                    .await?;
+                self.write(commit).await?;
+                if self.read().await? != commit || !self.attempt.owner.promoted(self.attempt.serial)
+                {
+                    return Err(());
+                }
+                return Ok(());
+            }
             let remote = if controller {
                 self.send_platform(REQUEST).await?;
                 self.expect_platform(ACCEPT).await?
@@ -244,6 +290,7 @@ impl Link {
         // Drop the focus lease before any network cleanup. The desktop action
         // queue can restore local control even if the transport is blocked.
         let peer = self.attempt.owner.peer.id.clone();
+        drop(self.promotion);
         drop(self.attempt);
         let manager = self.state.stream_manager(&peer).await;
         let _ = tokio::time::timeout(

@@ -11,6 +11,11 @@ pub(crate) const BUTTON: i32 = 8;
 pub(crate) const SCROLL: i32 = 9;
 pub(crate) const KEY: i32 = 10;
 pub(crate) const STOP: i32 = 11;
+// These controls are consumed by the transport, never by the input injector.
+pub(super) const ADDRESS: i32 = 14;
+pub(super) const JOIN: i32 = 15;
+pub(super) const DRAIN: i32 = 16;
+pub(super) const COMMIT: i32 = 17;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct Frame([i32; 5]);
@@ -38,7 +43,14 @@ impl TryFrom<[i32; 5]> for Frame {
             && matches!(a, 1 | 2)
             && b == 0
             && c == 0;
-        if control
+        let promotion = match kind {
+            ADDRESS => (generation != 0 || a != 0) && b != 0 && (1..=65535).contains(&c),
+            JOIN => (generation != 0 || a != 0) && b == 0 && c == 0,
+            DRAIN | COMMIT => (1..=65535).contains(&generation) && [a, b, c] == [0; 3],
+            _ => false,
+        };
+        if promotion
+            || control
             || hello
             || (generation > 0
                 && match kind {

@@ -21,6 +21,13 @@ impl LocalNetwork {
         Some(Self { address, mask })
     }
 
+    /// Return this adapter's address, excluding subnet and broadcast addresses.
+    pub(super) fn candidate(self) -> Option<Ipv4Addr> {
+        let host = self.address & !self.mask;
+        (self.mask >= u32::MAX - 1 || (host != 0 && host != !self.mask))
+            .then(|| Ipv4Addr::from(self.address))
+    }
+
     pub fn allows(self, address: IpAddr) -> bool {
         let ip = match address {
             IpAddr::V4(ip) => ip,

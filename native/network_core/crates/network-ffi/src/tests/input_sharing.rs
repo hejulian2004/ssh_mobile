@@ -88,6 +88,11 @@ fn opaque_input_owner_is_exclusive_validated_and_revoked_on_runtime_stop() {
             0
         );
         assert_eq!(ssh_net_input_status(owner), 0);
+        assert_eq!(
+            crate::input_sharing::ssh_net_input_lan_candidate(owner, 12345),
+            0
+        );
+        assert!(!crate::input_sharing::ssh_net_input_lan_verified(owner, 42));
         assert!(!ssh_net_input_attach(
             owner,
             loopback_adapter.as_ptr(),

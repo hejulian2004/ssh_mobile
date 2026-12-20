@@ -49,6 +49,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   bool? _fallbackRadio;
   bool? _listening;
   Object? _pairingIntent;
+  Object? _probe;
 
   _Authorization? _owner;
   AppInputSharingSlot? _slot;
@@ -302,6 +303,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
           await _configureListener(slot);
         }
         _setPhase(phase);
+        _pollCandidate(slot, phase);
         return;
       }
       onDiagnostic?.call('Input sharing native slot closed (previous=$_phase)');
@@ -360,6 +362,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     if (_phase == phase) return;
     final previous = _phase;
     _phase = phase;
+    if (!_isActivePhase(phase)) _probe = null;
     if (phase == CollaborationPhase.disconnected) {
       onDiagnostic?.call('Input sharing disconnected (previous=$previous)');
       if (!_closed && _isActivePhase(previous)) {
@@ -421,6 +424,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     _timer = null;
     _fallbackRadio = null;
     _pairingIntent = null;
+    _probe = null;
     _listening = null;
     _slot = null;
     _owner = null;

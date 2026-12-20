@@ -34,6 +34,7 @@ struct State {
     link: Option<u64>,
     disconnected: bool,
     radio: Option<super::bluetooth::RadioPort>,
+    control_port: u16,
 }
 
 pub struct InputOwner {
@@ -46,7 +47,7 @@ pub struct InputOwner {
 
 pub(crate) struct Attempt {
     pub(super) owner: Arc<InputOwner>,
-    serial: u64,
+    pub(super) serial: u64,
 }
 
 impl NetworkRuntime {
@@ -126,7 +127,7 @@ impl InputOwner {
         let supervisor = Arc::clone(&runtime.task_supervisor);
         let _entered = self.executor.enter();
         supervisor
-            .spawn_runtime("desktop-input-connect", link::start(runtime, attempt))
+            .spawn_runtime("desktop-input-connect", link::start(runtime, attempt, None))
             .is_some()
     }
 
@@ -135,7 +136,8 @@ impl InputOwner {
         let runtime = self.runtime.upgrade()?;
         let attempt = self.claim()?;
         let serial = attempt.serial;
-        let (port, pipe) = super::bluetooth::pair();
+        let upgrade = super::upgrade::Upgrade::new(&attempt, initiator);
+        let (port, pipe) = super::bluetooth::pair(Arc::clone(&upgrade));
         {
             let mut state = self.state.lock().ok()?;
             if state.link != Some(serial) {
@@ -147,9 +149,74 @@ impl InputOwner {
         let _entered = self.executor.enter();
         supervisor.spawn_runtime(
             "desktop-input-bluetooth",
-            super::bluetooth::run(runtime, attempt, pipe, initiator),
+            super::bluetooth::run(runtime, attempt, pipe, initiator, upgrade),
         )?;
         Some(serial)
+    }
+
+    /// Return one session-scoped HTTPS candidate without blocking the desktop.
+    pub fn lan_candidate(&self, control_port: u16) -> u64 {
+        let Ok(mut state) = self.state.lock() else {
+            return 0;
+        };
+        state.control_port = control_port;
+        let upgrade = state.radio.as_ref().map(|r| r.upgrade.clone());
+        drop(state);
+        upgrade.map_or(0, |u| u.next_ticket())
+    }
+
+    /// A pinned HTTPS check has installed the direct endpoint for this ticket.
+    pub fn lan_verified(&self, ticket: u64) -> bool {
+        let Some(runtime) = self.runtime.upgrade() else {
+            return false;
+        };
+        let Some((attempt, promotion)) = self.promotion(Some(ticket)) else {
+            return false;
+        };
+        let supervisor = Arc::clone(&runtime.task_supervisor);
+        let _entered = self.executor.enter();
+        supervisor
+            .spawn_runtime(
+                "desktop-input-lan",
+                link::start(runtime, attempt, Some(promotion)),
+            )
+            .is_some()
+    }
+
+    /// Borrow the current focus for a provisional stream, never a new grant.
+    pub(super) fn promotion(
+        &self,
+        ticket: Option<u64>,
+    ) -> Option<(Arc<Attempt>, super::upgrade::Promotion)> {
+        let upgrade = self.state.lock().ok()?.radio.as_ref()?.upgrade.clone();
+        upgrade.reserve(ticket)
+    }
+
+    /// Detach the matching carrier only after both ends drained radio input.
+    pub(super) fn promoted(&self, serial: u64) -> bool {
+        let mut state = self.state.lock().expect("input owner");
+        state.link == Some(serial) && state.radio.take().is_some()
+    }
+
+    /// Advertise only current, explicitly eligible local unicast addresses.
+    pub(super) fn advertisements(&self) -> (u16, Vec<std::net::Ipv4Addr>) {
+        let state = self.state.lock().expect("input owner");
+        let mut addresses = Vec::new();
+        for ip in state
+            .networks
+            .iter()
+            .filter_map(|network| network.candidate())
+        {
+            if state
+                .allowed
+                .iter()
+                .any(|prefix| prefix.contains(ip.into()))
+                && !addresses.contains(&ip)
+            {
+                addresses.push(ip);
+            }
+        }
+        (state.control_port, addresses)
     }
 
     /// Ignore delayed OS callbacks belonging to a previous socket.
@@ -178,7 +245,12 @@ impl InputOwner {
     /// Restore local control immediately on physical link loss.
     pub fn bluetooth_close(&self, serial: u64) {
         let mut state = self.state.lock().expect("input owner");
-        if state.link == Some(serial) && state.radio.is_some() {
+        if state.link == Some(serial)
+            && state
+                .radio
+                .as_ref()
+                .is_some_and(|r| !r.upgrade.committing())
+        {
             state.link = None;
             state.radio = None;
             state.disconnected = true;
@@ -262,7 +334,7 @@ impl InputOwner {
         state.focus.as_mut()?.action(now)
     }
 
-    pub(crate) fn claim(self: &Arc<Self>) -> Option<Attempt> {
+    pub(crate) fn claim(self: &Arc<Self>) -> Option<Arc<Attempt>> {
         let mut state = self.state.lock().ok()?;
         if state.closed || state.link.is_some() || !state.desktop_is_live(Instant::now()) {
             return None;
@@ -271,10 +343,10 @@ impl InputOwner {
         let serial = state.next;
         state.link = Some(serial);
         state.disconnected = false;
-        Some(Attempt {
+        Some(Arc::new(Attempt {
             owner: Arc::clone(self),
             serial,
-        })
+        }))
     }
 
     /// Accepts on-link addresses and configured unicast prefixes when no pinned

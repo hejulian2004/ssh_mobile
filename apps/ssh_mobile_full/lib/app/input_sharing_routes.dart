@@ -7,6 +7,9 @@ enum InputSharingFailure { connection, desktop, status }
 /// Redacted outcome of a foreground system pairing request.
 enum BluetoothPreparation { ready, selected, cancelled, failed }
 
+/// A transient observation, never evidence of peer identity or reachability.
+typedef InputLanCandidate = ({int ticket, String ip, int port});
+
 enum _Launch { manual, background, choose }
 
 abstract interface class AppInputSharingBackend {
@@ -26,7 +29,12 @@ abstract interface class AppInputSharingBackend {
   Future<String?> pairing(String peerId, {required bool activate});
 
   /// Verifies the pairing and prepares a direct route to the selected peer.
-  Future<bool> prepareDirect(String peerId, String pairing);
+  Future<bool> prepareDirect(
+    String peerId,
+    String pairing, {
+    InputLanCandidate? candidate,
+    bool Function()? isCurrent,
+  });
 
   /// Reports whether the OS currently allows desktop input sharing.
   Future<bool> permitted();
@@ -61,6 +69,12 @@ abstract interface class AppInputSharingSlot {
   /// Optionally restrict this attempt to the device just selected by the user.
   Future<bool> startBluetooth({bool selected = false});
 
+  /// Return at most one address from a live encrypted Bluetooth channel.
+  InputLanCandidate? nextCandidate();
+
+  /// Submit a successful pinned preflight for native Direct authentication.
+  void verified(int ticket);
+
   /// Requests a connection and reports whether the adapter accepted it.
   Future<bool> start();
 
@@ -78,6 +92,58 @@ extension _InputRoutes on AppInputSharingCoordinator {
     if (_listening == enabled) return;
     if (enabled || _listening == true) await slot.enableBluetooth(enabled);
     _listening = enabled;
+  }
+
+  /// Keep HTTPS I/O off the serial control queue. The radio issues tickets
+  /// only on the initiating side and backs off after each pass.
+  void _pollCandidate(AppInputSharingSlot slot, CollaborationPhase phase) {
+    final grant = _owner;
+    if (_probe != null ||
+        !bluetoothEnabled ||
+        grant == null ||
+        phase == CollaborationPhase.connecting ||
+        !AppInputSharingCoordinator._isActivePhase(phase)) {
+      return;
+    }
+    final candidate = slot.nextCandidate();
+    if (candidate == null) return;
+    final token = Object();
+    _probe = token;
+    unawaited(
+      AppInputSharingCoordinator._ignore(
+        _verifyCandidate(slot, grant, candidate, token),
+      ),
+    );
+  }
+
+  /// Stop, revoke and slot replacement invalidate a pending preflight.
+  Future<void> _verifyCandidate(
+    AppInputSharingSlot slot,
+    _Authorization grant,
+    InputLanCandidate candidate,
+    Object token,
+  ) async {
+    /// Revalidate before applying either the endpoint or the verified ticket.
+    bool isCurrent() =>
+        !_closed &&
+        bluetoothEnabled &&
+        _probe == token &&
+        slot == _slot &&
+        grant == _owner;
+
+    try {
+      final verified = await _backend.prepareDirect(
+        grant.peerId,
+        grant.pairing,
+        candidate: candidate,
+        isCurrent: isCurrent,
+      );
+      if (verified && isCurrent()) {
+        slot.verified(candidate.ticket);
+      }
+    } finally {
+      if (_probe == token) _probe = null;
+    }
   }
 
   /// Keep the native dialog outside the serial queue so revocation, shutdown
@@ -98,10 +164,16 @@ extension _InputRoutes on AppInputSharingCoordinator {
       final slot = _slot!;
       await _configureListener(slot);
       final choose = launch == _Launch.choose;
-      if (!choose &&
-          (launch == _Launch.background ||
-              _backend.priority != InputSharingRoute.bluetoothFirst)) {
-        return _startPreferred(_owner!, slot);
+      if (!choose) {
+        final direct = await _begin(_owner!, slot, false);
+        if (direct == CollaborationResult.ok) {
+          _fallbackRadio = bluetoothEnabled ? true : null;
+          return direct;
+        }
+        if (direct != CollaborationResult.route || !bluetoothEnabled) {
+          return direct;
+        }
+        if (launch == _Launch.background) return _begin(_owner!, slot, true);
       }
       if (_closed || !bluetoothEnabled) return CollaborationResult.unavailable;
       _pairingIntent = intent;
@@ -110,7 +182,9 @@ extension _InputRoutes on AppInputSharingCoordinator {
     });
     if (pending == null) return result;
     final outcome = await pending!;
-    return _serial(() => _finishPairing(intent, outcome));
+    return _serial(
+      () => _finishPairing(intent, outcome, launch == _Launch.choose),
+    );
   }
 
   /// Unexpected channel failures must not leave future starts permanently busy.
@@ -129,6 +203,7 @@ extension _InputRoutes on AppInputSharingCoordinator {
   Future<CollaborationResult> _finishPairing(
     Object intent,
     BluetoothPreparation outcome,
+    bool explicit,
   ) async {
     if (_closed || _pairingIntent != intent) {
       return CollaborationResult.unavailable;
@@ -142,6 +217,17 @@ extension _InputRoutes on AppInputSharingCoordinator {
     }
     if (outcome == BluetoothPreparation.cancelled) {
       return CollaborationResult.cancelled;
+    }
+    if (!explicit) {
+      if (outcome == BluetoothPreparation.failed) {
+        return CollaborationResult.pairing;
+      }
+      return _begin(
+        _owner!,
+        _slot!,
+        true,
+        selected: outcome == BluetoothPreparation.selected,
+      );
     }
     if (outcome == BluetoothPreparation.failed) {
       final result = await _begin(_owner!, _slot!, false);
@@ -162,10 +248,8 @@ extension _InputRoutes on AppInputSharingCoordinator {
     AppInputSharingSlot slot, {
     bool selected = false,
   }) async {
-    final priority = _backend.priority;
-    final radio = selected || priority == InputSharingRoute.bluetoothFirst;
-    _fallbackRadio = priority == InputSharingRoute.lanOnly ? null : !radio;
-    final result = await _begin(grant, slot, radio, selected: selected);
+    _fallbackRadio = false;
+    final result = await _begin(grant, slot, true, selected: selected);
     if (result == CollaborationResult.route && await _tryFallback(slot)) {
       return CollaborationResult.ok;
     }

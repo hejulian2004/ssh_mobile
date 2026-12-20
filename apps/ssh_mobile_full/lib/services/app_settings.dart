@@ -24,7 +24,7 @@ part 'files_and_administration_strings.dart';
 part 'network_transfer_strings.dart';
 
 /// Bluetooth requires an explicit choice on both authorized desktops.
-enum InputSharingRoute { lanOnly, bluetoothFirst, lanFirst }
+enum InputSharingRoute { lanOnly, lanFirst }
 
 /// App 视觉风格：默认的液态玻璃主视觉，或可切换的标准设计体系（无障碍/低端机兜底）。
 ///
@@ -438,9 +438,11 @@ class AppSettings extends ChangeNotifier {
     _developerPanelFloating =
         prefs.getBool(_developerPanelFloatingKey) ?? false;
     _lightweightMode = prefs.getBool(_lightweightModeKey) ?? false;
-    _inputRoute =
-        InputSharingRoute.values.asNameMap()[prefs.get(_inputRouteKey)] ??
-        InputSharingRoute.lanOnly;
+    // Preserve explicit radio consent from both previous dual-transport modes.
+    _inputRoute = switch (prefs.get(_inputRouteKey)) {
+      'bluetoothFirst' || 'lanFirst' => InputSharingRoute.lanFirst,
+      _ => InputSharingRoute.lanOnly,
+    };
     _inputSharingAutoConnect =
         prefs.getBool(_inputSharingAutoConnectKey) ?? true;
     _powerGuideSeen = prefs.getBool(_powerGuideSeenKey) ?? false;

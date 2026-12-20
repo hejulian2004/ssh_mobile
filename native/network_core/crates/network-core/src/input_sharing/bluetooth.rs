@@ -26,6 +26,7 @@ const LIMIT: usize = 8192;
 const PROFILE: &[u8] = b"direct/rfcomm/desktop-input/v1";
 
 pub(super) struct RadioPort {
+    pub(super) upgrade: Arc<super::upgrade::Upgrade>,
     input: mpsc::Sender<Vec<u8>>,
     output: mpsc::Receiver<(Instant, Vec<u8>)>,
 }
@@ -71,11 +72,12 @@ pub(super) struct Pipe {
 }
 
 /// Allocate finite queues only for a claimed input owner.
-pub(super) fn pair() -> (RadioPort, Pipe) {
+pub(super) fn pair(upgrade: Arc<super::upgrade::Upgrade>) -> (RadioPort, Pipe) {
     let (tx, input) = mpsc::channel(64);
     let (output, rx) = mpsc::channel(32);
     (
         RadioPort {
+            upgrade,
             input: tx,
             output: rx,
         },
@@ -266,9 +268,10 @@ async fn authorized(state: &RuntimeState, attempt: &Attempt) -> bool {
 /// Bound setup and liveness. Dropping the exact attempt releases all held keys.
 pub(super) async fn run(
     state: Arc<RuntimeState>,
-    attempt: Attempt,
+    attempt: Arc<Attempt>,
     mut pipe: Pipe,
     initiator: bool,
+    upgrade: Arc<super::upgrade::Upgrade>,
 ) {
     if !authorized(&state, &attempt).await {
         return;
@@ -287,6 +290,9 @@ pub(super) async fn run(
     }
     let mut tick = tokio::time::interval(Duration::from_millis(2));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    // Failed radio I/O must revoke a provisional LAN borrower immediately.
+    let _lifetime = RadioLifetime(&attempt);
+    let mut offers = upgrade.advertise(&attempt.owner);
     let mut heartbeat = Instant::now();
     let mut last = Instant::now();
     loop {
@@ -298,6 +304,9 @@ pub(super) async fn run(
                 last=Instant::now();
                 match frame.words()[0] {
                     HEARTBEAT=>{},
+                    ADDRESS => upgrade.observe(&attempt.owner, frame),
+                    DRAIN if upgrade.receive_fence(frame) => {},
+                    _ if upgrade.drained_inbound()=>return,
                     STOP=>return,
                     _ if attempt.receive(frame)=>{},
                     _=>return,
@@ -315,11 +324,29 @@ pub(super) async fn run(
                     if session.write(&mut pipe,frame).await.is_err(){return;}
                     heartbeat=Instant::now();
                 }
+                if let Some(frame)=upgrade.fence() {
+                    if session.write(&mut pipe,frame).await.is_err(){return;}
+                    upgrade.sent();
+                }
+                if upgrade.drained_outbound() {continue;}
                 for _ in 0..16 {
                     let Some(frame)=attempt.outgoing() else{break;};
                     if session.write(&mut pipe,frame).await.is_err(){return;}
                 }
+                // Interleave just one adapter after the real-time input burst.
+                if let Some(frame)=offers.next() {
+                    if session.write(&mut pipe,frame).await.is_err(){return;}
+                }
             }
         }
+    }
+}
+
+struct RadioLifetime<'a>(&'a Attempt);
+
+impl Drop for RadioLifetime<'_> {
+    /// After a committed handover the radio has already detached.
+    fn drop(&mut self) {
+        self.0.owner.bluetooth_close(self.0.serial);
     }
 }

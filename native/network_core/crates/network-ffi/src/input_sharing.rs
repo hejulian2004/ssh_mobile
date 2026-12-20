@@ -1,4 +1,4 @@
-//! Opaque desktop input leases. Only create/close are used from Dart.
+//! Opaque desktop leases. Dart owns lifecycle and pinned HTTPS preflight only.
 
 use std::collections::HashMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -258,4 +258,16 @@ pub unsafe extern "C" fn ssh_net_input_bt_read(
 #[no_mangle]
 pub extern "C" fn ssh_net_input_bt_close(owner: u64, serial: u64) {
     with_owner(owner, (), |instance| instance.bluetooth_close(serial));
+}
+
+/// Exchange the local HTTPS port for one transient, authenticated endpoint.
+#[no_mangle]
+pub extern "C" fn ssh_net_input_lan_candidate(owner: u64, port: u16) -> u64 {
+    with_owner(owner, 0, |input| input.lan_candidate(port))
+}
+
+/// Only a current ticket can start a direct probe.
+#[no_mangle]
+pub extern "C" fn ssh_net_input_lan_verified(owner: u64, ticket: u64) -> bool {
+    with_owner(owner, false, |input| input.lan_verified(ticket))
 }

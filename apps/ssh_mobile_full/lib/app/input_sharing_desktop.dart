@@ -70,6 +70,20 @@ final class DesktopInputSharingGrantStore {
   }
 }
 
+/// Use the authenticated radio as a discovery source only. HTTPS determines
+/// the native port, certificate and capabilities for the already known peer.
+extension InputLanDiscovery on InputLanCandidate {
+  /// Project only the advertised IP and HTTPS port for the authorized peer.
+  lan.LanDiscoveredPeer observation(String peerId) => lan.LanDiscoveredPeer(
+    deviceId: peerId,
+    alias: peerId,
+    ip: ip,
+    controlPort: port,
+    os: 'unknown',
+    lastSeen: DateTime.now().toUtc(),
+  );
+}
+
 final class AppInputSharingDesktop implements AppInputSharingBackend {
   AppInputSharingDesktop(AppRuntime runtime)
     : _settings = runtime.appSettings,
@@ -119,14 +133,26 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
 
   /// Refreshes the discovered endpoint only for the expected pairing.
   @override
-  Future<bool> prepareDirect(String peerId, String pairing) async {
+  Future<bool> prepareDirect(
+    String peerId,
+    String pairing, {
+    InputLanCandidate? candidate,
+    bool Function()? isCurrent,
+  }) async {
     final coordinator = _lan.nativeTransferCoordinator;
-    final grant = await coordinator?.inputSharingGrant(peerId);
-    if (grant == null || grant.pairing != pairing || coordinator == null) {
+    if (isCurrent?.call() == false || coordinator == null) return false;
+    final grant = await coordinator.inputSharingGrant(peerId);
+    if (grant == null || grant.pairing != pairing) {
       return false;
     }
-    final discovery = _lan.viewModel?.peerStateFor(peerId)?.discovery;
-    return coordinator.prepareInputSharing(grant, discovery);
+    final discovery = candidate == null
+        ? _lan.viewModel?.peerStateFor(peerId)?.discovery
+        : candidate.observation(peerId);
+    return coordinator.prepareInputSharing(
+      grant,
+      discovery,
+      isCurrent: isCurrent,
+    );
   }
 
   /// Checks desktop input access through the platform channel.
@@ -221,13 +247,39 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
       grant.pinnedKeys,
     );
     if (lease == null) return null;
-    return DesktopInputSharingSlot.attach(lease, layout, _lan.appSettings);
+    final service = _lan.transferService;
+    return DesktopInputSharingSlot.attach(
+      lease,
+      layout,
+      _lan.appSettings,
+      controlPort: service != null && service.isListening
+          ? service.activePort
+          : 0,
+    );
   }
 }
 
 /// Owns a verified network lease from attachment until the runner closes.
 final class DesktopInputSharingSlot implements AppInputSharingSlot {
-  DesktopInputSharingSlot._(this._lease);
+  DesktopInputSharingSlot._(this._lease, this._port);
+
+  final int _port;
+
+  /// Keep the radio generation opaque while projecting the IPv4 endpoint.
+  @override
+  InputLanCandidate? nextCandidate() {
+    if (_port == 0) return null;
+    final ticket = _lease.lanCandidate(_port);
+    if (ticket <= 0) return null;
+    final ip = [
+      for (final shift in [40, 32, 24, 16]) (ticket >> shift) & 255,
+    ].join('.');
+    return (ticket: ticket, ip: ip, port: ticket & 65535);
+  }
+
+  /// Rust discards late preflight completions after a radio replacement.
+  @override
+  void verified(int ticket) => _lease.lanVerified(ticket);
 
   final NetworkInputLease _lease;
   static const _channel = AppInputSharingDesktop.channel;
@@ -236,8 +288,9 @@ final class DesktopInputSharingSlot implements AppInputSharingSlot {
   static Future<DesktopInputSharingSlot?> attach(
     NetworkInputLease lease,
     CollaborationLayout layout,
-    lan.LanShareSettingsPort settings,
-  ) async {
+    lan.LanShareSettingsPort settings, {
+    int controlPort = 0,
+  }) async {
     var attached = false;
     try {
       attached =
@@ -255,7 +308,10 @@ final class DesktopInputSharingSlot implements AppInputSharingSlot {
             ],
           }) ==
           true;
-      return attached ? DesktopInputSharingSlot._(lease) : null;
+      if (!attached) return null;
+      // Supply the port before incoming radio sessions can authenticate.
+      if (controlPort > 0) lease.lanCandidate(controlPort);
+      return DesktopInputSharingSlot._(lease, controlPort);
     } on PlatformException {
       return null;
     } finally {

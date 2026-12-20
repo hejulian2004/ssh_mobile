@@ -16,6 +16,14 @@ external int _createDesktopInput(
 @Native<Void Function(Uint64)>(symbol: 'ssh_net_input_close')
 external void _closeDesktopInput(int token);
 
+/// Supplies the current LAN control port and returns one packed IPv4 ticket.
+@Native<Uint64 Function(Uint64, Uint16)>(symbol: 'ssh_net_input_lan_candidate')
+external int _lanCandidate(int token, int port);
+
+/// Report successful pinned preflight without accepting a replacement address.
+@Native<Bool Function(Uint64, Uint64)>(symbol: 'ssh_net_input_lan_verified')
+external bool _lanVerified(int token, int ticket);
+
 /// Low-frequency lifecycle control only. Desktop runners own input bytes.
 extension NativeDesktopInputLifecycle on NativeNetworkRuntime {
   /// Validates the peer and key lengths before borrowing temporary FFI buffers.
@@ -48,6 +56,24 @@ extension NativeDesktopInputLifecycle on NativeNetworkRuntime {
       calloc.free(keysBuffer);
     }
   }
+
+  /// Only a live input lease may exchange ephemeral endpoint metadata.
+  int inputLanCandidate(int token, int port) {
+    if (_lifecycle != _NativeRuntimeLifecycle.running ||
+        token <= 0 ||
+        port < 1 ||
+        port > 65535) {
+      return 0;
+    }
+    return _lanCandidate(token, port);
+  }
+
+  /// Rust validates the ticket and owns the actual direct connection attempt.
+  bool inputLanVerified(int token, int ticket) =>
+      _lifecycle == _NativeRuntimeLifecycle.running &&
+      token > 0 &&
+      ticket > 0 &&
+      _lanVerified(token, ticket);
 
   /// Releases a valid token without stopping the shared network runtime.
   void closeDesktopInput(int token) {

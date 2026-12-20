@@ -6,14 +6,13 @@ mixin _AppNetworkTransferStrings on _AppLanguageStrings {
   String get inputRouteTitle =>
       _en ? 'Keyboard & mouse connection' : '键鼠共享连接优先级';
 
-  /// Explains both fallback directions before enabling a new transport.
+  /// Explain the automatic return to LAN and the scope of address exchange.
   String get inputRouteHint => _en
-      ? 'Enable Bluetooth sharing here on both computers. Use “Pair and connect via Bluetooth” in Keyboard and mouse to choose a computer. If the preferred connection fails, the other is tried. Applies next time.'
-      : '两端都选择支持蓝牙的模式。可在键鼠共享页点“蓝牙配对并连接”选择电脑。首选方式连不上时会尝试另一种，下次连接生效。';
+      ? 'LAN first uses Bluetooth as a backup. Enable it on both computers. Paired computers exchange allowed IP addresses over Bluetooth and switch back when LAN is verified.'
+      : '局域网优先，蓝牙备用。两端都启用后，已授权的电脑会通过加密蓝牙连接交换放行网段内的地址，局域网验证通过后自动切回。';
 
   /// Name of a saved route preference.
   String inputRouteLabel(InputSharingRoute route) => switch (route) {
-    InputSharingRoute.bluetoothFirst => _en ? 'Bluetooth first' : '蓝牙优先',
     InputSharingRoute.lanFirst => _en ? 'LAN first' : '局域网优先',
     InputSharingRoute.lanOnly => _en ? 'LAN only' : '仅局域网',
   };

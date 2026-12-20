@@ -5,6 +5,21 @@ import 'package:ssh_mobile_network_native/ssh_mobile_network_native.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('only a live radio session can return or accept LAN tickets', () async {
+    final handle = await const SshMobileNativeNetworkAdapter().create();
+    addTearDown(handle.close);
+    final lease = (handle as NetworkInputSharingGateway).createInputLease(
+      'desktop',
+      Uint8List(64),
+    )!;
+    expect(lease.lanCandidate(7070), 0);
+    expect(lease.lanVerified(1), isFalse);
+    lease.close();
+    expect(lease.lanCandidate(7070), 0);
+    expect(lease.lanVerified(1), isFalse);
+    lease.close();
+  });
+
   test('EventMux drains normal control and data fallback queues', () {
     final mux = EventMux<String>(
       maxConsecutiveControlEvents: 1,

@@ -25,6 +25,22 @@ final class _IdleRealtime extends Fake implements NetworkRealtimeGateway {
 
 final class _Lease implements NetworkInputLease {
   int releases = 0;
+  int offeredPort = 0;
+  int verified = 0;
+
+  /// Return a transient candidate only once a local control port is supplied.
+  @override
+  int lanCandidate(int port) {
+    offeredPort = port;
+    return port == 0 ? 0 : (7 << 48) | (0x0a010203 << 16) | 8080;
+  }
+
+  /// Record the ticket returned by the authenticated preflight.
+  @override
+  bool lanVerified(int ticket) {
+    verified = ticket;
+    return true;
+  }
 
   /// Opaque fixture identifier returned to the runner.
   @override
@@ -61,6 +77,15 @@ void main() {
   test('no grant or gateway can bypass LAN authorization', () async {
     expect(await desktop.pairing('unknown', activate: false), isNull);
     expect(await desktop.prepareDirect('unknown', 'stale'), isFalse);
+    expect(
+      await desktop.prepareDirect(
+        'unknown',
+        'stale',
+        candidate: (ticket: 1, ip: '10.1.2.3', port: 7123),
+        isCurrent: () => false,
+      ),
+      isFalse,
+    );
     expect(await desktop.attach('unknown', 'stale', _layout), isNull);
     await desktop.save('value');
     expect(await desktop.load(), 'value');
@@ -114,6 +139,32 @@ void main() {
       expect(screen.widthMm, 120);
       expect(screen.heightMm, 0);
       expect(screen.x, -100);
+    },
+  );
+
+  test(
+    'candidate preflight keeps the ticket and local HTTPS port on one lease',
+    () async {
+      messenger.setMockMethodCallHandler(channel, (_) async => true);
+      final lease = _Lease();
+      final slot = (await DesktopInputSharingSlot.attach(
+        lease,
+        _layout,
+        runtime.lanReceiverCoordinator.appSettings,
+        controlPort: 7000,
+      ))!;
+      final candidate = slot.nextCandidate()!;
+      expect(lease.offeredPort, 7000);
+      expect(candidate.ip, '10.1.2.3');
+      expect(candidate.port, 8080);
+      final discovery = candidate.observation('known-peer');
+      expect(discovery.deviceId, 'known-peer');
+      expect(discovery.ip, '10.1.2.3');
+      expect(discovery.controlPort, 8080);
+      expect(discovery.advertisedNativePort, isNull);
+      slot.verified(candidate.ticket);
+      expect(lease.verified, candidate.ticket);
+      await slot.close();
     },
   );
 
@@ -185,7 +236,6 @@ void main() {
   test('the desktop reads the current route for each connection', () async {
     expect(desktop.priority, InputSharingRoute.lanOnly);
     for (final route in [
-      InputSharingRoute.bluetoothFirst,
       InputSharingRoute.lanFirst,
       InputSharingRoute.lanOnly,
     ]) {

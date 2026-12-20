@@ -1,4 +1,4 @@
-> Last updated: 2026-12-14
+> Last updated: 2026-12-20
 
 # SSH Mobile Network Native
 
@@ -35,6 +35,11 @@ explicit errors rather than synthetic success.
 Each authenticated transport Connection creates exactly one ConnectionSession with a
 fresh SessionId and Noise root. Transport loss destroys it; Delivery/Transfer
 business state is retained above that boundary and resumes on a later connection.
+
+Desktop input leases expose a transient IPv4 address and HTTPS port in a
+generation-scoped ticket for App-side certificate verification. Only the active
+Bluetooth initiator can submit a verified ticket to attempt a Direct stream.
+Input, address exchange and ordered handover stay in Rust.
 
 ## Network Protocol V2 contract
 

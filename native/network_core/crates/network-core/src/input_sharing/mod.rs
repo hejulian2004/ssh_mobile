@@ -18,6 +18,7 @@ pub use scope::{allows_input_address, allows_input_endpoint, AllowedPrefix, Loca
 mod bluetooth;
 mod link;
 mod owner;
+mod upgrade;
 
 pub(crate) use link::accept;
 pub(crate) use owner::stop_runtime_owner;
