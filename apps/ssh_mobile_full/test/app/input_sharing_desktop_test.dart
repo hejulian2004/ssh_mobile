@@ -23,6 +23,29 @@ final class _IdleRealtime extends Fake implements NetworkRealtimeGateway {
   Stream<Never> get events => const Stream.empty();
 }
 
+final class _InputGateway
+    implements NetworkCommandGateway, NetworkInputSharingGateway {
+  _InputGateway(this._delegate);
+  final NetworkCommandGateway _delegate;
+  int leases = 0;
+
+  /// Preserve the shared runtime's normal event subscription.
+  @override
+  Stream<Uint8List> get events => _delegate.events;
+
+  /// Forward unrelated commands to the in-memory runtime.
+  @override
+  TransportOperationStatus sendCommand(Uint8List command) =>
+      _delegate.sendCommand(command);
+
+  /// Make any unauthorized attempt to allocate a native owner observable.
+  @override
+  NetworkInputLease createInputLease(String peerId, Uint8List pinnedKeys) {
+    leases++;
+    return _Lease();
+  }
+}
+
 final class _Lease implements NetworkInputLease {
   int releases = 0;
   int offeredPort = 0;
@@ -58,12 +81,14 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   const channel = AppInputSharingDesktop.channel;
   late AppRuntime runtime;
+  late FakeNetworkRuntime network;
   late AppInputSharingDesktop desktop;
   setUp(() async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    network = FakeNetworkRuntime(realtimeGateway: _IdleRealtime());
     final harness = await newRuntimeHarness(
-      networkRuntime: FakeNetworkRuntime(realtimeGateway: _IdleRealtime()),
+      networkRuntime: network,
       disposeLogger: false,
       startPendingInitialization: false,
     );
@@ -73,6 +98,18 @@ void main() {
     desktop = AppInputSharingDesktop(runtime);
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
   });
+
+  test(
+    'an input-capable gateway cannot obtain a lease without a grant',
+    () async {
+      final gateway = _InputGateway(network.gateway);
+      network.commandOverride = gateway;
+      final before = network.openCommandGatewayCalls;
+      expect(await desktop.attach('unknown', 'stale', _layout), isNull);
+      expect(network.openCommandGatewayCalls, greaterThan(before));
+      expect(gateway.leases, 0);
+    },
+  );
 
   test('no grant or gateway can bypass LAN authorization', () async {
     expect(await desktop.pairing('unknown', activate: false), isNull);
