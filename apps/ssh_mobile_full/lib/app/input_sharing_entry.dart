@@ -22,12 +22,17 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
       final result = await _controller.toggleSaved(chooseBluetooth: choose);
       return result == CollaborationResult.ok;
     };
-    // Use the app navigator so closing the settings page keeps warnings visible.
-    _controller.onFailure = (failure) {
+    // Coalesce bursts without dismissing notices owned by another feature.
+    _controller.onFailure = (failure) async {
       final context = _navigator.currentContext;
-      if (context == null || !context.mounted) return;
+      if (_warningPending || context == null || !context.mounted) return;
       final strings = AppStrings(runtime.appSettings.language);
-      showInputSharingFailure(context, strings, failure);
+      _warningPending = true;
+      try {
+        await showInputSharingFailure(context, strings, failure);
+      } finally {
+        _warningPending = false;
+      }
     };
     // Record session disconnects and slot closures in the app log.
     _controller.onDiagnostic = (message) =>
@@ -39,6 +44,7 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
   final AppInputSharingClipboardDesktop _clipboardDesktop;
   late final AppInputSharingCoordinator _controller;
   bool _open = false;
+  bool _warningPending = false;
 
   /// Requires a supported desktop and a trusted LAN peer.
   @override
@@ -90,18 +96,25 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
   }
 }
 
-/// Keeps a redacted, actionable warning visible if the window is in the tray.
-void showInputSharingFailure(
+/// Completes on timeout or manual dismissal of this specific notice.
+Future<void> showInputSharingFailure(
   BuildContext context,
   AppStrings strings,
   InputSharingFailure failure,
-) {
+) async {
   final message = switch (failure) {
     InputSharingFailure.connection => strings.inputSharingConnectionLost,
     InputSharingFailure.desktop => strings.inputSharingDesktopLost,
     InputSharingFailure.status => strings.inputSharingStatusLost,
   };
-  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-    SnackBar(content: Text(message), showCloseIcon: true, persist: true),
-  );
+  await ScaffoldMessenger.maybeOf(context)
+      ?.showSnackBar(
+        SnackBar(
+          content: Text(message),
+          showCloseIcon: true,
+          persist: false,
+          duration: const Duration(seconds: 3),
+        ),
+      )
+      .closed;
 }

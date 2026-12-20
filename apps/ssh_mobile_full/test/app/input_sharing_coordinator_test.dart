@@ -383,6 +383,23 @@ void main() {
     ]);
   });
 
+  testWidgets('sharing warnings time out without a click', (tester) async {
+    final key = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(navigatorKey: key, home: const Scaffold()),
+    );
+    final strings = AppStrings(AppLanguage.zh);
+    for (final failure in InputSharingFailure.values) {
+      showInputSharingFailure(key.currentContext!, strings, failure);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byIcon(Icons.close), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+    }
+  });
+
   testWidgets('desktop interruption is visible and dismissible in the client', (
     tester,
   ) async {

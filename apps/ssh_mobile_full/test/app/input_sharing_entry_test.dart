@@ -138,11 +138,25 @@ void main() {
           await route;
           expect(find.byType(CollaborationPage), findsNothing);
           controller.onFailure!(InputSharingFailure.desktop);
+          controller.onFailure!(InputSharingFailure.desktop);
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 500));
           expect(
             find.text(
               AppStrings(runtime.appSettings.language).inputSharingDesktopLost,
+            ),
+            findsOneWidget,
+          );
+          await tester.pump(const Duration(seconds: 4));
+          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(find.byType(SnackBar), findsNothing);
+          controller.onFailure!(InputSharingFailure.status);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(
+            find.text(
+              AppStrings(runtime.appSettings.language).inputSharingStatusLost,
             ),
             findsOneWidget,
           );
