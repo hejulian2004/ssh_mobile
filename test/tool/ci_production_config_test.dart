@@ -575,10 +575,7 @@ void main() {
             .allMatches(ignored.group(1)!)
             .map((match) => match.group(0)!)
             .toSet()
-            .difference(const {
-              '"RUSTSEC-2026-0387"',
-              '"RUSTSEC-2026-0620"',
-            })
+            .difference(const {'"RUSTSEC-2026-0387"', '"RUSTSEC-2026-0620"'})
             .isEmpty,
     'Every cargo-audit exception needs a reviewed entry in this test.',
   );
