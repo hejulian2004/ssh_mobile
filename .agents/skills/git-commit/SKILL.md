@@ -1,9 +1,9 @@
 ---
 name: git-commit
-description: Inspect, stage, and commit repository changes safely. Before committing, run the owning static checks and fix Dart production symbols over cyclomatic complexity 20, nesting 5, or 4 parameters. Use when the user asks to commit, stage files, run git commit, or says "提交一下", "git 提交", or "git提交一下"; create a scoped message and verify the resulting repository state.
+description: Inspect, stage, and commit repository changes safely. Before committing, verify overall and per-file test coverage, run the owning static checks and fix Dart production symbols over cyclomatic complexity 20, nesting 5, or 4 parameters. Use when the user asks to commit, stage files, run git commit, or says "提交一下", "git 提交", or "git提交一下"; create a scoped message and verify the resulting repository state.
 ---
 
-> 最新更新时间：2026-12-07
+> 最新更新时间：2026-12-20
 
 # Git Commit
 
@@ -44,9 +44,32 @@ description: Inspect, stage, and commit repository changes safely. Before commit
      that this change does not edit, unless the user asked to clear it.
    - Non-Dart files use the matching section in that reference and must be
      clean for the files being committed.
-5. Run `git diff --check` before staging and `git diff --cached --check`
-   afterward.
-6. Write a detailed commit message in Conventional Commits form:
+5. **Verify test coverage before every commit**, including follow-up fixes.
+   - Determine the affected scope using the [coverage policy](../../../docs/COVERAGE_POLICY.md)
+     and [owner checks](../ssh-mobile-maintenance/references/validation.md).
+     Include new files and modified files required by CI. For a PR, compare
+     against its base so a test-only fix still checks the affected sources.
+     If nothing is subject to coverage, record why (for example, docs only).
+   - Collect coverage for the code and tests being committed. Reuse results
+     only if the tested inputs and scope still match. Require **at least 90%**
+     both overall in each affected scope and individually for **every required
+     file**. Check the source list for missing records. Report totals and
+     per-file results with covered and executable line counts.
+   - For Full App, run the following from `apps/ssh_mobile_full`. Use the PR
+     base SHA or `HEAD` for a standalone change. Supply one `--file` per LCOV
+     shard from the same tested revision.
+
+     ```bash
+     dart run tool/check_coverage.dart --minimum=90 --details \
+       --base-ref="$base" --source-root=lib --file=coverage/lcov.info
+     ```
+
+   - **Do not commit** with missing, stale or failing coverage. Add tests for
+     observable behavior and rerun the check. If blocked, report the exact gap.
+     A waiver of aggregate CI alone does not waive this check.
+6. Run `git diff --check` before staging and `git diff --cached --check`
+   afterward. Confirm the staged code and tests match the coverage evidence.
+7. Write a detailed commit message in Conventional Commits form:
    - Subject：`type(scope): 摘要`——imperative 祈使句，尽量 ≤ 50 字符、无句号。
      type 沿用仓库既有前缀（`feat`/`fix`/`refactor`/`docs`/`test`/`style`/`chore` 等），
      scope 为受影响模块（`relay`、`sdk`、`apps/ssh_mobile_full` 等）。语言与改动主体
@@ -55,7 +78,7 @@ description: Inspect, stage, and commit repository changes safely. Before commit
      多个逻辑点用 `-` 分条，单行不超过约 72 字符。涉及行为、协议、文档或较大改动时
      必须有 body；纯小改动且无行为/文档变化时才允许单行 subject。
    - 只提交暂存区内容，提交信息不与未暂存改动混在一起。
-7. Verify success with `git status --short` and `git log -1 --oneline`.
+8. Verify success with `git status --short` and `git log -1 --oneline`.
 
 - Do not amend, reset, force, or push unless the user explicitly requests that
   additional action.

@@ -3,7 +3,7 @@ name: ssh-mobile-ci
 description: SSH Mobile CI and PR gate. When the user says 发起 PR or asks to open a PR, run local aggregate CI in the background and open the PR only after it passes, then watch GitHub Actions. Also use for CI traps, format gates, and PR watcher failures.
 ---
 
-> Last updated: 2026-12-10
+> Last updated: 2026-12-20
 
 # SSH Mobile CI & PR Gatekeeper
 
@@ -76,8 +76,9 @@ Actions PR watcher loop.
 When the user says 发起 PR or asks to open a PR:
 
 1. Inspect `git status --short` and `git diff --check`. Run the owning format
-   gate and the focused checks for the files in the PR. Commit those files
-   with the commit skill before CI starts. Stage explicit paths. Do not include
+   gate and the focused checks for the files in the PR. Follow the
+   [commit skill](../git-commit/SKILL.md) and verify overall and per-file
+   coverage before committing. Stage explicit paths. Do not include
    unrelated work, coverage files, local build output, or secrets.
 2. From the repository root, start aggregate local CI in the background and
    record the process id. Linux/WSL runs `bash scripts/bash/ci/full_test.sh`.
@@ -116,7 +117,8 @@ When the user says 发起 PR or asks to open a PR:
      ```
 6. **Auto-fix loop** after the PR is open:
    - Diagnose the first actionable root cause, apply the smallest in-scope fix,
-     re-run the relevant focused check locally, commit, push, cancel the old
+     re-run the relevant focused check locally, repeat the pre-commit coverage
+     check from step 1, commit, push, cancel the old
      watcher, and bind a fresh watcher to the new SHA.
    - Repeat until all required jobs pass or a concrete blocker requires user
      input. A timeout, gap, or skipped job is never PASS.

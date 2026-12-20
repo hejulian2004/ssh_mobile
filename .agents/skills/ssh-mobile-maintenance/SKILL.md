@@ -3,7 +3,7 @@ name: ssh-mobile-maintenance
 description: Maintain and debug SSH Mobile (Flutter/Dart, Rust SDK, Relay/Admin, React, tests, docs, and Agent guidance).
 ---
 
-> Last updated: 2026-12-16
+> Last updated: 2026-12-20
 
 # SSH Mobile Maintenance
 
@@ -109,8 +109,9 @@ chronological change logs or lists of individual fixes. Keep release history in
 Git or release notes.
 
 Run checks selected for the touched owner/risk, never claim an unrun check, and
-always run `git diff --check` plus final status/diff review. The commit Skill
-formats changed files but does not rerun implementation tests. Keep paired Bash/
+always run `git diff --check` plus final status/diff review. Before every commit,
+follow the [commit Skill](../git-commit/SKILL.md) to verify overall and per-file
+test coverage against the changes being committed. Keep paired Bash/
 PowerShell scripts behaviorally aligned and use the actual host toolchain. When
 developing on macOS and a Windows build or Mac↔Windows joint debugging/testing
 is needed, connect to the Windows machine via `ssh vcc-h` (repository checkout
