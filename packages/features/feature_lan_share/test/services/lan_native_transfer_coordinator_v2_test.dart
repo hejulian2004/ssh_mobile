@@ -21,6 +21,36 @@ void main() {
   });
 
   test(
+    'a stopped radio preflight cannot overwrite the direct endpoint',
+    () async {
+      final fixture = await _Fixture.create(
+        trusted: true,
+        relayAuthorized: true,
+      );
+      addTearDown(fixture.dispose);
+      final grant = (await fixture.coordinator.inputSharingGrant('peer-a'))!;
+      var active = true;
+      HttpOverrides.global = _CapabilitiesHttpOverrides(
+        getNativePort: () {
+          active = false;
+          return 43123;
+        },
+        expectedIdentityKey: Uint8List(32),
+        expectedX25519Key: Uint8List(32),
+        capabilityFields: {'desktopInputVersion': 1},
+      );
+      final result = await fixture.coordinator.prepareInputSharing(
+        grant,
+        _device('peer-a').copyWith(ip: '192.168.4.9'),
+        isCurrent: () => active,
+      );
+      expect(active, isFalse);
+      expect(result, isFalse);
+      expect(fixture.updatedEndpoints, isEmpty);
+    },
+  );
+
+  test(
     'input sharing requires pinned capabilities and never connects through the facade',
     () async {
       final fixture = await _Fixture.create(

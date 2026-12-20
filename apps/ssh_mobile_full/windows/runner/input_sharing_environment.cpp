@@ -123,6 +123,10 @@ InputSharingApi InputSharingApi::Resolve() {
       reinterpret_cast<Start>(GetProcAddress(module, "ssh_net_input_start")),
       reinterpret_cast<End>(GetProcAddress(module, "ssh_net_input_end")),
       reinterpret_cast<End>(GetProcAddress(module, "ssh_net_input_close")),
+      reinterpret_cast<OpenRadio>(GetProcAddress(module, "ssh_net_input_bt_open")),
+      reinterpret_cast<ReadRadio>(GetProcAddress(module, "ssh_net_input_bt_read")),
+      reinterpret_cast<WriteRadio>(GetProcAddress(module, "ssh_net_input_bt_write")),
+      reinterpret_cast<CloseRadio>(GetProcAddress(module, "ssh_net_input_bt_close")),
   };
 }
 

@@ -104,7 +104,7 @@ final class MacInputInjection {
       if !inserted { event.setIntegerValueField(.keyboardEventAutorepeat, value: 1) }
     } else if keys.remove(usage) == nil { return true }
     if (0xe0...0xe7).contains(usage) { event.type = .flagsChanged }
-    post(event)
+    post(event, keyCode: CGKeyCode(code))
     return true
   }
 
@@ -137,12 +137,22 @@ final class MacInputInjection {
     return true
   }
 
-  private func post(_ event: CGEvent) {
+  /// Rebuild only the shared modifiers and the intrinsic macOS arrow flags.
+  /// Copying all source flags would mix in keys pressed on the receiving Mac.
+  static func keyboardFlags(code: CGKeyCode?, keys: Set<Int32>) -> CGEventFlags {
     var flags: CGEventFlags = []
     if keys.contains(0xe0) || keys.contains(0xe4) { flags.insert(.maskControl) }
     if keys.contains(0xe1) || keys.contains(0xe5) { flags.insert(.maskShift) }
     if keys.contains(0xe2) || keys.contains(0xe6) { flags.insert(.maskAlternate) }
     if keys.contains(0xe3) || keys.contains(0xe7) { flags.insert(.maskCommand) }
+    if let code, (123...126).contains(code) {
+      flags.formUnion([.maskNumericPad, .maskSecondaryFn])
+    }
+    return flags
+  }
+
+  private func post(_ event: CGEvent, keyCode: CGKeyCode? = nil) {
+    var flags = Self.keyboardFlags(code: keyCode, keys: keys)
     if CGEventSource.flagsState(.combinedSessionState).contains(.maskAlphaShift) { flags.insert(.maskAlphaShift) }
     event.flags = flags
     event.setIntegerValueField(.eventSourceUserData, value: Self.marker)
@@ -476,10 +486,7 @@ private final class DragPromiseCardView: NSView, NSDraggingSource, NSFilePromise
   }
 
   private static func fileIcon(forExtension ext: String) -> NSImage {
-    if #available(macOS 11.0, *) {
-      let type = ext.isEmpty ? UTType.data : (UTType(filenameExtension: ext) ?? UTType.data)
-      return NSWorkspace.shared.icon(for: type)
-    }
-    return NSWorkspace.shared.icon(forFileType: ext.isEmpty ? "public.data" : ext)
+    let type = ext.isEmpty ? UTType.data : (UTType(filenameExtension: ext) ?? UTType.data)
+    return NSWorkspace.shared.icon(for: type)
   }
 }

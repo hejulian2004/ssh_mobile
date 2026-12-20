@@ -1,4 +1,4 @@
-最新更新时间：2026-10-23
+最新更新时间：2026-12-20
 
 # network_transport
 
@@ -10,6 +10,9 @@ Realtime gateway 的 `start(screenVideo: true)` 明确请求在 Offer 前配置�
 H.264 屏幕视频轨道；默认值保持普通 Realtime 会话的媒体中立行为。此标志不授权
 采集，屏幕共享仍须通过独立邀请、接受与原生 generation 门禁。
 `NetworkRealtimeApplicationGateway` 只发送当前代际的不透明应用字节，不承载视频帧。
+
+桌面键鼠共享租约只在当前授权有效时提供临时局域网候选。应用使用固定证书校验
+HTTPS 能力后归还同一候选票据，网络运行时负责直连及输入交接。关闭租约后不能再提交票据。
 
 ## 边界
 

@@ -12,8 +12,46 @@ use super::payload_hello::{
     validate_direct_path_metadata, validate_proof_with_path, verify_proof_signature_with_path,
 };
 use crate::connection::{GenericConnection, RouteTransport};
+
+/// A bounded frame transport with a signed, carrier-specific profile.
+pub(crate) trait HandshakeChannel: Send {
+    /// Domain checked by both peers in the authenticated path metadata.
+    fn binding(&self) -> Result<&'static [u8], CryptoHandshakeError>;
+    /// Submit one complete handshake message.
+    fn send(
+        &mut self,
+        bytes: &[u8],
+    ) -> impl Future<Output = Result<(), CryptoHandshakeError>> + Send;
+    /// Receive one complete handshake message or fail closed.
+    fn recv(&mut self) -> impl Future<Output = Result<Vec<u8>, CryptoHandshakeError>> + Send;
+}
+
+impl HandshakeChannel for GenericConnection {
+    /// Keep the existing TCP and WebSocket profiles unchanged.
+    fn binding(&self) -> Result<&'static [u8], CryptoHandshakeError> {
+        match self.profile().route().transport() {
+            RouteTransport::Tcp => Ok(b"direct/tcp/v2"),
+            RouteTransport::WebSocket => Ok(b"direct/websocket/v2"),
+            _ => Err(CryptoHandshakeError::Failed),
+        }
+    }
+
+    /// Delegate framing to the generic connection.
+    async fn send(&mut self, bytes: &[u8]) -> Result<(), CryptoHandshakeError> {
+        self.send(bytes)
+            .await
+            .map(|_| ())
+            .map_err(|_| CryptoHandshakeError::Failed)
+    }
+
+    /// Keep generic transport failures opaque.
+    async fn recv(&mut self) -> Result<Vec<u8>, CryptoHandshakeError> {
+        self.recv().await.map_err(|_| CryptoHandshakeError::Failed)
+    }
+}
+
 pub(crate) async fn initiate_generic_with_policy<F, Fut, T>(
-    connection: &mut GenericConnection,
+    connection: &mut impl HandshakeChannel,
     identity: Arc<DeviceIdentity>,
     expected_peer_id: &str,
     expected_peer_identity_key: [u8; 32],
@@ -25,15 +63,8 @@ where
     F: FnOnce(&str, &str) -> Fut,
     Fut: Future<Output = Result<(String, T), CryptoHandshakeError>>,
 {
-    let path_metadata = direct_path_metadata(
-        session_binding,
-        match connection.profile().route().transport() {
-            RouteTransport::Tcp => b"direct/tcp/v2".to_vec(),
-            RouteTransport::WebSocket => b"direct/websocket/v2".to_vec(),
-            RouteTransport::Quic | RouteTransport::Udp => return Err(CryptoHandshakeError::Failed),
-        },
-        e2ee_policy,
-    )?;
+    let path_metadata =
+        direct_path_metadata(session_binding, connection.binding()?.to_vec(), e2ee_policy)?;
     let path_security = path_metadata.security_for(e2ee_policy)?;
     let mut handshake = NoiseHandshake::new(identity, true)?;
     let hello = hello_payload_with_path(session_binding, &path_metadata)?;
@@ -113,9 +144,8 @@ where
     }
 }
 
-#[cfg(test)]
 pub(crate) async fn respond_generic_with_policy<F, Fut, T>(
-    connection: &mut GenericConnection,
+    connection: &mut impl HandshakeChannel,
     identity: Arc<DeviceIdentity>,
     trusted_peer_keys: &RwLock<HashMap<String, [u8; 32]>>,
     e2ee_policy: path_handshake::E2eePolicy,
@@ -136,7 +166,7 @@ where
 }
 
 pub(crate) async fn respond_generic_auto_policy<F, Fut, T>(
-    connection: &mut GenericConnection,
+    connection: &mut impl HandshakeChannel,
     identity: Arc<DeviceIdentity>,
     trusted_peer_keys: &RwLock<HashMap<String, [u8; 32]>>,
     resolve_local_session_binding: F,
@@ -156,7 +186,7 @@ where
 }
 
 async fn respond_generic_internal<F, Fut, T>(
-    connection: &mut GenericConnection,
+    connection: &mut impl HandshakeChannel,
     identity: Arc<DeviceIdentity>,
     trusted_peer_keys: &RwLock<HashMap<String, [u8; 32]>>,
     e2ee_policy: Option<path_handshake::E2eePolicy>,
@@ -176,11 +206,7 @@ where
     let (session_binding, path_metadata) = parse_hello_with_path(&hello)?;
     let path_security = validate_direct_path_metadata(
         &path_metadata,
-        match connection.profile().route().transport() {
-            RouteTransport::Tcp => b"direct/tcp/v2".as_slice(),
-            RouteTransport::WebSocket => b"direct/websocket/v2".as_slice(),
-            RouteTransport::Quic | RouteTransport::Udp => return Err(CryptoHandshakeError::Failed),
-        },
+        connection.binding()?,
         e2ee_policy.unwrap_or(path_metadata.e2ee_policy),
     )?;
     // Generic routes do not expose the authenticated peer identity until the

@@ -77,6 +77,109 @@ void main() {
     expect(port.sentTexts, [(peerId: 'peer-a', text: 'pre-copied')]);
   });
 
+  test(
+    'standby crossing pushes baseline exactly once even during polling',
+    () async {
+      final port = _FakeClipboardPort()..setText('before');
+      final sync = InputSharingClipboardSync(
+        port: port,
+        pollInterval: const Duration(milliseconds: 10),
+      );
+      addTearDown(() async {
+        await sync.close();
+        await port.close();
+      });
+      sync.updateSession(
+        peerId: 'peer',
+        enabled: true,
+        phase: CollaborationPhase.standby,
+      );
+      await Future<void>.delayed(Duration.zero);
+      final pending = Completer<void>();
+      port.pendingRead = pending;
+      await port.readStarted.future.timeout(const Duration(seconds: 2));
+      sync.updateSession(
+        peerId: 'peer',
+        enabled: true,
+        phase: CollaborationPhase.crossing,
+      );
+      sync.updateSession(
+        peerId: 'peer',
+        enabled: true,
+        phase: CollaborationPhase.controlling,
+      );
+      pending.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(port.sentTexts, [(peerId: 'peer', text: 'before')]);
+    },
+  );
+
+  test(
+    'direct standby to controlling pushes previously copied content',
+    () async {
+      final port = _FakeClipboardPort()..setText('before');
+      final sync = InputSharingClipboardSync(port: port);
+      addTearDown(() async {
+        await sync.close();
+        await port.close();
+      });
+      sync.updateSession(
+        peerId: 'peer',
+        enabled: true,
+        phase: CollaborationPhase.standby,
+      );
+      await Future<void>.delayed(Duration.zero);
+      sync.updateSession(
+        peerId: 'peer',
+        enabled: true,
+        phase: CollaborationPhase.controlling,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(port.sentTexts, [(peerId: 'peer', text: 'before')]);
+    },
+  );
+
+  test(
+    'stopping invalidates image reads even if the same peer reconnects',
+    () async {
+      for (final reconnect in [true, false]) {
+        final file = _PendingImage();
+        await IOOverrides.runZoned(() async {
+          final port = _FakeClipboardPort();
+          final sync = InputSharingClipboardSync(port: port);
+          addTearDown(() async {
+            await sync.close();
+            await port.close();
+          });
+          sync.updateSession(
+            peerId: 'peer',
+            enabled: true,
+            phase: CollaborationPhase.receiving,
+          );
+          port.emitIncomingMedia('peer', ClipboardContentKind.image, [
+            'sample.png',
+          ]);
+          await file.started.future.timeout(const Duration(seconds: 2));
+          sync.updateSession(
+            peerId: null,
+            enabled: false,
+            phase: CollaborationPhase.off,
+          );
+          if (reconnect) {
+            sync.updateSession(
+              peerId: 'peer',
+              enabled: true,
+              phase: CollaborationPhase.receiving,
+            );
+          }
+          file.bytes.complete(Uint8List.fromList([137, 80, 78, 71]));
+          await Future<void>.delayed(Duration.zero);
+          expect(port.writtenImages, isEmpty);
+        }, createFile: (_) => file);
+      }
+    },
+  );
+
   test('applies incoming text, image, and files without echo loops', () async {
     final tempDir = await Directory.systemTemp.createTemp('collab-sync-test-');
     addTearDown(() => tempDir.delete(recursive: true));
@@ -192,6 +295,8 @@ final class _FakeClipboardPort implements AppInputSharingClipboardPort {
   final _incomingDragOffers = StreamController<DragOfferEvent>.broadcast();
   final _draggedFiles = StreamController<List<String>>.broadcast();
 
+  final readStarted = Completer<void>();
+  Completer<void>? pendingRead;
   int _seq = 1;
   ClipboardContentKind _kind = ClipboardContentKind.none;
   String? _text;
@@ -292,6 +397,11 @@ final class _FakeClipboardPort implements AppInputSharingClipboardPort {
   /// Returns the current simulated clipboard snapshot.
   @override
   Future<ClipboardSnapshot?> readSnapshot({int? lastSeq}) async {
+    if (pendingRead case final pending?) {
+      pendingRead = null;
+      readStarted.complete();
+      await pending.future;
+    }
     if (lastSeq != null && lastSeq == _seq) {
       return (
         unchanged: true,
@@ -385,4 +495,21 @@ final class _FakeClipboardPort implements AppInputSharingClipboardPort {
     _incomingDragOffers.close(),
     _draggedFiles.close(),
   ]);
+}
+
+/// Holds an image read open until the session has been replaced or stopped.
+final class _PendingImage extends Fake implements File {
+  final started = Completer<void>();
+  final bytes = Completer<Uint8List>();
+
+  /// Report a short, valid payload size.
+  @override
+  Future<int> length() async => 4;
+
+  /// Signal the precise point at which a disconnect interrupts the read.
+  @override
+  Future<Uint8List> readAsBytes() {
+    started.complete();
+    return bytes.future;
+  }
 }

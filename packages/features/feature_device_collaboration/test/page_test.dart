@@ -5,6 +5,36 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Checks permission actions, layout editing and display scaling.
 void main() {
+  testWidgets(
+    'pair and connect is explicit, scoped and reports system errors',
+    (tester) async {
+      final port = _Port()
+        ..layout = const CollaborationLayout(
+          displayId: 'display',
+          edge: CollaborationEdge.left,
+        );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CollaborationPage(
+            port: port,
+            peerId: 'peer',
+            peerName: 'Desktop',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.text('Pair and connect via Bluetooth');
+      expect(button, findsNothing);
+      port.bluetoothEnabled = true;
+      port.refresh();
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(port.pairingPeer, 'peer');
+      expect(find.textContaining('Bluetooth pairing failed'), findsOneWidget);
+    },
+  );
+
   testWidgets('authorization stores the selected shortcut mode', (
     tester,
   ) async {
@@ -237,6 +267,23 @@ void main() {
 }
 
 final class _Port extends ChangeNotifier implements CollaborationPort {
+  @override
+  bool bluetoothEnabled = false;
+  String? pairingPeer;
+
+  /// Sends a settings change to the route.
+  void refresh() => notifyListeners();
+
+  /// Records the peer selected for the OS dialog.
+  @override
+  Future<CollaborationResult> pairAndStart(
+    String peerId,
+    CollaborationLayout layout,
+  ) async {
+    pairingPeer = peerId;
+    return CollaborationResult.pairing;
+  }
+
   CollaborationLayout? layout;
   bool permitted = true;
   List<String> missing = const [];

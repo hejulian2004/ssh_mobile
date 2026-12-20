@@ -21,10 +21,12 @@ extension LanInputSharingControl on LanNativeTransferCoordinator {
   /// Confirms capabilities via pinned HTTPS and sets the existing registered
   /// peer's local endpoint. The desktop input session selects its own Direct
   /// lease without a generic ConnectPeer intent or a Relay fallback.
+  /// A transient discovery owner may withdraw its offer via [isCurrent].
   Future<bool> prepareInputSharing(
     LanInputSharingGrant grant,
-    LanDiscoveredPeer? discovery,
-  ) async {
+    LanDiscoveredPeer? discovery, {
+    bool Function()? isCurrent,
+  }) async {
     if (discovery == null || discovery.deviceId != grant.peerId) return false;
     final trust = await _inputTrust(grant.peerId);
     if (trust == null || _inputGrant(trust).pairing != grant.pairing) {
@@ -35,6 +37,7 @@ extension LanInputSharingControl on LanNativeTransferCoordinator {
     if (address == null || !_inputAddress(address, allowedNetworks?.call())) {
       return false;
     }
+    if (isCurrent?.call() == false) return false;
     final result = await _fetchCapabilities(resolved, trust);
     if (result is! NetworkSuccess<_NativeCapability> ||
         result.data.desktopInputVersion !=
@@ -42,7 +45,9 @@ extension LanInputSharingControl on LanNativeTransferCoordinator {
       return false;
     }
     final current = await inputSharingGrant(grant.peerId);
-    if (current?.pairing != grant.pairing) return false;
+    if (current?.pairing != grant.pairing || isCurrent?.call() == false) {
+      return false;
+    }
     final update = await _policyPort.updateDirectEndpoint(
       grant.peerId,
       LanNativeTransferCoordinator._formatEndpoint(

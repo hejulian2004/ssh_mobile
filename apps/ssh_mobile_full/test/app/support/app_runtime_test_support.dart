@@ -27,6 +27,7 @@ final class FakeNetworkRuntime implements NetworkRuntime {
   FakeNetworkRuntime({this.realtimeGateway});
 
   NetworkRealtimeGateway? realtimeGateway;
+  NetworkCommandGateway? commandOverride;
   Object? disposeError;
   int disposeCalls = 0;
   int ensureCapabilityCalls = 0;
@@ -58,7 +59,7 @@ final class FakeNetworkRuntime implements NetworkRuntime {
   @override
   Future<NetworkCommandGateway> openCommandGateway() async {
     openCommandGatewayCalls++;
-    return gateway;
+    return commandOverride ?? gateway;
   }
 
   @override

@@ -13,6 +13,23 @@ void main() {
     expect(native.getAbiVersion(), equals(1));
   });
 
+  test(
+    'desktop discovery cannot leave an unattached or closed lease',
+    () async {
+      final runtime = await native.createRuntime();
+      addTearDown(runtime.dispose);
+      final token = runtime.createDesktopInput(
+        peerId: 'desktop',
+        pinnedKeys: Uint8List(64),
+      )!;
+      expect(runtime.inputLanCandidate(token, 12345), 0);
+      expect(runtime.inputLanCandidate(token, 65536), 0);
+      expect(runtime.inputLanVerified(token, 42), isFalse);
+      runtime.closeDesktopInput(token);
+      expect(runtime.inputLanCandidate(token, 12345), 0);
+    },
+  );
+
   test('NativeNetworkRuntime lifecycle uses typed status', () async {
     final runtime = await native.createRuntime();
     expect(

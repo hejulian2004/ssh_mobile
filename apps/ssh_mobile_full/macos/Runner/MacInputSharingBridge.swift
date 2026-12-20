@@ -4,6 +4,7 @@ import FlutterMacOS
 final class MacInputSharingBridge: NSObject {
   private weak var window: NSWindow?
   private let channel: FlutterMethodChannel
+  private var radio: MacInputBluetooth?
   private var abi: MacInputSharingABI?
   private var owner: UInt64 = 0
   private var input: MacInputInjection?
@@ -71,19 +72,26 @@ final class MacInputSharingBridge: NSObject {
   private func handle(_ call: FlutterMethodCall, _ result: FlutterResult) {
     let arguments = call.arguments as? [String: Any] ?? [:]
     switch call.method {
-    case "displays":
-      result(MacInputDisplay.list().map { display in
-        ["id": display.id, "label": display.label, "x": Int(display.rect.minX),
-          "y": Int(display.rect.minY), "width": Int(display.rect.width),
-          "height": Int(display.rect.height), "widthMm": display.widthMm, "heightMm": display.heightMm]
-      })
+    case "displays": result(MacInputDisplay.channelDisplays())
     case "permitted": result(MacInputSharingEnvironment.permitted)
     case "missingPermissions": result(MacInputSharingEnvironment.missing())
     case "requestPermission":
       result(MacInputSharingEnvironment.request(call.arguments as? String ?? ""))
     case "attach": result(attach(arguments))
-    case "status": result(owner == 0 ? -1 : Int(abi?.status(owner) ?? -1))
-    case "start": result(owner != 0 && abi?.start(owner) == true)
+    case "status": result(Int(radio?.status ?? abi?.status(owner) ?? -1))
+    case "enableBluetooth":
+      radio?.shutdown()
+      radio = nil
+      if call.arguments as? Bool == true, let abi, owner != 0 {
+        radio = MacInputBluetooth(owner: owner, abi: abi)
+      }
+      updateTrayMenu()
+      result(radio != nil)
+    case "prepareBluetooth": result(radio?.prepare(choose: call.arguments as? Bool == true) ?? "failed")
+    case "startBluetooth": result(radio?.start(selected: call.arguments as? Bool == true) ?? false)
+    case "start":
+      radio?.cancelSearch()
+      result(owner != 0 && abi?.start(owner) == true)
     case "end":
       end()
       result(nil)
@@ -91,12 +99,7 @@ final class MacInputSharingBridge: NSObject {
       stop()
       result(nil)
     case "clipboardSnapshot":
-      let snap = MacClipboardBridge.snapshot(lastSeq: arguments["lastSeq"] as? Int)
-      var payload: [String: Any] = ["unchanged": snap.unchanged, "seq": snap.seq, "kind": snap.kind]
-      if let text = snap.text { payload["text"] = text }
-      if let data = snap.imageData { payload["bytes"] = FlutterStandardTypedData(bytes: data) }
-      if let paths = snap.paths { payload["paths"] = paths }
-      result(payload)
+      result(MacClipboardBridge.payload(arguments["lastSeq"] as? Int))
     case "writeClipboardText":
       result(MacClipboardBridge.writeText(arguments["text"] as? String ?? ""))
     case "writeClipboardImage":
@@ -138,7 +141,6 @@ final class MacInputSharingBridge: NSObject {
     let networks = MacInputSharingEnvironment.networks()
     guard let selected = displays.firstIndex(where: { $0.id == screenID }), displays.count <= 16
     else { return failAttach("display") }
-    guard !networks.isEmpty else { return failAttach("networks") }
     let mask: CGEventMask = ([
       .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
       .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown,
@@ -308,6 +310,7 @@ final class MacInputSharingBridge: NSObject {
 
   private func pump() {
     guard let abi, owner != 0, let input else { return }
+    radio?.pump()
     let current = abi.status(owner)
     if current == -1 { stop(); return }
     if phase != current {
@@ -377,6 +380,7 @@ final class MacInputSharingBridge: NSObject {
 
   @objc private func end() {
     guard let abi else { return }
+    radio?.end()
     abi.end(owner)
     if let input { drain(abi, input) }
     input?.capture(false)
@@ -384,6 +388,8 @@ final class MacInputSharingBridge: NSObject {
   }
 
   private func stop() {
+    radio?.shutdown()
+    radio = nil
     timer?.invalidate()
     timer = nil
     envTimer?.cancel()
@@ -405,26 +411,20 @@ final class MacInputSharingBridge: NSObject {
     updateTrayMenu()
   }
 
-  private func statusTitle() -> String {
-    switch phase {
-    case 5: return isChinese ? "键鼠正在控制另一台电脑" : "Controlling the other computer"
-    case 6: return isChinese ? "本机正在接收共享键鼠" : "Receiving shared keyboard and mouse"
-    default: return isChinese ? "SSH Mobile 键鼠共享" : "SSH Mobile Keyboard & Mouse"
-    }
-  }
+  /// Describes the currently attached desktop in the menu bar.
+  private var statusTitle: String { MacInputSharingEnvironment.statusTitle(phase, chinese: isChinese) }
 
   private func showTray() {
     if tray == nil {
-      let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-      item.button?.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: statusTitle())
-      tray = item
+      tray = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+      tray?.button?.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: statusTitle)
     }
     updateTrayMenu()
   }
 
   private func updateTrayMenu() {
     guard let tray else { return }
-    tray.button?.toolTip = statusTitle()
+    tray.button?.toolTip = statusTitle
     let active = owner != 0 && (phase >= 3 && phase <= 7)
     let menu = NSMenu()
     menu.addItem(withTitle: isChinese ? "打开 SSH Mobile" : "Open SSH Mobile",
@@ -432,15 +432,22 @@ final class MacInputSharingBridge: NSObject {
     menu.addItem(withTitle: active
       ? (isChinese ? "关闭键鼠共享" : "Stop Keyboard & Mouse Sharing")
       : (isChinese ? "开启键鼠共享" : "Start Keyboard & Mouse Sharing"),
-      action: active ? #selector(end) : #selector(toggleSharing), keyEquivalent: "").target = self
+      action: active ? #selector(end) : #selector(toggleSharing(_:)), keyEquivalent: "").target = self
+    if radio != nil && (phase == 1 || phase == -2) {
+      let pair = menu.addItem(withTitle: isChinese ? "蓝牙配对并连接" : "Pair and connect via Bluetooth",
+        action: #selector(toggleSharing(_:)), keyEquivalent: "")
+      pair.target = self
+      pair.tag = 1
+    }
     menu.addItem(.separator())
     menu.addItem(withTitle: isChinese ? "退出 SSH Mobile" : "Quit SSH Mobile",
       action: #selector(quitApp), keyEquivalent: "q").target = self
     tray.menu = menu
   }
 
-  @objc private func toggleSharing() {
-    channel.invokeMethod("trayToggleSharing", arguments: nil) { [weak self] result in
+  /// The explicit picker is also reachable when LAN discovery is isolated.
+  @objc private func toggleSharing(_ item: NSMenuItem) {
+    channel.invokeMethod("trayToggleSharing", arguments: item.tag == 1) { [weak self] result in
       if (result as? Bool) != true { self?.showWindow() }
     }
   }
@@ -464,8 +471,7 @@ final class MacInputSharingBridge: NSObject {
   }
 
   private func isAtSelectedEdge(_ point: CGPoint) -> Bool {
-    guard let rect = selectedRect else { return false }
-    return MacInputDisplay.isAtEdge(point, rect: rect, edge: selectedEdge)
+    selectedRect.map { MacInputDisplay.isAtEdge(point, rect: $0, edge: selectedEdge) } ?? false
   }
 
   /// Displays a floating native `NSFilePromiseProvider` card for an incoming drag offer.
@@ -473,13 +479,7 @@ final class MacInputSharingBridge: NSObject {
     guard let offerId = arguments["offerId"] as? String, !offerId.isEmpty,
       let rawFiles = arguments["files"] as? [[String: Any]], !rawFiles.isEmpty
     else { return }
-    let files = rawFiles.compactMap { entry -> MacDragPromiseFile? in
-      guard let index = (entry["index"] as? NSNumber)?.intValue,
-        let name = entry["name"] as? String, !name.isEmpty,
-        let size = (entry["size"] as? NSNumber)?.int64Value, size > 0
-      else { return nil }
-      return MacDragPromiseFile(index: index, name: name, size: size)
-    }
+    let files = MacClipboardBridge.dragFiles(rawFiles)
     guard !files.isEmpty else { return }
     if dragPromiseHost == nil {
       dragPromiseHost = MacDragPromiseHost(isChinese: isChinese) { [weak self] offerId, index, targetPath, done in
@@ -493,7 +493,7 @@ final class MacInputSharingBridge: NSObject {
       if let input { drain(abi, input); input.capture(false) }
       suppressedButtons.remove(1)
       phase = abi.status(owner)
-      tray?.button?.toolTip = statusTitle()
+      tray?.button?.toolTip = statusTitle
     }
     dragPromiseHost?.present(offerId: offerId, files: files, displayRect: selectedRect, edge: selectedEdge)
   }

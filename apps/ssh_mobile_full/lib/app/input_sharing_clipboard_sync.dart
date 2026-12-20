@@ -145,7 +145,9 @@ final class InputSharingClipboardSync {
   int? _lastSeq;
   int? _lastSyncedSeq;
   bool _checking = false;
-  bool _writingLocal = false;
+  int _session = 0;
+  int _writes = 0;
+  bool _pushPending = false;
   bool _closed = false;
 
   /// Updates the active collaboration peer, opt-in flag, and session phase.
@@ -166,17 +168,17 @@ final class InputSharingClipboardSync {
     _phase = phase;
     if (restarting) {
       _pollTimer?.cancel();
-      _lastSeq = null;
-      _lastSyncedSeq = null;
+      _resetClipboardState();
       _pollTimer = Timer.periodic(
         pollInterval,
         // Poll OS clipboard sequence number at a low background cadence.
         (_) => unawaited(_pollLocal(pushIfUnsynced: false)),
       );
-      unawaited(_initializeBaseline(peerId));
+      unawaited(_initializeBaseline(_session));
       return;
     }
-    if (previousPhase == CollaborationPhase.local &&
+    if ((previousPhase == CollaborationPhase.local ||
+            previousPhase == CollaborationPhase.standby) &&
         (phase == CollaborationPhase.crossing ||
             phase == CollaborationPhase.controlling)) {
       // Push pre-copied clipboard contents when control crosses onto the peer.
@@ -191,42 +193,62 @@ final class InputSharingClipboardSync {
     _peerId = null;
     _enabled = false;
     _phase = phase;
+    _resetClipboardState();
+    unawaited(_port.dismissDragOffer());
+  }
+
+  /// Invalidate in-flight reads and writes even on reconnect to the same peer.
+  void _resetClipboardState() {
+    _session++;
+    _checking = false;
+    _writes = 0;
+    _pushPending = false;
     _lastSeq = null;
     _lastSyncedSeq = null;
-    unawaited(_port.dismissDragOffer());
   }
 
   /// Captures the local clipboard sequence at session start without overwriting
   /// the remote computer until the user copies again or crosses screens.
-  Future<void> _initializeBaseline(String peerId) async {
+  Future<void> _initializeBaseline(int session) async {
     try {
       final snap = await _port.readSnapshot();
-      if (_closed || !_enabled || _peerId != peerId || snap == null) return;
+      if (_session != session || snap == null) return;
       _lastSeq ??= snap.seq;
     } catch (_) {
       // Clipboard access can transiently fail when locked by another process.
     }
   }
 
-  /// Whether a local clipboard sequence check is currently allowed to run.
-  bool get _canPoll =>
-      !_closed && !_checking && !_writingLocal && _enabled && _peerId != null;
+  /// A crossing during a read or platform write needs one fresh snapshot.
+  void _drainPendingPush() {
+    if (!_pushPending || _checking || _writes != 0) return;
+    _pushPending = false;
+    unawaited(_pollLocal(pushIfUnsynced: true));
+  }
 
   /// Checks the local clipboard sequence and sends new text, images, or files.
   Future<void> _pollLocal({required bool pushIfUnsynced}) async {
-    if (!_canPoll) return;
+    final peerId = _peerId;
+    if (_closed || !_enabled || peerId == null) return;
+    if (_checking || _writes != 0) {
+      if (pushIfUnsynced) _pushPending = true;
+      return;
+    }
+    final session = _session;
     _checking = true;
     try {
-      final peerId = _peerId!;
       final snap = await _port.readSnapshot(
         lastSeq: pushIfUnsynced ? null : _lastSeq,
       );
-      if (_closed || !_enabled || _peerId != peerId || snap == null) return;
+      if (_session != session || snap == null) return;
       await _syncPolledSnapshot(peerId, snap, pushIfUnsynced: pushIfUnsynced);
     } catch (_) {
       // Transient clipboard or network failures retry on the next change.
     } finally {
-      _checking = false;
+      if (_session == session) {
+        _checking = false;
+        _drainPendingPush();
+      }
     }
   }
 
@@ -242,8 +264,9 @@ final class InputSharingClipboardSync {
         changed || (pushIfUnsynced && snap.seq != _lastSyncedSeq);
     _lastSeq = snap.seq;
     if (!shouldPush || snap.kind == ClipboardContentKind.none) return;
+    final session = _session;
     final ok = await _sendSnapshot(peerId, snap);
-    if (ok && _peerId == peerId && _lastSeq == snap.seq) {
+    if (ok && _session == session && _lastSeq == snap.seq) {
       _lastSyncedSeq = snap.seq;
     }
   }
@@ -303,17 +326,21 @@ final class InputSharingClipboardSync {
     if (_closed || !_enabled || _peerId != event.peerId) return;
     final text = event.text;
     if (text.isEmpty || text.length > maxTextChars) return;
-    _writingLocal = true;
+    final session = _session;
+    _writes++;
     try {
       final newSeq = await _port.writeText(text);
-      if (newSeq != null) {
+      if (_session == session && newSeq != null) {
         _lastSeq = newSeq;
         _lastSyncedSeq = newSeq;
       }
     } catch (_) {
       // Ignore transient OS clipboard lock failures without crashing.
     } finally {
-      _writingLocal = false;
+      if (_session == session) {
+        _writes--;
+        _drainPendingPush();
+      }
     }
   }
 
@@ -325,26 +352,35 @@ final class InputSharingClipboardSync {
         event.paths.isEmpty) {
       return;
     }
-    _writingLocal = true;
+    final session = _session;
+    _writes++;
     try {
       int? newSeq;
       if (event.kind == ClipboardContentKind.image) {
         final file = File(event.paths.first);
-        if (!await file.exists()) return;
+        final size = await file.length();
+        if (_session != session || size <= 0 || size > maxImageBytes) return;
         final bytes = await file.readAsBytes();
-        if (bytes.isEmpty || bytes.length > maxImageBytes) return;
+        if (_session != session ||
+            bytes.isEmpty ||
+            bytes.length > maxImageBytes) {
+          return;
+        }
         newSeq = await _port.writeImage(bytes);
       } else if (event.kind == ClipboardContentKind.files) {
         newSeq = await _port.writeFiles(event.paths);
       }
-      if (newSeq != null) {
+      if (_session == session && newSeq != null) {
         _lastSeq = newSeq;
         _lastSyncedSeq = newSeq;
       }
     } catch (_) {
       // Ignore transient filesystem or OS clipboard lock failures.
     } finally {
-      _writingLocal = false;
+      if (_session == session) {
+        _writes--;
+        _drainPendingPush();
+      }
     }
   }
 

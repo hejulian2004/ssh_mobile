@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:network_transport/network_transport.dart';
 import 'package:ssh_mobile/app/app_runtime.dart';
+import 'package:ssh_mobile/app/input_sharing_coordinator.dart';
 import 'package:ssh_mobile/app/input_sharing_desktop.dart';
+import 'package:ssh_mobile/services/app_settings.dart';
 
 import 'support/app_runtime_test_support.dart';
 
@@ -21,8 +23,47 @@ final class _IdleRealtime extends Fake implements NetworkRealtimeGateway {
   Stream<Never> get events => const Stream.empty();
 }
 
+final class _InputGateway
+    implements NetworkCommandGateway, NetworkInputSharingGateway {
+  _InputGateway(this._delegate);
+  final NetworkCommandGateway _delegate;
+  int leases = 0;
+
+  /// Preserve the shared runtime's normal event subscription.
+  @override
+  Stream<Uint8List> get events => _delegate.events;
+
+  /// Forward unrelated commands to the in-memory runtime.
+  @override
+  TransportOperationStatus sendCommand(Uint8List command) =>
+      _delegate.sendCommand(command);
+
+  /// Make any unauthorized attempt to allocate a native owner observable.
+  @override
+  NetworkInputLease createInputLease(String peerId, Uint8List pinnedKeys) {
+    leases++;
+    return _Lease();
+  }
+}
+
 final class _Lease implements NetworkInputLease {
   int releases = 0;
+  int offeredPort = 0;
+  int verified = 0;
+
+  /// Return a transient candidate only once a local control port is supplied.
+  @override
+  int lanCandidate(int port) {
+    offeredPort = port;
+    return port == 0 ? 0 : (7 << 48) | (0x0a010203 << 16) | 8080;
+  }
+
+  /// Record the ticket returned by the authenticated preflight.
+  @override
+  bool lanVerified(int ticket) {
+    verified = ticket;
+    return true;
+  }
 
   /// Opaque fixture identifier returned to the runner.
   @override
@@ -40,12 +81,14 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   const channel = AppInputSharingDesktop.channel;
   late AppRuntime runtime;
+  late FakeNetworkRuntime network;
   late AppInputSharingDesktop desktop;
   setUp(() async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    network = FakeNetworkRuntime(realtimeGateway: _IdleRealtime());
     final harness = await newRuntimeHarness(
-      networkRuntime: FakeNetworkRuntime(realtimeGateway: _IdleRealtime()),
+      networkRuntime: network,
       disposeLogger: false,
       startPendingInitialization: false,
     );
@@ -56,9 +99,30 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
   });
 
+  test(
+    'an input-capable gateway cannot obtain a lease without a grant',
+    () async {
+      final gateway = _InputGateway(network.gateway);
+      network.commandOverride = gateway;
+      final before = network.openCommandGatewayCalls;
+      expect(await desktop.attach('unknown', 'stale', _layout), isNull);
+      expect(network.openCommandGatewayCalls, greaterThan(before));
+      expect(gateway.leases, 0);
+    },
+  );
+
   test('no grant or gateway can bypass LAN authorization', () async {
     expect(await desktop.pairing('unknown', activate: false), isNull);
     expect(await desktop.prepareDirect('unknown', 'stale'), isFalse);
+    expect(
+      await desktop.prepareDirect(
+        'unknown',
+        'stale',
+        candidate: (ticket: 1, ip: '10.1.2.3', port: 7123),
+        isCurrent: () => false,
+      ),
+      isFalse,
+    );
     expect(await desktop.attach('unknown', 'stale', _layout), isNull);
     await desktop.save('value');
     expect(await desktop.load(), 'value');
@@ -116,6 +180,32 @@ void main() {
   );
 
   test(
+    'candidate preflight keeps the ticket and local HTTPS port on one lease',
+    () async {
+      messenger.setMockMethodCallHandler(channel, (_) async => true);
+      final lease = _Lease();
+      final slot = (await DesktopInputSharingSlot.attach(
+        lease,
+        _layout,
+        runtime.lanReceiverCoordinator.appSettings,
+        controlPort: 7000,
+      ))!;
+      final candidate = slot.nextCandidate()!;
+      expect(lease.offeredPort, 7000);
+      expect(candidate.ip, '10.1.2.3');
+      expect(candidate.port, 8080);
+      final discovery = candidate.observation('known-peer');
+      expect(discovery.deviceId, 'known-peer');
+      expect(discovery.ip, '10.1.2.3');
+      expect(discovery.controlPort, 8080);
+      expect(discovery.advertisedNativePort, isNull);
+      slot.verified(candidate.ticket);
+      expect(lease.verified, candidate.ticket);
+      await slot.close();
+    },
+  );
+
+  test(
     'both runners receive physical Shift usages and release one lease',
     () async {
       for (final platform in [TargetPlatform.windows, TargetPlatform.macOS]) {
@@ -152,6 +242,11 @@ void main() {
         expect(keys.values, containsAll([0xe1, 0xe5]));
         expect(lease.releases, 0);
         expect(await slot.start(), isTrue);
+        await slot.enableBluetooth(true);
+        expect(calls.last.method, 'enableBluetooth');
+        expect(calls.last.arguments, isTrue);
+        expect(await slot.startBluetooth(), isFalse);
+        expect(calls.last.method, 'startBluetooth');
         for (final entry in {
           1: CollaborationPhase.ready,
           2: CollaborationPhase.connecting,
@@ -174,6 +269,88 @@ void main() {
       }
     },
   );
+
+  test('the desktop reads the current route for each connection', () async {
+    expect(desktop.priority, InputSharingRoute.lanOnly);
+    for (final route in [
+      InputSharingRoute.lanFirst,
+      InputSharingRoute.lanOnly,
+    ]) {
+      await runtime.appSettings.setInputSharingRoute(route);
+      expect(desktop.priority, route);
+    }
+  });
+
+  test(
+    'the system picker returns only a bounded outcome and consumes the selection',
+    () async {
+      final calls = <MethodCall>[];
+      var reply = 'ready';
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return call.method == 'prepareBluetooth' ? reply : true;
+      });
+      final slot = (await DesktopInputSharingSlot.attach(
+        _Lease(),
+        _layout,
+        runtime.lanReceiverCoordinator.appSettings,
+      ))!;
+      for (final outcome in BluetoothPreparation.values) {
+        reply = outcome.name;
+        expect(await slot.prepareBluetooth(choose: true), outcome);
+        expect(calls.last.arguments, true);
+      }
+      reply = 'unknown';
+      expect(
+        await slot.prepareBluetooth(choose: false),
+        BluetoothPreparation.failed,
+      );
+      expect(calls.last.arguments, false);
+      expect(await slot.startBluetooth(selected: true), isTrue);
+      expect(calls.last.arguments, true);
+      await slot.close();
+    },
+  );
+
+  test('missing or failed Bluetooth leaves the LAN lease usable', () async {
+    for (final missing in [true, false]) {
+      final lease = _Lease();
+      final methods = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        methods.add(call.method);
+        if (call.method == 'prepareBluetooth' ||
+            call.method == 'enableBluetooth' ||
+            call.method == 'startBluetooth') {
+          if (missing) throw MissingPluginException();
+          throw PlatformException(code: 'radio_unavailable');
+        }
+        return true;
+      });
+      final slot = (await DesktopInputSharingSlot.attach(
+        lease,
+        _layout,
+        runtime.lanReceiverCoordinator.appSettings,
+      ))!;
+      await slot.enableBluetooth(true);
+      expect(
+        await slot.prepareBluetooth(choose: true),
+        BluetoothPreparation.failed,
+      );
+      expect(await slot.startBluetooth(), isFalse);
+      expect(lease.releases, 0);
+      expect(await slot.start(), isTrue);
+      await slot.close();
+      expect(lease.releases, 1);
+      expect(methods, [
+        'attach',
+        'enableBluetooth',
+        'prepareBluetooth',
+        'startBluetooth',
+        'start',
+        'close',
+      ]);
+    }
+  });
 
   test('native refusal and errors release the unattached lease', () async {
     for (final throws in [true, false]) {

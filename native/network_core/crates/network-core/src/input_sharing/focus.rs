@@ -166,16 +166,19 @@ impl InputFocus {
         if self.mode == FocusMode::Receiving {
             return self.local_while_receiving(now, kind, a, b, c, d);
         }
-        if kind == KEY && self.hotkey(now, a, b) {
+        let suppressed = kind == KEY && self.hotkey(now, a, b);
+        // The final release may itself be the suppressed Space key.
+        if self.toggle_pending && !self.physical.held() {
+            self.toggle_pending = false;
+            self.enter(now, u16::MAX / 2);
+            return suppressed;
+        }
+        if suppressed {
             return true;
         }
-
         match self.mode {
             FocusMode::Local | FocusMode::Standby => {
-                if !self.physical.held() && self.toggle_pending {
-                    self.toggle_pending = false;
-                    self.enter(now, u16::MAX / 2);
-                } else if kind == MOVE && !self.physical.held() {
+                if kind == MOVE && !self.physical.held() {
                     if let Some(position) = self.layout.crossing(self.edge, (a, b), (c, d)) {
                         self.enter(now, position);
                     }
@@ -189,13 +192,7 @@ impl InputFocus {
                 }
                 if matches!(kind, MOVE | SCROLL) {
                     let (x, y) = if kind == MOVE { (c, d) } else { (a, b) };
-                    if !self.queues.buffer_entering([
-                        kind,
-                        x.clamp(-4096, 4096),
-                        y.clamp(-4096, 4096),
-                        0,
-                        0,
-                    ]) {
+                    if !self.queues.buffer_entering(kind, x, y) {
                         self.fail();
                     }
                     return true;
@@ -257,6 +254,7 @@ impl InputFocus {
             // Keep the receiver cursor aligned with local trackpad motion so
             // subsequent remote moves continue smoothly without jumping.
             self.cursor = (a, b);
+            self.queues.observe_local_pointer(self.cursor);
             if !self.physical.held()
                 && !self.injected.held()
                 && self.inhibit.is_none_or(|until| now >= until)
@@ -307,6 +305,7 @@ impl InputFocus {
             return;
         };
         tracing::info!(generation, edge = ?self.edge, fraction, "input_sharing sending ENTER");
+        self.toggle_pending = false;
         self.returning = returning;
         self.generation = generation;
         self.mode = FocusMode::Entering;
@@ -375,6 +374,7 @@ impl InputFocus {
         self.edge = edge;
         self.deadline = None;
         self.hotkeys.clear_receiver_mods();
+        self.toggle_pending = false;
         self.mode = FocusMode::Receiving;
         self.inhibit = Some(now + RECROSS_DELAY);
         self.queue_action(now, [MOVE, cursor.0, cursor.1, 0, 0]);

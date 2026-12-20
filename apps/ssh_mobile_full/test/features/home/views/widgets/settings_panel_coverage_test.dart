@@ -354,6 +354,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test(
+    'previous Bluetooth opt-in now prefers LAN and retains fallback',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'input_sharing_route': 'bluetoothFirst',
+      });
+      final settings = AppSettings();
+      addTearDown(settings.dispose);
+      await settings.init();
+      expect(settings.inputSharingRoute, InputSharingRoute.lanFirst);
+    },
+  );
+
+  testWidgets('desktop route selection persists after reload', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await pumpHome(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final control = find.byKey(const ValueKey('settings-input-sharing-route'));
+    expect(find.text('LAN only'), findsOneWidget);
+    for (final label in ['LAN first', 'LAN only']) {
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+      expect(find.text('Bluetooth first'), findsNothing);
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsOneWidget);
+      final next = AppSettings();
+      await next.init();
+      expect(next.inputSharingRoute, settingsViewModel.inputSharingRoute);
+      next.dispose();
+    }
+  });
+
   testWidgets('the interface switch groups the settings drawer into faces', (
     tester,
   ) async {

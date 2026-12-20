@@ -1,3 +1,4 @@
+// Persists user preferences and exposes the app's localized settings.
 import 'dart:async';
 
 import 'package:connection_core/connection_core.dart'
@@ -21,6 +22,9 @@ part 'app_terminal_strings.dart';
 part 'feature_settings_strings.dart';
 part 'files_and_administration_strings.dart';
 part 'network_transfer_strings.dart';
+
+/// Bluetooth requires an explicit choice on both authorized desktops.
+enum InputSharingRoute { lanOnly, lanFirst }
 
 /// App 视觉风格：默认的液态玻璃主视觉，或可切换的标准设计体系（无障碍/低端机兜底）。
 ///
@@ -111,6 +115,7 @@ class AppSettings extends ChangeNotifier {
   static const _developerModeKey = 'developer_mode';
   static const _developerPanelFloatingKey = 'developer_panel_floating';
   static const _lightweightModeKey = 'lightweight_mode';
+  static const _inputRouteKey = 'input_sharing_route';
   static const _inputSharingAutoConnectKey = 'input_sharing_auto_connect';
   static const _powerGuideSeenKey = 'power_guide_seen';
 
@@ -161,6 +166,7 @@ class AppSettings extends ChangeNotifier {
   bool _developerMode = false;
   bool _developerPanelFloating = false;
   bool _lightweightMode = false;
+  InputSharingRoute _inputRoute = InputSharingRoute.lanOnly;
   bool _inputSharingAutoConnect = true;
   bool _powerGuideSeen = false;
   bool? _powerExemptionCached;
@@ -240,6 +246,20 @@ class AppSettings extends ChangeNotifier {
 
   /// 启动程序后是否在后台自动连接上次使用过的键鼠共享设备（默认开启）。
   bool get inputSharingAutoConnect => _inputSharingAutoConnect;
+
+  /// Preferred transport for the next desktop session.
+  InputSharingRoute get inputSharingRoute => _inputRoute;
+
+  /// Preserves LAN-only access until the user opts into Bluetooth.
+  Future<void> setInputSharingRoute(InputSharingRoute route) async {
+    if (route == _inputRoute) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (await prefs.setString(_inputRouteKey, route.name)) {
+      _inputRoute = route;
+      notifyListeners();
+    }
+  }
+
   bool get powerGuideSeen => _powerGuideSeen;
 
   /// 上次启动缓存的电池优化豁免结论；null 表示本机还没有来自原生答复的可信结论。
@@ -418,6 +438,11 @@ class AppSettings extends ChangeNotifier {
     _developerPanelFloating =
         prefs.getBool(_developerPanelFloatingKey) ?? false;
     _lightweightMode = prefs.getBool(_lightweightModeKey) ?? false;
+    // Preserve explicit radio consent from both previous dual-transport modes.
+    _inputRoute = switch (prefs.get(_inputRouteKey)) {
+      'bluetoothFirst' || 'lanFirst' => InputSharingRoute.lanFirst,
+      _ => InputSharingRoute.lanOnly,
+    };
     _inputSharingAutoConnect =
         prefs.getBool(_inputSharingAutoConnectKey) ?? true;
     _powerGuideSeen = prefs.getBool(_powerGuideSeenKey) ?? false;
@@ -457,6 +482,7 @@ class AppSettings extends ChangeNotifier {
     _developerMode = false;
     _developerPanelFloating = false;
     _lightweightMode = false;
+    _inputRoute = InputSharingRoute.lanOnly;
     _inputSharingAutoConnect = true;
     _powerGuideSeen = false;
     _powerExemptionCached = null;

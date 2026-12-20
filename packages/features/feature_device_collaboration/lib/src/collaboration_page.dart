@@ -141,8 +141,8 @@ class _CollaborationPageState extends State<CollaborationPage>
         context,
         title: label('授权键鼠共享', 'Allow keyboard and mouse sharing'),
         content: label(
-          '允许「${widget.peerName}」在你登录且 SSH Mobile 运行时，通过同一局域网控制本机。你可随时停止或撤销授权。',
-          'Allow ${widget.peerName} to use this desktop over your local network while you are signed in and SSH Mobile is running. You can end a session or revoke access at any time.',
+          '允许「${widget.peerName}」在你登录且 SSH Mobile 运行时，通过局域网或设置中启用的蓝牙控制本机。你可随时停止或撤销授权。',
+          'Allow ${widget.peerName} to use this desktop over your local network or Bluetooth (if enabled in Settings) while you are signed in and SSH Mobile is running. You can end a session or revoke access at any time.',
         ),
         cancelLabel: label('取消', 'Cancel'),
         confirmLabel: label('允许此设备', 'Allow this device'),
@@ -230,6 +230,25 @@ class _CollaborationPageState extends State<CollaborationPage>
                       children: [
                         _startButton(settings, layout),
                         _allowButton(settings, layout),
+                        if (widget.port.bluetoothEnabled && settings.authorized)
+                          OutlinedButton.icon(
+                            onPressed:
+                                _busy || !settings.permitted || layout == null
+                                ? null
+                                : () => _run(
+                                    () => widget.port.pairAndStart(
+                                      widget.peerId,
+                                      layout,
+                                    ),
+                                  ),
+                            icon: const Icon(Icons.bluetooth_searching),
+                            label: Text(
+                              label(
+                                '蓝牙配对并连接',
+                                'Pair and connect via Bluetooth',
+                              ),
+                            ),
+                          ),
                       ],
                     ),
             ),
@@ -377,9 +396,17 @@ class _CollaborationPageState extends State<CollaborationPage>
       '请在两台设备上授权键鼠共享。',
       'Allow keyboard and mouse sharing on both computers.',
     ),
+    CollaborationResult.cancelled => label(
+      '已取消蓝牙配对。',
+      'Bluetooth pairing cancelled.',
+    ),
+    CollaborationResult.pairing => label(
+      '蓝牙配对失败。请确认两台电脑已开启蓝牙，对方可被发现，再重试。',
+      'Bluetooth pairing failed. Turn on Bluetooth on both computers and make the other computer discoverable.',
+    ),
     CollaborationResult.route => label(
-      '无法建立局域网直连，请确认对端在线且支持键鼠共享。',
-      'Could not connect directly. Check that the other computer is online and supports input sharing.',
+      '无法连接，请检查两端的键鼠共享设置、蓝牙配对或局域网连接。',
+      'Could not connect directly. Check sharing settings, Bluetooth pairing or the LAN on both computers.',
     ),
     CollaborationResult.busy => label(
       '另一台设备已启用共享，请先结束会话。',

@@ -181,9 +181,7 @@ final class _SshMobileNativeNetworkHandle
       peerId: peerId,
       pinnedKeys: pinnedKeys,
     );
-    return token == null
-        ? null
-        : _DesktopInputLease(token, _runtime.closeDesktopInput);
+    return token == null ? null : _DesktopInputLease(token, _runtime);
   }
 
   @override
@@ -198,17 +196,26 @@ final class _SshMobileNativeNetworkHandle
 }
 
 final class _DesktopInputLease implements NetworkInputLease {
-  _DesktopInputLease(this.token, this._close);
+  _DesktopInputLease(this.token, this._runtime);
 
   @override
   final int token;
-  void Function(int)? _close;
+  NativeNetworkRuntime? _runtime;
 
-  /// Consumes the release callback once, even if close is called again.
+  /// Return zero after releasing the borrowed handle.
+  @override
+  int lanCandidate(int port) => _runtime?.inputLanCandidate(token, port) ?? 0;
+
+  /// Only forward successful preflight tickets while attached.
+  @override
+  bool lanVerified(int ticket) =>
+      _runtime?.inputLanVerified(token, ticket) ?? false;
+
+  /// Releases the desktop input token once, even if close is called again.
   @override
   void close() {
-    final close = _close;
-    _close = null;
-    close?.call(token);
+    final runtime = _runtime;
+    _runtime = null;
+    runtime?.closeDesktopInput(token);
   }
 }

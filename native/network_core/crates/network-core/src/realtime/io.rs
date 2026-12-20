@@ -79,7 +79,6 @@ pub(crate) async fn create_io_driver(
         .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
     let bind_addr = SocketAddr::new(bind_ip, 0);
     let advertised_ip = if bind_ip.is_unspecified() {
-        let candidates = network_nat::discover_candidates(0).await;
         let peer_endpoint = state
             .peers
             .read()
@@ -101,23 +100,35 @@ pub(crate) async fn create_io_driver(
             }
             _ => None,
         };
-        // This sends no packet. Ask for the route to this paired peer; the
-        // default Internet route can be a different NIC from Windows hotspot.
-        let preferred = std::net::UdpSocket::bind(bind_addr)
-            .ok()
-            .and_then(|socket| {
-                socket
-                    .connect(realtime_route_target(active_endpoint.or(peer_endpoint)))
-                    .ok()?;
-                socket.local_addr().ok().map(|address| address.ip())
-            });
-        select_interface_ip(
-            bind_ip,
-            candidates
-                .into_iter()
-                .map(|candidate| candidate.endpoint.ip()),
-            preferred,
-        )
+        // A confirmed same-host connection must keep its ICE traffic local.
+        // A configured loopback hint alone can be a port mapping, so only
+        // use loopback when both it and the live direct carrier agree.
+        if let Some(local) = active_endpoint.filter(|active| {
+            active.ip().is_loopback()
+                && active.ip().is_ipv4() == bind_ip.is_ipv4()
+                && peer_endpoint.is_some_and(|peer| peer.ip() == active.ip())
+        }) {
+            Some(local.ip())
+        } else {
+            let candidates = network_nat::discover_candidates(0).await;
+            // This sends no packet. Ask for the route to this paired peer; the
+            // default Internet route can be a different NIC from Windows hotspot.
+            let preferred = std::net::UdpSocket::bind(bind_addr)
+                .ok()
+                .and_then(|socket| {
+                    socket
+                        .connect(realtime_route_target(active_endpoint.or(peer_endpoint)))
+                        .ok()?;
+                    socket.local_addr().ok().map(|address| address.ip())
+                });
+            select_interface_ip(
+                bind_ip,
+                candidates
+                    .into_iter()
+                    .map(|candidate| candidate.endpoint.ip()),
+                preferred,
+            )
+        }
     } else {
         Some(bind_ip)
     };

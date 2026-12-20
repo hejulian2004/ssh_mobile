@@ -2,6 +2,7 @@
 
 #include "input_sharing_channel.h"
 #include "resource.h"
+#include "input_sharing_bluetooth.h"
 
 #include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
@@ -48,7 +49,7 @@ int PrivateClass(uint32_t ip) {
   return first;
 }
 
-// One aligned private prefix. A public or unaligned value fails the attach.
+// One aligned unicast prefix. Invalid or mixed address classes fail the attach.
 std::optional<std::pair<int32_t, int32_t>> ParseAllowedPrefix(const std::string& raw) {
   std::string text = raw;
   while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.erase(text.begin());
@@ -189,6 +190,33 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
       result->Success(EncodableValue(args && Attach(*args)));
     } else if (method == "status") {
       result->Success(EncodableValue(int32_t(session_ ? session_->Status() : -1)));
+    } else if (method == "enableBluetooth") {
+      if (pairing_) *pairing_ = false;
+      selected_ = 0;
+      const auto* enabled = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
+      result->Success(EncodableValue(session_ && enabled && session_->EnableBluetooth(*enabled)));
+    } else if (method == "prepareBluetooth") {
+      const auto* choose = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
+      if (!choose || pairing_ || !session_ || !session_->CanPairBluetooth()) {
+        result->Success(EncodableValue(std::string("failed")));
+        return;
+      }
+      // The modal wizard pumps messages. A detach must invalidate its result.
+      pairing_ = std::make_shared<bool>(true);
+      const std::weak_ptr<bool> operation = pairing_;
+      uint64_t address = 0;
+      const auto outcome = InputBluetooth::Prepare(window_, *choose, address);
+      if (operation.expired()) return;  // The window is shutting down.
+      const bool valid = *pairing_;
+      pairing_.reset();
+      selected_ = valid ? address : 0;
+      result->Success(EncodableValue(std::string(valid ? outcome : "cancelled")));
+    } else if (method == "startBluetooth") {
+      const auto* use = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
+      const auto address = std::exchange(selected_, uint64_t{0});
+      const bool chosen = use && *use;
+      result->Success(EncodableValue(session_ && (!chosen || address) &&
+          session_->StartBluetooth(chosen ? address : 0)));
     } else if (method == "start") {
       result->Success(EncodableValue(session_ && session_->Start()));
     } else if (method == "end") {
@@ -320,7 +348,7 @@ bool InputSharingChannel::Attach(const EncodableMap& args) {
   auto api = InputSharingApi::Resolve();
   const auto selected = std::find_if(displays.begin(), displays.end(),
       [&](const auto& display) { return display.id == *display_id; });
-  if (!api || selected == displays.end() || displays.size() > 16 || networks.empty()) return false;
+  if (!api || selected == displays.end() || displays.size() > 16) return false;
   std::vector<int32_t> settings{
       int32_t(edge), int32_t(low), int32_t(high), int32_t(shortcuts), 2,
       int32_t(selected - displays.begin()), int32_t(displays.size())};
@@ -374,6 +402,9 @@ bool InputSharingChannel::HandleMessage(UINT message, WPARAM wparam, LPARAM lpar
     AppendMenuW(menu, MF_STRING, 2, active
         ? (chinese_ ? L"关闭键鼠共享" : L"Stop Keyboard & Mouse Sharing")
         : (chinese_ ? L"开启键鼠共享" : L"Start Keyboard & Mouse Sharing"));
+    if (session_ && session_->CanPairBluetooth() && !pairing_) {
+      AppendMenuW(menu, MF_STRING, 4, chinese_ ? L"蓝牙配对并连接" : L"Pair and connect via Bluetooth");
+    }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, 3, chinese_ ? L"退出 SSH Mobile" : L"Quit SSH Mobile");
     SetForegroundWindow(window_);
@@ -386,12 +417,12 @@ bool InputSharingChannel::HandleMessage(UINT message, WPARAM wparam, LPARAM lpar
       ShowWindow(window_, SW_SHOW);
       ShowWindow(window_, SW_RESTORE);
       SetForegroundWindow(window_);
-    } else if (choice == 2) {
-      if (active && session_) {
+    } else if (choice == 2 || choice == 4) {
+      if (choice == 2 && active && session_) {
         session_->End();
       } else {
         channel_.InvokeMethod(
-            "trayToggleSharing", nullptr,
+            "trayToggleSharing", std::make_unique<EncodableValue>(choice == 4),
             std::make_unique<flutter::MethodResultFunctions<EncodableValue>>(
                 [this](const EncodableValue* value) {
                   const bool ok = value && std::holds_alternative<bool>(*value) && std::get<bool>(*value);
@@ -442,6 +473,9 @@ void InputSharingChannel::UpdateTray() {
 void InputSharingChannel::Close() { Release(true); }
 
 void InputSharingChannel::Release(bool reopen) {
+  if (pairing_) *pairing_ = false;
+  if (!reopen) pairing_.reset();
+  selected_ = 0;
   KillTimer(window_, kTrayTimer);
   if (edge_drop_) edge_drop_->Reset();
   if (drag_promise_) drag_promise_->Dismiss();

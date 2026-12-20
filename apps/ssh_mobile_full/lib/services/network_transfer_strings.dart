@@ -2,6 +2,21 @@
 part of 'app_settings.dart';
 
 mixin _AppNetworkTransferStrings on _AppLanguageStrings {
+  /// Desktop input transport selection and system pairing requirements.
+  String get inputRouteTitle =>
+      _en ? 'Keyboard & mouse connection' : '键鼠共享连接优先级';
+
+  /// Explain the automatic return to LAN and the scope of address exchange.
+  String get inputRouteHint => _en
+      ? 'LAN first uses Bluetooth as a backup. Enable it on both computers. Paired computers exchange allowed IP addresses over Bluetooth and switch back when LAN is verified.'
+      : '局域网优先，蓝牙备用。两端都启用后，已授权的电脑会通过加密蓝牙连接交换放行网段内的地址，局域网验证通过后自动切回。';
+
+  /// Name of a saved route preference.
+  String inputRouteLabel(InputSharingRoute route) => switch (route) {
+    InputSharingRoute.lanFirst => _en ? 'LAN first' : '局域网优先',
+    InputSharingRoute.lanOnly => _en ? 'LAN only' : '仅局域网',
+  };
+
   /// Localized screen sharing label.
   String get screenSharing => _en ? 'Screen sharing' : '屏幕共享';
 

@@ -1,4 +1,4 @@
-最新更新时间：2026-12-15
+最新更新时间：2026-12-20
 
 # Device collaboration
 
@@ -7,6 +7,9 @@ and configures the display, dragged edge position, and shortcut mode. The public
 `package:feature_device_collaboration/feature_device_collaboration.dart`.
 The Feature depends on Flutter, `app_ui`, `material_ui`, and an App-injected port. It has no database or
 native handle. The Full App persists the local user's authorization and owns
-active collaboration independently of this route.
+active collaboration independently of this route. For authorized peers the
+route exposes an explicit Bluetooth pairing action when the App enables it.
+The App port owns system interaction and rechecks trust before connecting.
+The route receives only the outcome, never device addresses or pairing codes.
 
 Run `flutter analyze --no-pub` and `flutter test --no-pub` from this package.

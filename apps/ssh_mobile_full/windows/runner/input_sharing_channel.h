@@ -29,6 +29,9 @@ class InputSharingChannel {
   std::unique_ptr<WindowsInputSharingSession> session_;
   std::unique_ptr<input_sharing_clipboard::EdgeDropWindow> edge_drop_;
   std::unique_ptr<input_sharing_drag::WindowsDragPromiseHost> drag_promise_;
+  // A nested system modal loop can process window destruction and detach.
+  std::shared_ptr<bool> pairing_;
+  uint64_t selected_ = 0;
   bool tray_ = false;
   bool hidden_ = false;
   int phase_ = 0;

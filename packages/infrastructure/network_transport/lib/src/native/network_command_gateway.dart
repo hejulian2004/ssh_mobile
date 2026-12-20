@@ -26,6 +26,12 @@ abstract interface class NetworkInputLease {
   /// Identifies the native input owner without exposing a runtime pointer.
   int get token;
 
+  /// Poll one volatile ticket containing the peer IPv4 and HTTPS port.
+  int lanCandidate(int port);
+
+  /// Acknowledge that pinned HTTPS verified this exact candidate.
+  bool lanVerified(int ticket);
+
   /// Releases only the input owner associated with this lease.
   void close();
 }

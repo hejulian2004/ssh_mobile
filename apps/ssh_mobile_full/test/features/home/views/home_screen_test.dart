@@ -1,3 +1,4 @@
+// Exercises home navigation, desktop settings and backup interactions.
 import 'dart:async';
 
 import 'package:connection_core/connection_core.dart';
@@ -722,7 +723,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.byType(Drawer), findsOneWidget);
-    await tester.ensureVisible(find.text(strings.dataBackup));
+    // The desktop connection preference may put Backup beyond the lazy list.
+    await tester.scrollUntilVisible(
+      find.text(strings.dataBackup),
+      240,
+      scrollable: find
+          .descendant(
+            of: find.byType(Drawer),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pump();
     await tester.tap(find.text(strings.dataBackup));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
