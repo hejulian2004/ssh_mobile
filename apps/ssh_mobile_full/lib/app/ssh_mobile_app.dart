@@ -94,8 +94,25 @@ class _SshMobileAppState extends State<SshMobileApp>
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(_runtime.mcpServerController.startIfEnabled());
+      _runtime.appSettings.addListener(_syncMcpMode);
+      _syncMcpMode();
     });
+  }
+
+  bool? _lightweight;
+
+  /// The factory has loaded core preferences. Leave the saved MCP opt-in
+  /// untouched and use the controller's serialized start/stop transitions.
+  void _syncMcpMode() {
+    final settings = _runtime.appSettings;
+    final lightweight =
+        AppInputSharingDesktop.supported && settings.lightweightMode;
+    if (_lightweight == lightweight) return;
+    if (_lightweight != null) setState(() {});
+    _lightweight = lightweight;
+    if (!lightweight && settings.mcpServerEnabled) {
+      unawaited(_runtime.mcpServerController.start());
+    }
   }
 
   AppRuntime get _runtime {
@@ -140,7 +157,8 @@ class _SshMobileAppState extends State<SshMobileApp>
       );
       unawaited(_runtime.aiStorageAdapter.flushPendingWrites());
     }
-    if (state == AppLifecycleState.detached) {
+    if (state == AppLifecycleState.detached &&
+        _runtime.mcpModule.state == app_core.ModuleState.active) {
       unawaited(_runtime.mcpServerController.stop());
     }
   }
@@ -148,6 +166,7 @@ class _SshMobileAppState extends State<SshMobileApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.runtime?.appSettings.removeListener(_syncMcpMode);
     _startupReady.dispose();
     _terminalSettingsAdapter?.dispose();
     _terminalShortcutAdapter?.dispose();
@@ -218,6 +237,9 @@ class _SshMobileAppState extends State<SshMobileApp>
             ),
       ),
     );
+    final full =
+        !AppInputSharingDesktop.supported ||
+        !runtime.appSettings.lightweightMode;
     return MultiProvider(
       providers: [
         // Runtime 已经拥有这些实例，.value 防止 Provider 误替它们释放。
@@ -286,12 +308,14 @@ class _SshMobileAppState extends State<SshMobileApp>
         Provider<feature_ai.AiServerDiagnosticsPort>.value(
           value: runtime.aiServerDiagnosticsAdapter,
         ),
-        Provider<feature_ai.AiChatRuntimeFactory>.value(
-          value: runtime.aiChatRuntimeFactory,
-        ),
-        Provider<app_core.RagCapability>.value(
-          value: AppAiRagCapabilityAdapter(runtime.ragService),
-        ),
+        if (full)
+          Provider<feature_ai.AiChatRuntimeFactory>.value(
+            value: runtime.aiChatRuntimeFactory,
+          ),
+        if (full)
+          Provider<app_core.RagCapability>.value(
+            value: AppAiRagCapabilityAdapter(runtime.ragService),
+          ),
         ListenableProvider<feature_lan_share.LanShareSettingsPort>.value(
           value: runtime.lanShareSettingsAdapter,
         ),
@@ -323,22 +347,26 @@ class _SshMobileAppState extends State<SshMobileApp>
         ChangeNotifierProvider.value(value: runtime.sshService),
         ChangeNotifierProvider.value(value: runtime.sftpService),
         ChangeNotifierProvider.value(value: runtime.monitoringService),
-        ChangeNotifierProvider.value(value: runtime.playbookService),
-        ListenableProvider<feature_playbook.PlaybookAutomationPort>.value(
-          value: runtime.playbookService,
-        ),
+        if (full) ChangeNotifierProvider.value(value: runtime.playbookService),
+        if (full)
+          ListenableProvider<feature_playbook.PlaybookAutomationPort>.value(
+            value: runtime.playbookService,
+          ),
         ListenableProvider<feature_rag.RagSettingsPort>.value(
           value: runtime.ragSettingsAdapter,
         ),
-        ChangeNotifierProvider<feature_rag.RagService>.value(
-          value: runtime.ragService,
-        ),
-        ListenableProvider<feature_rag.RagCapability>.value(
-          value: runtime.ragService,
-        ),
-        ChangeNotifierProvider<feature_mcp.McpServerController>.value(
-          value: runtime.mcpModule.service,
-        ),
+        if (full)
+          ChangeNotifierProvider<feature_rag.RagService>.value(
+            value: runtime.ragService,
+          ),
+        if (full)
+          ListenableProvider<feature_rag.RagCapability>.value(
+            value: runtime.ragService,
+          ),
+        if (full)
+          ChangeNotifierProvider<feature_mcp.McpServerController>.value(
+            value: runtime.mcpModule.service,
+          ),
         ListenableProvider<feature_mcp.McpSettingsPort>.value(
           value: runtime.mcpSettingsAdapter,
         ),

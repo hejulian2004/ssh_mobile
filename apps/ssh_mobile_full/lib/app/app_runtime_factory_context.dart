@@ -20,6 +20,23 @@ final class _AppRuntimeFactoryContext {
   late final AppLogService logger;
   late final _CleanupStack cleanup;
   late final AppRuntimeInitializationOwner pendingInitialization;
+  late final AppRuntimeInitializationOwner fullModeInitialization;
+
+  /// Core preferences have loaded by the time the runtime takes ownership.
+  bool get _desktop =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.macOS ||
+          defaultTargetPlatform == TargetPlatform.windows);
+
+  /// Only supported input-sharing desktops defer the full database group.
+  bool get _lightweightDesktop => _desktop && appSettings.lightweightMode;
+
+  /// Prevent a settings notification from starting work during disposal.
+  Future<void> _awaitInitializers() async {
+    await appSettings.finishSwitches();
+    await pendingInitialization.wait();
+    await fullModeInitialization.wait();
+  }
 
   late final connection_core.ConnectionDatabase runtimeConnectionDatabase;
   late final connection_core.ConnectionRepository runtimeConnectionRepository;
@@ -33,7 +50,7 @@ final class _AppRuntimeFactoryContext {
   late final RealtimeMediaBackend runtimeRealtimeMediaBackend;
   late final AppRealtimeMediaSessionFactory runtimeRealtimeMediaSessionFactory;
   late final JsonBootstrapClient bootstrapClient;
-  late final AppSettings appSettings;
+  late final _RuntimeSettings appSettings;
   late final feature_webview.ClientWebViewService webViewService;
   late final AppWebViewSettingsAdapter webViewSettingsAdapter;
   late final AppDeveloperLogAdapter developerLogAdapter;
@@ -50,12 +67,12 @@ final class _AppRuntimeFactoryContext {
   late final AppPlaybookSettingsAdapter playbookSettingsAdapter;
   late final AppPlaybookConnectionCatalogAdapter
   playbookConnectionCatalogAdapter;
-  late final feature_playbook.PlaybookModule playbookModule;
+  late feature_playbook.PlaybookModule playbookModule;
 
   late final feature_ai.AiModule aiModule;
   late final AppAiStorageAdapter aiStorageAdapter;
   late final AppRagSettingsAdapter ragSettingsAdapter;
-  late final feature_rag.RagModule ragModule;
+  late feature_rag.RagModule ragModule;
 
   late final SftpService sftpService;
   late final monitoring.MonitoringModule monitoringModule;
@@ -70,10 +87,15 @@ final class _AppRuntimeFactoryContext {
   late final AppAiWebViewAdapter aiWebViewAdapter;
   late final AppAiServerCatalogAdapter aiServerCatalogAdapter;
   late final AppAiServerDiagnosticsAdapter aiServerDiagnosticsAdapter;
-  late final feature_ai.AiChatRuntimeFactory aiChatRuntimeFactory;
+  feature_ai.AiChatRuntimeFactory? chat;
+  late final AppCloudAgentGateway gateway;
+
+  /// Full-mode consumers only resolve services after activation succeeds.
+  feature_ai.AiChatRuntimeFactory get aiChatRuntimeFactory =>
+      chat ?? (throw StateError('Full mode is not active.'));
 
   late final AppMcpSettingsAdapter mcpSettingsAdapter;
-  late final feature_mcp.McpModule mcpModule;
+  late feature_mcp.McpModule mcpModule;
   late final AppLanShareSettingsAdapter lanShareSettingsAdapter;
   late final feature_lan_share.LanShareModule lanShareModule;
   late final NetworkFacade networkFacade;
@@ -104,6 +126,9 @@ final class _AppRuntimeFactoryContext {
         logger.error(description, error: error, stackTrace: stackTrace);
       },
     );
+    fullModeInitialization = AppRuntimeInitializationOwner(
+      onError: pendingInitialization.onError,
+    );
     if (lifecycle.disposeLogger) {
       cleanup.add(logger.dispose, priority: _CleanupPriority.logger);
       cleanup.add(logger.closeLocalSinks, priority: _CleanupPriority.logger);
@@ -133,9 +158,14 @@ final class _AppRuntimeFactoryContext {
       // crypto 自身持有，进程存活期间继续收敛），凭据操作路径始终 fail-closed。
       await credentialCapabilitySeed;
 
+      if (_desktop) {
+        appSettings.prepareFull = _enterFullMode;
+        appSettings.releaseFull = _leaveFullMode;
+      }
       final runtime = _buildRuntime();
       cleanup.commit();
       if (lifecycle.startPendingInitialization) {
+        if (!_lightweightDesktop) fullModeInitialization.start();
         pendingInitialization.start();
       }
       return runtime;
@@ -175,5 +205,38 @@ final class _AppRuntimeFactoryContext {
       return null;
     }
     return lanShareModule.coordinator.peerRegistry.peerIdForHost(config.host);
+  }
+}
+
+/// Serializes mode transitions with App shutdown. Publish full mode only
+/// after its databases are ready. Keep the shared LAN owner throughout.
+final class _RuntimeSettings extends AppSettings {
+  Future<void> Function()? prepareFull;
+  Future<void> Function()? releaseFull;
+  Future<void> _tail = Future<void>.value();
+  bool _closing = false;
+
+  /// Queue desktop requests in order, including retries after an open failure.
+  @override
+  Future<void> setLightweightMode(bool value) {
+    if (prepareFull == null) return super.setLightweightMode(value);
+    final operation = _tail.then((_) => _switch(value));
+    _tail = operation.catchError((Object _) {});
+    return operation;
+  }
+
+  /// A failed activation leaves the lightweight preference intact.
+  Future<void> _switch(bool value) async {
+    if (_closing || value == lightweightMode) return;
+    if (!value) await prepareFull?.call();
+    if (_closing) return;
+    await super.setLightweightMode(value);
+    if (value) await releaseFull?.call();
+  }
+
+  /// Join any accepted switch before disposing the current generation.
+  Future<void> finishSwitches() {
+    _closing = true;
+    return _tail;
   }
 }

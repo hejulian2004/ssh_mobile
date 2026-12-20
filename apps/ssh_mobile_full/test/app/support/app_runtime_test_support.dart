@@ -177,10 +177,16 @@ List<int> _varint(int value) {
 /// ConnectionRepository 替身：initialize 永久挂起，用于证明构造失败回滚
 /// 不会被一个永远不完成的启动任务阻塞。
 final class HangingConnectionRepository implements ConnectionRepository {
-  HangingConnectionRepository({this.initializationError});
+  HangingConnectionRepository({
+    this.initializationError,
+    this.completeImmediately = false,
+  });
+
+  final bool completeImmediately;
 
   final Object? initializationError;
   int initializeCalls = 0;
+  int catalogLoads = 0;
 
   @override
   List<ConnectionConfig> get connections => const <ConnectionConfig>[];
@@ -188,14 +194,17 @@ final class HangingConnectionRepository implements ConnectionRepository {
   @override
   Future<void> initialize() {
     initializeCalls++;
+    if (completeImmediately) return Future<void>.value();
     final error = initializationError;
     if (error != null) return Future<void>.error(error);
     return Completer<void>().future;
   }
 
   @override
-  Future<List<ConnectionConfig>> loadConnections() async =>
-      const <ConnectionConfig>[];
+  Future<List<ConnectionConfig>> loadConnections() async {
+    catalogLoads++;
+    return const <ConnectionConfig>[];
+  }
 
   @override
   Future<void> addConnection(ConnectionConfig config) async {}
@@ -272,6 +281,8 @@ Future<RuntimeHarness> newRuntimeHarness({
   HostKeyRepository? hostKeyRepository,
   NetworkRuntime? networkRuntime,
   feature_lan_share.LanShareDatabaseFactory? lanShareDatabaseFactory,
+  bool lightweightMode = false,
+  void Function()? beforeRagOpen,
   String relayEndpoint = '',
   String? relayCredential,
   String relayDeviceId = 'runtime-test-device',
@@ -280,7 +291,10 @@ Future<RuntimeHarness> newRuntimeHarness({
   bool startPendingInitialization = true,
   void Function(String event)? lifecycleObserver,
 }) async {
-  final preferences = <String, Object>{'relay_endpoint': relayEndpoint};
+  final preferences = <String, Object>{
+    'relay_endpoint': relayEndpoint,
+    if (lightweightMode) 'lightweight_mode': true,
+  };
   final secureStorage = <String, String>{};
   if (relayCredential != null) {
     preferences['lan_device_id'] = relayDeviceId;
@@ -334,7 +348,10 @@ Future<RuntimeHarness> newRuntimeHarness({
       aiDatabase: () => feature_ai.AiDatabase.forTesting(memoryDb()),
       playbookDatabase: () =>
           feature_playbook.PlaybookDatabase.forTesting(memoryDb()),
-      ragDatabase: () => feature_rag.RagDatabase.forTesting(memoryDb()),
+      ragDatabase: () {
+        beforeRagOpen?.call();
+        return feature_rag.RagDatabase.forTesting(memoryDb());
+      },
       ragCacheStore: () => feature_rag.RagCacheStore(
         directoryFactory: () async => ragCacheDirectory,
       ),

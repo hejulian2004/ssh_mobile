@@ -20,7 +20,8 @@ final class MacInputSharingBridge: NSObject {
   private var networks: [Int32] = []
   private var tap: CFMachPort?
   private var source: CFRunLoopSource?
-  private var timer: Timer?
+  private var timer: MacInputPump?
+  private var action = [Int32](repeating: 0, count: 5)
   private var envTimer: DispatchSourceTimer?
   private let envQueue = DispatchQueue(label: "ssh_mobile.input_sharing.env", qos: .utility)
   private var reparkAt = 0.0
@@ -98,6 +99,7 @@ final class MacInputSharingBridge: NSObject {
     case "close":
       stop()
       result(nil)
+    case "clipboardSequence": result(NSPasteboard.general.changeCount)
     case "clipboardSnapshot":
       result(MacClipboardBridge.payload(arguments["lastSeq"] as? Int))
     case "writeClipboardText":
@@ -184,10 +186,8 @@ final class MacInputSharingBridge: NSObject {
     CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
     CGEvent.tapEnable(tap: tap, enable: true)
     guard CGEvent.tapIsEnabled(tap: tap) else { stop(); return false }
-    let hz = min(max((arguments["pollingRateHz"] as? NSNumber)?.intValue ?? 500, 125), 1000)
-    timer = Timer(timeInterval: 1.0 / Double(hz), repeats: true) { [weak self] _ in self?.pump() }
-    timer?.tolerance = 0
-    if let timer { RunLoop.main.add(timer, forMode: .common) }
+    let hz = (arguments["pollingRateHz"] as? NSNumber)?.intValue ?? 500
+    timer = MacInputPump(hz: hz) { [weak self] in self?.pump() }
     startEnvWatcher()
     showTray()
     return true
@@ -287,19 +287,13 @@ final class MacInputSharingBridge: NSObject {
       anchor = CGEvent(source: nil)?.location
       captureAndPark(remoteParkPoint())
       phase = 4
+      timer?.update(phase: phase, active: true)
     }
     return suppress
   }
 
   private func modifierDown(_ usage: Int32, _ flags: CGEventFlags) -> Bool {
-    let mask: CGEventFlags = switch usage {
-    case 0xe0, 0xe4: .maskControl
-    case 0xe1, 0xe5: .maskShift
-    case 0xe2, 0xe6: .maskAlternate
-    case 0xe3, 0xe7: .maskCommand
-    case 0x39: .maskAlphaShift
-    default: []
-    }
+    let mask = MacInputInjection.modifierMask(usage)
     // The flag describes the pair of modifier keys. Per-key transitions
     // distinguish releasing one side when both sides had been held.
     let down = !mask.isEmpty && flags.contains(mask) && !flagsDown.contains(usage)
@@ -331,7 +325,8 @@ final class MacInputSharingBridge: NSObject {
       updateTrayMenu()
     }
     checkEdgeDrag(abi)
-    drain(abi, input)
+    let injected = drain(abi, input)
+    timer?.update(phase: phase, active: injected || radio?.transmitting == true)
   }
 
   /// Detects file drags touching the shared edge whether driven by the Mac
@@ -363,10 +358,10 @@ final class MacInputSharingBridge: NSObject {
     }
   }
 
-  private func drain(_ abi: MacInputSharingABI, _ input: MacInputInjection) {
-    var action = [Int32](repeating: 0, count: 5)
-    for _ in 0..<64 {
-      guard action.withUnsafeMutableBufferPointer({ abi.next(owner, $0.baseAddress) }) else { break }
+  /// Reuse one buffer across idle polls and report bursts to the pump.
+  @discardableResult private func drain(_ abi: MacInputSharingABI, _ input: MacInputInjection) -> Bool {
+    for index in 0..<64 {
+      guard action.withUnsafeMutableBufferPointer({ abi.next(owner, $0.baseAddress) }) else { return index != 0 }
       if action[0] == 7 && phase != 6 {
         let point = CGPoint(x: Int(action[1]), y: Int(action[2]))
         input.anchor(point)
@@ -376,6 +371,7 @@ final class MacInputSharingBridge: NSObject {
         break
       }
     }
+    return true
   }
 
   @objc private func end() {
@@ -390,7 +386,6 @@ final class MacInputSharingBridge: NSObject {
   private func stop() {
     radio?.shutdown()
     radio = nil
-    timer?.invalidate()
     timer = nil
     envTimer?.cancel()
     envTimer = nil
@@ -495,6 +490,6 @@ final class MacInputSharingBridge: NSObject {
       phase = abi.status(owner)
       tray?.button?.toolTip = statusTitle
     }
-    dragPromiseHost?.present(offerId: offerId, files: files, displayRect: selectedRect, edge: selectedEdge)
+    dragPromiseHost?.present(offerId: offerId, files: files)
   }
 }

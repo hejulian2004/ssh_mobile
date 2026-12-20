@@ -205,6 +205,9 @@ final class MacInputBluetooth: NSObject, IOBluetoothRFCOMMChannelDelegate {
     if !write(owner, serial, data, length) { fail() }
   }
 
+  /// Keep the pump fast only while an RFCOMM write is outstanding.
+  var transmitting: Bool { writing || remaining > 0 }
+
   /// Fit one write into the radio's negotiated MTU.
   static func chunk(remaining: Int, mtu: Int) -> Int {
     guard (1...8192).contains(remaining), mtu > 0 else { return 0 }

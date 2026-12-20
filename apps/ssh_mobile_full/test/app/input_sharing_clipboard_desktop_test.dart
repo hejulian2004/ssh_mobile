@@ -84,6 +84,8 @@ void main() {
       expect(snapshot.kind, ClipboardContentKind.files);
       expect(snapshot.filePaths, ['a.png']);
       response = 7;
+      expect(await bridge.readSequence(), 7);
+      expect(calls.last.method, 'clipboardSequence');
       expect(await bridge.writeText('hi'), 7);
       expect(calls.last.arguments, {'text': 'hi'});
       expect(await bridge.writeImage(png), 7);

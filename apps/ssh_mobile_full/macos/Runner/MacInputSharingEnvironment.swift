@@ -418,3 +418,54 @@ extension MacClipboardBridge {
     }
   }
 }
+
+/// Use a short burst window so gaps between packets don't cause timer churn.
+struct MacInputCadence {
+  let hz: Int
+  private var fastUntil: TimeInterval = 0
+
+  /// Clamp the saved rate to the same range supported by the desktop settings.
+  init(hz: Int) { self.hz = min(max(hz, 125), 1000) }
+
+  /// Keep the desktop watchdog alive when disconnected. Connected idle input
+  /// waits at most one 125 Hz interval before returning to the full rate.
+  mutating func rate(phase: Int32, active: Bool, now: TimeInterval) -> Int {
+    if phase == 1 || phase < 0 {
+      fastUntil = 0
+      return 20
+    }
+    if active || phase == 2 || phase == 4 { fastUntil = now + 0.15 }
+    return now < fastUntil ? hz : 125
+  }
+}
+
+/// Owns exactly one main-loop timer and changes it only on rate transitions.
+final class MacInputPump {
+  private var currentRate = 0
+  private var cadence: MacInputCadence
+  private var timer: Timer?
+  private let tick: () -> Void
+
+  /// The bridge lends a weak callback and owns this pump until detach.
+  init(hz: Int, tick: @escaping () -> Void) {
+    cadence = MacInputCadence(hz: hz)
+    self.tick = tick
+    update(phase: 1, active: false)
+  }
+
+  /// Schedule in common modes so menu and Finder tracking don't block input.
+  func update(phase: Int32, active: Bool) {
+    let rate = cadence.rate(phase: phase, active: active, now: ProcessInfo.processInfo.systemUptime)
+    let interval = 1.0 / Double(rate)
+    guard rate != currentRate else { return }
+    currentRate = rate
+    timer?.invalidate()
+    // The run loop retains the timer, so never retain the pump here.
+    let next = Timer(timeInterval: interval, repeats: true) { [weak self] _ in self?.tick() }
+    next.tolerance = 0
+    timer = next
+    RunLoop.main.add(next, forMode: .common)
+  }
+
+  deinit { timer?.invalidate() }
+}

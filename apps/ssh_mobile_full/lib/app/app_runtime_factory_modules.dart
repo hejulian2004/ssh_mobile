@@ -79,21 +79,6 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
       playbookConnectionCatalogAdapter.dispose,
       priority: _CleanupPriority.adapter,
     );
-    playbookModule = feature_playbook.PlaybookModule(
-      databaseFactory: storage.playbookDatabase,
-    );
-    cleanup.add(playbookModule.dispose, priority: _CleanupPriority.module);
-    await playbookModule.register(
-      ModuleContext.fromMap({
-        feature_playbook.PlaybookSettingsPort: playbookSettingsAdapter,
-        feature_playbook.PlaybookConnectionCatalogPort:
-            playbookConnectionCatalogAdapter,
-        feature_playbook.PlaybookSshPort: AppPlaybookSshAdapter(sshService),
-        feature_playbook.PlaybookLoggerPort: AppPlaybookLoggerAdapter(logger),
-        feature_playbook.PlaybookDataProtectionPort:
-            AppPlaybookDataProtectionAdapter(DataProtectionService.instance),
-      }),
-    );
 
     aiModule = feature_ai.AiModule(databaseFactory: storage.aiDatabase);
     cleanup.add(aiModule.dispose, priority: _CleanupPriority.module);
@@ -111,7 +96,7 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
     cleanup.add(aiStorageAdapter.shutdown, priority: _CleanupPriority.adapter);
     aiStorageAdapter.registerOnImportCallback(appSettings.init);
     aiStorageAdapter.registerOnImportCallback(shortcutCommandService.init);
-    pendingInitialization.add(
+    fullModeInitialization.add(
       start: (_) => aiStorageAdapter.init(),
       cancel: aiStorageAdapter.shutdown,
       description: 'AI storage preferences initialization failed',
@@ -119,17 +104,6 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
 
     ragSettingsAdapter = AppRagSettingsAdapter(appSettings, aiStorageAdapter);
     cleanup.add(ragSettingsAdapter.dispose, priority: _CleanupPriority.adapter);
-    ragModule = feature_rag.RagModule(
-      databaseFactory: storage.ragDatabase,
-      cacheStoreFactory: storage.ragCacheStore,
-    );
-    cleanup.add(ragModule.dispose, priority: _CleanupPriority.module);
-    await ragModule.register(
-      ModuleContext.fromMap({
-        feature_rag.RagSettingsPort: ragSettingsAdapter,
-        feature_rag.RagLoggerPort: AppRagLoggerAdapter(logger),
-      }),
-    );
 
     sftpService = SftpService(
       repositories: (
@@ -167,28 +141,13 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
 
     mcpSettingsAdapter = AppMcpSettingsAdapter(appSettings);
     cleanup.add(mcpSettingsAdapter.dispose, priority: _CleanupPriority.adapter);
-    mcpModule = feature_mcp.McpModule(databaseFactory: storage.mcpDatabase);
-    cleanup.add(mcpModule.dispose, priority: _CleanupPriority.module);
-    await mcpModule.register(
-      ModuleContext.fromMap({
-        feature_mcp.McpSettingsPort: mcpSettingsAdapter,
-        feature_mcp.McpLoggerPort: AppMcpLoggerAdapter(logger),
-        feature_mcp.McpToolRuntimePort: AppMcpToolRuntimeAdapter(
-          // 工具图仍然是惰性的：只有首次 tools/list 或 tools/call 才会解析
-          // AiChatRuntimeFactory，装配顺序前移不改变这一点。
-          () => AppAiToolExecutorAdapter(
-            aiChatRuntimeFactory.createToolService(),
-          ),
-        ),
-      }),
-    );
 
-    // ---- 2. 四个 Module 并行 initialize + activate ----
+    // Do not open or migrate full-mode databases on a lightweight launch.
+    await _registerFullModules(constructing: true);
+    await appSettings.ensureCoreLoaded();
     await Future.wait<void>([
-      _startModule(playbookModule, 'mod_playbook_ready'),
-      _startModule(ragModule, 'mod_rag_ready'),
       _startModule(monitoringModule, 'mod_monitoring_ready'),
-      _startModule(mcpModule, 'mod_mcp_ready'),
+      if (!_lightweightDesktop) _activateFullModules(),
     ]);
 
     // ---- 3. 依赖已定值 service/repository 的装配 ----
@@ -236,7 +195,6 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
       connectionRepository: runtimeConnectionRepository,
       ssh: sshService,
     );
-    final aiRagCapability = AppAiRagCapabilityAdapter(ragModule.service);
     final aiDataProtectionAdapter = AppAiDataProtectionAdapter(
       DataProtectionService.instance,
     );
@@ -249,15 +207,79 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
         feature_ai.AiLoggerPort: aiLoggerAdapter,
       }),
     );
-    final gateway = await AppCloudAgentGateway.load(
-      runtimeNetworkIdentityService,
-    );
+    gateway = await AppCloudAgentGateway.load(runtimeNetworkIdentityService);
     cleanup.add(gateway.dispose, priority: _CleanupPriority.adapter);
-    aiChatRuntimeFactory = feature_ai.AiChatRuntimeFactory(
+    if (!_lightweightDesktop) _connectChat();
+    StartupInstrumentation.instance.recordMark('mod_ai_ready');
+  }
+
+  /// Each fresh generation borrows the existing adapters, never their leases.
+  Future<void> _registerFullModules({required bool constructing}) async {
+    playbookModule = feature_playbook.PlaybookModule(
+      databaseFactory: storage.playbookDatabase,
+    );
+    if (constructing) {
+      cleanup.add(playbookModule.dispose, priority: _CleanupPriority.module);
+    }
+    await playbookModule.register(
+      ModuleContext.fromMap({
+        feature_playbook.PlaybookSettingsPort: playbookSettingsAdapter,
+        feature_playbook.PlaybookConnectionCatalogPort:
+            playbookConnectionCatalogAdapter,
+        feature_playbook.PlaybookSshPort: AppPlaybookSshAdapter(sshService),
+        feature_playbook.PlaybookLoggerPort: AppPlaybookLoggerAdapter(logger),
+        feature_playbook.PlaybookDataProtectionPort:
+            AppPlaybookDataProtectionAdapter(DataProtectionService.instance),
+      }),
+    );
+    ragModule = feature_rag.RagModule(
+      databaseFactory: storage.ragDatabase,
+      cacheStoreFactory: storage.ragCacheStore,
+    );
+    if (constructing) {
+      cleanup.add(ragModule.dispose, priority: _CleanupPriority.module);
+    }
+    await ragModule.register(
+      ModuleContext.fromMap({
+        feature_rag.RagSettingsPort: ragSettingsAdapter,
+        feature_rag.RagLoggerPort: AppRagLoggerAdapter(logger),
+      }),
+    );
+    mcpModule = feature_mcp.McpModule(databaseFactory: storage.mcpDatabase);
+    if (constructing) {
+      cleanup.add(mcpModule.dispose, priority: _CleanupPriority.module);
+    }
+    await mcpModule.register(
+      ModuleContext.fromMap({
+        feature_mcp.McpSettingsPort: mcpSettingsAdapter,
+        feature_mcp.McpLoggerPort: AppMcpLoggerAdapter(logger),
+        feature_mcp.McpToolRuntimePort: AppMcpToolRuntimeAdapter(
+          // 工具图仍然是惰性的：只有首次 tools/list 或 tools/call 才会解析
+          // AiChatRuntimeFactory，装配顺序前移不改变这一点。
+          () => AppAiToolExecutorAdapter(
+            aiChatRuntimeFactory.createToolService(),
+          ),
+        ),
+      }),
+    );
+  }
+
+  /// The three independent stores open in parallel before routes can read them.
+  Future<void> _activateFullModules() async {
+    await Future.wait<void>([
+      _startModule(playbookModule, 'mod_playbook_ready'),
+      _startModule(ragModule, 'mod_rag_ready'),
+      _startModule(mcpModule, 'mod_mcp_ready'),
+    ]);
+  }
+
+  /// Resolve the current generation of Playbook and RAG services.
+  void _connectChat() {
+    chat = feature_ai.AiChatRuntimeFactory(
       workspace: (
         storageService: aiStorageAdapter,
         playbookService: playbookModule.service,
-        ragService: aiRagCapability,
+        ragService: AppAiRagCapabilityAdapter(ragModule.service),
         appSettings: aiSettingsAdapter,
       ),
       host: (
@@ -277,7 +299,45 @@ extension _AppRuntimeFactoryModules on _AppRuntimeFactoryContext {
         serverDiagnosticsService: aiServerDiagnosticsAdapter,
       ),
     );
-    StartupInstrumentation.instance.recordMark('mod_ai_ready');
+  }
+
+  /// Opening errors stay visible and never replace persistent stores with RAM.
+  Future<void> _enterFullMode() async {
+    if (chat != null) return;
+    try {
+      await _activateFullModules();
+      _connectChat();
+      developerDiagnosticsAdapter.attachFullMode(
+        ragModule.service,
+        mcpModule.service,
+      );
+      if (lifecycle.startPendingInitialization) fullModeInitialization.start();
+    } catch (_) {
+      await _releaseFullModules();
+      rethrow;
+    }
+  }
+
+  /// A live playbook retains its dependencies until execution is finished.
+  Future<void> _leaveFullMode() async {
+    if (chat == null) return;
+    if (playbookModule.service.isRunning || playbookModule.service.isPaused) {
+      await mcpModule.service.stop();
+      return;
+    }
+    await _releaseFullModules();
+  }
+
+  /// Shut down tool dispatch before releasing the services its tools borrow.
+  Future<void> _releaseFullModules() async {
+    developerDiagnosticsAdapter.detachFullMode();
+    chat = null;
+    try {
+      await mcpModule.dispose();
+    } finally {
+      await Future.wait<void>([playbookModule.dispose(), ragModule.dispose()]);
+    }
+    await _registerFullModules(constructing: false);
   }
 
   /// 单个 Module 的 `initialize` + `activate`，完成时记录一条 mark。

@@ -10,9 +10,7 @@ use super::{frame::*, Edge, Layout};
 pub(crate) const QUEUE_AGE: Duration = Duration::from_millis(120);
 const CROSS_TIMEOUT: Duration = Duration::from_millis(150);
 const RECROSS_DELAY: Duration = Duration::from_millis(180);
-/// Local-only platform control code that returns active remote control back to
-/// the local desktop (for example during a cross-screen drag-promise handoff)
-/// without tearing down the session.
+/// Return focus to the local desktop without tearing down the session.
 const RETURN_LOCAL: i32 = 12;
 /// Local-only platform control code that enters remote control during an active
 /// drag-promise handoff while the physical mouse button is held down.
@@ -30,7 +28,7 @@ pub struct InputFocus {
     injected: Pressed,
     hotkeys: LocalHotkeys,
     toggle_pending: bool,
-    deadline: Option<Instant>,
+    pub(super) deadline: Option<Instant>,
     inhibit: Option<Instant>,
     queues: FocusQueues,
     shortcuts: ShortcutMap,
@@ -69,6 +67,11 @@ impl InputFocus {
 
     pub fn local_platform(&self) -> DesktopOs {
         self.shortcuts.local()
+    }
+
+    /// Wake the writer for buffered input or a failure requiring teardown.
+    pub(super) fn needs_writer(&self) -> bool {
+        self.queues.has_frames() || self.mode == FocusMode::Failed
     }
 
     pub fn mode(&self) -> FocusMode {

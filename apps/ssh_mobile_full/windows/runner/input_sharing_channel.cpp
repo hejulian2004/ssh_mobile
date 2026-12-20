@@ -225,6 +225,8 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
     } else if (method == "close") {
       Close();
       result->Success();
+    } else if (method == "clipboardSequence") {
+      result->Success(EncodableValue(static_cast<int64_t>(GetClipboardSequenceNumber())));
     } else if (method == "clipboardSnapshot") {
       std::optional<int64_t> last_seq;
       if (const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr) {

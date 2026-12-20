@@ -55,6 +55,9 @@ abstract interface class AppInputSharingClipboardPort {
   /// Stream of local regular file paths dragged onto the configured edge.
   Stream<List<String>> get draggedFiles;
 
+  /// Reads the OS change counter without requesting clipboard content.
+  Future<int?> readSequence();
+
   /// Reads the local desktop clipboard snapshot, skipping payload extraction
   /// when [lastSeq] matches the current OS clipboard sequence number.
   Future<ClipboardSnapshot?> readSnapshot({int? lastSeq});
@@ -211,9 +214,8 @@ final class InputSharingClipboardSync {
   /// the remote computer until the user copies again or crosses screens.
   Future<void> _initializeBaseline(int session) async {
     try {
-      final snap = await _port.readSnapshot();
-      if (_session != session || snap == null) return;
-      _lastSeq ??= snap.seq;
+      final sequence = await _port.readSequence();
+      if (_session == session) _lastSeq ??= sequence;
     } catch (_) {
       // Clipboard access can transiently fail when locked by another process.
     }
@@ -237,8 +239,13 @@ final class InputSharingClipboardSync {
     final session = _session;
     _checking = true;
     try {
+      // A missed baseline must never turn an old clipboard into a new copy.
+      if (!pushIfUnsynced && _lastSeq == null) {
+        await _initializeBaseline(session);
+        return;
+      }
       final snap = await _port.readSnapshot(
-        lastSeq: pushIfUnsynced ? null : _lastSeq,
+        lastSeq: pushIfUnsynced ? _lastSyncedSeq : _lastSeq,
       );
       if (_session != session || snap == null) return;
       await _syncPolledSnapshot(peerId, snap, pushIfUnsynced: pushIfUnsynced);

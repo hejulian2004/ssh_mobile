@@ -145,13 +145,8 @@ extension _AppRuntimeFactoryTelemetry on _AppRuntimeFactoryContext {
     );
 
     developerDiagnosticsAdapter = AppDeveloperDiagnosticsAdapter(
-      sshService: sshService,
-      ragService: ragModule.service,
-      mcpServer: mcpModule.service,
-      performanceMonitor: monitoringService,
-      logService: logger,
-      telemetryClient: telemetryClient,
-      modules: [
+      sources: (ssh: sshService, monitor: monitoringService, log: logger),
+      modules: () => [
         aiModule,
         playbookModule,
         ragModule,
@@ -160,49 +155,60 @@ extension _AppRuntimeFactoryTelemetry on _AppRuntimeFactoryContext {
         monitoringModule,
       ],
       networkRuntime: runtimeNetworkRuntime,
-      databaseDescriptors: [
-        developer.DeveloperDatabaseDescriptor(
-          moduleId: 'connection_core',
-          databaseName: connectionDatabaseName,
-          isOpen: () => true,
-        ),
-        developer.DeveloperDatabaseDescriptor(
-          moduleId: 'app_shell',
-          databaseName: appLogDatabaseName,
-          isOpen: () => logger.databaseOpen,
-        ),
-        developer.DeveloperDatabaseDescriptor(
-          moduleId: 'feature_ai',
-          databaseName: aiDatabaseName,
-          isOpen: () => AppRuntimeFactory._isModuleDatabaseOpen(aiModule),
-        ),
-        developer.DeveloperDatabaseDescriptor(
-          moduleId: 'feature_playbook',
-          databaseName: playbookDatabaseName,
-          isOpen: () => AppRuntimeFactory._isModuleDatabaseOpen(playbookModule),
-        ),
-        developer.DeveloperDatabaseDescriptor(
-          moduleId: 'feature_rag',
-          databaseName: ragDatabaseName,
-          isOpen: () => AppRuntimeFactory._isModuleDatabaseOpen(ragModule),
-        ),
-        developer.DeveloperDatabaseDescriptor(
-          moduleId: 'feature_mcp',
-          databaseName: mcpDatabaseName,
-          isOpen: () => AppRuntimeFactory._isModuleDatabaseOpen(mcpModule),
-        ),
-        developer.DeveloperDatabaseDescriptor(
-          moduleId: 'feature_lan_share',
-          databaseName: lanShareDatabaseName,
-          isOpen: () => AppRuntimeFactory._isModuleDatabaseOpen(lanShareModule),
-        ),
-        developer.DeveloperDatabaseDescriptor(
-          moduleId: 'telemetry',
-          databaseName: telemetryDatabaseName,
-          isOpen: () => true,
-        ),
-      ],
+      diagnostics: (
+        telemetry: telemetryClient,
+        databases: [
+          developer.DeveloperDatabaseDescriptor(
+            moduleId: 'connection_core',
+            databaseName: connectionDatabaseName,
+            isOpen: () => true,
+          ),
+          developer.DeveloperDatabaseDescriptor(
+            moduleId: 'app_shell',
+            databaseName: appLogDatabaseName,
+            isOpen: () => logger.databaseOpen,
+          ),
+          developer.DeveloperDatabaseDescriptor(
+            moduleId: 'feature_ai',
+            databaseName: aiDatabaseName,
+            isOpen: () => AppRuntimeFactory._isModuleDatabaseOpen(aiModule),
+          ),
+          developer.DeveloperDatabaseDescriptor(
+            moduleId: 'feature_playbook',
+            databaseName: playbookDatabaseName,
+            isOpen: () =>
+                AppRuntimeFactory._isModuleDatabaseOpen(playbookModule),
+          ),
+          developer.DeveloperDatabaseDescriptor(
+            moduleId: 'feature_rag',
+            databaseName: ragDatabaseName,
+            isOpen: () => AppRuntimeFactory._isModuleDatabaseOpen(ragModule),
+          ),
+          developer.DeveloperDatabaseDescriptor(
+            moduleId: 'feature_mcp',
+            databaseName: mcpDatabaseName,
+            isOpen: () => AppRuntimeFactory._isModuleDatabaseOpen(mcpModule),
+          ),
+          developer.DeveloperDatabaseDescriptor(
+            moduleId: 'feature_lan_share',
+            databaseName: lanShareDatabaseName,
+            isOpen: () =>
+                AppRuntimeFactory._isModuleDatabaseOpen(lanShareModule),
+          ),
+          developer.DeveloperDatabaseDescriptor(
+            moduleId: 'telemetry',
+            databaseName: telemetryDatabaseName,
+            isOpen: () => true,
+          ),
+        ],
+      ),
     );
+    if (chat != null) {
+      developerDiagnosticsAdapter.attachFullMode(
+        ragModule.service,
+        mcpModule.service,
+      );
+    }
     cleanup.add(
       developerDiagnosticsAdapter.dispose,
       priority: _CleanupPriority.adapter,

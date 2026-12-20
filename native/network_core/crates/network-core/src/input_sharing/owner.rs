@@ -11,6 +11,8 @@ use super::{
     FocusMode, InputFocus, Layout, LocalNetwork, ShortcutMode,
 };
 
+/// Queue notifications handle input. This fallback only checks for stalled owners.
+pub(super) const HEALTH_CHECK: Duration = Duration::from_millis(25);
 const DESKTOP_TIMEOUT: Duration = Duration::from_secs(2);
 pub const STATUS_CONNECTING: i32 = 2;
 pub const STATUS_CLOSED: i32 = -1;
@@ -263,6 +265,7 @@ impl InputOwner {
     pub fn close(&self) {
         let mut state = self.state.lock().expect("input owner");
         state.closed = true;
+        self.input_ready.notify_waiters();
         state.link = None;
         state.radio = None;
         if let Some(focus) = state.focus.as_mut() {
@@ -274,6 +277,7 @@ impl InputOwner {
         let mut state = self.state.lock().expect("input owner");
         state.link = None;
         state.radio = None;
+        self.input_ready.notify_one();
         state.disconnected = false;
         if let Some(focus) = state.focus.as_mut() {
             focus.reset();
@@ -305,8 +309,8 @@ impl InputOwner {
                 .focus
                 .as_mut()
                 .is_some_and(|focus| focus.local(now, event));
-        // A crossing request can be queued even if the local event was not consumed.
-        if state.link.is_some() {
+        // A crossing can queue ENTER even when the local event was not consumed.
+        if state.link.is_some() && state.focus.as_ref().is_some_and(InputFocus::needs_writer) {
             drop(state);
             self.input_ready.notify_one();
         }
@@ -407,18 +411,24 @@ impl Attempt {
     }
 
     pub(super) fn receive(&self, frame: Frame) -> bool {
-        let accepted = self
-            .with_focus(|focus, now| focus.receive(now, frame))
-            .unwrap_or(false);
-        if accepted
-            && matches!(
-                frame.words()[0],
-                super::frame::ENTER | super::frame::MOVE | super::frame::LEAVE
-            )
-        {
+        let (accepted, wake) = self
+            .with_focus(|focus, now| (focus.receive(now, frame), focus.needs_writer()))
+            .unwrap_or_default();
+        // ENTERED may release buffered movement. Ordinary inbound movement
+        // only needs the desktop queue unless it crosses a return edge.
+        if wake {
             self.owner.input_ready.notify_one();
         }
         accepted
+    }
+
+    /// Keep a bounded health check even when idle. Incoming radio reads can
+    /// cancel this wait, so the caller retains the absolute check deadline.
+    pub(super) async fn wait_for_input(&self, check: Instant) {
+        let deadline = self
+            .with_focus(|focus, _| focus.deadline.unwrap_or(check).min(check))
+            .unwrap_or_else(Instant::now);
+        let _ = tokio::time::timeout_at(deadline.into(), self.owner.input_ready.notified()).await;
     }
 
     pub(super) fn outgoing(&self) -> Option<Frame> {

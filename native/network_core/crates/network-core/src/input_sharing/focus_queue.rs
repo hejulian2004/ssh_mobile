@@ -35,6 +35,11 @@ pub(super) struct FocusQueues {
 }
 
 impl FocusQueues {
+    /// Whether the transport has work, independent of pending desktop actions.
+    pub(super) fn has_frames(&self) -> bool {
+        !self.outbox.is_empty()
+    }
+
     pub(super) fn clear_outbox(&mut self) {
         self.outbox.clear();
     }

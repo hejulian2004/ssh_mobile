@@ -105,6 +105,11 @@ final class AppInputSharingClipboardDesktop
   @override
   Stream<List<String>> get draggedFiles => _dragFilesController.stream;
 
+  /// Establish the baseline without decoding a potentially large image.
+  @override
+  Future<int?> readSequence() =>
+      _channel.invokeMethod<int>('clipboardSequence');
+
   /// Reads the native OS clipboard snapshot keyed by sequence number.
   @override
   Future<ClipboardSnapshot?> readSnapshot({int? lastSeq}) async {

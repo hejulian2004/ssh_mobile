@@ -1,8 +1,38 @@
 import Cocoa
 import XCTest
+import UniformTypeIdentifiers
 @testable import ssh_mobile
 
 final class RunnerTests: XCTestCase {
+  /// Dormant adapters still renew the two-second watchdog. A burst must
+  /// immediately restore the configured input rate until motion settles.
+  func testInputCadencePreservesBursts() {
+    for hz in [125, 500, 1000] {
+      var cadence = MacInputCadence(hz: hz)
+      XCTAssertEqual(cadence.rate(phase: 1, active: false, now: 1), 20)
+      XCTAssertEqual(cadence.rate(phase: 7, active: false, now: 2), 125)
+      XCTAssertEqual(cadence.rate(phase: 4, active: false, now: 3), hz)
+      XCTAssertEqual(cadence.rate(phase: 6, active: true, now: 4), hz)
+      XCTAssertEqual(cadence.rate(phase: 6, active: false, now: 4.05), hz)
+      XCTAssertEqual(cadence.rate(phase: 6, active: false, now: 5), 125)
+      XCTAssertEqual(cadence.rate(phase: 5, active: true, now: 6), hz)
+      XCTAssertEqual(cadence.rate(phase: -2, active: false, now: 6.01), 20)
+    }
+  }
+
+  /// Use the promised extension and the selected screen without accessing a file.
+  func testDragPreviewUsesSystemTypeAndStaysWithinScreen() {
+    XCTAssertEqual(MacDragPromiseFile(index: 0, name: "photo.PNG", size: 1).contentType, .png)
+    XCTAssertEqual(MacDragPromiseFile(index: 0, name: "README", size: 1).contentType, .data)
+    let screen = CGRect(x: -1440, y: 12, width: 1440, height: 870)
+    for point in [CGPoint(x: -1440, y: 12), CGPoint(x: -1, y: 881), CGPoint(x: -300, y: 450)] {
+      let frame = MacDragPromiseHost.previewFrame(at: point, visible: screen)
+      XCTAssertTrue(screen.contains(frame))
+      XCTAssertLessThanOrEqual(abs(frame.midX - point.x), frame.width / 2 + 10)
+      XCTAssertLessThanOrEqual(abs(frame.midY - point.y), frame.height / 2 + 10)
+    }
+  }
+
   /// A successful dialog alone never authorizes a missing or unpaired selection.
   func testPairingRequiresOneAuthenticatedComputer() {
     XCTAssertTrue(MacInputBluetooth.validSelection(count: 1, paired: true, major: 1))

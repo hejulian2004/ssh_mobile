@@ -288,8 +288,7 @@ pub(super) async fn run(
     if !authorized(&state, &attempt).await || !attempt.activate(initiator, remote) {
         return;
     }
-    let mut tick = tokio::time::interval(Duration::from_millis(2));
-    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut check = Instant::now();
     // Failed radio I/O must revoke a provisional LAN borrower immediately.
     let _lifetime = RadioLifetime(&attempt);
     let mut offers = upgrade.advertise(&attempt.owner);
@@ -313,9 +312,11 @@ pub(super) async fn run(
                 }
             }
             _=async {
-                tokio::select! {
-                    _ = tick.tick() => {},
-                    _ = attempt.owner.input_ready.notified() => {},
+                // Leave queued input and its wakeup for the promoted LAN link.
+                if upgrade.drained_outbound() {
+                    tokio::time::sleep_until(check.into()).await;
+                } else {
+                    attempt.wait_for_input(check).await;
                 }
             }=>{
                 if last.elapsed()>=Duration::from_secs(3) || !authorized(&state,&attempt).await {return;}
@@ -324,17 +325,21 @@ pub(super) async fn run(
                     if session.write(&mut pipe,frame).await.is_err(){return;}
                     heartbeat=Instant::now();
                 }
+                check = (Instant::now() + super::owner::HEALTH_CHECK)
+                    .min(heartbeat + Duration::from_millis(250));
                 if let Some(frame)=upgrade.fence() {
                     if session.write(&mut pipe,frame).await.is_err(){return;}
                     upgrade.sent();
                 }
                 if upgrade.drained_outbound() {continue;}
-                for _ in 0..16 {
+                for index in 0..16 {
                     let Some(frame)=attempt.outgoing() else{break;};
                     if session.write(&mut pipe,frame).await.is_err(){return;}
+                    if index == 15 { check = Instant::now(); }
                 }
                 // Interleave just one adapter after the real-time input burst.
                 if let Some(frame)=offers.next() {
+                    check = check.min(Instant::now() + Duration::from_millis(2));
                     if session.write(&mut pipe,frame).await.is_err(){return;}
                 }
             }

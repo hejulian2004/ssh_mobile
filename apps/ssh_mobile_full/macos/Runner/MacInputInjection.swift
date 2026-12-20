@@ -137,6 +137,18 @@ final class MacInputInjection {
     return true
   }
 
+  /// Map both sides of each physical modifier to its shared macOS flag.
+  static func modifierMask(_ usage: Int32) -> CGEventFlags {
+    switch usage {
+    case 0xe0, 0xe4: .maskControl
+    case 0xe1, 0xe5: .maskShift
+    case 0xe2, 0xe6: .maskAlternate
+    case 0xe3, 0xe7: .maskCommand
+    case 0x39: .maskAlphaShift
+    default: []
+    }
+  }
+
   /// Rebuild only the shared modifiers and the intrinsic macOS arrow flags.
   /// Copying all source flags would mix in keys pressed on the receiving Mac.
   static func keyboardFlags(code: CGKeyCode?, keys: Set<Int32>) -> CGEventFlags {
@@ -165,9 +177,15 @@ struct MacDragPromiseFile {
   let index: Int
   let name: String
   let size: Int64
+
+  /// Resolve the native icon and promise type using only the offered name.
+  var contentType: UTType {
+    let ext = (name as NSString).pathExtension.lowercased()
+    return ext.isEmpty ? .data : UTType(filenameExtension: ext) ?? .data
+  }
 }
 
-/// Hosts a floating non-activating panel at the shared screen edge so the user
+/// Hosts a floating non-activating panel at the pointer so the user
 /// can drag native macOS file icons (`NSFilePromiseProvider`) directly onto
 /// Desktop, Finder folders, or any app; transfer starts only upon drop.
 final class MacDragPromiseHost: NSObject {
@@ -190,27 +208,13 @@ final class MacDragPromiseHost: NSObject {
     super.init()
   }
 
-  /// Displays the floating drag card near the cursor so the user can grab it
-  /// with a real mouseDown + drag onto Desktop or any Finder folder without
-  /// risking an AppKit modal drag deadlock.
-  func present(
-    offerId: String,
-    files: [MacDragPromiseFile],
-    displayRect: CGRect?,
-    edge: Int32
-  ) {
-    guard !files.isEmpty else { return }
+  /// Show the system file icon at the pointer without fetching a file body.
+  func present(offerId: String, files: [MacDragPromiseFile]) {
+    guard !files.isEmpty, panel == nil || activeView?.hasStartedDrag != true else { return }
     dismiss()
-
-    let width: CGFloat = 286
-    let height: CGFloat = 76
-    let frame = panelFrame(
-      width: width,
-      height: height,
-      displayRect: displayRect,
-      edge: edge
-    )
-
+    let point = NSEvent.mouseLocation
+    guard let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main else { return }
+    let frame = Self.previewFrame(at: point, visible: screen.visibleFrame)
     let panel = NSPanel(
       contentRect: frame,
       styleMask: [.borderless, .nonactivatingPanel],
@@ -226,7 +230,7 @@ final class MacDragPromiseHost: NSObject {
     panel.isMovable = false
 
     let card = DragPromiseCardView(
-      frame: NSRect(x: 0, y: 0, width: width, height: height),
+      frame: NSRect(x: 0, y: 0, width: frame.width, height: frame.height),
       offerId: offerId,
       files: files,
       isChinese: isChinese,
@@ -260,37 +264,21 @@ final class MacDragPromiseHost: NSObject {
     dismissTimer = nil
     panel?.orderOut(nil)
     panel = nil
+    if activeView?.hasStartedDrag != true { activeView = nil }
   }
 
-  /// Computes a Cocoa-coordinate frame tucked just inside the crossing edge.
-  private func panelFrame(
-    width: CGFloat,
-    height: CGFloat,
-    displayRect: CGRect?,
-    edge: Int32
-  ) -> NSRect {
-    let mouse = NSEvent.mouseLocation
-    let screenFrame = NSScreen.screens.first(where: { $0.frame.contains(mouse) })?.visibleFrame
-      ?? NSScreen.main?.visibleFrame
-      ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-    let margin: CGFloat = 20
-    var x = mouse.x - width / 2
-    var y = mouse.y - height / 2
-    switch edge {
-    case 0: x = screenFrame.minX + margin
-    case 1: x = screenFrame.maxX - width - margin
-    case 2: y = screenFrame.maxY - height - margin
-    case 3: y = screenFrame.minY + margin
-    default: break
-    }
-    x = min(max(x, screenFrame.minX + margin), screenFrame.maxX - width - margin)
-    y = min(max(y, screenFrame.minY + margin), screenFrame.maxY - height - margin)
-    return NSRect(x: x, y: y, width: width, height: height)
+  /// Keep the preview close to the pointer on any display, including negative origins.
+  static func previewFrame(at point: CGPoint, visible: CGRect) -> CGRect {
+    let width = min(152, visible.width)
+    let height = min(100, visible.height)
+    return CGRect(
+      x: min(max(point.x - width / 2, visible.minX), visible.maxX - width),
+      y: min(max(point.y - height * 0.6, visible.minY), visible.maxY - height),
+      width: width, height: height)
   }
 }
 
-/// Interactive frosted-glass card that begins an AppKit `NSDraggingSession`
-/// backed by `NSFilePromiseProvider` when the user drags it.
+/// The user chooses the destination by dragging this native file promise.
 private final class DragPromiseCardView: NSView, NSDraggingSource, NSFilePromiseProviderDelegate {
   private let offerId: String
   private let files: [MacDragPromiseFile]
@@ -327,64 +315,47 @@ private final class DragPromiseCardView: NSView, NSDraggingSource, NSFilePromise
 
   required init?(coder: NSCoder) { nil }
 
+  /// The label and icon must hand the drag gesture to the promise source.
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    guard let hit = super.hitTest(point) else { return nil }
+    return hit is NSButton ? hit : self
+  }
+
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
   private func setupUI(isChinese: Bool) {
-    wantsLayer = true
-    layer?.cornerRadius = 14
-    layer?.masksToBounds = true
-
-    let effect = NSVisualEffectView(frame: bounds)
-    effect.material = .hudWindow
-    effect.blendingMode = .behindWindow
-    effect.state = .active
-    effect.wantsLayer = true
-    effect.layer?.cornerRadius = 14
-    effect.layer?.borderWidth = 1
-    effect.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.45).cgColor
-    addSubview(effect)
-
     let first = files[0]
-    let ext = URL(fileURLWithPath: first.name).pathExtension
-    let icon = Self.fileIcon(forExtension: ext)
-    let iconView = NSImageView(frame: NSRect(x: 14, y: 18, width: 40, height: 40))
-    iconView.image = icon
-    effect.addSubview(iconView)
+    let icon = NSImageView(frame: NSRect(x: 46, y: 36, width: 60, height: 60))
+    icon.image = NSWorkspace.shared.icon(for: first.contentType)
+    icon.imageScaling = .scaleProportionallyUpOrDown
+    addSubview(icon)
 
-    let titleText: String
-    if files.count == 1 {
-      titleText = first.name
-    } else {
-      titleText = isChinese
-        ? "\(first.name) 等 \(files.count) 个文件"
-        : "\(first.name) +\(files.count - 1) more"
+    let title = NSTextField(labelWithString: first.name)
+    title.frame = NSRect(x: 3, y: 5, width: 146, height: 22)
+    title.alignment = .center
+    title.lineBreakMode = .byTruncatingMiddle
+    title.font = .systemFont(ofSize: 13, weight: .medium)
+    title.textColor = .alternateSelectedControlTextColor
+    title.drawsBackground = true
+    title.backgroundColor = .selectedContentBackgroundColor
+    addSubview(title)
+    if files.count > 1 {
+      let count = NSTextField(labelWithString: String(files.count))
+      count.frame = NSRect(x: 88, y: 33, width: 36, height: 20)
+      count.alignment = .center
+      count.drawsBackground = true
+      count.backgroundColor = .controlAccentColor
+      count.textColor = .alternateSelectedControlTextColor
+      addSubview(count)
     }
-    let totalBytes = files.reduce(Int64(0)) { $0 + $1.size }
-    let sizeText = ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file)
-
-    let titleLabel = NSTextField(labelWithString: titleText)
-    titleLabel.frame = NSRect(x: 62, y: 40, width: 188, height: 20)
-    titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
-    titleLabel.lineBreakMode = .byTruncatingMiddle
-    effect.addSubview(titleLabel)
-
-    let hint = isChinese
-      ? "\(sizeText) · 按住拖到桌面或文件夹"
-      : "\(sizeText) · Drag to Desktop or Finder"
-    let subLabel = NSTextField(labelWithString: hint)
-    subLabel.frame = NSRect(x: 62, y: 18, width: 196, height: 18)
-    subLabel.font = .systemFont(ofSize: 11)
-    subLabel.textColor = .secondaryLabelColor
-    subLabel.lineBreakMode = .byTruncatingTail
-    effect.addSubview(subLabel)
-
-    let closeBtn = NSButton(frame: NSRect(x: bounds.width - 28, y: bounds.height - 28, width: 20, height: 20))
+    toolTip = isChinese ? "拖到目标文件夹后接收" : "Drag to a folder to receive"
+    let closeBtn = NSButton(frame: NSRect(x: 120, y: 74, width: 24, height: 24))
     closeBtn.isBordered = false
     closeBtn.title = "✕"
     closeBtn.font = .systemFont(ofSize: 11, weight: .medium)
     closeBtn.target = self
     closeBtn.action = #selector(handleClose)
-    effect.addSubview(closeBtn)
+    addSubview(closeBtn)
   }
 
   @objc private func handleClose() { onClose() }
@@ -407,12 +378,11 @@ private final class DragPromiseCardView: NSView, NSDraggingSource, NSFilePromise
     dragStarted = true
     var items: [NSDraggingItem] = []
     for (offset, file) in files.enumerated() {
-      let ext = URL(fileURLWithPath: file.name).pathExtension
-      let fileType = Self.utiString(forExtension: ext)
+      let fileType = file.contentType.identifier
       let provider = NSFilePromiseProvider(fileType: fileType, delegate: self)
       provider.userInfo = file
       let item = NSDraggingItem(pasteboardWriter: provider)
-      let icon = Self.fileIcon(forExtension: ext)
+      let icon = NSWorkspace.shared.icon(for: file.contentType)
       let iconRect = NSRect(
         x: point.x - 24 + CGFloat(offset * 4),
         y: point.y - 24 - CGFloat(offset * 4),
@@ -473,20 +443,5 @@ private final class DragPromiseCardView: NSView, NSDraggingSource, NSFilePromise
         }
       }
     }
-  }
-
-  private static func utiString(forExtension ext: String) -> String {
-    if #available(macOS 11.0, *) {
-      if !ext.isEmpty, let type = UTType(filenameExtension: ext) {
-        return type.identifier
-      }
-      return UTType.data.identifier
-    }
-    return "public.data"
-  }
-
-  private static func fileIcon(forExtension ext: String) -> NSImage {
-    let type = ext.isEmpty ? UTType.data : (UTType(filenameExtension: ext) ?? UTType.data)
-    return NSWorkspace.shared.icon(for: type)
   }
 }
