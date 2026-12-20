@@ -5,12 +5,15 @@
 #include <atomic>
 #include <condition_variable>
 #include <future>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
 
 #include "input_sharing_environment.h"
+
+class InputBluetooth;
 
 class WindowsInputSharingSession {
  public:
@@ -20,6 +23,8 @@ class WindowsInputSharingSession {
       int polling_hz = 500);
   ~WindowsInputSharingSession();
   bool Attach();
+  bool EnableBluetooth(bool enabled);
+  bool StartBluetooth() const;
   bool Start() const;
   void End() const;
   void EnterRemote() const;
@@ -44,6 +49,7 @@ class WindowsInputSharingSession {
   void Release();
   void Capture(bool enabled);
 
+  std::unique_ptr<InputBluetooth> radio_;
   const uint64_t token_;
   const InputSharingApi api_;
   const std::vector<int32_t> settings_;

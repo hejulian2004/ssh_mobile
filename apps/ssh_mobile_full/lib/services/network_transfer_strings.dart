@@ -2,6 +2,22 @@
 part of 'app_settings.dart';
 
 mixin _AppNetworkTransferStrings on _AppLanguageStrings {
+  /// Desktop input transport selection and system pairing requirements.
+  String get inputRouteTitle =>
+      _en ? 'Keyboard & mouse connection' : '键鼠共享连接优先级';
+
+  /// Explains both fallback directions before enabling a new transport.
+  String get inputRouteHint => _en
+      ? 'Pair the computers in Bluetooth settings and enable Bluetooth sharing here on both. If the preferred connection fails, the other is tried. Applies next time.'
+      : '先在系统蓝牙设置中配对，两端都选择支持蓝牙的模式。首选方式连不上时会尝试另一种，下次连接生效。';
+
+  /// Name of a saved route preference.
+  String inputRouteLabel(InputSharingRoute route) => switch (route) {
+    InputSharingRoute.bluetoothFirst => _en ? 'Bluetooth first' : '蓝牙优先',
+    InputSharingRoute.lanFirst => _en ? 'LAN first' : '局域网优先',
+    InputSharingRoute.lanOnly => _en ? 'LAN only' : '仅局域网',
+  };
+
   /// Localized screen sharing label.
   String get screenSharing => _en ? 'Screen sharing' : '屏幕共享';
 

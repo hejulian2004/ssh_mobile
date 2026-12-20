@@ -1,3 +1,4 @@
+// Renders the home settings drawer in full and lightweight modes.
 part of '../home_screen.dart';
 
 class _SettingsPanel extends StatelessWidget {
@@ -12,6 +13,35 @@ class _SettingsPanel extends StatelessWidget {
     required this.onExport,
     required this.onImport,
   });
+
+  /// Shows the selected priority without changing an active connection.
+  Future<void> _pickRoute(
+    BuildContext context,
+    AppStrings strings,
+    SettingsViewModel settings,
+  ) async {
+    final route = await AppDialog.show<InputSharingRoute>(
+      context: context,
+      title: strings.inputRouteTitle,
+      subtitle: strings.inputRouteHint,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final item in InputSharingRoute.values)
+            ListTile(
+              title: Text(strings.inputRouteLabel(item)),
+              trailing: settings.inputSharingRoute == item
+                  ? const Icon(Icons.check)
+                  : null,
+              onTap: () => Navigator.of(context, rootNavigator: true).pop(item),
+            ),
+        ],
+      ),
+    );
+    if (context.mounted && route != null) {
+      await settings.setInputSharingRoute(route);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +81,17 @@ class _SettingsPanel extends StatelessWidget {
           subtitle: Text(strings.inputSharingAutoConnectHint),
           value: appSnapshot.inputSharingAutoConnect,
           onChanged: settings.setInputSharingAutoConnect,
+        ),
+      if (AppInputSharingDesktop.supported)
+        ListTile(
+          key: const ValueKey('settings-input-sharing-route'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.bluetooth_connected),
+          title: Text(strings.inputRouteTitle),
+          subtitle: Text(strings.inputRouteLabel(appSnapshot.route)),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          // Show the Bluetooth requirements before saving either priority.
+          onTap: () => _pickRoute(context, strings, settings),
         ),
       if (!lightweightMode)
         ListTile(
@@ -178,6 +219,7 @@ class _SettingsAppSnapshot {
   final bool developerMode;
   final bool developerPanelFloating;
   final bool lightweightMode;
+  final InputSharingRoute route;
   final bool inputSharingAutoConnect;
 
   /// Captures the immutable subset of settings observed by [_SettingsPanel].
@@ -191,6 +233,7 @@ class _SettingsAppSnapshot {
       developerMode = settings.developerMode,
       developerPanelFloating = settings.developerPanelFloating,
       lightweightMode = settings.lightweightMode,
+      route = settings.inputSharingRoute,
       inputSharingAutoConnect = settings.inputSharingAutoConnect;
 
   @override
@@ -205,6 +248,7 @@ class _SettingsAppSnapshot {
         other.developerMode == developerMode &&
         other.developerPanelFloating == developerPanelFloating &&
         other.lightweightMode == lightweightMode &&
+        other.route == route &&
         other.inputSharingAutoConnect == inputSharingAutoConnect;
   }
 
@@ -212,7 +256,7 @@ class _SettingsAppSnapshot {
   // Keep the value-object hash compact: selectors compare snapshots by value,
   // while all fields remain part of the stable hash contract.
   // dart format off
-  int get hashCode => Object.hash(language, isDarkMode, oledDark, colorPalette, visualStyle, uiStyle, developerMode, developerPanelFloating, lightweightMode, inputSharingAutoConnect);
+  int get hashCode => Object.hash(language, isDarkMode, oledDark, colorPalette, visualStyle, uiStyle, developerMode, developerPanelFloating, lightweightMode, route, inputSharingAutoConnect);
   // dart format on
 }
 

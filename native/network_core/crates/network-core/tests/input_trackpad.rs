@@ -277,3 +277,131 @@ fn wheel_deltas_respect_wire_limits_and_order() {
         assert_eq!(src.outgoing(now).unwrap().words(), frame);
     }
 }
+
+/// Exercise the handshake, outbound and injection queues with interleaved
+/// trackpad jitter and two-axis scroll, preserving totals and click order.
+#[test]
+fn mixed_samples_survive_bursts() {
+    let t = Instant::now();
+    let mut src = mac();
+    let mut dst = mac();
+    dst.activate(true);
+    src.local(t, [7, 0, 300, -1, 0]);
+    assert!(dst.receive(t, src.outgoing(t).unwrap()));
+    let origin = dst.action(t).unwrap();
+    let ack = dst.outgoing(t).unwrap();
+    for batch in 0..2 {
+        for _ in 0..128 {
+            assert!(src.local(t, [7, 0, 0, -1, 0]));
+            assert!(src.local(t, [9, 2, -3, 0, 0]));
+        }
+        if batch == 0 {
+            assert_eq!(src.mode(), FocusMode::Entering);
+            assert!(src.outgoing(t).is_none());
+            assert!(src.receive(t, ack));
+        }
+        assert!(src.local(t, [8, 1, 1 - batch, 0, 0]));
+        assert_eq!(src.mode(), FocusMode::Remote);
+        while let Some(frame) = src.outgoing(t) {
+            assert!(dst.receive(t, frame));
+        }
+    }
+    let mut pos = origin[1];
+    for down in [1, 0] {
+        let mut scroll = (0, 0);
+        loop {
+            match dst.action(t).unwrap() {
+                [7, x, _, ..] => pos = x,
+                [9, x, y, ..] => {
+                    scroll.0 += x;
+                    scroll.1 += y;
+                }
+                [8, 1, value, ..] => {
+                    assert_eq!(value, down);
+                    break;
+                }
+                _ => panic!("unexpected action"),
+            }
+        }
+        assert_eq!(scroll, (256, -384));
+        assert_eq!(pos, origin[1] - (2 - down) * 128);
+    }
+    assert!(dst.action(t).is_none());
+    assert_eq!(dst.mode(), FocusMode::Receiving);
+}
+
+/// A network burst can also reach the receiver without sender-side batching.
+#[test]
+fn mixed_samples_at_receiver() {
+    let t = Instant::now();
+    let mut dst = mac();
+    deliver(&mut dst, t, [4, 1, 0, 32768, 0]);
+    dst.action(t);
+    for _ in 0..256 {
+        deliver(&mut dst, t, [7, 1, 1, 0, 0]);
+        deliver(&mut dst, t, [9, 1, 1, -1, 0]);
+    }
+    let mut x = 0;
+    let mut vertical = 0;
+    while let Some(event) = dst.action(t) {
+        match event[0] {
+            7 => x = event[1],
+            9 => vertical += event[2],
+            _ => panic!("unexpected action"),
+        }
+    }
+    assert_eq!((x, vertical), (259, -256));
+    assert_eq!(dst.mode(), FocusMode::Receiving);
+}
+
+/// A physical trackpad movement must rebase the next injected button even
+/// when the controller has not moved its own mouse since entering.
+#[test]
+fn local_pointer_rebases_click() {
+    let t = Instant::now();
+    let mut dst = mac();
+    deliver(&mut dst, t, [4, 1, 0, 32768, 0]);
+    dst.action(t);
+    dst.local(t, [7, 700, 400, 40, 0]);
+    assert!(dst.action(t).is_none());
+    deliver(&mut dst, t, [8, 1, 1, 1, 0]);
+    assert_eq!(dst.action(t), Some([7, 700, 400, 0, 0]));
+    assert_eq!(dst.action(t), Some([8, 1, 1, 0, 0]));
+    deliver(&mut dst, t, [8, 1, 1, 0, 0]);
+    assert_eq!(dst.action(t), Some([8, 1, 0, 0, 0]));
+}
+
+/// The suppressed Space release must still complete a manual focus switch.
+#[test]
+fn toggle_on_last_release() {
+    for order in [[0xe0, 0xe2, 0x2c], [0xe2, 0x2c, 0xe0], [0x2c, 0xe0, 0xe2]] {
+        let t = Instant::now();
+        let mut src = mac();
+        for usage in [0xe0, 0xe2, 0x2c] {
+            assert_eq!(src.local(t, [10, usage, 1, 0, 0]), usage == 0x2c);
+        }
+        for usage in order {
+            assert_eq!(src.mode(), FocusMode::Standby);
+            assert_eq!(src.local(t, [10, usage, 0, 0, 0]), usage == 0x2c);
+        }
+        assert_eq!(src.mode(), FocusMode::Entering);
+        assert_eq!(src.outgoing(t).unwrap().words()[0], 4);
+        assert!(src.outgoing(t).is_none());
+    }
+}
+
+/// Both Windows Control keys must reach Mac arrows unchanged, then release.
+#[test]
+fn windows_desktop_switch_chord() {
+    let t = Instant::now();
+    let mut src = remote(t, DesktopOs::Windows, DesktopOs::Mac);
+    for ctrl in [0xe0, 0xe4] {
+        for arrow in [0x50, 0x4f] {
+            for (code, down) in [(ctrl, 1), (arrow, 1), (arrow, 0), (ctrl, 0)] {
+                assert!(src.local(t, [10, code, down, 0, 0]));
+                assert_eq!(src.outgoing(t).unwrap().words(), [10, 1, code, down, 0]);
+            }
+            assert!(src.outgoing(t).is_none());
+        }
+    }
+}

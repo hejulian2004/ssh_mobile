@@ -48,7 +48,7 @@ int PrivateClass(uint32_t ip) {
   return first;
 }
 
-// One aligned private prefix. A public or unaligned value fails the attach.
+// One aligned unicast prefix. Invalid or mixed address classes fail the attach.
 std::optional<std::pair<int32_t, int32_t>> ParseAllowedPrefix(const std::string& raw) {
   std::string text = raw;
   while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.erase(text.begin());
@@ -189,6 +189,11 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
       result->Success(EncodableValue(args && Attach(*args)));
     } else if (method == "status") {
       result->Success(EncodableValue(int32_t(session_ ? session_->Status() : -1)));
+    } else if (method == "enableBluetooth") {
+      const auto* enabled = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
+      result->Success(EncodableValue(session_ && enabled && session_->EnableBluetooth(*enabled)));
+    } else if (method == "startBluetooth") {
+      result->Success(EncodableValue(session_ && session_->StartBluetooth()));
     } else if (method == "start") {
       result->Success(EncodableValue(session_ && session_->Start()));
     } else if (method == "end") {
@@ -320,7 +325,7 @@ bool InputSharingChannel::Attach(const EncodableMap& args) {
   auto api = InputSharingApi::Resolve();
   const auto selected = std::find_if(displays.begin(), displays.end(),
       [&](const auto& display) { return display.id == *display_id; });
-  if (!api || selected == displays.end() || displays.size() > 16 || networks.empty()) return false;
+  if (!api || selected == displays.end() || displays.size() > 16) return false;
   std::vector<int32_t> settings{
       int32_t(edge), int32_t(low), int32_t(high), int32_t(shortcuts), 2,
       int32_t(selected - displays.begin()), int32_t(displays.size())};

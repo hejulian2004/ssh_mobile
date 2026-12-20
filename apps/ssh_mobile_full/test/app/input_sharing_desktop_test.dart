@@ -152,6 +152,11 @@ void main() {
         expect(keys.values, containsAll([0xe1, 0xe5]));
         expect(lease.releases, 0);
         expect(await slot.start(), isTrue);
+        await slot.enableBluetooth(true);
+        expect(calls.last.method, 'enableBluetooth');
+        expect(calls.last.arguments, isTrue);
+        expect(await slot.startBluetooth(), isFalse);
+        expect(calls.last.method, 'startBluetooth');
         for (final entry in {
           1: CollaborationPhase.ready,
           2: CollaborationPhase.connecting,

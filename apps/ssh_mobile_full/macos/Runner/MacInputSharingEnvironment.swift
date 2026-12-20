@@ -2,6 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import CoreGraphics
 import Darwin
+import FlutterMacOS
 
 struct MacInputDisplay: Equatable {
   let id: String
@@ -210,7 +211,7 @@ final class MacInputSharingABI {
   typealias Start = @convention(c) (UInt64) -> Bool
   typealias End = @convention(c) (UInt64) -> Void
 
-  private let library: UnsafeMutableRawPointer
+  let library: UnsafeMutableRawPointer
   let attach: Attach
   let report: Report
   let next: Next
@@ -371,5 +372,41 @@ enum MacClipboardBridge {
       return png
     }
     return nil
+  }
+}
+
+extension MacClipboardBridge {
+  /// Produce the bounded channel snapshot on the pasteboard owner's thread.
+  static func payload(_ lastSeq: Int?) -> [String: Any] {
+    let snap = snapshot(lastSeq: lastSeq)
+    var payload: [String: Any] = ["unchanged": snap.unchanged, "seq": snap.seq, "kind": snap.kind]
+    if let text = snap.text { payload["text"] = text }
+    if let data = snap.imageData { payload["bytes"] = FlutterStandardTypedData(bytes: data) }
+    if let paths = snap.paths { payload["paths"] = paths }
+    return payload
+  }
+}
+
+extension MacInputDisplay {
+  /// Encode the current screen geometry for the settings channel.
+  static func channelDisplays() -> [[String: Any]] {
+    MacInputDisplay.list().map { display in
+      ["id": display.id, "label": display.label, "x": Int(display.rect.minX),
+        "y": Int(display.rect.minY), "width": Int(display.rect.width),
+        "height": Int(display.rect.height), "widthMm": display.widthMm, "heightMm": display.heightMm]
+    }
+  }
+}
+
+extension MacClipboardBridge {
+  /// Filter malformed promises before handing them to the desktop.
+  static func dragFiles(_ rawFiles: [[String: Any]]) -> [MacDragPromiseFile] {
+    rawFiles.compactMap { entry -> MacDragPromiseFile? in
+      guard let index = (entry["index"] as? NSNumber)?.intValue,
+        let name = entry["name"] as? String, !name.isEmpty,
+        let size = (entry["size"] as? NSNumber)?.int64Value, size > 0
+      else { return nil }
+      return MacDragPromiseFile(index: index, name: name, size: size)
+    }
   }
 }

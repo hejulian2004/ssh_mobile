@@ -27,11 +27,11 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Find nearby devices when you turn on Nearby sharing.</string>
+	<string>Find nearby devices and connect paired computers for keyboard and mouse sharing when you enable Bluetooth in Settings.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>This app needs access to your local network to discover and transfer files to nearby devices.</string>
 	<key>NSInputMonitoringUsageDescription</key>
-	<string>SSH Mobile monitors the keyboard and mouse so one paired computer can control the other. Input is sent only to a device you allow on your local network.</string>
+	<string>SSH Mobile monitors the keyboard and mouse so one paired computer can control the other. Input is sent only to a device you allow over your local network or Bluetooth.</string>
 	<key>NSAccessibilityUsageDescription</key>
 	<string>SSH Mobile uses accessibility access to type and move the pointer on this Mac while a paired computer is controlling it.</string>
 	<key>NSDesktopFolderUsageDescription</key>

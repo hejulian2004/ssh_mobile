@@ -41,6 +41,15 @@ struct InputSharingApi {
   End end = nullptr;
   End close = nullptr;
 
+  using OpenRadio = uint64_t (*)(uint64_t, bool);
+  using ReadRadio = int32_t (*)(uint64_t, uint64_t, uint8_t*, size_t);
+  using WriteRadio = bool (*)(uint64_t, uint64_t, const uint8_t*, size_t);
+  using CloseRadio = void (*)(uint64_t, uint64_t);
+  OpenRadio open_radio = nullptr;
+  ReadRadio read_radio = nullptr;
+  WriteRadio write_radio = nullptr;
+  CloseRadio close_radio = nullptr;
+
   static InputSharingApi Resolve();
   explicit operator bool() const;
 };

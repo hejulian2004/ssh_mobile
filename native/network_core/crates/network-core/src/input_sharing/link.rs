@@ -270,7 +270,11 @@ impl Link {
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut heartbeat = Instant::now();
         loop {
-            tick.tick().await;
+            // Wake immediately on new input, keeping the clock for liveness.
+            tokio::select! {
+                _ = tick.tick() => {},
+                _ = self.attempt.owner.input_ready.notified() => {},
+            }
             if !self.attempt.healthy() {
                 let _ = tokio::time::timeout(TICK, self.send_control(STOP)).await;
                 return;

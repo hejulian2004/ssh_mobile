@@ -50,9 +50,8 @@ const ROOT_SEED_BYTES: usize = 32;
 const ROOT_CONFIRM_BYTES: usize = 32;
 const NOISE_TRANSPORT_TAG_BYTES: usize = 16;
 
-#[cfg(test)]
-pub(crate) use generic::respond_generic_with_policy;
 pub(crate) use generic::{initiate_generic_with_policy, respond_generic_auto_policy};
+pub(crate) use generic::{respond_generic_with_policy, HandshakeChannel};
 pub(crate) use noise::{CryptoHandshakeError, SessionCryptoMaterial};
 pub(crate) use quic::{initiate_quic_with_policy, respond_quic_with_policy};
 pub(crate) use relay::{

@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:network_transport/network_transport.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/app_settings.dart';
 import 'app_runtime.dart';
 import 'input_sharing_coordinator.dart';
 
@@ -71,7 +72,8 @@ final class DesktopInputSharingGrantStore {
 
 final class AppInputSharingDesktop implements AppInputSharingBackend {
   AppInputSharingDesktop(AppRuntime runtime)
-    : _lan = runtime.lanShareModule.coordinator,
+    : _settings = runtime.appSettings,
+      _lan = runtime.lanShareModule.coordinator,
       _runtime = runtime.networkRuntime;
 
   /// Limits input sharing to native Windows and macOS runners.
@@ -79,6 +81,12 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.macOS ||
           defaultTargetPlatform == TargetPlatform.windows);
+
+  final AppSettings _settings;
+
+  /// Read at connection time, including connections started from the tray.
+  @override
+  InputSharingRoute get priority => _settings.inputSharingRoute;
 
   final lan.LanReceiverCoordinator _lan;
   final NetworkRuntime _runtime;
@@ -271,6 +279,27 @@ final class DesktopInputSharingSlot implements AppInputSharingSlot {
     }
     return words;
   }
+
+  /// Older runners and missing radios leave LAN available.
+  Future<bool> _bluetooth(String method, [bool? enabled]) async {
+    try {
+      return await _channel.invokeMethod<bool>(method, enabled) == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Enable the RFCOMM service only for an explicitly opted-in desktop.
+  @override
+  Future<void> enableBluetooth(bool enabled) async {
+    await _bluetooth('enableBluetooth', enabled);
+  }
+
+  /// Start the system-paired desktop search.
+  @override
+  Future<bool> startBluetooth() => _bluetooth('startBluetooth');
 
   /// Asks the attached desktop to initiate sharing.
   @override

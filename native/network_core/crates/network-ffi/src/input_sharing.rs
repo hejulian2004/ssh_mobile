@@ -128,7 +128,7 @@ pub unsafe extern "C" fn ssh_net_input_next(owner: u64, output: *mut i32) -> boo
 /// network/prefix pairs. An invalid pair fails the whole attach.
 #[no_mangle]
 pub unsafe extern "C" fn ssh_net_input_attach(owner: u64, words: *const i32, count: usize) -> bool {
-    if words.is_null() || !(15..=153).contains(&count) {
+    if words.is_null() || !(13..=153).contains(&count) {
         return false;
     }
     with_owner(owner, false, |owner| {
@@ -170,7 +170,7 @@ fn settings(words: &[i32]) -> Option<AttachSettings> {
         .map(|rect| Rect::new(rect[0], rect[1], rect[2], rect[3]))
         .collect::<Option<Vec<_>>>()?;
     let adapter_count = usize::try_from(words[rect_end]).ok()?;
-    if !(1..=32).contains(&adapter_count) {
+    if adapter_count > 32 {
         return None;
     }
     let adapter_end = rect_end + 1 + adapter_count * 2;
@@ -200,4 +200,62 @@ fn settings(words: &[i32]) -> Option<AttachSettings> {
         platform,
         shortcuts,
     ))
+}
+
+/// Claim one radio socket on the attached desktop, returning its generation.
+#[no_mangle]
+pub extern "C" fn ssh_net_input_bt_open(owner: u64, initiator: bool) -> u64 {
+    catch_unwind(|| {
+        let instance = owners().lock().ok()?.get(&owner)?.upgrade()?;
+        instance.bluetooth_open(initiator)
+    })
+    .ok()
+    .flatten()
+    .unwrap_or(0)
+}
+
+/// Consume an opaque chunk for the current radio generation.
+/// # Safety
+/// The source buffer must contain at least count readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn ssh_net_input_bt_write(
+    owner: u64,
+    serial: u64,
+    bytes: *const u8,
+    count: usize,
+) -> bool {
+    if bytes.is_null() || !(1..=8192).contains(&count) {
+        return false;
+    }
+    with_owner(owner, false, |instance| {
+        instance.bluetooth_write(serial, unsafe { std::slice::from_raw_parts(bytes, count) })
+    })
+}
+
+/// Return an opaque record, zero for idle or -1 to close the socket.
+/// # Safety
+/// The destination buffer must contain count writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn ssh_net_input_bt_read(
+    owner: u64,
+    serial: u64,
+    bytes: *mut u8,
+    count: usize,
+) -> i32 {
+    if bytes.is_null() || !(1..=8192).contains(&count) {
+        return -1;
+    }
+    with_owner(owner, -1, |instance| {
+        instance
+            .bluetooth_read(serial, unsafe {
+                std::slice::from_raw_parts_mut(bytes, count)
+            })
+            .map_or(-1, |n| n as i32)
+    })
+}
+
+/// Release only the generation held by this RFCOMM socket.
+#[no_mangle]
+pub extern "C" fn ssh_net_input_bt_close(owner: u64, serial: u64) {
+    with_owner(owner, (), |instance| instance.bluetooth_close(serial));
 }

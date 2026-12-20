@@ -115,6 +115,20 @@ fn opaque_input_owner_is_exclusive_validated_and_revoked_on_runtime_stop() {
         ));
         assert!(!ssh_net_input_local(owner, 10, 4, 1, 0, 0));
         assert_eq!(ssh_net_input_status(owner), 1);
+        // A stale or missing radio handle must not deliver anything.
+        use crate::input_sharing::{
+            ssh_net_input_bt_close, ssh_net_input_bt_open, ssh_net_input_bt_read,
+            ssh_net_input_bt_write,
+        };
+        let mut data = [0u8; 8192];
+        assert_eq!(ssh_net_input_bt_open(0, true), 0);
+        assert_eq!(
+            ssh_net_input_bt_read(owner, 1, data.as_mut_ptr(), data.len()),
+            -1
+        );
+        assert!(!ssh_net_input_bt_write(owner, 1, data.as_ptr(), data.len()));
+        assert!(!ssh_net_input_bt_write(owner, 1, std::ptr::null(), 1));
+        ssh_net_input_bt_close(owner, 1);
         assert!(ssh_net_input_start(owner));
         ssh_net_input_end(owner);
         let mut action = [0; 5];

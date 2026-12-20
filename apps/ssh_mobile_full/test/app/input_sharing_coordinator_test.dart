@@ -16,6 +16,117 @@ const _layout = CollaborationLayout(
 /// Checks grant validation, session transitions and display recovery.
 void main() {
   test(
+    'revocation during alternate route setup cannot resurrect the slot',
+    () async {
+      final backend = _Backend()..priority = InputSharingRoute.bluetoothFirst;
+      final controller = AppInputSharingCoordinator(
+        backend: backend,
+        pollInterval: const Duration(milliseconds: 10),
+      );
+      addTearDown(controller.close);
+      await controller.authorize('paired', _layout);
+      await controller.start('paired', _layout);
+      final slot = backend.slots.single;
+      backend.fingerprint = null;
+      slot.currentPhase = CollaborationPhase.disconnected;
+      await slot.nextPoll.future;
+      await controller.settings('paired');
+      expect(controller.phaseFor('paired'), CollaborationPhase.off);
+      expect(backend.saved, isNull);
+      expect(slot.starts, 0);
+      expect(slot.closed, isTrue);
+    },
+  );
+
+  test(
+    'Bluetooth first works without LAN and does not switch after activation',
+    () async {
+      final backend = _Backend()
+        ..route = false
+        ..priority = InputSharingRoute.bluetoothFirst;
+      final controller = AppInputSharingCoordinator(
+        backend: backend,
+        pollInterval: const Duration(milliseconds: 10),
+      );
+      addTearDown(controller.close);
+      await controller.authorize('paired', _layout);
+      expect(await controller.start('paired', _layout), CollaborationResult.ok);
+      expect(backend.attempts, ['bluetooth']);
+      final slot = backend.slots.single;
+      slot.currentPhase = CollaborationPhase.local;
+      await slot.nextPoll.future;
+      await controller.settings('paired');
+      slot.currentPhase = CollaborationPhase.disconnected;
+      await slot.nextPoll.future;
+      await controller.settings('paired');
+      expect(backend.attempts, ['bluetooth']);
+    },
+  );
+
+  test(
+    'both route orders fall back once on initial handshake failure',
+    () async {
+      for (final priority in [
+        InputSharingRoute.bluetoothFirst,
+        InputSharingRoute.lanFirst,
+      ]) {
+        final backend = _Backend()..priority = priority;
+        final controller = AppInputSharingCoordinator(
+          backend: backend,
+          pollInterval: const Duration(milliseconds: 10),
+        );
+        addTearDown(controller.close);
+        await controller.authorize('paired', _layout);
+        expect(
+          await controller.start('paired', _layout),
+          CollaborationResult.ok,
+        );
+        final slot = backend.slots.single;
+        slot.currentPhase = CollaborationPhase.disconnected;
+        await slot.nextPoll.future;
+        await controller.settings('paired');
+        expect(
+          backend.attempts,
+          priority == InputSharingRoute.bluetoothFirst
+              ? ['bluetooth', 'lan']
+              : ['lan', 'bluetooth'],
+        );
+        expect(controller.phaseFor('paired'), CollaborationPhase.connecting);
+        await controller.stop('paired');
+        await slot.nextPoll.future;
+        expect(backend.attempts.length, 2);
+      }
+    },
+  );
+
+  test(
+    'unavailable routes and replaced trust do not bypass authorization',
+    () async {
+      final backend = _Backend()
+        ..priority = InputSharingRoute.lanFirst
+        ..route = false;
+      final controller = AppInputSharingCoordinator(backend: backend);
+      addTearDown(controller.close);
+      await controller.authorize('paired', _layout);
+      expect(await controller.start('paired', _layout), CollaborationResult.ok);
+      expect(backend.attempts, ['lan', 'bluetooth']);
+      await controller.stop('paired');
+      backend.priority = InputSharingRoute.bluetoothFirst;
+      backend.radio = false;
+      backend.route = true;
+      expect(await controller.start('paired', _layout), CollaborationResult.ok);
+      expect(backend.attempts, ['lan', 'bluetooth', 'bluetooth', 'lan']);
+      await controller.stop('paired');
+      backend.fingerprint = null;
+      expect(
+        await controller.start('paired', _layout),
+        CollaborationResult.trust,
+      );
+      expect(backend.attempts.length, 4);
+    },
+  );
+
+  test(
     'tray, startup and revoked trust share one saved authorization',
     () async {
       final changes = StreamController<void>.broadcast(sync: true);
@@ -60,6 +171,33 @@ void main() {
       await controller.restore();
       expect(backend.saved, isNull);
       expect(backend.slots.single.closed, isTrue);
+    },
+  );
+
+  test(
+    'status failure still warns and recovers when close also fails',
+    () async {
+      final backend = _Backend();
+      final controller = AppInputSharingCoordinator(
+        backend: backend,
+        pollInterval: const Duration(milliseconds: 10),
+        reattachInterval: const Duration(milliseconds: 20),
+      );
+      addTearDown(controller.close);
+      final warnings = <InputSharingFailure>[];
+      controller.onFailure = warnings.add;
+      await controller.authorize('paired', _layout);
+      await controller.start('paired', _layout);
+      final old = backend.slots.single;
+      old.failClose = true;
+      old.failPoll = true;
+      await old.nextPoll.future.timeout(const Duration(seconds: 2));
+      await controller.settings('paired');
+      expect(warnings, [InputSharingFailure.status]);
+      expect(old.closed, isTrue);
+      expect(backend.slots, hasLength(2));
+      expect(controller.phaseFor('paired'), CollaborationPhase.ready);
+      expect(backend.slots.last.starts, 0);
     },
   );
 
@@ -252,6 +390,10 @@ class _Backend implements AppInputSharingBackend {
   bool allowed = true;
   bool connected = true;
   bool route = true;
+  bool radio = true;
+  final attempts = <String>[];
+  @override
+  InputSharingRoute priority = InputSharingRoute.lanOnly;
   final slots = <_Slot>[];
 
   /// Keeps trust changes under explicit test control.
@@ -273,7 +415,10 @@ class _Backend implements AppInputSharingBackend {
 
   /// Returns the configured route availability without opening a socket.
   @override
-  Future<bool> prepareDirect(String peerId, String pairing) async => route;
+  Future<bool> prepareDirect(String peerId, String pairing) async {
+    attempts.add('lan');
+    return route;
+  }
 
   /// Reports the fixture's system access state.
   @override
@@ -311,22 +456,40 @@ class _Backend implements AppInputSharingBackend {
     String pairing,
     CollaborationLayout layout,
   ) async {
-    final slot = _Slot();
+    final slot = _Slot(this);
     slots.add(slot);
     return slot;
   }
 }
 
 class _Slot implements AppInputSharingSlot {
+  _Slot(this.backend);
+  final _Backend backend;
+
+  /// Simulates a desktop accepting or refusing the radio operation.
+  @override
+  Future<bool> startBluetooth() async {
+    backend.attempts.add('bluetooth');
+    return backend.radio;
+  }
+
+  /// No physical radio is needed in this fixture.
+  @override
+  Future<void> enableBluetooth(bool enabled) async {}
+
   bool closed = false;
   bool failPoll = false;
+  bool failClose = false;
   Completer<void> nextPoll = Completer<void>();
   int starts = 0;
   CollaborationPhase currentPhase = CollaborationPhase.ready;
 
   /// Records release of this specific slot.
   @override
-  Future<void> close() async => closed = true;
+  Future<void> close() async {
+    closed = true;
+    if (failClose) throw StateError('desktop unavailable');
+  }
 
   /// Leaves the simulated adapter available after a stop.
   @override

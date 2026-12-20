@@ -4,6 +4,7 @@ import FlutterMacOS
 final class MacInputSharingBridge: NSObject {
   private weak var window: NSWindow?
   private let channel: FlutterMethodChannel
+  private var radio: MacInputBluetooth?
   private var abi: MacInputSharingABI?
   private var owner: UInt64 = 0
   private var input: MacInputInjection?
@@ -72,18 +73,24 @@ final class MacInputSharingBridge: NSObject {
     let arguments = call.arguments as? [String: Any] ?? [:]
     switch call.method {
     case "displays":
-      result(MacInputDisplay.list().map { display in
-        ["id": display.id, "label": display.label, "x": Int(display.rect.minX),
-          "y": Int(display.rect.minY), "width": Int(display.rect.width),
-          "height": Int(display.rect.height), "widthMm": display.widthMm, "heightMm": display.heightMm]
-      })
+      result(MacInputDisplay.channelDisplays())
     case "permitted": result(MacInputSharingEnvironment.permitted)
     case "missingPermissions": result(MacInputSharingEnvironment.missing())
     case "requestPermission":
       result(MacInputSharingEnvironment.request(call.arguments as? String ?? ""))
     case "attach": result(attach(arguments))
-    case "status": result(owner == 0 ? -1 : Int(abi?.status(owner) ?? -1))
-    case "start": result(owner != 0 && abi?.start(owner) == true)
+    case "status": result(Int(radio?.status ?? abi?.status(owner) ?? -1))
+    case "enableBluetooth":
+      radio?.shutdown()
+      radio = nil
+      if call.arguments as? Bool == true, let abi, owner != 0 {
+        radio = MacInputBluetooth(owner: owner, abi: abi)
+      }
+      result(radio != nil)
+    case "startBluetooth": result(radio?.start() ?? false)
+    case "start":
+      radio?.cancelSearch()
+      result(owner != 0 && abi?.start(owner) == true)
     case "end":
       end()
       result(nil)
@@ -91,12 +98,7 @@ final class MacInputSharingBridge: NSObject {
       stop()
       result(nil)
     case "clipboardSnapshot":
-      let snap = MacClipboardBridge.snapshot(lastSeq: arguments["lastSeq"] as? Int)
-      var payload: [String: Any] = ["unchanged": snap.unchanged, "seq": snap.seq, "kind": snap.kind]
-      if let text = snap.text { payload["text"] = text }
-      if let data = snap.imageData { payload["bytes"] = FlutterStandardTypedData(bytes: data) }
-      if let paths = snap.paths { payload["paths"] = paths }
-      result(payload)
+      result(MacClipboardBridge.payload(arguments["lastSeq"] as? Int))
     case "writeClipboardText":
       result(MacClipboardBridge.writeText(arguments["text"] as? String ?? ""))
     case "writeClipboardImage":
@@ -138,7 +140,6 @@ final class MacInputSharingBridge: NSObject {
     let networks = MacInputSharingEnvironment.networks()
     guard let selected = displays.firstIndex(where: { $0.id == screenID }), displays.count <= 16
     else { return failAttach("display") }
-    guard !networks.isEmpty else { return failAttach("networks") }
     let mask: CGEventMask = ([
       .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
       .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown,
@@ -308,6 +309,7 @@ final class MacInputSharingBridge: NSObject {
 
   private func pump() {
     guard let abi, owner != 0, let input else { return }
+    radio?.pump()
     let current = abi.status(owner)
     if current == -1 { stop(); return }
     if phase != current {
@@ -377,6 +379,7 @@ final class MacInputSharingBridge: NSObject {
 
   @objc private func end() {
     guard let abi else { return }
+    radio?.end()
     abi.end(owner)
     if let input { drain(abi, input) }
     input?.capture(false)
@@ -384,6 +387,8 @@ final class MacInputSharingBridge: NSObject {
   }
 
   private func stop() {
+    radio?.shutdown()
+    radio = nil
     timer?.invalidate()
     timer = nil
     envTimer?.cancel()
@@ -473,13 +478,7 @@ final class MacInputSharingBridge: NSObject {
     guard let offerId = arguments["offerId"] as? String, !offerId.isEmpty,
       let rawFiles = arguments["files"] as? [[String: Any]], !rawFiles.isEmpty
     else { return }
-    let files = rawFiles.compactMap { entry -> MacDragPromiseFile? in
-      guard let index = (entry["index"] as? NSNumber)?.intValue,
-        let name = entry["name"] as? String, !name.isEmpty,
-        let size = (entry["size"] as? NSNumber)?.int64Value, size > 0
-      else { return nil }
-      return MacDragPromiseFile(index: index, name: name, size: size)
-    }
+    let files = MacClipboardBridge.dragFiles(rawFiles)
     guard !files.isEmpty else { return }
     if dragPromiseHost == nil {
       dragPromiseHost = MacDragPromiseHost(isChinese: isChinese) { [weak self] offerId, index, targetPath, done in

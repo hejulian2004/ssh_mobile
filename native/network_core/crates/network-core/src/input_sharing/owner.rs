@@ -33,11 +33,13 @@ struct State {
     next: u64,
     link: Option<u64>,
     disconnected: bool,
+    radio: Option<super::bluetooth::RadioPort>,
 }
 
 pub struct InputOwner {
     runtime: Weak<RuntimeState>,
     executor: tokio::runtime::Handle,
+    pub(super) input_ready: tokio::sync::Notify,
     pub(crate) peer: InputPeer,
     state: Mutex<State>,
 }
@@ -68,6 +70,7 @@ impl NetworkRuntime {
         let owner = Arc::new(InputOwner {
             runtime: Arc::downgrade(&state),
             executor: self.handle().clone(),
+            input_ready: tokio::sync::Notify::new(),
             peer,
             state: Mutex::new(State::default()),
         });
@@ -84,7 +87,8 @@ pub(crate) fn stop_runtime_owner(state: &RuntimeState) {
 
 impl InputOwner {
     /// Layout and local network prefixes come from the native desktop adapter.
-    /// Stores adapter prefixes separately from the user allowlist.
+    /// An empty adapter list permits only Bluetooth. Both IP admission checks
+    /// reject empty lists, even when a pinned endpoint is present.
     ///
     /// User prefixes take effect on the next attach. An adapter recheck compares
     /// only the stored adapter list.
@@ -97,12 +101,7 @@ impl InputOwner {
         shortcuts: ShortcutMode,
     ) -> bool {
         let mut state = self.state.lock().expect("input owner");
-        if state.closed
-            || state.focus.is_some()
-            || networks.is_empty()
-            || networks.len() > 32
-            || allowed.len() > 8
-        {
+        if state.closed || state.focus.is_some() || networks.len() > 32 || allowed.len() > 8 {
             return false;
         }
         let mut focus = InputFocus::new(layout);
@@ -118,6 +117,9 @@ impl InputOwner {
         let Some(runtime) = self.runtime.upgrade() else {
             return false;
         };
+        if self.state.lock().expect("input owner").networks.is_empty() {
+            return false;
+        }
         let Some(attempt) = self.claim() else {
             return false;
         };
@@ -128,10 +130,69 @@ impl InputOwner {
             .is_some()
     }
 
+    /// Give a single physical channel the current input attempt. No IP endpoint is installed.
+    pub fn bluetooth_open(self: &Arc<Self>, initiator: bool) -> Option<u64> {
+        let runtime = self.runtime.upgrade()?;
+        let attempt = self.claim()?;
+        let serial = attempt.serial;
+        let (port, pipe) = super::bluetooth::pair();
+        {
+            let mut state = self.state.lock().ok()?;
+            if state.link != Some(serial) {
+                return None;
+            }
+            state.radio = Some(port);
+        }
+        let supervisor = Arc::clone(&runtime.task_supervisor);
+        let _entered = self.executor.enter();
+        supervisor.spawn_runtime(
+            "desktop-input-bluetooth",
+            super::bluetooth::run(runtime, attempt, pipe, initiator),
+        )?;
+        Some(serial)
+    }
+
+    /// Ignore delayed OS callbacks belonging to a previous socket.
+    fn radio<T>(
+        &self,
+        serial: u64,
+        op: impl FnOnce(&mut super::bluetooth::RadioPort) -> Option<T>,
+    ) -> Option<T> {
+        let mut state = self.state.lock().ok()?;
+        if state.link != Some(serial) {
+            return None;
+        }
+        op(state.radio.as_mut()?)
+    }
+
+    /// Feed a bounded byte chunk. The caller must close on rejection.
+    pub fn bluetooth_write(&self, serial: u64, bytes: &[u8]) -> bool {
+        self.radio(serial, |port| port.push(bytes)).is_some()
+    }
+
+    /// Poll without blocking the desktop hook. None means the channel is stale.
+    pub fn bluetooth_read(&self, serial: u64, buffer: &mut [u8]) -> Option<usize> {
+        self.radio(serial, |port| port.pop(buffer))
+    }
+
+    /// Restore local control immediately on physical link loss.
+    pub fn bluetooth_close(&self, serial: u64) {
+        let mut state = self.state.lock().expect("input owner");
+        if state.link == Some(serial) && state.radio.is_some() {
+            state.link = None;
+            state.radio = None;
+            state.disconnected = true;
+            if let Some(focus) = state.focus.as_mut() {
+                focus.reset();
+            }
+        }
+    }
+
     pub fn close(&self) {
         let mut state = self.state.lock().expect("input owner");
         state.closed = true;
         state.link = None;
+        state.radio = None;
         if let Some(focus) = state.focus.as_mut() {
             focus.reset();
         }
@@ -140,6 +201,7 @@ impl InputOwner {
     pub fn end_session(&self) {
         let mut state = self.state.lock().expect("input owner");
         state.link = None;
+        state.radio = None;
         state.disconnected = false;
         if let Some(focus) = state.focus.as_mut() {
             focus.reset();
@@ -165,12 +227,18 @@ impl InputOwner {
     pub fn local(&self, event: [i32; 5]) -> bool {
         let mut state = self.state.lock().expect("input owner");
         let now = Instant::now();
-        !state.closed
+        let consumed = !state.closed
             && state.desktop_is_live(now)
             && state
                 .focus
                 .as_mut()
-                .is_some_and(|focus| focus.local(now, event))
+                .is_some_and(|focus| focus.local(now, event));
+        // A crossing request can be queued even if the local event was not consumed.
+        if state.link.is_some() {
+            drop(state);
+            self.input_ready.notify_one();
+        }
+        consumed
     }
 
     /// Also renews the local adapter heartbeat. An abandoned adapter cannot
@@ -182,6 +250,7 @@ impl InputOwner {
             if now.saturating_duration_since(last) > DESKTOP_TIMEOUT && state.link.is_some() {
                 state.closed = true;
                 state.link = None;
+                state.radio = None;
                 if let Some(focus) = state.focus.as_mut() {
                     focus.reset();
                 }
@@ -266,8 +335,18 @@ impl Attempt {
     }
 
     pub(super) fn receive(&self, frame: Frame) -> bool {
-        self.with_focus(|focus, now| focus.receive(now, frame))
-            .unwrap_or(false)
+        let accepted = self
+            .with_focus(|focus, now| focus.receive(now, frame))
+            .unwrap_or(false);
+        if accepted
+            && matches!(
+                frame.words()[0],
+                super::frame::ENTER | super::frame::MOVE | super::frame::LEAVE
+            )
+        {
+            self.owner.input_ready.notify_one();
+        }
+        accepted
     }
 
     pub(super) fn outgoing(&self) -> Option<Frame> {
@@ -284,6 +363,7 @@ impl Drop for Attempt {
         let mut state = self.owner.state.lock().expect("input owner");
         if state.link == Some(self.serial) {
             state.link = None;
+            state.radio = None;
             state.disconnected = true;
             if let Some(focus) = state.focus.as_mut() {
                 focus.reset();

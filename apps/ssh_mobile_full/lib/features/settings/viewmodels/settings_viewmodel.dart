@@ -70,6 +70,13 @@ class SettingsViewModel extends ChangeNotifier {
   /// 是否在启动时后台自动连接上次键鼠共享设备。
   bool get inputSharingAutoConnect => _appSettings.inputSharingAutoConnect;
 
+  /// Current desktop route preference.
+  InputSharingRoute get inputSharingRoute => _appSettings.inputSharingRoute;
+
+  /// Saves the user's choice for subsequent connections.
+  Future<void> setInputSharingRoute(InputSharingRoute value) =>
+      _appSettings.setInputSharingRoute(value);
+
   Future<void> setOledDark(bool value) async {
     await _appSettings.setOledDark(value);
   }

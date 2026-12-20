@@ -1,4 +1,5 @@
 #include "input_sharing_session.h"
+#include "input_sharing_bluetooth.h"
 
 #include <algorithm>
 #include <chrono>
@@ -35,6 +36,7 @@ WindowsInputSharingSession::WindowsInputSharingSession(uint64_t token, InputShar
 WindowsInputSharingSession::~WindowsInputSharingSession() {
   stopping_ = true;
   env_cv_.notify_all();
+  radio_.reset();
   api_.close(token_);
   if (const auto id = thread_id_.load()) PostThreadMessageW(id, WM_QUIT, 0, 0);
   if (thread_.joinable()) thread_.join();
@@ -69,12 +71,38 @@ void WindowsInputSharingSession::WatchEnvironment() {
   }
 }
 
-bool WindowsInputSharingSession::Start() const { return !stopping_ && api_.start(token_); }
-void WindowsInputSharingSession::End() const { api_.end(token_); }
+// Radio availability never gates a LAN-only desktop session.
+bool WindowsInputSharingSession::EnableBluetooth(bool enabled) {
+  if (!enabled) radio_.reset();
+  if (!enabled || stopping_ || !api_.open_radio || !api_.read_radio ||
+      !api_.write_radio || !api_.close_radio) return false;
+  if (!radio_) radio_ = std::make_unique<InputBluetooth>(token_, api_);
+  return true;
+}
+
+// Queue discovery without blocking the window or hook thread.
+bool WindowsInputSharingSession::StartBluetooth() const {
+  return !stopping_ && radio_ && radio_->Start();
+}
+
+// Clear any previous radio discovery failure before trying LAN.
+bool WindowsInputSharingSession::Start() const {
+  if (radio_) radio_->Cancel();
+  return !stopping_ && api_.start(token_);
+}
+
+// Cancel pending radio work as well as the native link.
+void WindowsInputSharingSession::End() const {
+  if (radio_) radio_->Cancel();
+  api_.end(token_);
+}
 void WindowsInputSharingSession::EnterRemote() const {
   if (!stopping_) api_.report(token_, 13, 0, 0, 0, 0);
 }
-int WindowsInputSharingSession::Status() const { return stopping_ ? -1 : api_.status(token_); }
+// Include the time spent discovering a physical service before Rust claims it.
+int WindowsInputSharingSession::Status() const {
+  return stopping_ ? -1 : (radio_ ? radio_->Status() : api_.status(token_));
+}
 
 void WindowsInputSharingSession::Run(std::promise<bool> ready) {
   MSG message{};
