@@ -1,0 +1,95 @@
+// Checks retention, schema and graceful local diagnostics shutdown.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:feature_device_collaboration/feature_device_collaboration.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ssh_mobile/app/input_sharing_journal.dart';
+
+/// Check disk retention using an independent clock.
+void main() {
+  test(
+    'local FIFO survives restarts, rotates on UTC minutes and preserves unrelated files',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('input-log');
+      addTearDown(() => dir.delete(recursive: true));
+      final keep = File('${dir.path}/notes.txt')..writeAsStringSync('keep');
+      var now = DateTime.utc(2026, 12, 1);
+
+      /// Reopen the same log directory after a simulated restart.
+      InputSharingJournal open() => InputSharingJournal(
+        directory: () async => dir,
+        clock: () => now,
+        sample: () async => [125, 32, 3, 11],
+      );
+      final first = open();
+      first.record(InputLogEvent.phase, CollaborationPhase.controlling, 500);
+      await first.sampleMotion();
+      await first.close();
+      final second = open();
+      for (var i = 1; i <= 30; i++) {
+        now = now.add(const Duration(minutes: 1));
+        second.record(InputLogEvent.phase, CollaborationPhase.receiving, 250);
+        await second.sampleMotion();
+      }
+      await second.close();
+      second.record(InputLogEvent.slotClosed, CollaborationPhase.off, 0);
+      final files =
+          dir
+              .listSync()
+              .whereType<File>()
+              .where((f) => f.path.endsWith('.jsonl'))
+              .toList()
+            ..sort((a, b) => a.path.compareTo(b.path));
+      expect(files, hasLength(30));
+      expect(keep.existsSync(), isTrue);
+      final rows = files.first
+          .readAsLinesSync()
+          .map((s) => jsonDecode(s) as Map)
+          .toList();
+      expect(rows.first['utc'], '2026-12-01T00:01:00.000Z');
+      expect(rows.last['event'], 'motion');
+      expect(rows.last['moves'], 125);
+      expect(rows.last['gap_max_ms'], 32);
+      expect(rows.last['gaps_20ms'], 3);
+      expect(rows.last['pump_max_ms'], 11);
+      expect(rows.last['hz'], 250);
+      expect(
+        rows.last.keys,
+        unorderedEquals([
+          'utc',
+          'event',
+          'phase',
+          'os',
+          'hz',
+          'moves',
+          'gap_max_ms',
+          'gaps_20ms',
+          'pump_max_ms',
+          'window_ms',
+        ]),
+      );
+      now = now.add(const Duration(minutes: 31));
+      final last = open();
+      await last.prune();
+      await last.close();
+      expect(dir.listSync().single.path, keep.path);
+    },
+  );
+
+  test(
+    'missing storage and invalid samples cannot interrupt a session',
+    () async {
+      final journal = InputSharingJournal(
+        directory: () async => throw const FileSystemException(),
+        sample: () async => throw StateError('no native session'),
+      );
+      journal.record(InputLogEvent.phase, CollaborationPhase.controlling, 125);
+      await journal.sampleMotion();
+      journal.record(InputLogEvent.phase, CollaborationPhase.ready, 125);
+      await journal.prune();
+      await journal.close();
+      await journal.close();
+    },
+  );
+}

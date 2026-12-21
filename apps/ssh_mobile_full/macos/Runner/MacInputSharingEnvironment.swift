@@ -422,6 +422,7 @@ extension MacClipboardBridge {
 /// Use a short burst window so gaps between packets don't cause timer churn.
 struct MacInputCadence {
   let hz: Int
+  private(set) var interactive = false
   private var fastUntil: TimeInterval = 0
 
   /// Clamp the saved rate to the same range supported by the desktop settings.
@@ -432,15 +433,18 @@ struct MacInputCadence {
   mutating func rate(phase: Int32, active: Bool, now: TimeInterval) -> Int {
     if phase == 1 || phase < 0 {
       fastUntil = 0
+      interactive = false
       return 20
     }
     if active || phase == 2 || phase == 4 { fastUntil = now + 0.15 }
-    return now < fastUntil ? hz : 125
+    interactive = now < fastUntil
+    return interactive ? hz : 125
   }
 }
 
 /// Owns exactly one main-loop timer and changes it only on rate transitions.
 final class MacInputPump {
+  private var activity: NSObjectProtocol?
   private var currentRate = 0
   private var cadence: MacInputCadence
   private var timer: Timer?
@@ -456,6 +460,15 @@ final class MacInputPump {
   /// Schedule in common modes so menu and Finder tracking don't block input.
   func update(phase: Int32, active: Bool) {
     let rate = cadence.rate(phase: phase, active: active, now: ProcessInfo.processInfo.systemUptime)
+    // Hidden desktop windows are eligible for timer throttling. Limit the
+    // scheduling assertion to actual bursts, even at the 125 Hz preset.
+    if cadence.interactive && activity == nil {
+      activity = ProcessInfo.processInfo.beginActivity(
+        options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+        reason: "Interactive desktop input")
+    } else if !cadence.interactive {
+      endActivity()
+    }
     let interval = 1.0 / Double(rate)
     guard rate != currentRate else { return }
     currentRate = rate
@@ -467,5 +480,14 @@ final class MacInputPump {
     RunLoop.main.add(next, forMode: .common)
   }
 
-  deinit { timer?.invalidate() }
+  private func endActivity() {
+    guard let activity else { return }
+    ProcessInfo.processInfo.endActivity(activity)
+    self.activity = nil
+  }
+
+  deinit {
+    timer?.invalidate()
+    endActivity()
+  }
 }

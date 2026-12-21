@@ -9,6 +9,7 @@ import 'input_sharing_clipboard_desktop.dart';
 import 'input_sharing_clipboard_sync.dart';
 import 'input_sharing_coordinator.dart';
 import 'input_sharing_desktop.dart';
+import 'input_sharing_journal.dart';
 
 final class AppInputSharingEntry implements LanShareInputSharingPort {
   AppInputSharingEntry(AppRuntime runtime, this._navigator)
@@ -18,6 +19,9 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
       backend: AppInputSharingDesktop(runtime),
       clipboardSync: InputSharingClipboardSync(port: _clipboardDesktop),
     );
+    final receiver = runtime.lanReceiverCoordinator;
+    _controller.sendLayout = receiver.sendInputLayout;
+    receiver.onInputLayout = _controller.receiveLayout;
     _clipboardDesktop.onTrayToggleSharing = (choose) async {
       final result = await _controller.toggleSaved(chooseBluetooth: choose);
       return result == CollaborationResult.ok;
@@ -34,11 +38,13 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
         _warningPending = false;
       }
     };
-    // Record session disconnects and slot closures in the app log.
-    _controller.onDiagnostic = (message) =>
-        runtime.lanShareModule.coordinator.logger.warning(message);
+    _controller.onDiagnostic = _journal.record;
   }
 
+  final _journal = InputSharingJournal(
+    sample: () =>
+        AppInputSharingDesktop.channel.invokeListMethod<int>('motionStats'),
+  );
   final AppRuntime _runtime;
   final GlobalKey<NavigatorState> _navigator;
   final AppInputSharingClipboardDesktop _clipboardDesktop;
@@ -78,6 +84,7 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
 
   /// Restores the grant before honoring the launch-time connection preference.
   Future<void> restore() async {
+    if (AppInputSharingDesktop.supported) await _journal.prune();
     await _controller.restore();
     if (_runtime.appSettings.inputSharingAutoConnect) {
       await _controller.autoConnectSaved(
@@ -88,10 +95,14 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
 
   /// Shuts down the coordinator when the app releases its sharing entry.
   Future<void> close() async {
+    final receiver = _runtime.lanReceiverCoordinator;
+    if (receiver.onInputLayout == _controller.receiveLayout) {
+      receiver.onInputLayout = null;
+    }
     try {
       await _controller.close();
     } finally {
-      await _clipboardDesktop.close();
+      await Future.wait([_clipboardDesktop.close(), _journal.close()]);
     }
   }
 }

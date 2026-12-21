@@ -327,6 +327,29 @@ final class LanReceiverCoordinator extends ChangeNotifier {
     return result is NetworkSuccess<void>;
   }
 
+  /// The desktop owner checks the saved grant before accepting a layout.
+  Future<bool> Function(String, Map<String, int>)? onInputLayout;
+
+  /// Resolve only an authorized peer and keep the pairing fingerprint local.
+  Future<bool> sendInputLayout(
+    String peerId,
+    String pairing,
+    Map<String, int> layout,
+  ) async {
+    final transfer = _transferService;
+    final peer = _discoveredPeerFor(peerId);
+    if (_disposed || transfer == null || peer == null) return false;
+    final key = await _securityService?.getPeerX25519PublicKey(peerId);
+    final grant = await nativeTransferCoordinator?.inputSharingGrant(peerId);
+    if (_disposed || key == null || grant?.pairing != pairing) return false;
+    final result = await transfer.sendInputLayout(
+      peer,
+      layout,
+      recipientPubKeyBytes: key,
+    );
+    return result is NetworkSuccess<void>;
+  }
+
   /// Sends ephemeral E2E clipboard text to a paired, currently reachable peer.
   ///
   /// Returns `false` when the receiver is not ready, the peer endpoint or E2E

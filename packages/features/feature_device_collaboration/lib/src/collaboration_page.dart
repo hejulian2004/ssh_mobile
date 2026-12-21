@@ -66,9 +66,9 @@ class _CollaborationPageState extends State<CollaborationPage>
   void _onPortChanged() {
     final phase = widget.port.phaseFor(widget.peerId);
     final changed =
-        phase != _lastPhase &&
-        (phase == CollaborationPhase.off ||
-            _lastPhase == CollaborationPhase.off);
+        phase == _lastPhase ||
+        phase == CollaborationPhase.off ||
+        _lastPhase == CollaborationPhase.off;
     _lastPhase = phase;
     if (changed && !_busy && mounted) {
       _reload();
@@ -92,11 +92,16 @@ class _CollaborationPageState extends State<CollaborationPage>
     final settings = await widget.port.settings(widget.peerId);
     if (!mounted) return;
     setState(() {
+      final previous = _settings?.layout;
       _settings = settings;
       _loadError = false;
       if (keepDraft &&
           _draft != null &&
           settings.displays.any((d) => d.id == _draft!.displayId)) {
+        final saved = settings.layout;
+        if (previous != null && saved != null && saved != previous) {
+          _draft = _draft!.mergePeerSettings(previous, saved);
+        }
         return;
       }
       final saved = settings.layout;

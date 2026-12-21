@@ -290,6 +290,7 @@ void WindowsInputSharingSession::RawMotion(HRAWINPUT input) {
       data.header.dwType != RIM_TYPEMOUSE || !data.header.hDevice ||
       (data.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) return;
   if (status == 4 || status == 5) {
+    if (status == 5 && (data.data.mouse.lLastX || data.data.mouse.lLastY)) CountMotion();
     api_.report(token_, 7, 0, 0, data.data.mouse.lLastX, data.data.mouse.lLastY);
     return;
   }
@@ -297,6 +298,21 @@ void WindowsInputSharingSession::RawMotion(HRAWINPUT input) {
   if (GetCursorPos(&point)) {
     api_.report(token_, 7, point.x, point.y, data.data.mouse.lLastX, data.data.mouse.lLastY);
   }
+}
+
+// Keep the hook free of allocation, file I/O and cross-thread callbacks.
+void WindowsInputSharingSession::CountMotion() {
+  const auto now = std::chrono::steady_clock::now();
+  const auto elapsed = now - std::exchange(previous_move_, now);
+  const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
+  moves_.fetch_add(1, std::memory_order_relaxed);
+  if (ms >= 150) return;
+  if (ms >= 20) pauses_.fetch_add(1, std::memory_order_relaxed);
+  if (ms > longest_.load(std::memory_order_relaxed)) longest_ = static_cast<int32_t>(ms);
+}
+
+std::array<int32_t, 4> WindowsInputSharingSession::TakeMotionStats() {
+  return {moves_.exchange(0), longest_.exchange(0), pauses_.exchange(0), pump_delay_.exchange(0)};
 }
 
 void WindowsInputSharingSession::Pump() {
@@ -319,9 +335,20 @@ void WindowsInputSharingSession::Pump() {
   if (phase_ == 6 && phase != 6) Release();
   if (phase == 5 && !capture_) Capture(true);
   if (phase != 5 && capture_) Capture(false);
+  if (phase != phase_) {
+    previous_pump_ = std::chrono::steady_clock::now();
+    previous_move_ = {};
+    TakeMotionStats();
+  } else if (phase == 5 || phase == 6) {
+    const auto now = std::chrono::steady_clock::now();
+    const auto elapsed = now - std::exchange(previous_pump_, now);
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
+    if (ms > pump_delay_.load(std::memory_order_relaxed)) pump_delay_ = static_cast<int32_t>(ms);
+  }
   phase_ = phase;
   std::array<int32_t, 5> action{};
   for (int i = 0; i < 64 && api_.next(token_, action.data()); ++i) {
+    if (phase == 6 && action[0] == 7) CountMotion();
     if (!Apply(action)) {
       stopping_ = true;
       return;

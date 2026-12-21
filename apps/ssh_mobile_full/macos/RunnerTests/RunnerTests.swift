@@ -20,6 +20,34 @@ final class RunnerTests: XCTestCase {
     }
   }
 
+  /// Count only short pauses within motion bursts. Idle time must not look like lag.
+  func testInputMotionTiming() {
+    var timing = MacMotionTiming()
+    for t in [1000, 1008, 1034, 1134, 1400, 1408] {
+      timing.move(at: UInt64(t) * 1_000_000)
+    }
+    timing.pump(at: 1_000_000_000)
+    timing.pump(at: 1_009_000_000)
+    XCTAssertEqual(timing.take(), [6, 100, 2, 9])
+    XCTAssertEqual(timing.take(), [0, 0, 0, 0])
+    timing.move(at: 1_431_000_000)
+    XCTAssertEqual(timing.take(), [1, 23, 1, 0])
+  }
+
+  /// Even at a 125 Hz preset, short bursts should request low-latency scheduling.
+  func testActiveSchedulingEndsAfterTheBurst() {
+    var cadence = MacInputCadence(hz: 125)
+    _ = cadence.rate(phase: 6, active: true, now: 1)
+    XCTAssertTrue(cadence.interactive)
+    _ = cadence.rate(phase: 6, active: false, now: 1.1)
+    XCTAssertTrue(cadence.interactive)
+    _ = cadence.rate(phase: 6, active: false, now: 1.2)
+    XCTAssertFalse(cadence.interactive)
+    _ = cadence.rate(phase: 6, active: true, now: 2)
+    _ = cadence.rate(phase: 1, active: false, now: 2.01)
+    XCTAssertFalse(cadence.interactive)
+  }
+
   /// Use the promised extension and the selected screen without accessing a file.
   func testDragPreviewUsesSystemTypeAndStaysWithinScreen() {
     XCTAssertEqual(MacDragPromiseFile(index: 0, name: "photo.PNG", size: 1).contentType, .png)

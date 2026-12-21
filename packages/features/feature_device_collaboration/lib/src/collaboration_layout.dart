@@ -99,6 +99,27 @@ final class CollaborationLayout {
     ),
   );
 
+  /// Apply the latest saved fields without discarding independent edits.
+  CollaborationLayout mergePeerSettings(
+    CollaborationLayout previous,
+    CollaborationLayout saved,
+  ) {
+    final moved = edge != previous.edge || span != previous.span;
+    return CollaborationLayout(
+      displayId: displayId,
+      edge: moved ? edge : saved.edge,
+      span: moved ? span : saved.span,
+      options: options,
+    ).withOptions(
+      pollingRateHz: pollingRateHz == previous.pollingRateHz
+          ? saved.pollingRateHz
+          : pollingRateHz,
+      edgeMapping: edgeMapping == previous.edgeMapping
+          ? saved.edgeMapping
+          : edgeMapping,
+    );
+  }
+
   /// Converts a drag offset into an edge and a bounded overlap interval.
   CollaborationLayout place(double x, double y) {
     if (!x.isFinite || !y.isFinite) return this;

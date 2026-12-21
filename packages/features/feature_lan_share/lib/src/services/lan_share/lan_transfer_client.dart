@@ -217,8 +217,29 @@ extension LanTransferClientApi on LanTransferService {
         ),
       );
     }
+    return _sendCollaborationMetadata(device, '/api/lan/clipboard_sync', {
+      'text': text,
+    }, recipientPubKeyBytes);
+  }
+
+  /// Sends only the shared desktop fields over the pinned control channel.
+  Future<NetworkResult<void>> sendInputLayout(
+    LanDiscoveredPeer device,
+    Map<String, int> layout, {
+    required Uint8List recipientPubKeyBytes,
+  }) => _sendCollaborationMetadata(device, '/api/lan/input_layout', {
+    'layout': layout,
+  }, recipientPubKeyBytes);
+
+  /// Shares authentication, bounds and connection cleanup across control requests.
+  Future<NetworkResult<void>> _sendCollaborationMetadata(
+    LanDiscoveredPeer device,
+    String path,
+    Map<String, Object> payload,
+    Uint8List recipientPubKeyBytes,
+  ) async {
     try {
-      final url = _lanEndpoint(device, '/api/lan/clipboard_sync');
+      final url = _lanEndpoint(device, path);
       final client = await _createHttpClient(peerDeviceId: device.deviceId);
       try {
         final request = await client
@@ -232,7 +253,7 @@ extension LanTransferClientApi on LanTransferService {
         if (authorization is NetworkFailure<void>) {
           return authorization;
         }
-        final jsonBytes = utf8.encode(jsonEncode({'text': text}));
+        final jsonBytes = utf8.encode(jsonEncode(payload));
         final encrypted = await securityService.encryptE2EFor(
           Uint8List.fromList(jsonBytes),
           recipientPubKeyBytes,
@@ -255,7 +276,7 @@ extension LanTransferClientApi on LanTransferService {
               statusCode: response.statusCode,
               body: json,
               peerId: device.deviceId,
-              fallbackMessage: 'LAN clipboard sync request was rejected.',
+              fallbackMessage: 'LAN collaboration request was rejected.',
             ),
             operation: NetworkOperation.sendMeta,
           );

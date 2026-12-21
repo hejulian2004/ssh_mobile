@@ -188,6 +188,10 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
     } else if (method == "attach") {
       const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr;
       result->Success(EncodableValue(args && Attach(*args)));
+    } else if (method == "motionStats") {
+      EncodableList counts;
+      if (session_) for (auto n : session_->TakeMotionStats()) counts.emplace_back(n);
+      result->Success(EncodableValue(std::move(counts)));
     } else if (method == "status") {
       result->Success(EncodableValue(int32_t(session_ ? session_->Status() : -1)));
     } else if (method == "enableBluetooth") {

@@ -152,6 +152,10 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
               onPairingCommitted: _registerNewlyPairedPeer,
               discoveryBridge: discoveryBridge,
             )
+            ..onInputLayout = (peer, layout) async {
+              return !_disposed &&
+                  await onInputLayout?.call(peer, layout) == true;
+            }
             ..shareAddressAllowed = (address) =>
                 _shareAddressAllowed(appSettings, address));
       if (nearby != null) transfer.nearbyNonce = () => nearby?.activeNonce;

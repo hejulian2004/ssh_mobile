@@ -118,6 +118,48 @@ void main() {
     expect(find.text('Accessibility'), findsNothing);
   });
 
+  testWidgets(
+    'peer updates refresh a clean editor and preserve unsaved edits',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final port = _Port()
+        ..layout = const CollaborationLayout(
+          displayId: 'display',
+          edge: CollaborationEdge.right,
+        );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CollaborationPage(
+            port: port,
+            peerId: 'peer',
+            peerName: 'Desktop',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      port.layout = port.layout!.place(-1, .25).withOptions(pollingRateHz: 250);
+      port.refresh();
+      await tester.pumpAndSettle();
+
+      /// Read selected state from the visible settings chip.
+      bool selected(String text) => tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, text))
+          .selected;
+      expect(selected('Left'), isTrue);
+      expect(selected('250 Hz'), isTrue);
+      await tester.tap(find.text('1000 Hz'));
+      await tester.pump();
+      port.layout = port.layout!.place(0, 1);
+      port.refresh();
+      await tester.pumpAndSettle();
+      expect(selected('1000 Hz'), isTrue);
+      expect(selected('Below'), isTrue);
+    },
+  );
+
   testWidgets('save button is disabled until settings change', (tester) async {
     tester.view.physicalSize = const Size(1200, 1600);
     tester.view.devicePixelRatio = 1;

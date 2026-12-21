@@ -9,6 +9,7 @@ final class MacInputInjection {
   private let nativeKeys: [Int32: Int32]
   private var keys: Set<Int32> = []
   private var buttons: Set<Int32> = []
+  var timing = MacMotionTiming()
   private var position = CGPoint.zero
   private var click = (time: -100.0, position: CGPoint.zero, button: Int32(0), count: Int64(0))
   private var cursorHidden = false
@@ -34,6 +35,7 @@ final class MacInputInjection {
       position = next
       guard let move = CGEvent(mouseEventSource: nil, mouseType: type,
         mouseCursorPosition: next, mouseButton: mouseButton(dragging ?? 1)) else { return false }
+      timing.move(at: DispatchTime.now().uptimeNanoseconds)
       post(move)
     case 8:
       guard button(a, down: b == 1) else { return false }
@@ -166,6 +168,7 @@ final class MacInputInjection {
   private func post(_ event: CGEvent, keyCode: CGKeyCode? = nil) {
     var flags = Self.keyboardFlags(code: keyCode, keys: keys)
     if CGEventSource.flagsState(.combinedSessionState).contains(.maskAlphaShift) { flags.insert(.maskAlphaShift) }
+    if event.type == .mouseMoved { flags.insert(.maskNonCoalesced) }
     event.flags = flags
     event.setIntegerValueField(.eventSourceUserData, value: Self.marker)
     event.post(tap: .cghidEventTap)
@@ -443,5 +446,37 @@ private final class DragPromiseCardView: NSView, NSDraggingSource, NSFilePromise
         }
       }
     }
+  }
+}
+
+
+/// Aggregate motion cadence on the input thread. No positions or key data.
+struct MacMotionTiming {
+  private var previousMove: UInt64?
+  private var previousPump: UInt64?
+  private var moves = 0
+  private var longest = 0
+  private var pauses = 0
+  private var pumpDelay = 0
+
+  mutating func move(at now: UInt64) {
+    moves += 1
+    defer { previousMove = now }
+    guard let previousMove, now >= previousMove else { return }
+    let ms = Int((now - previousMove) / 1_000_000)
+    guard ms < 150 else { return }
+    longest = max(longest, ms)
+    if ms >= 20 { pauses += 1 }
+  }
+
+  mutating func pump(at now: UInt64) {
+    defer { previousPump = now }
+    guard let previousPump, now >= previousPump else { return }
+    pumpDelay = max(pumpDelay, Int((now - previousPump) / 1_000_000))
+  }
+
+  mutating func take() -> [Int] {
+    defer { moves = 0; longest = 0; pauses = 0; pumpDelay = 0 }
+    return [moves, longest, pauses, pumpDelay]
   }
 }

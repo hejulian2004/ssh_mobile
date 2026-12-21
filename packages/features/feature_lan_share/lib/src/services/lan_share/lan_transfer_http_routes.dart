@@ -1,6 +1,85 @@
 part of 'lan_transfer_service.dart';
 
 extension LanTransferHttpRoutes on LanTransferService {
+  /// Records the transient remote IPv4 of an already-authenticated inbound
+  /// paired peer request in memory so cross-subnet reverse requests (such as
+  /// clipboard sync and drag promises) work even when mDNS cannot see the peer.
+  void _recordAuthenticatedPeerIp(String peerId, HttpRequest request) {
+    final String raw;
+    try {
+      raw = request.connectionInfo?.remoteAddress.address.trim() ?? '';
+    } catch (_) {
+      return;
+    }
+    final normalized = raw.startsWith('::ffff:') ? raw.substring(7) : raw;
+    final parsed = InternetAddress.tryParse(normalized);
+    if (parsed == null ||
+        parsed.type != InternetAddressType.IPv4 ||
+        parsed.isLoopback) {
+      return;
+    }
+    _recentAuthenticatedPeerIps[peerId] = normalized;
+  }
+
+  /// 在 [startListening] 完成生命周期校验后绑定 HTTPS 监听器。
+  Future<int> _bindListeningServer({required int port}) async {
+    final securityContext = await securityService.getOrCreateSecurityContext(
+      currentDeviceId,
+    );
+    if (_closing || _closed) {
+      throw StateError('LAN transfer service is closed.');
+    }
+    final candidates = [
+      port,
+      ...LanTransferService.httpPortCandidates.where((p) => p != port),
+    ];
+
+    for (final candidate in candidates) {
+      try {
+        final server = await HttpServer.bindSecure(
+          InternetAddress.anyIPv4,
+          candidate,
+          securityContext,
+          requestClientCertificate: false,
+        );
+        if (_closing || _closed) {
+          await server.close(force: true);
+          throw StateError('LAN transfer service is closed.');
+        }
+        _server = server;
+        _isListening = true;
+        _server!.listen(handleHttpRequest);
+        debugPrint(
+          '[LanTransferService] HTTPS server listening on port ${_server!.port}',
+        );
+        return _server!.port;
+      } catch (error) {
+        if (_closing || _closed) rethrow;
+        debugPrint(
+          '[LanTransferService] HTTPS port $candidate unavailable: $error',
+        );
+      }
+    }
+
+    final server = await HttpServer.bindSecure(
+      InternetAddress.anyIPv4,
+      0,
+      securityContext,
+      requestClientCertificate: false,
+    );
+    if (_closing || _closed) {
+      await server.close(force: true);
+      throw StateError('LAN transfer service is closed.');
+    }
+    _server = server;
+    _isListening = true;
+    _server!.listen(handleHttpRequest);
+    debugPrint(
+      '[LanTransferService] HTTPS server listening on ephemeral port ${_server!.port}',
+    );
+    return _server!.port;
+  }
+
   /// 处理一个 LAN HTTP 请求并写入规范化安全响应。
   Future<void> _handleHttpRequest(HttpRequest request) async {
     final path = request.uri.path;
@@ -63,6 +142,7 @@ extension LanTransferHttpRoutes on LanTransferService {
       ('GET', '/api/lan/capabilities'): _handleCapabilitiesRequest,
       ('POST', '/api/lan/meta'): _handleMetaRequest,
       ('POST', '/api/lan/recall'): _handleRecallRequest,
+      ('POST', '/api/lan/input_layout'): _handleInputLayout,
       ('POST', '/api/lan/clipboard_sync'): _handleClipboardSyncRequest,
       ('POST', '/api/lan/collaboration_transfer'):
           _handleCollaborationTransferRequest,
@@ -110,6 +190,7 @@ extension LanTransferHttpRoutes on LanTransferService {
       '/api/lan/pairing_invite' => NetworkOperation.sendPairingInvite,
       '/api/lan/capabilities' => NetworkOperation.readCapabilities,
       '/api/lan/meta' => NetworkOperation.sendMeta,
+      '/api/lan/input_layout' => NetworkOperation.sendMeta,
       '/api/lan/clipboard_sync' => NetworkOperation.sendMeta,
       '/api/lan/collaboration_transfer' => NetworkOperation.sendMeta,
       '/api/lan/collaboration_drag_offer' => NetworkOperation.sendMeta,

@@ -520,6 +520,38 @@ void main() {
       isA<NetworkFailure<void>>(),
     );
 
+    // Layout synchronization has a separate authenticated endpoint.
+    const layout = {
+      'revision': 42,
+      'edge': 1,
+      'low': 0,
+      'high': 65535,
+      'pollingRateHz': 250,
+      'edgeMapping': 0,
+    };
+
+    /// Use the concrete paired TLS endpoint for each layout request.
+    Future<NetworkResult<void>> sendLayout(Map<String, int> value) =>
+        _runWithRealHttpClient(
+          () => serviceA.sendInputLayout(
+            peerB,
+            value,
+            recipientPubKeyBytes: peerBPubKey,
+          ),
+        );
+    expect(await sendLayout(layout), isA<NetworkFailure<void>>());
+    final layouts = <Map<String, int>>[];
+    serviceB.onInputLayout = (id, update) async {
+      if (id != 'device-a') return false;
+      layouts.add(update);
+      return true;
+    };
+    expect(await sendLayout(layout), isA<NetworkSuccess<void>>());
+    expect(await sendLayout({'revision': 0}), isA<NetworkFailure<void>>());
+    expect(layouts, [layout]);
+    expect(incomingSyncs, hasLength(1));
+    expect(incomingChats, isEmpty);
+
     // Streaming collaboration image and file transfer with progress snapshots.
     final incomingMedia = <LanCollaborationMediaEvent>[];
     final progressEvents = <LanCollaborationTransferProgress>[];

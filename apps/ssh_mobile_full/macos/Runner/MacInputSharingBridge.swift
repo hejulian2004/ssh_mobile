@@ -79,6 +79,7 @@ final class MacInputSharingBridge: NSObject {
     case "requestPermission":
       result(MacInputSharingEnvironment.request(call.arguments as? String ?? ""))
     case "attach": result(attach(arguments))
+    case "motionStats": result(input?.timing.take())
     case "status": result(Int(radio?.status ?? abi?.status(owner) ?? -1))
     case "enableBluetooth":
       radio?.shutdown()
@@ -238,6 +239,7 @@ final class MacInputSharingBridge: NSObject {
       if down && suppress { suppressedKeys.insert(usage) }
       if !down && suppressedKeys.remove(usage) != nil { suppress = true }
     case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+      if previous == 5 { input?.timing.move(at: DispatchTime.now().uptimeNanoseconds) }
       if previous == 7 { input?.unhideCursor() }
       let point = event.location
       if (previous == 4 || previous == 5), let park = remoteParkPoint(),
@@ -304,6 +306,7 @@ final class MacInputSharingBridge: NSObject {
 
   private func pump() {
     guard let abi, owner != 0, let input else { return }
+    if phase == 6 || phase == 5 { input.timing.pump(at: DispatchTime.now().uptimeNanoseconds) }
     radio?.pump()
     let current = abi.status(owner)
     if current == -1 { stop(); return }
@@ -321,6 +324,7 @@ final class MacInputSharingBridge: NSObject {
         }
       }
       if phase == 6 && current != 6 { input.release() }
+      input.timing = MacMotionTiming()
       phase = current
       updateTrayMenu()
     }

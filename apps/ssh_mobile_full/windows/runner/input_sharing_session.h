@@ -3,6 +3,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <future>
 #include <memory>
@@ -30,6 +31,7 @@ class WindowsInputSharingSession {
   void End() const;
   void EnterRemote() const;
   int Status() const;
+  std::array<int32_t, 4> TakeMotionStats();
 
  private:
   static LRESULT CALLBACK Message(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
@@ -40,6 +42,7 @@ class WindowsInputSharingSession {
   void WatchEnvironment();
   bool Install();
   void Pump();
+  void CountMotion();
   void RawMotion(HRAWINPUT input);
   bool OnKey(const KBDLLHOOKSTRUCT& event);
   bool OnMouse(WPARAM type, const MSLLHOOKSTRUCT& event);
@@ -72,6 +75,10 @@ class WindowsInputSharingSession {
   bool capture_ = false;
   bool check_restore_ = false;
   int phase_ = 0;
+  // Only the input thread updates these timestamps. The UI drains totals.
+  std::chrono::steady_clock::time_point previous_move_{};
+  std::chrono::steady_clock::time_point previous_pump_{};
+  std::atomic<int32_t> moves_{0}, longest_{0}, pauses_{0}, pump_delay_{0};
   ULONGLONG environment_check_ = 0;
   std::atomic<bool> environment_changed_{false};
   std::atomic<bool> stopping_{false};

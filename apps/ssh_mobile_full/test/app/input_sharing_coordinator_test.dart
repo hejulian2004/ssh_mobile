@@ -15,6 +15,168 @@ const _layout = CollaborationLayout(
 
 /// Checks grant validation, session transitions and display recovery.
 void main() {
+  test('stop during settings delivery cancels an in-flight start', () async {
+    final backend = _Backend();
+    final owner = AppInputSharingCoordinator(backend: backend);
+    addTearDown(owner.close);
+    await owner.authorize('peer', _layout);
+    final pending = Completer<bool>();
+    final started = Completer<void>();
+    owner.sendLayout = (_, _, _) {
+      started.complete();
+      return pending.future;
+    };
+    final start = owner.start('peer', _layout.place(0, 1));
+    await started.future;
+    await owner.stop('peer');
+    pending.complete(true);
+    expect(await start, CollaborationResult.unavailable);
+    expect(backend.attempts, isEmpty);
+  });
+
+  test(
+    'incoming layout waits for the session to release its controls',
+    () async {
+      final backend = _Backend();
+      final owner = AppInputSharingCoordinator(backend: backend);
+      addTearDown(owner.close);
+      await owner.authorize('peer', _layout);
+      await owner.start('peer', _layout);
+      final initial = backend.slots.single;
+      final change = {
+        'revision': 11,
+        'edge': 3,
+        'low': 123,
+        'high': 65535,
+        'pollingRateHz': 250,
+        'edgeMapping': 1,
+      };
+      expect(await owner.receiveLayout('peer', change), isTrue);
+      expect(initial.closed, isFalse);
+      final saved = (await owner.settings('peer')).layout!;
+      expect(saved.edge, CollaborationEdge.top);
+      expect(saved.high, 65412);
+      await owner.stop('peer');
+      await owner.settings('peer');
+      expect(initial.closed, isTrue);
+      final latest = backend.slots.last;
+      expect(
+        await owner.receiveLayout('peer', {
+          ...change,
+          'revision': 10,
+          'edge': 1,
+        }),
+        isFalse,
+      );
+      expect(latest.closed, isFalse);
+      expect((await owner.settings('peer')).layout, saved);
+      owner.sendLayout = (_, _, _) async => false;
+      expect(await owner.authorize('peer', _layout), CollaborationResult.ok);
+      owner.sendLayout = (_, _, _) async => throw StateError('offline');
+      expect(await owner.authorize('peer', saved), CollaborationResult.ok);
+    },
+  );
+
+  test(
+    'two authorized desktops mirror layout on Save and Start without echo',
+    () async {
+      final a = _Backend();
+      final b = _Backend();
+      final win = AppInputSharingCoordinator(backend: a);
+      final mac = AppInputSharingCoordinator(backend: b);
+      addTearDown(win.close);
+      addTearDown(mac.close);
+      final received = <Map<String, int>>[];
+      final sent = <Map<String, int>>[];
+      win.sendLayout = (id, pairing, data) async {
+        expect(id, 'mac');
+        expect(pairing, a.fingerprint);
+        sent.add(data);
+        return mac.receiveLayout('win', data);
+      };
+      mac.sendLayout = (_, _, data) async {
+        received.add(data);
+        return win.receiveLayout('mac', data);
+      };
+      await win.authorize('mac', _layout);
+      final local = _layout.place(-1, 0).withOptions(syncClipboard: false);
+      await mac.authorize('win', local);
+      sent.clear();
+      received.clear();
+      final edited = _layout
+          .place(1, .25)
+          .withOptions(
+            pollingRateHz: 1000,
+            edgeMapping: CollaborationEdgeMapping.aligned,
+          );
+      await win.authorize('mac', edited);
+      final mirror = (await mac.settings('win')).layout!;
+      expect(mirror.edge, CollaborationEdge.left);
+      expect(mirror.low, 0);
+      expect(mirror.high, 65535 - edited.low);
+      expect(mirror.pollingRateHz, 1000);
+      expect(mirror.edgeMapping, CollaborationEdgeMapping.aligned);
+      expect(mirror.syncClipboard, isFalse);
+      expect(
+        sent.single.keys,
+        unorderedEquals([
+          'revision',
+          'edge',
+          'low',
+          'high',
+          'pollingRateHz',
+          'edgeMapping',
+        ]),
+      );
+      expect(received, isEmpty);
+      expect(await mac.receiveLayout('win', sent.single), isTrue);
+      final second = mirror.place(-.4, -1).withOptions(pollingRateHz: 125);
+      await mac.start('win', second);
+      final updated = (await win.settings('mac')).layout!;
+      expect(updated.edge, CollaborationEdge.bottom);
+      expect(updated.low, 65535 - second.high);
+      expect(updated.high, 65535);
+      expect(updated.pollingRateHz, 125);
+      expect(updated.syncClipboard, isTrue);
+      expect(received, hasLength(1));
+      expect(sent, hasLength(1));
+      await mac.receiveLayout('win', sent.single);
+      expect((await mac.settings('win')).layout, second);
+    },
+  );
+
+  test('untrusted or malformed layout updates never replace a grant', () async {
+    final backend = _Backend();
+    final owner = AppInputSharingCoordinator(backend: backend);
+    addTearDown(owner.close);
+    final update = {
+      'revision': 1,
+      'edge': 2,
+      'low': 0,
+      'high': 60000,
+      'pollingRateHz': 250,
+      'edgeMapping': 1,
+    };
+    expect(await owner.receiveLayout('peer', update), isFalse);
+    await owner.authorize('peer', _layout);
+    final original = backend.saved;
+    expect(await owner.receiveLayout('other', update), isFalse);
+    for (final bad in [
+      {'edge': 4},
+      {'low': 61000},
+      {'edgeMapping': 2},
+      {'pollingRateHz': 888},
+      {'revision': -1},
+      {'clipboard': 1},
+    ]) {
+      expect(await owner.receiveLayout('peer', {...update, ...bad}), isFalse);
+    }
+    backend.fingerprint = 'replaced';
+    expect(await owner.receiveLayout('peer', update), isFalse);
+    expect(backend.saved, original);
+    expect(backend.slots, hasLength(1));
+  });
+
   test(
     'LAN preflights run off the input queue and ignore late results',
     () async {

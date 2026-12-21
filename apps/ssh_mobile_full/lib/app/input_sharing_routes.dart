@@ -155,12 +155,20 @@ extension _InputRoutes on AppInputSharingCoordinator {
   ) async {
     final intent = Object();
     Future<BluetoothPreparation>? pending;
-    final result = await _serial(() async {
+    final prepared = await _serial(() async {
       if (launch == _Launch.choose && !bluetoothEnabled) {
         return CollaborationResult.unavailable;
       }
-      final prepared = await _prepareStart(peerId, layout);
-      if (prepared != CollaborationResult.ok) return prepared;
+      final result = await _prepareStart(peerId, layout);
+      if (result == CollaborationResult.ok) _starting = intent;
+      return result;
+    });
+    if (prepared != CollaborationResult.ok) return prepared;
+    final approved = _owner;
+    await _publishSaved(prepared);
+    final result = await _serial(() async {
+      final ready = _afterLayoutSync(intent, approved);
+      if (ready != CollaborationResult.ok) return ready;
       final slot = _slot!;
       await _configureListener(slot);
       final choose = launch == _Launch.choose;
@@ -185,6 +193,23 @@ extension _InputRoutes on AppInputSharingCoordinator {
     return _serial(
       () => _finishPairing(intent, outcome, launch == _Launch.choose),
     );
+  }
+
+  /// Only the original request may continue after a network round trip.
+  CollaborationResult _afterLayoutSync(
+    Object intent,
+    _Authorization? approved,
+  ) {
+    if (_starting != intent) return CollaborationResult.unavailable;
+    _starting = null;
+    if (_closed || approved == null || _owner != approved || _slot == null) {
+      return CollaborationResult.unavailable;
+    }
+    if (_pairingIntent != null ||
+        AppInputSharingCoordinator._isActivePhase(_phase)) {
+      return CollaborationResult.busy;
+    }
+    return CollaborationResult.ok;
   }
 
   /// Unexpected channel failures must not leave future starts permanently busy.
