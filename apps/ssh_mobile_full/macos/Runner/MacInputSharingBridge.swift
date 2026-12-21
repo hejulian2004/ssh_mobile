@@ -13,6 +13,7 @@ final class MacInputSharingBridge: NSObject {
   private var suppressedKeys: Set<Int32> = []
   private var suppressedButtons: Set<Int32> = []
   private var localButtons: Set<Int32> = []
+  private var displayChanged = false
   private var displays: [MacInputDisplay] = []
   private var selectedRect: CGRect?
   private var selectedEdge: Int32 = -1
@@ -50,7 +51,7 @@ final class MacInputSharingBridge: NSObject {
       NSWorkspace.sessionDidResignActiveNotification] {
       workspace.addObserver(self, selector: #selector(environmentChanged), name: name, object: nil)
     }
-    NotificationCenter.default.addObserver(self, selector: #selector(environmentChanged),
+    NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
       name: NSApplication.didChangeScreenParametersNotification, object: nil)
     NotificationCenter.default.addObserver(self, selector: #selector(environmentChanged),
       name: NSApplication.willTerminateNotification, object: nil)
@@ -70,17 +71,25 @@ final class MacInputSharingBridge: NSObject {
 
   @objc private func environmentChanged() { stop() }
 
+  /// Ignore redundant notifications. Only a real screen change permits automatic resume.
+  @objc private func screensChanged() {
+    guard owner != 0, MacInputDisplay.list() != displays else { return }
+    let active = (2...7).contains(radio?.status ?? abi?.status(owner) ?? -1)
+    stop()
+    displayChanged = active
+  }
+
   private func handle(_ call: FlutterMethodCall, _ result: FlutterResult) {
     let arguments = call.arguments as? [String: Any] ?? [:]
     switch call.method {
-    case "displays": result(MacInputDisplay.channelDisplays())
+    case "displays": result(MacInputDisplay.channelDisplays(preferred: call.arguments as? String))
     case "permitted": result(MacInputSharingEnvironment.permitted)
     case "missingPermissions": result(MacInputSharingEnvironment.missing())
     case "requestPermission":
       result(MacInputSharingEnvironment.request(call.arguments as? String ?? ""))
     case "attach": result(attach(arguments))
     case "motionStats": result(input?.motionStats())
-    case "status": result(Int(radio?.status ?? abi?.status(owner) ?? -1))
+    case "status": result(displayChanged ? -3 : Int(radio?.status ?? abi?.status(owner) ?? -1))
     case "enableBluetooth":
       radio?.shutdown()
       radio = nil
@@ -189,25 +198,14 @@ final class MacInputSharingBridge: NSObject {
     guard CGEvent.tapIsEnabled(tap: tap) else { stop(); return false }
     let hz = (arguments["pollingRateHz"] as? NSNumber)?.intValue ?? 1000
     timer = MacInputPump(hz: hz) { [weak self] in self?.pump() }
-    startEnvWatcher()
+    displayChanged = false
+    envTimer = MacInputSharingEnvironment.watch(queue: envQueue, networks: networks) { [weak self] valid in
+      // Discard late checks from a replaced lease.
+      guard let self, self.owner == token else { return }
+      if valid { self.screensChanged() } else { self.stop() }
+    }
     showTray()
     return true
-  }
-
-  /// Polls macOS permissions, displays, and networks off the main RunLoop.
-  private func startEnvWatcher() {
-    envTimer?.cancel()
-    let (expectedDisplays, expectedNetworks) = (displays, networks)
-    let watcher = DispatchSource.makeTimerSource(queue: envQueue)
-    watcher.schedule(deadline: .now() + 1.0, repeating: 1.0, leeway: .milliseconds(200))
-    watcher.setEventHandler { [weak self] in
-      if !MacInputSharingEnvironment.permitted || !MacInputSharingEnvironment.usableDesktop
-        || MacInputDisplay.list() != expectedDisplays || MacInputSharingEnvironment.networks() != expectedNetworks {
-        DispatchQueue.main.async { [weak self] in self?.stop() }
-      }
-    }
-    watcher.resume()
-    envTimer = watcher
   }
 
   private func inputEvent(_ type: CGEventType, _ event: CGEvent) -> Bool {
@@ -389,6 +387,7 @@ final class MacInputSharingBridge: NSObject {
   }
 
   private func stop() {
+    displayChanged = false
     radio?.shutdown()
     radio = nil
     timer = nil

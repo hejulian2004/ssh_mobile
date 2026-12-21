@@ -105,8 +105,9 @@ final class CollaborationLayout {
     CollaborationLayout saved,
   ) {
     final moved = edge != previous.edge || span != previous.span;
+    // Follow automatic screen changes unless this draft explicitly changed displays.
     return CollaborationLayout(
-      displayId: displayId,
+      displayId: displayId == previous.displayId ? saved.displayId : displayId,
       edge: moved ? edge : saved.edge,
       span: moved ? span : saved.span,
       options: options,

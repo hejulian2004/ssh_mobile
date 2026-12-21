@@ -304,6 +304,17 @@ void main() {
       closeTo(1080 / 1920, 0.05),
     );
     expect(find.text('Wide'), findsOneWidget);
+    // Both displays remain available when a dock becomes the new target.
+    port.layout = const CollaborationLayout(
+      displayId: 'wide',
+      edge: CollaborationEdge.right,
+    );
+    port.refresh();
+    await tester.pumpAndSettle();
+    final swapped = tester.getSize(
+      find.byKey(const ValueKey('arrangement_local_selected')),
+    );
+    expect(swapped.aspectRatio, closeTo(2560 / 1080, 0.05));
   });
 
   testWidgets('arrangement scales screens by physical mm over pixel resolution', (

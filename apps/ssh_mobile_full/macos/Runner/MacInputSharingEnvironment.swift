@@ -4,51 +4,20 @@ import CoreGraphics
 import Darwin
 import FlutterMacOS
 
-struct MacInputDisplay: Equatable {
-  let id: String
-  let rect: CGRect
-  let label: String
-  let widthMm: Int
-  let heightMm: Int
-
-  static func list() -> [MacInputDisplay] {
-    NSScreen.screens.compactMap { screen in
-      guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
-        let uuid = CGDisplayCreateUUIDFromDisplayID(number.uint32Value)?.takeRetainedValue()
-      else { return nil }
-      let displayId = number.uint32Value
-      let rect = CGDisplayBounds(displayId)
-      let mm = CGDisplayScreenSize(displayId)
-      return MacInputDisplay(
-        id: CFUUIDCreateString(nil, uuid) as String,
-        rect: rect,
-        label: screen.localizedName,
-        widthMm: mm.width.isFinite && mm.width > 0 ? Int(mm.width.rounded()) : 0,
-        heightMm: mm.height.isFinite && mm.height > 0 ? Int(mm.height.rounded()) : 0
-      )
-    }
-  }
-
-  /// Parks the local pointer in a corner away from the configured crossing edge.
-  static func parkPoint(for rect: CGRect, edge: Int32) -> CGPoint {
-    CGPoint(x: edge == 1 ? rect.minX : rect.maxX - 1, y: edge == 3 ? rect.minY : rect.maxY - 1)
-  }
-
-  /// Returns `true` when `point` touches the configured crossing edge within 2px.
-  static func isAtEdge(_ point: CGPoint, rect: CGRect, edge: Int32) -> Bool {
-    let (x, y) = (point.x.rounded(), point.y.rounded())
-    let (inY, inX) = (y >= rect.minY - 2 && y <= rect.maxY + 2, x >= rect.minX - 2 && x <= rect.maxX + 2)
-    switch edge {
-    case 0: return inY && x <= rect.minX + 2
-    case 1: return inY && x >= rect.maxX - 3
-    case 2: return inX && y <= rect.minY + 2
-    case 3: return inX && y >= rect.maxY - 3
-    default: return false
-    }
-  }
-}
-
 enum MacInputSharingEnvironment {
+  /// Keep slow network checks off the main thread. The owner checks AppKit on main.
+  static func watch(queue: DispatchQueue, networks expected: [Int32],
+                    checked: @escaping (Bool) -> Void) -> DispatchSourceTimer {
+    let watcher = DispatchSource.makeTimerSource(queue: queue)
+    watcher.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(200))
+    watcher.setEventHandler {
+      let valid = permitted && usableDesktop && networks() == expected
+      DispatchQueue.main.async { checked(valid) }
+    }
+    watcher.resume()
+    return watcher
+  }
+
   /// Localized status for the menu bar and accessibility label.
   static func statusTitle(_ phase: Int32, chinese isChinese: Bool) -> String {
     switch phase {
@@ -392,17 +361,6 @@ extension MacClipboardBridge {
     if let data = snap.imageData { payload["bytes"] = FlutterStandardTypedData(bytes: data) }
     if let paths = snap.paths { payload["paths"] = paths }
     return payload
-  }
-}
-
-extension MacInputDisplay {
-  /// Encode the current screen geometry for the settings channel.
-  static func channelDisplays() -> [[String: Any]] {
-    MacInputDisplay.list().map { display in
-      ["id": display.id, "label": display.label, "x": Int(display.rect.minX),
-        "y": Int(display.rect.minY), "width": Int(display.rect.width),
-        "height": Int(display.rect.height), "widthMm": display.widthMm, "heightMm": display.heightMm]
-    }
   }
 }
 

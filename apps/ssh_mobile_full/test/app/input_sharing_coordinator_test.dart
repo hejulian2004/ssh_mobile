@@ -2,6 +2,8 @@
 import 'dart:async';
 
 import 'package:feature_device_collaboration/feature_device_collaboration.dart';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ssh_mobile/app/input_sharing_coordinator.dart';
@@ -662,6 +664,158 @@ void main() {
   );
 
   test(
+    'Mac hot-plug resumes on the external display then falls back',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      final backend = _Backend();
+      final controller = AppInputSharingCoordinator(
+        backend: backend,
+        pollInterval: const Duration(milliseconds: 10),
+        reattachInterval: const Duration(milliseconds: 35),
+      );
+      final warnings = <InputSharingFailure>[];
+      controller.onFailure = warnings.add;
+      final layout = _layout
+          .place(-1, .25)
+          .withOptions(syncClipboard: false, pollingRateHz: 500);
+      try {
+        await controller.authorize('paired', layout);
+        await controller.start('paired', layout);
+        final saved = backend.saved;
+        final first = backend.slots.single;
+        first.currentPhase = CollaborationPhase.receiving;
+        await first.nextPoll.future;
+        await controller.settings('paired');
+        backend.external = true;
+        first.displayChanged = true;
+        first.currentPhase = CollaborationPhase.off;
+        await first.nextPoll.future;
+        final screen = (await controller.settings('paired')).layout!;
+        expect(screen.displayId, 'external');
+        expect(screen.options, layout.options);
+        expect(screen.span, layout.span);
+        expect(screen.edge, layout.edge);
+        expect(backend.attached.last, screen);
+        expect(backend.slots.last.starts, 1);
+        expect(first.closed, isTrue);
+        expect(warnings, isEmpty);
+        expect(backend.saved, saved);
+
+        // A dock can briefly leave the desktop without any screens.
+        backend.external = false;
+        backend.connected = false;
+        backend.slots.last
+          ..displayChanged = true
+          ..currentPhase = CollaborationPhase.off;
+        await backend.slots.last.nextPoll.future;
+        await controller.settings('paired');
+        expect(controller.phaseFor('paired'), CollaborationPhase.off);
+        backend.connected = true;
+        await backend.nextAttach.future.timeout(const Duration(seconds: 2));
+        await controller.settings('paired');
+        expect(backend.attached.last, layout);
+        expect(backend.slots.last.starts, 1);
+        expect(backend.saved, saved);
+        expect(warnings, isEmpty);
+      } finally {
+        await controller.close();
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
+
+  test(
+    'Mac restores a missing external screen without losing the grant',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      final backend = _Backend()..external = true;
+      final controller = AppInputSharingCoordinator(
+        backend: backend,
+        pollInterval: const Duration(milliseconds: 10),
+        reattachInterval: const Duration(milliseconds: 35),
+      );
+      const dock = CollaborationLayout(
+        displayId: 'external',
+        edge: CollaborationEdge.top,
+      );
+      try {
+        await controller.authorize('paired', dock);
+        final saved = backend.saved;
+        backend.external = false;
+        backend.slots.single
+          ..displayChanged = true
+          ..currentPhase = CollaborationPhase.off;
+        await backend.slots.last.nextPoll.future;
+        await controller.settings('paired');
+        expect(backend.attached.last.displayId, 'display');
+        expect(backend.slots.last.starts, 0);
+        await controller.autoConnectSaved(enabled: () => true);
+        expect(backend.saved, saved);
+        expect(backend.slots.last.starts, 1);
+        await controller.stop('paired');
+        backend.external = true;
+        backend.slots.last
+          ..displayChanged = true
+          ..currentPhase = CollaborationPhase.off;
+        await backend.slots.last.nextPoll.future;
+        await controller.settings('paired');
+        expect(backend.attached.last, dock);
+        expect(backend.slots.last.starts, 0);
+        expect(backend.saved, saved);
+      } finally {
+        await controller.close();
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
+
+  test(
+    'Mac dock reconnect waits for LAN and cancels on explicit stop',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      final backend = _Backend();
+      final controller = AppInputSharingCoordinator(
+        backend: backend,
+        pollInterval: const Duration(milliseconds: 10),
+        reattachInterval: const Duration(milliseconds: 40),
+      );
+      try {
+        await controller.authorize('paired', _layout);
+        await controller.start('paired', _layout);
+        backend.external = true;
+        backend.route = false;
+        backend.slots.single
+          ..displayChanged = true
+          ..currentPhase = CollaborationPhase.off;
+        await backend.slots.last.nextPoll.future;
+        await controller.settings('paired');
+        expect(backend.slots.last.starts, 0);
+        backend.route = true;
+        await backend.nextAttach.future.timeout(const Duration(seconds: 2));
+        await controller.settings('paired');
+        expect(backend.slots.last.starts, 1);
+        expect(backend.attached.last.displayId, 'external');
+
+        backend.external = false;
+        backend.connected = false;
+        backend.slots.last
+          ..displayChanged = true
+          ..currentPhase = CollaborationPhase.off;
+        await backend.slots.last.nextPoll.future;
+        await controller.stop('paired');
+        backend.connected = true;
+        await backend.nextAttach.future.timeout(const Duration(seconds: 2));
+        await controller.settings('paired');
+        expect(backend.slots.last.starts, 0);
+        expect(backend.attached.last, _layout);
+      } finally {
+        await controller.close();
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
+
+  test(
     'automatically re-attaches after display hot-plug closes native slot',
     () async {
       final backend = _Backend();
@@ -706,6 +860,9 @@ class _Backend implements AppInputSharingBackend {
   String? fingerprint = 'current-pairing';
   bool allowed = true;
   bool connected = true;
+  bool external = false;
+  final attached = <CollaborationLayout>[];
+  Completer<void> nextAttach = Completer<void>();
   bool route = true;
   bool radio = true;
   final attempts = <String>[];
@@ -767,7 +924,18 @@ class _Backend implements AppInputSharingBackend {
 
   /// Omits the test display while it is unplugged.
   @override
-  Future<List<CollaborationDisplay>> displays() async => [
+  Future<List<CollaborationDisplay>> displays({String? preferred}) async => [
+    if (external)
+      (
+        id: 'external',
+        label: 'Monitor',
+        x: -1920,
+        y: 0,
+        width: 1920,
+        height: 1080,
+        widthMm: 0,
+        heightMm: 0,
+      ),
     if (connected)
       (
         id: 'display',
@@ -788,6 +956,9 @@ class _Backend implements AppInputSharingBackend {
     String pairing,
     CollaborationLayout layout,
   ) async {
+    nextAttach.complete();
+    nextAttach = Completer<void>();
+    attached.add(layout);
     final slot = _Slot(this);
     slots.add(slot);
     return slot;
@@ -835,6 +1006,8 @@ class _Slot implements AppInputSharingSlot {
   @override
   Future<void> enableBluetooth(bool enabled) async {}
 
+  @override
+  bool displayChanged = false;
   bool closed = false;
   bool failPoll = false;
   bool failClose = false;

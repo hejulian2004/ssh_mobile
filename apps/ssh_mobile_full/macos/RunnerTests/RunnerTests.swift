@@ -4,6 +4,36 @@ import UniformTypeIdentifiers
 @testable import ssh_mobile
 
 final class RunnerTests: XCTestCase {
+  /// Prefer an external screen, keep a selected external and tolerate an empty desktop.
+  func testInputDisplayPriority() {
+    /// Use a synthetic display so the test never changes the real desktop.
+    func screen(_ id: String, internalPanel: Bool = false) -> MacInputDisplay {
+      MacInputDisplay(id: id, rect: CGRect(x: -100, y: 0, width: 100, height: 100),
+        label: "Screen", widthMm: 0, heightMm: 0, builtIn: internalPanel)
+    }
+    let laptop = screen("internal", internalPanel: true)
+    let a = screen("a"), b = screen("b")
+    let all = [laptop, a, b]
+    XCTAssertEqual(MacInputDisplay.ordered(all, preferred: laptop.id), [a, laptop, b])
+    XCTAssertEqual(MacInputDisplay.ordered(all, preferred: b.id), [b, laptop, a])
+    XCTAssertEqual(MacInputDisplay.ordered([laptop], preferred: a.id), [laptop])
+    XCTAssertEqual(MacInputDisplay.ordered([], preferred: a.id), [])
+    XCTAssertEqual(MacInputDisplay.ordered([b, a], preferred: nil), [b, a])
+    let live = MacInputDisplay.channelDisplays(preferred: nil)
+    XCTAssertTrue(live.allSatisfy { $0["width"] is Int && $0["height"] is Int })
+  }
+
+  /// Parking coordinates stay opposite the crossing edge on negative-origin displays.
+  func testInputDisplayEdges() {
+    let rect = CGRect(x: -100, y: 0, width: 100, height: 100)
+    for edge: Int32 in 0...3 {
+      let corner = MacInputDisplay.parkPoint(for: rect, edge: edge)
+      XCTAssertFalse(MacInputDisplay.isAtEdge(corner, rect: rect, edge: edge))
+      XCTAssertTrue(MacInputDisplay.isAtEdge(corner, rect: rect, edge: edge ^ 1))
+    }
+    XCTAssertFalse(MacInputDisplay.isAtEdge(.zero, rect: rect, edge: -1))
+  }
+
   /// Dormant adapters still renew the two-second watchdog. A burst must
   /// immediately restore the configured input rate until motion settles.
   func testInputCadencePreservesBursts() {

@@ -75,6 +75,19 @@ extension _SharedLayout on _Authorization {
     return _Authorization(peerId, pairing, next, version);
   }
 
+  /// Move the local crossing point without changing shared fields or saving a fallback.
+  _Authorization onDisplay(String displayId) {
+    if (layout.displayId == displayId) return this;
+    return edited(
+      CollaborationLayout(
+        displayId: displayId,
+        edge: layout.edge,
+        span: layout.span,
+        options: layout.options,
+      ),
+    );
+  }
+
   /// Mirror the shared edge and its overlap, retaining all local-only choices.
   _Authorization? mirrored(Map<String, int> data) {
     final version = data['revision'];
@@ -100,6 +113,118 @@ extension _SharedLayout on _Authorization {
       options: source.options,
     );
     return _Authorization(peerId, pairing, next, version);
+  }
+}
+
+/// Select the actual monitor and recover the authorized slot after desktop changes.
+extension _DisplayRecovery on AppInputSharingCoordinator {
+  /// Requires system access and a currently connected target display.
+  Future<CollaborationResult> _validateLayout(
+    CollaborationLayout layout,
+  ) async {
+    if (_closed) return CollaborationResult.unavailable;
+    if (!await _backend.permitted()) return CollaborationResult.permission;
+    final screens = await _backend.displays();
+    return screens.any((entry) => entry.id == layout.displayId)
+        ? CollaborationResult.ok
+        : CollaborationResult.layout;
+  }
+
+  /// Retries the saved grant after display or desktop changes close the slot.
+  void _scheduleRecovery() {
+    if (_closed || _slot != null || _recoveryTimer != null) return;
+    _recoveryTimer = Timer.periodic(reattachInterval, (_) {
+      if (_closed || _recovering || _slot != null) return;
+      _recovering = true;
+      // Retry only after the previous recovery operation has finished.
+      final attempt = _serial(_recoverSaved);
+      unawaited(
+        AppInputSharingCoordinator._ignore(
+          attempt.whenComplete(() => _recovering = false),
+        ),
+      );
+    });
+  }
+
+  /// Cancels any pending hot-plug recovery timer.
+  void _cancelRecovery() {
+    _recoveryTimer?.cancel();
+    _recoveryTimer = null;
+    _resumeDisplay = null;
+  }
+
+  /// Attempts to re-attach the saved authorization when its display is ready.
+  Future<void> _recoverSaved() async {
+    if (_closed || _slot != null) return _cancelRecovery();
+    final saved = await _saved();
+    if (saved == null) return _cancelRecovery();
+    if (await _backend.pairing(saved.peerId, activate: true) != saved.pairing) {
+      await _invalidate(saved.peerId);
+      return;
+    }
+    final resume = _resumeDisplay;
+    if (!await _attachSaved(saved)) return;
+    if (_closed ||
+        resume == null ||
+        resume.peerId != saved.peerId ||
+        resume.pairing != saved.pairing) {
+      return;
+    }
+    // Reuse the normal two-second reattach cadence, but never redial long after
+    // a dock was removed or the desktop became unavailable.
+    if (resume.age.elapsed >= const Duration(seconds: 10)) {
+      onFailure?.call(InputSharingFailure.connection);
+      return;
+    }
+    final result = await _resumeAfterDisplayChange();
+    if (_closed || result != CollaborationResult.route) return;
+    // A dock's network interface can lag behind the display. Leave an incoming
+    // connection alone, otherwise refresh both the adapter and the local routes.
+    if (await _slot?.phase() != CollaborationPhase.ready) return;
+    await _release();
+    _resumeDisplay = resume;
+    _scheduleRecovery();
+  }
+
+  /// macOS returns the preferred external first, or its remaining laptop panel.
+  /// Explicit edits and all other platforms still require the chosen display.
+  _Authorization _automaticTarget(
+    _Authorization saved,
+    List<CollaborationDisplay> displays,
+  ) {
+    if (defaultTargetPlatform != TargetPlatform.macOS || displays.isEmpty) {
+      return saved;
+    }
+    return saved.onDisplay(displays.first.id);
+  }
+
+  /// Keep the active target visible even if the user manually chose the built-in panel.
+  _Authorization _visibleTarget(
+    _Authorization saved,
+    List<CollaborationDisplay> displays,
+  ) {
+    final active = _owner;
+    if (active != null &&
+        active.peerId == saved.peerId &&
+        active.pairing == saved.pairing &&
+        displays.any((screen) => screen.id == active.layout.displayId)) {
+      return saved.onDisplay(active.layout.displayId);
+    }
+    return _automaticTarget(saved, displays);
+  }
+
+  /// Resolve the local target anew at startup and after native slot loss.
+  Future<bool> _attachSaved(_Authorization saved) async {
+    if (_closed || !await _backend.permitted()) {
+      _resumeDisplay = null;
+      return false;
+    }
+    final screens = await _backend.displays(preferred: saved.layout.displayId);
+    final next = _automaticTarget(saved, screens);
+    if (!screens.any((screen) => screen.id == next.layout.displayId)) {
+      return false;
+    }
+    return _attach(next);
   }
 }
 
@@ -167,7 +292,7 @@ extension InputSharingLayoutSync on AppInputSharingCoordinator {
         if (AppInputSharingCoordinator._isActivePhase(_phase) ||
             _pairingIntent != null) {
           _deferred = true;
-        } else if (!await _attach(next)) {
+        } else if (!await _attachSaved(next)) {
           _scheduleRecovery();
         }
         _record(InputLogEvent.layoutReceived);

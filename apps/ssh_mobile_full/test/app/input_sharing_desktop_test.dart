@@ -256,10 +256,15 @@ void main() {
           6: CollaborationPhase.receiving,
           7: CollaborationPhase.standby,
           -2: CollaborationPhase.disconnected,
+          -3: CollaborationPhase.off,
           99: CollaborationPhase.off,
         }.entries) {
           status = entry.key;
           expect(await slot.phase(), entry.value);
+          expect(
+            slot.displayChanged,
+            entry.key == -3 && platform == TargetPlatform.macOS,
+          );
         }
         await slot.end();
         expect(lease.releases, 0);

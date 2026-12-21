@@ -67,6 +67,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   Object? _probe;
 
   _Authorization? _owner;
+  ({String peerId, String pairing, Stopwatch age})? _resumeDisplay;
   AppInputSharingSlot? _slot;
   Timer? _timer;
   Timer? _recoveryTimer;
@@ -104,9 +105,14 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     final authorized =
         saved?.peerId == peerId &&
         saved?.pairing == await _backend.pairing(peerId, activate: false);
+    final screens = await _backend.displays(
+      preferred: authorized ? saved?.layout.displayId : null,
+    );
     return (
-      displays: await _backend.displays(),
-      layout: authorized ? saved?.layout : null,
+      displays: screens,
+      layout: authorized && saved != null
+          ? _visibleTarget(saved, screens).layout
+          : null,
       authorized: authorized,
       permitted: await _backend.permitted(),
       missing: await _backend.missingPermissions(),
@@ -128,8 +134,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
         await _invalidate(saved.peerId);
         return;
       }
-      if (await _validateLayout(saved.layout) != CollaborationResult.ok ||
-          !await _attach(saved)) {
+      if (!await _attachSaved(saved)) {
         _scheduleRecovery();
       }
     }),
@@ -229,9 +234,13 @@ final class AppInputSharingCoordinator extends ChangeNotifier
       return CollaborationResult.trust;
     }
     if (_isActivePhase(_phase)) return CollaborationResult.busy;
+    // Starting the current automatic target must not replace the saved external.
+    final unchanged = _owner?.layout == layout && _owner?.peerId == peerId;
     final approval = saved.edited(layout);
     if (!await _attach(approval)) return CollaborationResult.unavailable;
-    if (layout != saved.layout) await _backend.save(approval.encode());
+    if (!unchanged && layout != saved.layout) {
+      await _backend.save(approval.encode());
+    }
     return _closed || _slot == null
         ? CollaborationResult.unavailable
         : CollaborationResult.ok;
@@ -243,18 +252,6 @@ final class AppInputSharingCoordinator extends ChangeNotifier
       _owner!.peerId != peerId &&
       _phase != CollaborationPhase.ready &&
       _phase != CollaborationPhase.disconnected;
-
-  /// Requires system access and a currently connected target display.
-  Future<CollaborationResult> _validateLayout(
-    CollaborationLayout layout,
-  ) async {
-    if (_closed) return CollaborationResult.unavailable;
-    if (!await _backend.permitted()) return CollaborationResult.permission;
-    final screens = await _backend.displays();
-    return screens.any((entry) => entry.id == layout.displayId)
-        ? CollaborationResult.ok
-        : CollaborationResult.layout;
-  }
 
   /// Reuses a matching live slot or releases it before attaching a new one.
   Future<bool> _attach(_Authorization approval) async {
@@ -329,48 +326,38 @@ final class AppInputSharingCoordinator extends ChangeNotifier
       failure = InputSharingFailure.status;
       _record(InputLogEvent.statusFailed);
     }
+    await _handleClosedSlot(slot, failure);
+  }
+
+  /// Only a confirmed display change may resume a previously active session.
+  Future<void> _handleClosedSlot(
+    AppInputSharingSlot slot,
+    InputSharingFailure failure,
+  ) async {
+    if (slot != _slot || _closed) return;
     final active = _isActivePhase(_phase);
+    final switching =
+        failure == InputSharingFailure.desktop && slot.displayChanged;
+    final owner = _owner;
+    if (active && switching && owner != null) {
+      _resumeDisplay = (
+        peerId: owner.peerId,
+        pairing: owner.pairing,
+        age: Stopwatch()..start(),
+      );
+    } else {
+      _resumeDisplay = null;
+    }
     try {
       await _release();
     } catch (_) {
       _record(InputLogEvent.closeFailed);
     }
     if (_closed) return;
-    if (active) onFailure?.call(failure);
+    if (active && !switching) onFailure?.call(failure);
     // Arm retries before recovery so a transient backend error cannot stop them.
     _scheduleRecovery();
     await _recoverSaved();
-  }
-
-  /// Retries the saved grant after display or desktop changes close the slot.
-  void _scheduleRecovery() {
-    if (_closed || _slot != null || _recoveryTimer != null) return;
-    _recoveryTimer = Timer.periodic(reattachInterval, (_) {
-      if (_closed || _recovering || _slot != null) return;
-      _recovering = true;
-      // Retry only after the previous recovery operation has finished.
-      final attempt = _serial(_recoverSaved);
-      unawaited(_ignore(attempt.whenComplete(() => _recovering = false)));
-    });
-  }
-
-  /// Cancels any pending hot-plug recovery timer.
-  void _cancelRecovery() {
-    _recoveryTimer?.cancel();
-    _recoveryTimer = null;
-  }
-
-  /// Attempts to re-attach the saved authorization when its display is ready.
-  Future<void> _recoverSaved() async {
-    if (_closed || _slot != null) return _cancelRecovery();
-    final saved = await _saved();
-    if (saved == null) return _cancelRecovery();
-    if (await _backend.pairing(saved.peerId, activate: true) != saved.pairing) {
-      await _invalidate(saved.peerId);
-      return;
-    }
-    if (await _validateLayout(saved.layout) != CollaborationResult.ok) return;
-    await _attach(saved);
   }
 
   /// Apply a layout deferred while the previous session owned the desktop.
@@ -422,6 +409,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   /// Ends only the selected peer's session and keeps its authorization.
   @override
   Future<void> stop(String peerId) => _serial(() async {
+    if (_resumeDisplay?.peerId == peerId) _resumeDisplay = null;
     if (_owner?.peerId != peerId) return;
     _fallbackRadio = null;
     _starting = null;

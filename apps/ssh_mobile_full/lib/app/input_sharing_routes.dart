@@ -45,8 +45,8 @@ abstract interface class AppInputSharingBackend {
   /// Opens the system permission prompt or settings for the requested kind.
   Future<bool> requestPermission(String kind);
 
-  /// Lists displays available for attaching an input session.
-  Future<List<CollaborationDisplay>> displays();
+  /// macOS puts its automatic target first, favoring a preferred external screen.
+  Future<List<CollaborationDisplay>> displays({String? preferred});
 
   /// Binds an authorized layout to a native slot, or returns null on failure.
   Future<AppInputSharingSlot?> attach(
@@ -57,6 +57,9 @@ abstract interface class AppInputSharingBackend {
 }
 
 abstract interface class AppInputSharingSlot {
+  /// True only if the latest off status was caused by a display change.
+  bool get displayChanged;
+
   /// Reads the current state of the attached desktop adapter.
   Future<CollaborationPhase> phase();
 
@@ -265,6 +268,22 @@ extension _InputRoutes on AppInputSharingCoordinator {
       _slot!,
       selected: outcome == BluetoothPreparation.selected,
     );
+  }
+
+  /// Reconnect only the active peer displaced by a screen change. No system picker.
+  Future<CollaborationResult> _resumeAfterDisplayChange() async {
+    final grant = _owner;
+    final slot = _slot;
+    if (_closed || grant == null || slot == null) {
+      return CollaborationResult.unavailable;
+    }
+    var result = await _begin(grant, slot, false);
+    if (result == CollaborationResult.ok && bluetoothEnabled) {
+      _fallbackRadio = true;
+    } else if (result == CollaborationResult.route && bluetoothEnabled) {
+      result = await _begin(grant, slot, true);
+    }
+    return result;
   }
 
   /// Remember the second choice only until the first handshake succeeds.
