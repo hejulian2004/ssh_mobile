@@ -3,12 +3,36 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <optional>
 
 namespace input_sharing {
 
 constexpr bool UsesRawMotion(int phase) { return phase == 4 || phase == 5; }
+
+// The high-resolution timer normally wakes us first. Keep an independent
+// deadline across message wakes so continuous traffic cannot postpone it.
+class PumpDeadline {
+  using Clock = std::chrono::steady_clock;
+
+ public:
+  explicit PumpDeadline(int hz) : interval_(1000 / hz) {}
+
+  void Arm(Clock::time_point now, bool has_timer) {
+    due_ = now + (has_timer ? std::chrono::milliseconds(8) : interval_);
+  }
+
+  uint32_t Remaining(Clock::time_point now) const {
+    if (now >= due_) return 0;
+    const auto ms = std::chrono::ceil<std::chrono::milliseconds>(due_ - now);
+    return static_cast<uint32_t>(ms.count());
+  }
+
+ private:
+  const std::chrono::milliseconds interval_;
+  Clock::time_point due_{};
+};
 
 // A full batch must check the timer, then resume without waiting for a
 // *new* message. The queue may already contain more input.

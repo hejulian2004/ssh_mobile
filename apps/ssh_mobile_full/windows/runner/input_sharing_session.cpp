@@ -8,7 +8,6 @@
 namespace {
 constexpr ULONG_PTR kInjected = 0x534d4950;
 constexpr wchar_t kWindowClass[] = L"SSHMobileInputSharing";
-constexpr UINT kPump = 1;
 thread_local WindowsInputSharingSession* current = nullptr;
 
 INPUT Pointer(DWORD flags, LONG x = 0, LONG y = 0, DWORD data = 0) {
@@ -126,13 +125,16 @@ void WindowsInputSharingSession::Run(std::promise<bool> ready) {
     if (!pump_timer) {
       pump_timer = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
     }
+    input_sharing::PumpDeadline deadline(polling_hz_);
     const auto arm = [&]() {
+      deadline.Arm(std::chrono::steady_clock::now(), pump_timer != nullptr);
       if (!pump_timer) return;
       LARGE_INTEGER due{};
       due.QuadPart = -10000000LL / polling_hz_;  // 100ns units matching configured Hz.
       if (!SetWaitableTimer(pump_timer, &due, 0, nullptr, nullptr, FALSE)) {
         CloseHandle(pump_timer);
-        pump_timer = nullptr;  // WM_TIMER remains available.
+        pump_timer = nullptr;
+        deadline.Arm(std::chrono::steady_clock::now(), false);
       }
     };
     arm();
@@ -148,19 +150,17 @@ void WindowsInputSharingSession::Run(std::promise<bool> ready) {
         return !stopping_;
       });
       if (stopping_) break;
-      if (pump_timer && WaitForSingleObject(pump_timer, 0) == WAIT_OBJECT_0) {
+      const DWORD remaining = deadline.Remaining(std::chrono::steady_clock::now());
+      if (!remaining || (pump_timer && WaitForSingleObject(pump_timer, 0) == WAIT_OBJECT_0)) {
         Pump();
         arm();
         continue;
       }
-      if (busy) {
-        if (!pump_timer) Pump();
-        continue;
-      }
-      const DWORD waited = pump_timer
-          ? MsgWaitForMultipleObjects(1, &pump_timer, FALSE, INFINITE, QS_ALLINPUT)
-          : (WaitMessage() ? WAIT_OBJECT_0 + 1 : WAIT_FAILED);
-      if (waited == WAIT_OBJECT_0) {
+      if (busy) continue;
+      const DWORD waited = MsgWaitForMultipleObjectsEx(
+          pump_timer ? 1 : 0, pump_timer ? &pump_timer : nullptr,
+          remaining, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+      if (waited == WAIT_TIMEOUT || (pump_timer && waited == WAIT_OBJECT_0)) {
         Pump();
         arm();
       } else if (waited == WAIT_FAILED) {
@@ -176,7 +176,6 @@ void WindowsInputSharingSession::Run(std::promise<bool> ready) {
   if (mouse_) UnhookWindowsHookEx(mouse_);
   if (keyboard_) UnhookWindowsHookEx(keyboard_);
   if (window_) {
-    KillTimer(window_, kPump);
     RAWINPUTDEVICE raw{1, 2, RIDEV_REMOVE, nullptr};
     RegisterRawInputDevices(&raw, 1, sizeof(raw));
     DestroyWindow(window_);
@@ -215,13 +214,12 @@ bool WindowsInputSharingSession::Install() {
       api_.report(token_, 10, usage, 1, 0, 0);
     }
   }
-  return SetTimer(window_, kPump, 16, nullptr) != 0;
+  return true;
 }
 
 LRESULT CALLBACK WindowsInputSharingSession::Message(HWND window, UINT message,
     WPARAM wparam, LPARAM lparam) {
   if (current) {
-    if (message == WM_TIMER && wparam == kPump) current->Pump();
     if (message == WM_INPUT) current->RawMotion(reinterpret_cast<HRAWINPUT>(lparam));
     if (message == WM_SETCURSOR && current->capture_ && window == current->cursor_window_) {
       SetCursor(nullptr);
@@ -444,6 +442,8 @@ void WindowsInputSharingSession::Release() {
 void WindowsInputSharingSession::Capture(bool enabled) {
   if (enabled == capture_) return;
   capture_ = enabled;
+  // Only the dedicated input thread gets a boost while forwarding input.
+  SetThreadPriority(GetCurrentThread(), enabled ? THREAD_PRIORITY_ABOVE_NORMAL : THREAD_PRIORITY_NORMAL);
   if (enabled) {
     GetCursorPos(&anchor_);
     check_restore_ = true;

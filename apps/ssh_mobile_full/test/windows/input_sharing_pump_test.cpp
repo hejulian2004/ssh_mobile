@@ -3,6 +3,22 @@
 #include <cassert>
 
 int main() {
+  // A lost timer wake must not leave a ready queue waiting indefinitely.
+  // A normal message wake must not schedule an extra pump.
+  using namespace std::chrono_literals;
+  const auto start = std::chrono::steady_clock::time_point{};
+  for (const int hz : {125, 250, 500, 1000}) {
+    input_sharing::PumpDeadline deadline(hz);
+    deadline.Arm(start, true);
+    assert(deadline.Remaining(start) == 8);
+    assert(deadline.Remaining(start + 7500us) == 1);
+    assert(deadline.Remaining(start + 8ms) == 0);
+    assert(deadline.Remaining(start + 210ms) == 0);
+    deadline.Arm(start + 210ms, false);
+    assert(deadline.Remaining(start + 210ms) == 1000u / hz);
+    assert(deadline.Remaining(start + 218ms) == 0);
+  }
+
   // Windows stamps are 32-bit uptime milliseconds. A wrap is not a stall.
   input_sharing::DispatchTiming timing;
   timing.Hook(0xfffffff8u, 0xfffffffeu);
