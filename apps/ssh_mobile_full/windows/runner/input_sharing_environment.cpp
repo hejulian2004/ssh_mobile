@@ -10,6 +10,7 @@
 #include <iphlpapi.h>
 
 #include <algorithm>
+#include <chrono>
 #include <utility>
 
 #include "utils.h"
@@ -135,6 +136,98 @@ void ParkInputSharingCursor(HWND window, POINT anchor) {
   UpdateWindow(window);
   SetCursorPos(x, y);
   SetCursor(nullptr);
+}
+
+namespace {
+// The Windows 11 runtime can support this ABI even when the SDK predates
+// SYNTHETIC_DEVICE_CREATION_PARAMS. Resolve the named exports at first use.
+struct TouchpadParams {
+  POINTER_INPUT_TYPE type = PT_TOUCHPAD;
+  ULONG contacts = 2;
+  POINTER_FEEDBACK_MODE feedback = POINTER_FEEDBACK_NONE;
+  HMONITOR monitor = nullptr;
+  ULONG width = input_sharing::ScrollGesture::extent;
+  ULONG height = input_sharing::ScrollGesture::extent;
+  ULONG options = 1 | 2;  // SDCO_PHYSICAL_SIZE | SDCO_TOUCHPAD_GESTURE_ONLY
+};
+
+/// Track real inter-frame intervals independently of the Windows timer quantum.
+uint64_t ScrollTime() {
+  using namespace std::chrono;
+  return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
+}  // namespace
+
+/// Unsupported systems continue to receive normal mouse wheel events.
+bool WindowsInputScroll::Open() {
+  if (attempted_) return device_ != nullptr;
+  attempted_ = true;
+  const auto module = GetModuleHandleW(L"user32.dll");
+  if (!module) return false;
+  using Create = HSYNTHETICPOINTERDEVICE(WINAPI*)(TouchpadParams*);
+  const auto create = reinterpret_cast<Create>(GetProcAddress(module, "CreateSyntheticPointerDevice2"));
+  inject_ = reinterpret_cast<decltype(inject_)>(GetProcAddress(module, "InjectSyntheticPointerInput"));
+  destroy_ = reinterpret_cast<decltype(destroy_)>(GetProcAddress(module, "DestroySyntheticPointerDevice"));
+  if (!create || !inject_ || !destroy_) return false;
+  TouchpadParams params;
+  device_ = create(&params);
+#ifdef TOUCHPAD_PARAMETERS_VERSION_1
+  TOUCHPAD_PARAMETERS_V1 settings{};
+  settings.versionNumber = TOUCHPAD_PARAMETERS_VERSION_1;
+  reversed_ = SystemParametersInfoW(SPI_GETTOUCHPADPARAMETERS, sizeof(settings), &settings, 0) &&
+              settings.scrollDirectionReversed;
+#endif
+  return device_ != nullptr;
+}
+
+/// Parallel contacts pan under the pointer without emitting a click or moving it.
+bool WindowsInputScroll::Frame(int x, int y, uint32_t time, bool contact) {
+  if (!Open()) return false;
+  POINTER_TYPE_INFO frame[2]{};
+  for (UINT32 i = 0; i < 2; ++i) {
+    frame[i].type = PT_TOUCHPAD;
+    auto& finger = frame[i].touchInfo.pointerInfo;
+    finger.pointerId = i;
+    finger.pointerFlags = POINTER_FLAG_CONFIDENCE;
+    if (contact) finger.pointerFlags |= POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
+    // The sender already applied its natural scrolling preference.
+    const int center = reversed_ ? input_sharing::ScrollGesture::extent - x : x;
+    finger.ptHimetricLocation.x = center + (i == 0 ? -2000 : 2000);
+    finger.ptHimetricLocation.y = reversed_ ? input_sharing::ScrollGesture::extent - y : y;
+    finger.dwTime = time;
+  }
+  if (inject_(device_, frame, 2)) return true;
+  // Destroy also releases any partially injected contacts. Do not retry
+  // a failing API on every sample or duplicate already accepted motion.
+  destroy_(device_);
+  device_ = nullptr;
+  return false;
+}
+
+/// Preserve modifier-wheel shortcuts, including browser zoom.
+bool WindowsInputScroll::Pan(int dx, int dy) {
+  if ((GetAsyncKeyState(VK_CONTROL) | GetAsyncKeyState(VK_SHIFT) |
+       GetAsyncKeyState(VK_MENU)) & 0x8000) {
+    Finish();
+    return false;
+  }
+  return gesture_.Push(dx, dy, ScrollTime(), *this);
+}
+
+/// Reuse the existing input pump only while the device exists.
+void WindowsInputScroll::Tick() {
+  if (device_) gesture_.Tick(ScrollTime(), *this);
+}
+
+/// End the current contact sequence before dispatching a different input type.
+void WindowsInputScroll::Finish() { gesture_.Finish(*this); }
+
+/// Called on the pump thread before the session lets go of the desktop.
+void WindowsInputScroll::Reset() {
+  Finish();
+  if (device_) destroy_(device_);
+  device_ = nullptr;
+  attempted_ = false;
 }
 
 InputSharingApi InputSharingApi::Resolve() {

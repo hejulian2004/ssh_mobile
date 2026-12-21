@@ -390,6 +390,7 @@ void WindowsInputSharingSession::Pump() {
   auto& stats = phase == 5 ? sent_ : received_;
   if (phase == 5 || phase == 6) stats.Pump(Clock::now(), epoch_.load());
   Capture(phase);
+  if (phase == 6) scroll_.Tick();
   const auto started = Clock::now();
   std::array<int32_t, 5> action{};
   for (int i = 0; i < 64 && api_.next(token_, action.data()); ++i) {
@@ -403,6 +404,7 @@ void WindowsInputSharingSession::Pump() {
 }
 
 bool WindowsInputSharingSession::Apply(const std::array<int32_t, 5>& action) {
+  if (action[0] == 8 || action[0] == 10) scroll_.Finish();
   switch (action[0]) {
     case 6: Release(); return true;
     case 7:
@@ -412,6 +414,8 @@ bool WindowsInputSharingSession::Apply(const std::array<int32_t, 5>& action) {
       return true;
     case 8: return SendButton(action[1], action[2] == 1);
     case 9:
+      if (phase_ == 6 && keys_.empty() && buttons_.empty() &&
+          scroll_.Pan(action[1], action[2])) return true;
       return (action[1] == 0 || Submit(Pointer(MOUSEEVENTF_HWHEEL, 0, 0, static_cast<DWORD>(action[1]))))
           && (action[2] == 0 || Submit(Pointer(MOUSEEVENTF_WHEEL, 0, 0, static_cast<DWORD>(action[2]))));
     case 10: return SendKey(action[1], action[2] == 1);
@@ -463,6 +467,7 @@ bool WindowsInputSharingSession::SendButton(int button, bool down) {
 }
 
 void WindowsInputSharingSession::Release() {
+  scroll_.Reset();
   const auto keys = keys_;
   const auto buttons = buttons_;
   for (const auto key : keys) SendKey(key, false);

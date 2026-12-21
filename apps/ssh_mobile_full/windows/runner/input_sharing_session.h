@@ -75,6 +75,7 @@ class WindowsInputSharingSession {
   POINT anchor_{};
   POINT last_pointer_{};
   input_sharing::CursorParking parking_;
+  WindowsInputScroll scroll_;
   bool check_restore_ = false;
   int phase_ = 0;
   // Only the mouse thread writes sent motion. Only the pump injects.
