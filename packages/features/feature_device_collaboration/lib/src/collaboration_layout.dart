@@ -42,7 +42,7 @@ final class CollaborationLayout {
   static const List<int> pollingRatePresets = [125, 250, 500, 1000];
 
   /// Default mouse polling rate (in Hz).
-  static const int defaultPollingRateHz = 500;
+  static const int defaultPollingRateHz = 1000;
 
   /// Default shortcut mapping, clipboard sync, mouse polling, and edge mapping.
   static const CollaborationOptions defaultOptions = (

@@ -21,7 +21,7 @@ class WindowsInputSharingSession {
   WindowsInputSharingSession(uint64_t token, InputSharingApi api,
       std::vector<int32_t> layout, std::vector<InputSharingDisplay> displays,
       std::vector<int32_t> networks, std::unordered_map<int32_t, int32_t> usages,
-      int polling_hz = 500);
+      int polling_hz);
   ~WindowsInputSharingSession();
   bool Attach();
   bool EnableBluetooth(bool enabled);

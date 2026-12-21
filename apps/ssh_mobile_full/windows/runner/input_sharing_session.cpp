@@ -1,5 +1,6 @@
 #include "input_sharing_session.h"
 #include "input_sharing_bluetooth.h"
+#include "input_sharing_pump.h"
 
 #include <algorithm>
 #include <chrono>
@@ -127,22 +128,31 @@ void WindowsInputSharingSession::Run(std::promise<bool> ready) {
       if (!pump_timer) return;
       LARGE_INTEGER due{};
       due.QuadPart = -10000000LL / polling_hz_;  // 100ns units matching configured Hz.
-      SetWaitableTimer(pump_timer, &due, 0, nullptr, nullptr, FALSE);
+      if (!SetWaitableTimer(pump_timer, &due, 0, nullptr, nullptr, FALSE)) {
+        CloseHandle(pump_timer);
+        pump_timer = nullptr;  // WM_TIMER remains available.
+      }
     };
     arm();
     while (!stopping_) {
-      while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+      const bool busy = input_sharing::DispatchBatch([&]() {
+        if (!PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) return false;
         if (message.message == WM_QUIT) {
           stopping_ = true;
-          break;
+          return false;
         }
         TranslateMessage(&message);
         DispatchMessageW(&message);
-      }
+        return !stopping_;
+      });
       if (stopping_) break;
       if (pump_timer && WaitForSingleObject(pump_timer, 0) == WAIT_OBJECT_0) {
         Pump();
         arm();
+        continue;
+      }
+      if (busy) {
+        if (!pump_timer) Pump();
         continue;
       }
       const DWORD waited = pump_timer
@@ -247,11 +257,8 @@ bool WindowsInputSharingSession::OnMouse(WPARAM type, const MSLLHOOKSTRUCT& even
   const auto before = api_.status(token_);
   bool suppress = false;
   if (type == WM_MOUSEMOVE) {
-    if (before == 5) {
-      if (!capture_) Capture(true);
-      return true;
-    }
-    if (before == 4) return true;
+    // Pump owns the cursor window and SendInput outside WH_MOUSE_LL.
+    if (input_sharing::UsesRawMotion(before)) return true;
     suppress = api_.report(token_, 7, event.pt.x, event.pt.y,
         event.pt.x - last_pointer_.x, event.pt.y - last_pointer_.y);
     if (!suppress) last_pointer_ = event.pt;
@@ -289,7 +296,7 @@ void WindowsInputSharingSession::RawMotion(HRAWINPUT input) {
   if (GetRawInputData(input, RID_INPUT, &data, &count, sizeof(RAWINPUTHEADER)) == UINT(-1) ||
       data.header.dwType != RIM_TYPEMOUSE || !data.header.hDevice ||
       (data.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) return;
-  if (status == 4 || status == 5) {
+  if (input_sharing::UsesRawMotion(status)) {
     if (status == 5 && (data.data.mouse.lLastX || data.data.mouse.lLastY)) CountMotion();
     api_.report(token_, 7, 0, 0, data.data.mouse.lLastX, data.data.mouse.lLastY);
     return;

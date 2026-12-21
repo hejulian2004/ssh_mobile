@@ -369,7 +369,7 @@ bool InputSharingChannel::Attach(const EncodableMap& args) {
   if (!extras) return false;
   settings.insert(settings.end(), extras->begin(), extras->end());
   const auto raw_hz = Integer(Value(args, "pollingRateHz"));
-  const int polling_hz = raw_hz > 0 ? static_cast<int>(raw_hz) : 500;
+  const int polling_hz = raw_hz > 0 ? static_cast<int>(raw_hz) : 1000;
   auto session = std::make_unique<WindowsInputSharingSession>(static_cast<uint64_t>(token), api,
       std::move(settings), std::move(displays), std::move(networks), std::move(usages), polling_hz);
   if (!session->Attach()) return false;

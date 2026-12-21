@@ -187,7 +187,7 @@ final class MacInputSharingBridge: NSObject {
     CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
     CGEvent.tapEnable(tap: tap, enable: true)
     guard CGEvent.tapIsEnabled(tap: tap) else { stop(); return false }
-    let hz = (arguments["pollingRateHz"] as? NSNumber)?.intValue ?? 500
+    let hz = (arguments["pollingRateHz"] as? NSNumber)?.intValue ?? 1000
     timer = MacInputPump(hz: hz) { [weak self] in self?.pump() }
     startEnvWatcher()
     showTray()
