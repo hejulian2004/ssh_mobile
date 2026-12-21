@@ -3,6 +3,28 @@
 #include <cassert>
 
 int main() {
+  // Windows stamps are 32-bit uptime milliseconds. A wrap is not a stall.
+  input_sharing::DispatchTiming timing;
+  timing.Hook(0xfffffff8u, 0xfffffffeu);
+  timing.Hook(0, 3);
+  timing.Raw(0xfffffff8u, 5);
+  timing.Capture(21);
+  timing.Capture(1);
+  auto stats = timing.Take();
+  assert(stats[0] == 2 && stats[1] == 8);
+  assert(stats[2] == 13 && stats[3] == 6 && stats[4] == 21);
+
+  // Retain inter-event deltas over a report boundary, never over a handoff.
+  timing.Hook(124, 125);
+  timing.Hook(300, 301);
+  timing.Raw(500, 499);
+  stats = timing.Take();
+  assert(stats[0] == 2 && stats[1] == 124 && stats[2] == 0);
+  timing.Reset();
+  timing.Hook(330, 330);
+  stats = timing.Take();
+  assert(stats[0] == 1 && stats[1] == 0 && stats[3] == 0 && stats[4] == 0);
+
   // A continuously ready queue must yield to the timer without waiting for
   // new messages or discarding the remainder of the burst.
   int pending = 8192;

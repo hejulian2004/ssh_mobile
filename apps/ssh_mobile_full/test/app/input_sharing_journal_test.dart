@@ -8,6 +8,35 @@ import 'package:ssh_mobile/app/input_sharing_journal.dart';
 
 /// Check disk retention using an independent clock.
 void main() {
+  test('Windows raw input delays stay separate from pump gaps', () async {
+    final dir = await Directory.systemTemp.createTemp('input-log');
+    addTearDown(() => dir.delete(recursive: true));
+    var stats = [500, 90, 2, 4, 501, 88, 3, 6, 20];
+    final journal = InputSharingJournal(
+      directory: () async => dir,
+      sample: () async => stats,
+    );
+    journal.record(InputLogEvent.phase, CollaborationPhase.controlling, 1000);
+    await journal.sampleMotion();
+    stats = [1, 2, 3, 4, 5];
+    await journal.sampleMotion();
+    stats = List.filled(9, 0);
+    await journal.sampleMotion();
+    stats[4] = 22;
+    await journal.sampleMotion();
+    await journal.close();
+    final rows = (dir.listSync().single as File).readAsLinesSync();
+    expect(rows, hasLength(3));
+    expect(jsonDecode(rows.last)['hooks'], 22);
+    final row = jsonDecode(rows[1]) as Map;
+    expect(row['hooks'], 501);
+    expect(row['source_gap_ms'], 88);
+    expect(row['raw_delay_ms'], 3);
+    expect(row['hook_delay_ms'], 6);
+    expect(row['capture_ms'], 20);
+    expect(row['pump_max_ms'], 4);
+  });
+
   test(
     'local FIFO survives restarts, rotates on UTC minutes and preserves unrelated files',
     () async {

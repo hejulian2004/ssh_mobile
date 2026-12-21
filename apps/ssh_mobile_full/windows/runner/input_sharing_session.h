@@ -13,6 +13,7 @@
 #include <unordered_set>
 
 #include "input_sharing_environment.h"
+#include "input_sharing_pump.h"
 
 class InputBluetooth;
 
@@ -31,7 +32,7 @@ class WindowsInputSharingSession {
   void End() const;
   void EnterRemote() const;
   int Status() const;
-  std::array<int32_t, 4> TakeMotionStats();
+  std::array<int32_t, 9> TakeMotionStats();
 
  private:
   static LRESULT CALLBACK Message(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
@@ -79,6 +80,7 @@ class WindowsInputSharingSession {
   std::chrono::steady_clock::time_point previous_move_{};
   std::chrono::steady_clock::time_point previous_pump_{};
   std::atomic<int32_t> moves_{0}, longest_{0}, pauses_{0}, pump_delay_{0};
+  input_sharing::DispatchTiming dispatch_;
   ULONGLONG environment_check_ = 0;
   std::atomic<bool> environment_changed_{false};
   std::atomic<bool> stopping_{false};

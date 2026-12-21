@@ -20,6 +20,23 @@ final class RunnerTests: XCTestCase {
     }
   }
 
+  /// A hidden receiver must wake for the first packet, even after a pause.
+  func testReceiverKeepsIdleSchedulingWithoutFastPolling() {
+    var cadence = MacInputCadence(hz: 1000)
+    XCTAssertEqual(cadence.rate(phase: 6, active: false, now: 1), 125)
+    XCTAssertTrue(cadence.preventNap)
+    XCTAssertFalse(cadence.interactive)
+    XCTAssertEqual(cadence.rate(phase: 6, active: true, now: 2), 1000)
+    XCTAssertTrue(cadence.preventNap)
+    XCTAssertTrue(cadence.interactive)
+    XCTAssertEqual(cadence.rate(phase: 6, active: false, now: 3), 125)
+    XCTAssertTrue(cadence.preventNap)
+    for phase: Int32 in [5, 7, 3, 1, -2] {
+      _ = cadence.rate(phase: phase, active: false, now: 4)
+      XCTAssertFalse(cadence.preventNap)
+    }
+  }
+
   /// Count only short pauses within motion bursts. Idle time must not look like lag.
   func testInputMotionTiming() {
     var timing = MacMotionTiming()

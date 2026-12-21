@@ -84,17 +84,28 @@ final class InputSharingJournal {
     _sampling = true;
     try {
       final stats = await sample().timeout(const Duration(seconds: 2));
-      if (session != _motion || _closed || stats == null || stats.length != 4) {
-        return;
-      }
+      if (session != _motion || _closed || stats == null) return;
+      final windows = stats.length == 9;
+      if (!windows && stats.length != 4) return;
       final elapsed = _window.elapsedMilliseconds;
       _window.reset();
-      if (stats[0] == 0 && stats[3] < 20) return;
+      if (stats[0] == 0 &&
+          stats[3] < 20 &&
+          (!windows || (stats[4] == 0 && stats[8] < 20))) {
+        return;
+      }
       _write(InputLogEvent.motion, {
         'moves': stats[0],
         'gap_max_ms': stats[1],
         'gaps_20ms': stats[2],
         'pump_max_ms': stats[3],
+        if (windows) ...{
+          'hooks': stats[4],
+          'source_gap_ms': stats[5],
+          'raw_delay_ms': stats[6],
+          'hook_delay_ms': stats[7],
+          'capture_ms': stats[8],
+        },
         'window_ms': elapsed,
       });
     } on Object {

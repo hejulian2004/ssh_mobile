@@ -1,6 +1,5 @@
 #include "input_sharing_session.h"
 #include "input_sharing_bluetooth.h"
-#include "input_sharing_pump.h"
 
 #include <algorithm>
 #include <chrono>
@@ -20,6 +19,9 @@ INPUT Pointer(DWORD flags, LONG x = 0, LONG y = 0, DWORD data = 0) {
 }
 
 bool Submit(INPUT input) { return SendInput(1, &input, sizeof(INPUT)) == 1; }
+
+// Compare with the low 32 bits used by MSG.time and MSLLHOOKSTRUCT.time.
+uint32_t MessageClock() { return static_cast<uint32_t>(GetTickCount64()); }
 }  // namespace
 
 WindowsInputSharingSession::WindowsInputSharingSession(uint64_t token, InputSharingApi api,
@@ -257,6 +259,7 @@ bool WindowsInputSharingSession::OnMouse(WPARAM type, const MSLLHOOKSTRUCT& even
   const auto before = api_.status(token_);
   bool suppress = false;
   if (type == WM_MOUSEMOVE) {
+    if (before == 5) dispatch_.Hook(event.time, MessageClock());
     // Pump owns the cursor window and SendInput outside WH_MOUSE_LL.
     if (input_sharing::UsesRawMotion(before)) return true;
     suppress = api_.report(token_, 7, event.pt.x, event.pt.y,
@@ -297,7 +300,10 @@ void WindowsInputSharingSession::RawMotion(HRAWINPUT input) {
       data.header.dwType != RIM_TYPEMOUSE || !data.header.hDevice ||
       (data.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) return;
   if (input_sharing::UsesRawMotion(status)) {
-    if (status == 5 && (data.data.mouse.lLastX || data.data.mouse.lLastY)) CountMotion();
+    if (status == 5 && (data.data.mouse.lLastX || data.data.mouse.lLastY)) {
+      dispatch_.Raw(static_cast<uint32_t>(GetMessageTime()), MessageClock());
+      CountMotion();
+    }
     api_.report(token_, 7, 0, 0, data.data.mouse.lLastX, data.data.mouse.lLastY);
     return;
   }
@@ -318,8 +324,10 @@ void WindowsInputSharingSession::CountMotion() {
   if (ms > longest_.load(std::memory_order_relaxed)) longest_ = static_cast<int32_t>(ms);
 }
 
-std::array<int32_t, 4> WindowsInputSharingSession::TakeMotionStats() {
-  return {moves_.exchange(0), longest_.exchange(0), pauses_.exchange(0), pump_delay_.exchange(0)};
+std::array<int32_t, 9> WindowsInputSharingSession::TakeMotionStats() {
+  const auto timing = dispatch_.Take();
+  return {moves_.exchange(0), longest_.exchange(0), pauses_.exchange(0), pump_delay_.exchange(0),
+          timing[0], timing[1], timing[2], timing[3], timing[4]};
 }
 
 void WindowsInputSharingSession::Pump() {
@@ -340,12 +348,11 @@ void WindowsInputSharingSession::Pump() {
     return;
   }
   if (phase_ == 6 && phase != 6) Release();
-  if (phase == 5 && !capture_) Capture(true);
-  if (phase != 5 && capture_) Capture(false);
   if (phase != phase_) {
     previous_pump_ = std::chrono::steady_clock::now();
     previous_move_ = {};
-    TakeMotionStats();
+    moves_ = longest_ = pauses_ = pump_delay_ = 0;
+    dispatch_.Reset();
   } else if (phase == 5 || phase == 6) {
     const auto now = std::chrono::steady_clock::now();
     const auto elapsed = now - std::exchange(previous_pump_, now);
@@ -353,6 +360,11 @@ void WindowsInputSharingSession::Pump() {
     if (ms > pump_delay_.load(std::memory_order_relaxed)) pump_delay_ = static_cast<int32_t>(ms);
   }
   phase_ = phase;
+  if (capture_ != (phase == 5)) {
+    const auto started = MessageClock();
+    Capture(phase == 5);
+    dispatch_.Capture(MessageClock() - started);
+  }
   std::array<int32_t, 5> action{};
   for (int i = 0; i < 64 && api_.next(token_, action.data()); ++i) {
     if (phase == 6 && action[0] == 7) CountMotion();
@@ -440,8 +452,9 @@ void WindowsInputSharingSession::Capture(bool enabled) {
     // A non-zero injected delta inside the 16x16 topmost window forces Win32k
     // to deliver WM_SETCURSOR immediately without moving the pointer away from
     // the crossing edge.
-    Submit(Pointer(MOUSEEVENTF_MOVE, 1, 0));
-    Submit(Pointer(MOUSEEVENTF_MOVE, -1, 0));
+    // Submit both together so physical movement cannot interleave the pair.
+    INPUT refresh[] = {Pointer(MOUSEEVENTF_MOVE, 1, 0), Pointer(MOUSEEVENTF_MOVE, -1, 0)};
+    SendInput(2, refresh, sizeof(INPUT));
     SetCursor(nullptr);
   } else {
     ShowWindow(cursor_window_, SW_HIDE);

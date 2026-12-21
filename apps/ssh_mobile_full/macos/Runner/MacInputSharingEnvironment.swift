@@ -423,6 +423,7 @@ extension MacClipboardBridge {
 struct MacInputCadence {
   let hz: Int
   private(set) var interactive = false
+  private(set) var preventNap = false
   private var fastUntil: TimeInterval = 0
 
   /// Clamp the saved rate to the same range supported by the desktop settings.
@@ -431,6 +432,7 @@ struct MacInputCadence {
   /// Keep the desktop watchdog alive when disconnected. Connected idle input
   /// waits at most one 125 Hz interval before returning to the full rate.
   mutating func rate(phase: Int32, active: Bool, now: TimeInterval) -> Int {
+    defer { preventNap = phase == 6 || interactive }
     if phase == 1 || phase < 0 {
       fastUntil = 0
       interactive = false
@@ -459,15 +461,16 @@ final class MacInputPump {
 
   /// Schedule in common modes so menu and Finder tracking don't block input.
   func update(phase: Int32, active: Bool) {
+    let wasInteractive = cadence.interactive
     let rate = cadence.rate(phase: phase, active: active, now: ProcessInfo.processInfo.systemUptime)
-    // Hidden desktop windows are eligible for timer throttling. Limit the
-    // scheduling assertion to actual bursts, even at the 125 Hz preset.
-    if cadence.interactive && activity == nil {
+    // Keep a hidden receiver responsive between bursts without holding
+    // latency-critical scheduling or preventing idle system sleep.
+    if wasInteractive != cadence.interactive || !cadence.preventNap { endActivity() }
+    if cadence.preventNap && activity == nil {
+      var options: ProcessInfo.ActivityOptions = .userInitiatedAllowingIdleSystemSleep
+      if cadence.interactive { options.insert(.latencyCritical) }
       activity = ProcessInfo.processInfo.beginActivity(
-        options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
-        reason: "Interactive desktop input")
-    } else if !cadence.interactive {
-      endActivity()
+        options: options, reason: "Interactive desktop input")
     }
     let interval = 1.0 / Double(rate)
     guard rate != currentRate else { return }
