@@ -6,6 +6,8 @@
 #include <utility>
 
 namespace {
+using Clock = std::chrono::steady_clock;
+using input_sharing::Stage;
 constexpr ULONG_PTR kInjected = 0x534d4950;
 constexpr wchar_t kWindowClass[] = L"SSHMobileInputSharing";
 thread_local WindowsInputSharingSession* current = nullptr;
@@ -139,6 +141,7 @@ void WindowsInputSharingSession::Run(std::promise<bool> ready) {
     };
     arm();
     while (!stopping_) {
+      const auto dispatch_start = Clock::now();
       const bool busy = input_sharing::DispatchBatch([&]() {
         if (!PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) return false;
         if (message.message == WM_QUIT) {
@@ -149,6 +152,9 @@ void WindowsInputSharingSession::Run(std::promise<bool> ready) {
         DispatchMessageW(&message);
         return !stopping_;
       });
+      if (phase_ == 5 || phase_ == 6) {
+        (phase_ == 5 ? sent_ : received_).Measure(Stage::Dispatch, dispatch_start, Clock::now());
+      }
       if (stopping_) break;
       const DWORD remaining = deadline.Remaining(std::chrono::steady_clock::now());
       if (!remaining || (pump_timer && WaitForSingleObject(pump_timer, 0) == WAIT_OBJECT_0)) {
@@ -169,22 +175,18 @@ void WindowsInputSharingSession::Run(std::promise<bool> ready) {
     }
     if (pump_timer) CloseHandle(pump_timer);
   }
+  stopping_ = true;
+  if (const auto id = mouse_thread_id_.load()) PostThreadMessageW(id, WM_QUIT, 0, 0);
+  if (mouse_thread_.joinable()) mouse_thread_.join();
   api_.close(token_);
   Capture(false);
   if (check_restore_ && IsInputSharingDesktop()) Warp(anchor_.x, anchor_.y);
   Release();
-  if (mouse_) UnhookWindowsHookEx(mouse_);
   if (keyboard_) UnhookWindowsHookEx(keyboard_);
-  if (window_) {
-    RAWINPUTDEVICE raw{1, 2, RIDEV_REMOVE, nullptr};
-    RegisterRawInputDevices(&raw, 1, sizeof(raw));
-    DestroyWindow(window_);
-  }
   if (cursor_window_) DestroyWindow(cursor_window_);
   UnregisterClassW(kWindowClass, GetModuleHandleW(nullptr));
   current = nullptr;
   thread_id_ = 0;
-  stopping_ = true;
 }
 
 bool WindowsInputSharingSession::Install() {
@@ -194,20 +196,16 @@ bool WindowsInputSharingSession::Install() {
   definition.hInstance = module;
   definition.lpszClassName = kWindowClass;
   if (!RegisterClassW(&definition)) return false;
-  window_ = CreateWindowExW(0, kWindowClass, L"", 0, 0, 0, 0, 0,
-                            HWND_MESSAGE, nullptr, module, nullptr);
   cursor_window_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
       kWindowClass, L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, module, nullptr);
-  if (!window_ || !cursor_window_) return false;
+  if (!cursor_window_) return false;
   SetLayeredWindowAttributes(cursor_window_, 0, 1, LWA_ALPHA);
-  RAWINPUTDEVICE raw{1, 2, RIDEV_INPUTSINK, window_};
-  if (!RegisterRawInputDevices(&raw, 1, sizeof(raw))) return false;
   keyboard_ = SetWindowsHookExW(WH_KEYBOARD_LL, Keyboard, module, 0);
-  mouse_ = SetWindowsHookExW(WH_MOUSE_LL, Mouse, module, 0);
-  GetCursorPos(&last_pointer_);
-  if (!keyboard_ || !mouse_ || !api_.attach(token_, settings_.data(), settings_.size())) {
-    return false;
-  }
+  if (!keyboard_ || !api_.attach(token_, settings_.data(), settings_.size())) return false;
+  std::promise<bool> ready;
+  auto pending = ready.get_future();
+  mouse_thread_ = std::thread(&WindowsInputSharingSession::MouseLoop, this, std::move(ready));
+  if (!pending.get()) return false;
   for (const auto& [scan, usage] : usages_) {
     const auto vkey = MapVirtualKeyW(scan, MAPVK_VSC_TO_VK_EX);
     if (vkey && (GetAsyncKeyState(vkey) & 0x8000)) {
@@ -217,11 +215,41 @@ bool WindowsInputSharingSession::Install() {
   return true;
 }
 
+// This queue never owns a visible window or dispatches synthetic input.
+// GetMessage sleeps until input arrives. Shutdown posts WM_QUIT before join.
+void WindowsInputSharingSession::MouseLoop(std::promise<bool> ready) {
+  current = this;
+  SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+  const auto module = GetModuleHandleW(nullptr);
+  HWND sink = CreateWindowExW(0, kWindowClass, L"", 0, 0, 0, 0, 0,
+                              HWND_MESSAGE, nullptr, module, nullptr);
+  RAWINPUTDEVICE raw{1, 2, RIDEV_INPUTSINK, sink};
+  const bool registered = sink && IsInputSharingDesktop() &&
+      RegisterRawInputDevices(&raw, 1, sizeof(raw));
+  GetCursorPos(&last_pointer_);
+  HHOOK hook = registered ? SetWindowsHookExW(WH_MOUSE_LL, Mouse, module, 0) : nullptr;
+  mouse_thread_id_ = GetCurrentThreadId();
+  ready.set_value(hook != nullptr);
+  MSG message{};
+  while (hook && !stopping_ && GetMessageW(&message, nullptr, 0, 0) > 0) {
+    DispatchMessageW(&message);
+  }
+  stopping_ = true;
+  mouse_thread_id_ = 0;
+  if (hook) UnhookWindowsHookEx(hook);
+  if (registered) {
+    raw = {1, 2, RIDEV_REMOVE, nullptr};
+    RegisterRawInputDevices(&raw, 1, sizeof(raw));
+  }
+  if (sink) DestroyWindow(sink);
+  current = nullptr;
+}
+
 LRESULT CALLBACK WindowsInputSharingSession::Message(HWND window, UINT message,
     WPARAM wparam, LPARAM lparam) {
   if (current) {
     if (message == WM_INPUT) current->RawMotion(reinterpret_cast<HRAWINPUT>(lparam));
-    if (message == WM_SETCURSOR && current->capture_ && window == current->cursor_window_) {
+    if (message == WM_SETCURSOR && window == current->cursor_window_ && current->capture_) {
       SetCursor(nullptr);
       return TRUE;
     }
@@ -248,16 +276,17 @@ bool WindowsInputSharingSession::OnKey(const KBDLLHOOKSTRUCT& event) {
   bool suppress = api_.report(token_, 10, usage->second, down, 0, 0);
   if (down && suppress) suppressed_keys_.insert(usage->second);
   if (!down && suppressed_keys_.erase(usage->second)) suppress = true;
-  if (phase_ == 6 && api_.status(token_) != 6) Release();
+  // Pump releases injected keys after a handoff, outside the hook.
   return suppress;
 }
 
 bool WindowsInputSharingSession::OnMouse(WPARAM type, const MSLLHOOKSTRUCT& event) {
   if (stopping_ || (event.flags & LLMHF_INJECTED)) return false;
-  const auto before = api_.status(token_);
+  const auto arrival = MessageClock();
+  const auto before = ReadPhase();
   bool suppress = false;
   if (type == WM_MOUSEMOVE) {
-    if (before == 5) dispatch_.Hook(event.time, MessageClock());
+    if (before == 5) sent_.timing.Hook(event.time, arrival, epoch_.load());
     // Pump owns the cursor window and SendInput outside WH_MOUSE_LL.
     if (input_sharing::UsesRawMotion(before)) return true;
     suppress = api_.report(token_, 7, event.pt.x, event.pt.y,
@@ -285,12 +314,13 @@ bool WindowsInputSharingSession::OnMouse(WPARAM type, const MSLLHOOKSTRUCT& even
     if (down && suppress) suppressed_buttons_.insert(button);
     if (!down && suppressed_buttons_.erase(button)) suppress = true;
   }
-  if (phase_ == 6 && api_.status(token_) != 6) Release();
   return suppress;
 }
 
 void WindowsInputSharingSession::RawMotion(HRAWINPUT input) {
-  const int status = api_.status(token_);
+  const auto arrival = MessageClock();
+  const auto stamp = static_cast<uint32_t>(GetMessageTime());
+  const int status = ReadPhase();
   if (stopping_ || status < 3 || status > 7) return;
   RAWINPUT data{};
   UINT count = sizeof(data);
@@ -299,10 +329,12 @@ void WindowsInputSharingSession::RawMotion(HRAWINPUT input) {
       (data.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) return;
   if (input_sharing::UsesRawMotion(status)) {
     if (status == 5 && (data.data.mouse.lLastX || data.data.mouse.lLastY)) {
-      dispatch_.Raw(static_cast<uint32_t>(GetMessageTime()), MessageClock());
-      CountMotion();
+      sent_.timing.Raw(stamp, arrival);
+      sent_.Move(Clock::now(), epoch_.load());
     }
+    const auto start = Clock::now();
     api_.report(token_, 7, 0, 0, data.data.mouse.lLastX, data.data.mouse.lLastY);
+    sent_.Measure(Stage::Report, start, Clock::now());
     return;
   }
   POINT point{};
@@ -311,21 +343,22 @@ void WindowsInputSharingSession::RawMotion(HRAWINPUT input) {
   }
 }
 
-// Keep the hook free of allocation, file I/O and cross-thread callbacks.
-void WindowsInputSharingSession::CountMotion() {
-  const auto now = std::chrono::steady_clock::now();
-  const auto elapsed = now - std::exchange(previous_move_, now);
-  const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
-  moves_.fetch_add(1, std::memory_order_relaxed);
-  if (ms >= 150) return;
-  if (ms >= 20) pauses_.fetch_add(1, std::memory_order_relaxed);
-  if (ms > longest_.load(std::memory_order_relaxed)) longest_ = static_cast<int32_t>(ms);
+int WindowsInputSharingSession::ReadPhase() {
+  const auto start = Clock::now();
+  const int phase = api_.status(token_);
+  if (phase == 5 || phase == 6) {
+    (phase == 5 ? sent_ : received_).Measure(Stage::Status, start, Clock::now());
+  }
+  return phase;
 }
 
-std::array<int32_t, 9> WindowsInputSharingSession::TakeMotionStats() {
-  const auto timing = dispatch_.Take();
-  return {moves_.exchange(0), longest_.exchange(0), pauses_.exchange(0), pump_delay_.exchange(0),
-          timing[0], timing[1], timing[2], timing[3], timing[4]};
+std::array<int32_t, 30> WindowsInputSharingSession::TakeMotionStats() {
+  std::array<int32_t, 30> result{};
+  const auto sent = sent_.Take();
+  const auto received = received_.Take();
+  std::copy(sent.begin(), sent.end(), result.begin());
+  std::copy(received.begin(), received.end(), result.begin() + sent.size());
+  return result;
 }
 
 void WindowsInputSharingSession::Pump() {
@@ -335,42 +368,40 @@ void WindowsInputSharingSession::Pump() {
   }
   if (const auto now = GetTickCount64(); now >= environment_check_) {
     environment_check_ = now + 250;
+    const auto started = Clock::now();
     if (!IsInputSharingDesktop()) {
       stopping_ = true;
       return;
     }
+    if (phase_ == 5 || phase_ == 6) {
+      (phase_ == 5 ? sent_ : received_).Measure(Stage::Desktop, started, Clock::now());
+    }
   }
-  const int phase = api_.status(token_);
+  const int phase = ReadPhase();
   if (phase == -1) {
     stopping_ = true;
     return;
   }
   if (phase_ == 6 && phase != 6) Release();
-  if (phase != phase_) {
-    previous_pump_ = std::chrono::steady_clock::now();
-    previous_move_ = {};
-    moves_ = longest_ = pauses_ = pump_delay_ = 0;
-    dispatch_.Reset();
-  } else if (phase == 5 || phase == 6) {
-    const auto now = std::chrono::steady_clock::now();
-    const auto elapsed = now - std::exchange(previous_pump_, now);
-    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
-    if (ms > pump_delay_.load(std::memory_order_relaxed)) pump_delay_ = static_cast<int32_t>(ms);
-  }
+  if (phase != phase_) ++epoch_;
   phase_ = phase;
+  auto& stats = phase == 5 ? sent_ : received_;
+  if (phase == 5 || phase == 6) stats.Pump(Clock::now(), epoch_.load());
   if (capture_ != (phase == 5)) {
     const auto started = MessageClock();
     Capture(phase == 5);
-    dispatch_.Capture(MessageClock() - started);
+    stats.timing.Capture(MessageClock() - started);
   }
+  const auto started = Clock::now();
   std::array<int32_t, 5> action{};
   for (int i = 0; i < 64 && api_.next(token_, action.data()); ++i) {
-    if (phase == 6 && action[0] == 7) CountMotion();
+    if (phase == 6 && action[0] == 7) received_.Move(Clock::now(), epoch_.load());
     if (!Apply(action)) {
       stopping_ = true;
       return;
     }
   }
+  if (phase == 5 || phase == 6) stats.Measure(Stage::Action, started, Clock::now());
 }
 
 bool WindowsInputSharingSession::Apply(const std::array<int32_t, 5>& action) {

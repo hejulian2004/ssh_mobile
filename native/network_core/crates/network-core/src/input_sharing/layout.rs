@@ -1,4 +1,5 @@
 type Point = (i32, i32);
+const ENTRY_INSET: i32 = 3;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(i32)]
@@ -39,6 +40,19 @@ impl Edge {
             Self::Top => dy.saturating_neg(),
             Self::Bottom => dy,
         }
+    }
+
+    /// Entry is three pixels inside the edge. Require an outward stroke
+    /// past that inset, in one sample or several, without a time lockout.
+    pub(super) fn reverse_intent(self, delta: Point, distance: &mut i32) -> bool {
+        let normal = self.outward(delta);
+        let tangent = if self.vertical() { delta.1 } else { delta.0 };
+        if normal <= tangent.saturating_abs() {
+            *distance = 0;
+            return false;
+        }
+        *distance = distance.saturating_add(normal);
+        *distance > ENTRY_INSET
     }
 
     fn vertical(self) -> bool {
@@ -177,7 +191,7 @@ impl Layout {
         (lo + 10..=hi - 10)
             .filter(|&along| self.usable(edge, along))
             .min_by_key(|&along| along.abs_diff(preferred))
-            .map(|along| rect.boundary(edge, along, 3))
+            .map(|along| rect.boundary(edge, along, ENTRY_INSET))
     }
 
     /// Always enters proportionally on the user-selected display (`self.selected`)
@@ -190,7 +204,7 @@ impl Layout {
             + u32::from(fraction) * u32::from(self.end - self.start) / u32::from(u16::MAX);
         let preferred =
             (lo + ((hi - lo) as u32 * ratio / u32::from(u16::MAX)) as i32).clamp(lo + 10, hi - 10);
-        rect.boundary(edge, preferred, 3)
+        rect.boundary(edge, preferred, ENTRY_INSET)
     }
 
     /// A coalesced swipe may overshoot the edge in one sample. Check the

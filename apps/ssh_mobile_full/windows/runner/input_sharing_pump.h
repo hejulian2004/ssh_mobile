@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 
@@ -48,7 +49,9 @@ bool DispatchBatch(DispatchOne next) {
 // Use unsigned subtraction to handle the 32-bit Windows message clock wrap.
 class DispatchTiming {
  public:
-  void Hook(uint32_t stamp, uint32_t now) {
+  void Hook(uint32_t stamp, uint32_t now, uint32_t epoch = 0) {
+    if (epoch != epoch_) last_.reset();
+    epoch_ = epoch;
     hooks_.fetch_add(1, std::memory_order_relaxed);
     if (last_ && stamp - *last_ < 150) Peak(gap_, stamp - *last_);
     last_ = stamp;
@@ -77,7 +80,71 @@ class DispatchTiming {
   }
 
   std::optional<uint32_t> last_;
+  uint32_t epoch_ = 0;
   std::atomic<int32_t> hooks_{0}, gap_{0}, raw_{0}, hook_{0}, capture_{0};
+};
+
+enum class Stage { Status, Report, Desktop, Dispatch, Action };
+
+// One direction, one motion writer. The pump owns its own clock. A change
+// in focus starts a fresh time baseline without losing undrained totals.
+class MotionBucket {
+  using Time = std::chrono::steady_clock::time_point;
+
+ public:
+  DispatchTiming timing;
+
+  void Move(Time now, uint32_t epoch) {
+    ++moves_;
+    if (move_epoch_ == epoch) {
+      const auto gap = Millis(now - last_move_);
+      if (gap < 150) {
+        Peak(longest_, gap);
+        if (gap >= 20) ++pauses_;
+      }
+    }
+    last_move_ = now;
+    move_epoch_ = epoch;
+  }
+
+  void Pump(Time now, uint32_t epoch) {
+    if (pump_epoch_ == epoch) {
+      const auto gap = now - last_pump_;
+      micros_.fetch_add(std::chrono::duration_cast<std::chrono::microseconds>(gap).count(),
+                        std::memory_order_relaxed);
+      Peak(delay_, Millis(gap));
+    }
+    last_pump_ = now;
+    pump_epoch_ = epoch;
+  }
+
+  void Measure(Stage stage, Time start, Time end) {
+    Peak(stages_[static_cast<std::size_t>(stage)], Millis(end - start));
+  }
+
+  std::array<int32_t, 15> Take() {
+    const auto t = timing.Take();
+    return {moves_.exchange(0), longest_.exchange(0), pauses_.exchange(0), delay_.exchange(0),
+            static_cast<int32_t>(micros_.exchange(0) / 1000), t[0], t[1], t[2], t[3], t[4],
+            stages_[0].exchange(0), stages_[1].exchange(0), stages_[2].exchange(0),
+            stages_[3].exchange(0), stages_[4].exchange(0)};
+  }
+
+ private:
+  static int32_t Millis(Time::duration elapsed) {
+    return static_cast<int32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count());
+  }
+
+  static void Peak(std::atomic<int32_t>& peak, int32_t value) {
+    auto old = peak.load(std::memory_order_relaxed);
+    while (value > old && !peak.compare_exchange_weak(old, value, std::memory_order_relaxed)) {}
+  }
+
+  std::optional<uint32_t> move_epoch_, pump_epoch_;
+  Time last_move_{}, last_pump_{};
+  std::atomic<int32_t> moves_{0}, longest_{0}, pauses_{0}, delay_{0};
+  std::atomic<int64_t> micros_{0};
+  std::array<std::atomic<int32_t>, 5> stages_{};
 };
 
 }  // namespace input_sharing

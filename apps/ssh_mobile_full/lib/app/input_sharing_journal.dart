@@ -60,18 +60,26 @@ final class InputSharingJournal {
     _hz = hz;
     if (_phase != phase) {
       _phase = phase;
-      _motion?.cancel();
-      _motion = null;
-      _window
-        ..stop()
-        ..reset();
-      if (phase == CollaborationPhase.controlling ||
-          phase == CollaborationPhase.receiving) {
+      // A rapid handoff may finish between two Dart status polls. Drain
+      // both native directions on one stable session timer.
+      final connected =
+          phase == CollaborationPhase.local ||
+          phase == CollaborationPhase.standby ||
+          phase == CollaborationPhase.crossing ||
+          phase == CollaborationPhase.controlling ||
+          phase == CollaborationPhase.receiving;
+      if (connected && _motion == null) {
         _window.start();
         _motion = Timer.periodic(
           const Duration(seconds: 5),
           (_) => unawaited(sampleMotion()),
         );
+      } else if (!connected) {
+        _motion?.cancel();
+        _motion = null;
+        _window
+          ..stop()
+          ..reset();
       }
     }
     _write(event);
@@ -85,34 +93,52 @@ final class InputSharingJournal {
     try {
       final stats = await sample().timeout(const Duration(seconds: 2));
       if (session != _motion || _closed || stats == null) return;
-      final windows = stats.length == 9;
-      if (!windows && stats.length != 4) return;
       final elapsed = _window.elapsedMilliseconds;
       _window.reset();
-      if (stats[0] == 0 &&
-          stats[3] < 20 &&
-          (!windows || (stats[4] == 0 && stats[8] < 20))) {
-        return;
+      if (stats.length == 10 || stats.length == 30) {
+        final half = stats.length ~/ 2;
+        _direction(stats.sublist(0, half), CollaborationPhase.controlling);
+        _direction(stats.sublist(half), CollaborationPhase.receiving);
+      } else if (stats.length == 4 || stats.length == 9) {
+        // Older desktop adapters supply just the current direction.
+        _direction([...stats.take(4), elapsed, ...stats.skip(4)], _phase);
       }
-      _write(InputLogEvent.motion, {
-        'moves': stats[0],
-        'gap_max_ms': stats[1],
-        'gaps_20ms': stats[2],
-        'pump_max_ms': stats[3],
-        if (windows) ...{
-          'hooks': stats[4],
-          'source_gap_ms': stats[5],
-          'raw_delay_ms': stats[6],
-          'hook_delay_ms': stats[7],
-          'capture_ms': stats[8],
-        },
-        'window_ms': elapsed,
-      });
     } on Object {
       // Missing or detached desktop adapters must not affect sharing.
     } finally {
       _sampling = false;
     }
+  }
+
+  /// Never label a completed burst with the direction of the next one.
+  void _direction(List<int> counts, CollaborationPhase phase) {
+    final windows = counts.length >= 10;
+    if (counts[0] == 0 &&
+        counts[3] < 20 &&
+        (!windows || (counts[5] == 0 && counts.skip(7).every((v) => v < 20)))) {
+      return;
+    }
+    _write(InputLogEvent.motion, {
+      'moves': counts[0],
+      'gap_max_ms': counts[1],
+      'gaps_20ms': counts[2],
+      'pump_max_ms': counts[3],
+      'window_ms': counts[4],
+      if (windows) ...{
+        'hooks': counts[5],
+        'source_gap_ms': counts[6],
+        'raw_delay_ms': counts[7],
+        'hook_delay_ms': counts[8],
+        'capture_ms': counts[9],
+      },
+      if (counts.length == 15) ...{
+        'status_ms': counts[10],
+        'report_ms': counts[11],
+        'desktop_ms': counts[12],
+        'dispatch_ms': counts[13],
+        'action_ms': counts[14],
+      },
+    }, phase);
   }
 
   /// Serialize rotation with writes and bound disk work during failure storms.
@@ -132,14 +158,18 @@ final class InputSharingJournal {
   }
 
   /// Snapshot the event before asynchronous storage can observe another phase.
-  void _write(InputLogEvent event, [Map<String, int> fields = const {}]) {
+  void _write(
+    InputLogEvent event, [
+    Map<String, int> fields = const {},
+    CollaborationPhase? direction,
+  ]) {
     final now = clock().toUtc();
     final minute = now.millisecondsSinceEpoch ~/ 60000;
     final line = jsonEncode({
       'utc': now.toIso8601String(),
       'os': Platform.operatingSystem,
       'event': event.name,
-      'phase': _phase.name,
+      'phase': (direction ?? _phase).name,
       'hz': _hz,
       ...fields,
     });

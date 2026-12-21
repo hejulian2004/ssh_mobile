@@ -32,7 +32,7 @@ class WindowsInputSharingSession {
   void End() const;
   void EnterRemote() const;
   int Status() const;
-  std::array<int32_t, 9> TakeMotionStats();
+  std::array<int32_t, 30> TakeMotionStats();
 
  private:
   static LRESULT CALLBACK Message(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
@@ -43,7 +43,8 @@ class WindowsInputSharingSession {
   void WatchEnvironment();
   bool Install();
   void Pump();
-  void CountMotion();
+  void MouseLoop(std::promise<bool> ready);
+  int ReadPhase();
   void RawMotion(HRAWINPUT input);
   bool OnKey(const KBDLLHOOKSTRUCT& event);
   bool OnMouse(WPARAM type, const MSLLHOOKSTRUCT& event);
@@ -68,19 +69,17 @@ class WindowsInputSharingSession {
   std::unordered_set<int32_t> suppressed_keys_;
   std::unordered_set<int32_t> suppressed_buttons_;
   HHOOK keyboard_ = nullptr;
-  HHOOK mouse_ = nullptr;
-  HWND window_ = nullptr;
+  std::thread mouse_thread_;
+  std::atomic<DWORD> mouse_thread_id_{0};
   HWND cursor_window_ = nullptr;
   POINT anchor_{};
   POINT last_pointer_{};
   bool capture_ = false;
   bool check_restore_ = false;
   int phase_ = 0;
-  // Only the input thread updates these timestamps. The UI drains totals.
-  std::chrono::steady_clock::time_point previous_move_{};
-  std::chrono::steady_clock::time_point previous_pump_{};
-  std::atomic<int32_t> moves_{0}, longest_{0}, pauses_{0}, pump_delay_{0};
-  input_sharing::DispatchTiming dispatch_;
+  // Only the mouse thread writes sent motion. Only the pump injects.
+  std::atomic<uint32_t> epoch_{0};
+  input_sharing::MotionBucket sent_, received_;
   ULONGLONG environment_check_ = 0;
   std::atomic<bool> environment_changed_{false};
   std::atomic<bool> stopping_{false};

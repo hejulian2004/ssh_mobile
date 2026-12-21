@@ -1,6 +1,8 @@
 #include "../../windows/runner/input_sharing_pump.h"
 
 #include <cassert>
+#include <future>
+#include <thread>
 
 int main() {
   // A lost timer wake must not leave a ready queue waiting indefinitely.
@@ -40,6 +42,55 @@ int main() {
   timing.Hook(330, 330);
   stats = timing.Take();
   assert(stats[0] == 1 && stats[1] == 0 && stats[3] == 0 && stats[4] == 0);
+
+  // A pump stall should not hold the mouse worker or erase short bursts.
+  input_sharing::MotionBucket outgoing;
+  outgoing.Pump(start, 5);
+  outgoing.Move(start, 5);
+  outgoing.Move(start + 25ms, 5);
+  outgoing.Pump(start + 205ms, 5);
+  outgoing.Pump(start + 300ms, 8);
+  outgoing.Move(start + 305ms, 8);
+  outgoing.Pump(start + 309ms, 8);
+  outgoing.timing.Hook(500, 504);
+  outgoing.timing.Raw(505, 510);
+  outgoing.timing.Capture(8);
+  outgoing.Measure(input_sharing::Stage::Status, start, start + 10ms);
+  outgoing.Measure(input_sharing::Stage::Report, start, start + 5ms);
+  outgoing.Measure(input_sharing::Stage::Desktop, start, start + 23ms);
+  outgoing.Measure(input_sharing::Stage::Dispatch, start, start + 44ms);
+  outgoing.Measure(input_sharing::Stage::Action, start, start + 9ms);
+  const std::array<int32_t, 15> expected = {3, 25, 1, 205, 214, 1, 0, 5, 4, 8, 10, 5, 23, 44, 9};
+  assert(outgoing.Take() == expected);
+  const std::array<int32_t, 15> empty{};
+  assert(outgoing.Take() == empty);
+
+  // Pause the pump while a separate writer reports a burst. Draining
+  // counters must not discard any samples or block on a pump tick.
+  std::promise<void> started;
+  std::promise<void> resume;
+  auto gate = resume.get_future();
+  std::thread pump([&] {
+    outgoing.Pump(start, 9);
+    started.set_value();
+    gate.wait();
+    outgoing.Pump(start + 208ms, 9);
+  });
+  started.get_future().wait();
+  std::thread mouse([&] {
+    for (int i = 0; i < 208; ++i) {
+      outgoing.Move(start + i * 1ms, 9);
+      outgoing.timing.Hook(400 + i, 401 + i, 9);
+      outgoing.Measure(input_sharing::Stage::Status, start, start + 2ms);
+    }
+  });
+  mouse.join();
+  const auto burst = outgoing.Take();
+  assert(burst[0] == 208 && burst[1] == 1 && burst[3] == 0);
+  assert(burst[5] == 208 && burst[6] == 1 && burst[10] == 2);
+  resume.set_value();
+  pump.join();
+  assert(outgoing.Take()[3] == 208);
 
   // A continuously ready queue must yield to the timer without waiting for
   // new messages or discarding the remainder of the burst.

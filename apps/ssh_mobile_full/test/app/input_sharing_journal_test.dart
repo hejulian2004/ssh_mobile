@@ -8,6 +8,60 @@ import 'package:ssh_mobile/app/input_sharing_journal.dart';
 
 /// Check disk retention using an independent clock.
 void main() {
+  test(
+    'short handoffs retain both directions and their own active durations',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('input-log');
+      addTearDown(() => dir.delete(recursive: true));
+      var stats = [12, 9, 0, 2, 130, 8, 21, 1, 9, 105];
+      final journal = InputSharingJournal(
+        directory: () async => dir,
+        sample: () async => stats,
+      );
+      journal.record(InputLogEvent.phase, CollaborationPhase.controlling, 1000);
+      journal.record(InputLogEvent.phase, CollaborationPhase.receiving, 1000);
+      journal.record(InputLogEvent.phase, CollaborationPhase.standby, 1000);
+      await journal.sampleMotion();
+      stats = [
+        15,
+        40,
+        1,
+        207,
+        283,
+        15,
+        31,
+        7,
+        3,
+        2,
+        4,
+        5,
+        6,
+        7,
+        8,
+        ...List.filled(15, 0),
+      ];
+      await journal.sampleMotion();
+      await journal.close();
+      final rows = (dir.listSync().single as File)
+          .readAsLinesSync()
+          .map((line) => jsonDecode(line) as Map)
+          .where((row) => row['event'] == 'motion')
+          .toList();
+      expect(rows.map((row) => row['phase']), [
+        'controlling',
+        'receiving',
+        'controlling',
+      ]);
+      expect(rows.map((row) => row['window_ms']), [130, 105, 283]);
+      expect(rows.last['hook_delay_ms'], 3);
+      expect(rows.last['status_ms'], 4);
+      expect(rows.last['report_ms'], 5);
+      expect(rows.last['desktop_ms'], 6);
+      expect(rows.last['dispatch_ms'], 7);
+      expect(rows.last['action_ms'], 8);
+    },
+  );
+
   test('Windows raw input delays stay separate from pump gaps', () async {
     final dir = await Directory.systemTemp.createTemp('input-log');
     addTearDown(() => dir.delete(recursive: true));

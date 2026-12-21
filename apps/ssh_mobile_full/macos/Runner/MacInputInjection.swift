@@ -10,6 +10,9 @@ final class MacInputInjection {
   private var keys: Set<Int32> = []
   private var buttons: Set<Int32> = []
   var timing = MacMotionTiming()
+  var sent = MacMotionTiming()
+
+  func motionStats() -> [Int] { sent.takeWindow() + timing.takeWindow() }
   private var position = CGPoint.zero
   private var click = (time: -100.0, position: CGPoint.zero, button: Int32(0), count: Int64(0))
   private var cursorHidden = false
@@ -458,6 +461,17 @@ struct MacMotionTiming {
   private var longest = 0
   private var pauses = 0
   private var pumpDelay = 0
+  private var duration: UInt64 = 0
+
+  mutating func endBurst() {
+    previousMove = nil
+    previousPump = nil
+  }
+
+  mutating func takeWindow() -> [Int] {
+    defer { duration = 0 }
+    return take() + [Int(duration / 1_000_000)]
+  }
 
   mutating func move(at now: UInt64) {
     moves += 1
@@ -472,6 +486,7 @@ struct MacMotionTiming {
   mutating func pump(at now: UInt64) {
     defer { previousPump = now }
     guard let previousPump, now >= previousPump else { return }
+    duration += now - previousPump
     pumpDelay = max(pumpDelay, Int((now - previousPump) / 1_000_000))
   }
 

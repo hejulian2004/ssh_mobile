@@ -108,6 +108,63 @@ fn coalesced_return() {
     assert_eq!(f.mode(), FocusMode::Entering);
 }
 
+#[test]
+fn rapid_reverse_hands_off_once_on_all_edges() {
+    let now = Instant::now();
+    for (edge, dx, dy) in [(0, -8, 0), (1, 8, 0), (2, 0, -8), (3, 0, 8)] {
+        let mut f = mac();
+        deliver(&mut f, now, [4, 1, edge, 32768, 0]);
+        f.action(now);
+        f.outgoing(now);
+        let t = now + Duration::from_millis(8);
+        deliver(&mut f, t, [7, 1, dx, dy, 0]);
+        assert_eq!(f.mode(), FocusMode::Entering);
+        assert_eq!(f.outgoing(t).unwrap().words()[..2], [6, 1]);
+        assert_eq!(f.outgoing(t).unwrap().words()[..3], [4, 2, edge ^ 1]);
+        deliver(&mut f, t, [7, 1, dx, dy, 0]);
+        assert!(f.outgoing(t).is_none());
+        assert_eq!(f.action(t).unwrap()[0], 6);
+        assert!(f.action(t).is_none());
+    }
+}
+
+#[test]
+fn immediate_physical_return_ignores_edge_noise_and_tangential_motion() {
+    let now = Instant::now();
+    let mut f = mac();
+    deliver(&mut f, now, [4, 1, 0, 32768, 0]);
+    f.action(now);
+    f.outgoing(now);
+    for i in 1..=4 {
+        f.local(now, [7, 0, 300, -1, i * 9]);
+        assert_eq!(f.mode(), FocusMode::Receiving);
+    }
+    f.local(now, [7, 0, 300, -1, 0]);
+    assert_eq!(f.mode(), FocusMode::Receiving);
+    f.local(now, [7, 0, 300, -6, 1]);
+    assert_eq!(f.mode(), FocusMode::Entering);
+}
+
+#[test]
+fn gradual_reverse_crosses_without_waiting_but_not_during_drag() {
+    let now = Instant::now();
+    let mut f = mac();
+    deliver(&mut f, now, [4, 1, 0, 32768, 0]);
+    f.action(now);
+    f.outgoing(now);
+    deliver(&mut f, now, [8, 1, 1, 1, 0]);
+    deliver(&mut f, now, [7, 1, -20, 0, 0]);
+    assert_eq!(f.mode(), FocusMode::Receiving);
+    deliver(&mut f, now, [8, 1, 1, 0, 0]);
+    for i in 1..=4 {
+        deliver(&mut f, now + Duration::from_millis(i * 8), [7, 1, -1, 0, 0]);
+        if i == 1 {
+            assert_eq!(f.mode(), FocusMode::Receiving);
+        }
+    }
+    assert_eq!(f.mode(), FocusMode::Entering);
+}
+
 /// Establish an acknowledged controller at the left edge.
 fn remote(now: Instant, local: DesktopOs, other: DesktopOs) -> InputFocus {
     let mut f = mac();

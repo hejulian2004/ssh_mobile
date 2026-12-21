@@ -51,6 +51,19 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(timing.take(), [1, 23, 1, 0])
   }
 
+  /// A direction change ends a burst but must not lose its counters.
+  func testShortDirectionChangesDoNotCountTimeOnOtherDesktop() {
+    var timing = MacMotionTiming()
+    for start: UInt64 in [1_000_000_000, 1_100_000_000] {
+      timing.pump(at: start)
+      timing.move(at: start)
+      timing.pump(at: start + 8_000_000)
+      timing.endBurst()
+    }
+    XCTAssertEqual(timing.takeWindow(), [2, 0, 0, 8, 16])
+    XCTAssertEqual(timing.takeWindow(), [0, 0, 0, 0, 0])
+  }
+
   /// Even at a 125 Hz preset, short bursts should request low-latency scheduling.
   func testActiveSchedulingEndsAfterTheBurst() {
     var cadence = MacInputCadence(hz: 125)
