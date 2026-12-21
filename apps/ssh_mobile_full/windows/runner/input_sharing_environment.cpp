@@ -5,6 +5,7 @@
 #include <ws2tcpip.h>
 
 #include "input_sharing_environment.h"
+#include "input_sharing_pump.h"
 
 #include <iphlpapi.h>
 
@@ -110,6 +111,30 @@ bool IsInputSharingDesktop() {
       && wcscmp(name, L"Default") == 0;
   CloseDesktop(desktop);
   return available;
+}
+
+/// A failed visibility query is not permission to move a pointer on another desktop.
+bool InputSharingCursorHidden() {
+  CURSORINFO cursor{};
+  cursor.cbSize = sizeof(cursor);
+  return !GetCursorInfo(&cursor) || !(cursor.flags & CURSOR_SHOWING);
+}
+
+/// A popup at the boundary can lose hit testing to the shell even while topmost.
+/// Use absolute pixels inside the work area so pointer acceleration cannot move
+/// the cursor out of the popup. Never change system cursor schemes or clip input.
+void ParkInputSharingCursor(HWND window, POINT anchor) {
+  MONITORINFO monitor{};
+  monitor.cbSize = sizeof(monitor);
+  if (!GetMonitorInfoW(MonitorFromPoint(anchor, MONITOR_DEFAULTTONEAREST), &monitor)) return;
+  const auto& work = monitor.rcWork;
+  const int x = input_sharing::ParkCoordinate(anchor.x, work.left, work.right);
+  const int y = input_sharing::ParkCoordinate(anchor.y, work.top, work.bottom);
+  if (!SetWindowPos(window, HWND_TOPMOST, x - 8, y - 8, 16, 16,
+                    SWP_SHOWWINDOW | SWP_NOACTIVATE)) return;
+  UpdateWindow(window);
+  SetCursorPos(x, y);
+  SetCursor(nullptr);
 }
 
 InputSharingApi InputSharingApi::Resolve() {

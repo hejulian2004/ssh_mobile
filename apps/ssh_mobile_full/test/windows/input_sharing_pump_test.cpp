@@ -1,10 +1,50 @@
+// Checks desktop handoff, cursor parking and scheduling without a live desktop.
 #include "../../windows/runner/input_sharing_pump.h"
 
 #include <cassert>
 #include <future>
 #include <thread>
 
+/// A visible pointer over another window needs repair even inside the popup rect.
+static void CheckCursorHandoff() {
+  using input_sharing::CursorAction;
+  using input_sharing::CursorParking;
+  using input_sharing::ParkCoordinate;
+  assert(ParkCoordinate(0, 0, 1920) == 32);
+  assert(ParkCoordinate(1919, 0, 1920) == 1887);
+  assert(ParkCoordinate(1079, 0, 1040) == 1007);
+  assert(ParkCoordinate(-1920, -1920, 0) == -1888);
+  assert(ParkCoordinate(-1, -1920, 0) == -33);
+  assert(ParkCoordinate(500, 0, 1080) == 500);
+  assert(ParkCoordinate(90, 80, 100) == 90);
+  CursorParking parking;
+  int reads = 0;
+  bool hidden = false;
+  // Simulate the OS taking the cursor back while the same peer still owns focus.
+  const auto check = [&] { ++reads; return hidden; };
+  assert(parking.Update(4, 1, check) == CursorAction::None);
+  assert(parking.Update(5, 2, check) == CursorAction::Park);
+  assert(parking.active());
+  for (int i = 3; i < 102; ++i) {
+    assert(parking.Update(5, i, check) == CursorAction::None);
+  }
+  assert(reads == 0);
+  assert(parking.Update(5, 102, check) == CursorAction::Repair);
+  hidden = true;
+  assert(parking.Update(5, 202, check) == CursorAction::None);
+  assert(reads == 2);
+  for (int phase : {6, 3, 7, 1, -2, -1}) {
+    assert(parking.Update(phase, 203, check) == CursorAction::Restore);
+    assert(!parking.active());
+    assert(parking.Update(phase, 204, check) == CursorAction::None);
+    assert(parking.Update(5, 205, check) == CursorAction::Park);
+  }
+  assert(reads == 2);
+}
+
+/// Exercise the portable Windows input contracts under both Clang and MSVC.
 int main() {
+  CheckCursorHandoff();
   // A lost timer wake must not leave a ready queue waiting indefinitely.
   // A normal message wake must not schedule an extra pump.
   using namespace std::chrono_literals;

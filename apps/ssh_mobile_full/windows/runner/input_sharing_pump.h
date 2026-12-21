@@ -1,6 +1,7 @@
 #ifndef RUNNER_INPUT_SHARING_PUMP_H_
 #define RUNNER_INPUT_SHARING_PUMP_H_
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -11,6 +12,38 @@
 namespace input_sharing {
 
 constexpr bool UsesRawMotion(int phase) { return phase == 4 || phase == 5; }
+
+/// Keep the popup away from the taskbar and screen border, including negative origins.
+inline int ParkCoordinate(int position, int first, int end) {
+  if (end - first <= 64) return first + (end - first) / 2;
+  return std::clamp(position, first + 32, end - 33);
+}
+
+enum class CursorAction { None, Park, Repair, Restore };
+
+/// Only the pump owns the cursor. Repair never replaces the original return point.
+class CursorParking {
+ public:
+  /// The popup handles WM_SETCURSOR only after the remote peer accepts focus.
+  bool active() const { return active_; }
+
+  /// Check OS visibility at most ten times per second, only during remote control.
+  template <typename IsHidden>
+  CursorAction Update(int phase, uint64_t now, IsHidden hidden) {
+    if (active_ != (phase == 5)) {
+      active_ = phase == 5;
+      next_check_ = now + 100;
+      return active_ ? CursorAction::Park : CursorAction::Restore;
+    }
+    if (!active_ || now < next_check_) return CursorAction::None;
+    next_check_ = now + 100;
+    return hidden() ? CursorAction::None : CursorAction::Repair;
+  }
+
+ private:
+  bool active_ = false;
+  uint64_t next_check_ = 0;
+};
 
 // The high-resolution timer normally wakes us first. Keep an independent
 // deadline across message wakes so continuous traffic cannot postpone it.

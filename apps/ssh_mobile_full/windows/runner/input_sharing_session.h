@@ -53,7 +53,7 @@ class WindowsInputSharingSession {
   bool SendButton(int button, bool down);
   bool Warp(int x, int y);
   void Release();
-  void Capture(bool enabled);
+  void Capture(int phase);
 
   std::unique_ptr<InputBluetooth> radio_;
   const uint64_t token_;
@@ -74,7 +74,7 @@ class WindowsInputSharingSession {
   HWND cursor_window_ = nullptr;
   POINT anchor_{};
   POINT last_pointer_{};
-  bool capture_ = false;
+  input_sharing::CursorParking parking_;
   bool check_restore_ = false;
   int phase_ = 0;
   // Only the mouse thread writes sent motion. Only the pump injects.

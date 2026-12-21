@@ -179,7 +179,7 @@ void WindowsInputSharingSession::Run(std::promise<bool> ready) {
   if (const auto id = mouse_thread_id_.load()) PostThreadMessageW(id, WM_QUIT, 0, 0);
   if (mouse_thread_.joinable()) mouse_thread_.join();
   api_.close(token_);
-  Capture(false);
+  Capture(-1);
   if (check_restore_ && IsInputSharingDesktop()) Warp(anchor_.x, anchor_.y);
   Release();
   if (keyboard_) UnhookWindowsHookEx(keyboard_);
@@ -193,13 +193,15 @@ bool WindowsInputSharingSession::Install() {
   const auto module = GetModuleHandleW(nullptr);
   WNDCLASSW definition{};
   definition.lpfnWndProc = Message;
+  // A layered window with no painted surface can be skipped by hit testing.
+  definition.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
   definition.hInstance = module;
   definition.lpszClassName = kWindowClass;
   if (!RegisterClassW(&definition)) return false;
   cursor_window_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
       kWindowClass, L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, module, nullptr);
   if (!cursor_window_) return false;
-  SetLayeredWindowAttributes(cursor_window_, 0, 1, LWA_ALPHA);
+  if (!SetLayeredWindowAttributes(cursor_window_, 0, 1, LWA_ALPHA)) return false;
   keyboard_ = SetWindowsHookExW(WH_KEYBOARD_LL, Keyboard, module, 0);
   if (!keyboard_ || !api_.attach(token_, settings_.data(), settings_.size())) return false;
   std::promise<bool> ready;
@@ -249,7 +251,7 @@ LRESULT CALLBACK WindowsInputSharingSession::Message(HWND window, UINT message,
     WPARAM wparam, LPARAM lparam) {
   if (current) {
     if (message == WM_INPUT) current->RawMotion(reinterpret_cast<HRAWINPUT>(lparam));
-    if (message == WM_SETCURSOR && window == current->cursor_window_ && current->capture_) {
+    if (message == WM_SETCURSOR && window == current->cursor_window_ && current->parking_.active()) {
       SetCursor(nullptr);
       return TRUE;
     }
@@ -387,11 +389,7 @@ void WindowsInputSharingSession::Pump() {
   phase_ = phase;
   auto& stats = phase == 5 ? sent_ : received_;
   if (phase == 5 || phase == 6) stats.Pump(Clock::now(), epoch_.load());
-  if (capture_ != (phase == 5)) {
-    const auto started = MessageClock();
-    Capture(phase == 5);
-    stats.timing.Capture(MessageClock() - started);
-  }
+  Capture(phase);
   const auto started = Clock::now();
   std::array<int32_t, 5> action{};
   for (int i = 0; i < 64 && api_.next(token_, action.data()); ++i) {
@@ -409,7 +407,8 @@ bool WindowsInputSharingSession::Apply(const std::array<int32_t, 5>& action) {
     case 6: Release(); return true;
     case 7:
       if (!Warp(action[1], action[2])) return false;
-      if (phase_ != 6) check_restore_ = false;
+      // A received move replaces the saved anchor once control is back here.
+      if (phase_ != 5) check_restore_ = false;
       return true;
     case 8: return SendButton(action[1], action[2] == 1);
     case 9:
@@ -470,25 +469,24 @@ void WindowsInputSharingSession::Release() {
   for (const auto button : buttons) SendButton(button, false);
 }
 
-void WindowsInputSharingSession::Capture(bool enabled) {
-  if (enabled == capture_) return;
-  capture_ = enabled;
-  // Only the dedicated input thread gets a boost while forwarding input.
-  SetThreadPriority(GetCurrentThread(), enabled ? THREAD_PRIORITY_ABOVE_NORMAL : THREAD_PRIORITY_NORMAL);
-  if (enabled) {
-    GetCursorPos(&anchor_);
-    check_restore_ = true;
-    SetWindowPos(cursor_window_, HWND_TOPMOST, anchor_.x - 8, anchor_.y - 8, 16, 16,
-                 SWP_SHOWWINDOW | SWP_NOACTIVATE);
-    // A non-zero injected delta inside the 16x16 topmost window forces Win32k
-    // to deliver WM_SETCURSOR immediately without moving the pointer away from
-    // the crossing edge.
-    // Submit both together so physical movement cannot interleave the pair.
-    INPUT refresh[] = {Pointer(MOUSEEVENTF_MOVE, 1, 0), Pointer(MOUSEEVENTF_MOVE, -1, 0)};
-    SendInput(2, refresh, sizeof(INPUT));
-    SetCursor(nullptr);
-  } else {
+/// Leave mouse capture and injection on separate queues. Only remember the
+/// return point once, even if the shell takes the cursor back mid-session.
+void WindowsInputSharingSession::Capture(int phase) {
+  using input_sharing::CursorAction;
+  const auto action = parking_.Update(phase, GetTickCount64(), InputSharingCursorHidden);
+  if (action == CursorAction::None) return;
+  const auto started = MessageClock();
+  if (action == CursorAction::Restore) {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
     ShowWindow(cursor_window_, SW_HIDE);
     SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+  } else {
+    if (action == CursorAction::Park) {
+      SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+      check_restore_ = false;
+    }
+    if (!check_restore_) check_restore_ = GetCursorPos(&anchor_) != FALSE;
+    if (check_restore_) ParkInputSharingCursor(cursor_window_, anchor_);
   }
+  (phase == 5 ? sent_ : received_).timing.Capture(MessageClock() - started);
 }

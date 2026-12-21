@@ -25,6 +25,12 @@ std::vector<InputSharingDisplay> InputSharingDisplays();
 std::vector<int32_t> InputSharingNetworks();
 bool IsInputSharingDesktop();
 
+/// Reassert the session's non-activating popup inside the original monitor's work area.
+void ParkInputSharingCursor(HWND window, POINT anchor);
+
+/// Check the system cursor, not just whether our popup is visible.
+bool InputSharingCursorHidden();
+
 struct InputSharingApi {
   using Attach = bool (*)(uint64_t, const int32_t*, size_t);
   using Report = bool (*)(uint64_t, int32_t, int32_t, int32_t, int32_t, int32_t);
