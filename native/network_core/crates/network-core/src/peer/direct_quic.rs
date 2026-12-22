@@ -12,7 +12,9 @@ use crate::connect::{CAPABILITY_UNRELIABLE_DATAGRAM, DEFAULT_CONNECTION_CAPABILI
 use crate::connection::ConnectionProfile;
 use crate::crypto_handshake::SessionCryptoMaterial;
 use crate::events::protocol_error_with_peer;
-use crate::runtime::{ConnectionAdmissionLease, RuntimeState, PEER_CONNECT_TIMEOUT};
+use crate::runtime::{
+    ConnectionAdmissionLease, RuntimeState, SessionClaimGuard, PEER_CONNECT_TIMEOUT,
+};
 use crate::session::{ConnectionAdmissionError, SessionId};
 
 use super::direct_race::connect_direct_candidates_with_crypto;
@@ -120,7 +122,9 @@ pub(crate) async fn connect_direct_with_crypto(
     let e2ee_policy = state.e2ee_policy(&peer_id).await;
     let expected_peer_id_for_resolver = peer_id.clone();
     let admission_state = Arc::clone(&state);
-    let (crypto, admission) = tokio::time::timeout(
+    let claim_guard = SessionClaimGuard::new(Arc::clone(&state));
+    let claim_recorder = claim_guard.recorder();
+    let (crypto, admission) = match tokio::time::timeout(
         remaining,
         crate::crypto_handshake::initiate_quic_with_policy(
             &connection,
@@ -131,6 +135,7 @@ pub(crate) async fn connect_direct_with_crypto(
             e2ee_policy,
             move |authenticated_peer_id, remote_session_binding| {
                 let state = Arc::clone(&admission_state);
+                let claim_recorder = claim_recorder.clone();
                 let authenticated_peer_id = authenticated_peer_id.to_string();
                 let remote_session_binding = remote_session_binding.to_string();
                 async move {
@@ -145,36 +150,42 @@ pub(crate) async fn connect_direct_with_crypto(
                     )
                     .await
                     .map_err(|_| crate::crypto_handshake::CryptoHandshakeError::Failed)?;
+                    claim_recorder.record(
+                        &authenticated_peer_id,
+                        &admission,
+                        &remote_session_binding,
+                    );
                     Ok((admission.session_id.wire_key(), admission))
                 }
             },
         ),
     )
     .await
-    .map_err(|_| {
-        protocol_error_with_peer(
-            NetworkErrorCode::Timeout,
-            "application E2EE handshake timed out",
-            "connect",
-            &peer_id,
-        )
-    })?
-    .map_err(|_| {
-        protocol_error_with_peer(
-            NetworkErrorCode::AuthenticationFailed,
-            "application E2EE handshake failed",
-            "connect",
-            &peer_id,
-        )
-    })?;
-    if state.connection_sessions.current_session_id(&peer_id).await != Some(admission.session_id) {
-        state
-            .release_claimed_session(
+    {
+        Ok(Ok(result)) => result,
+        Ok(Err(_)) => {
+            connection.close(VarInt::from_u32(0), b"application E2EE handshake failed");
+            claim_guard.rollback().await;
+            return Err(protocol_error_with_peer(
+                NetworkErrorCode::AuthenticationFailed,
+                "application E2EE handshake failed",
+                "connect",
                 &peer_id,
-                admission.session_id,
-                &crypto.remote_session_binding,
-            )
-            .await;
+            ));
+        }
+        Err(_) => {
+            connection.close(VarInt::from_u32(0), b"application E2EE handshake timed out");
+            claim_guard.rollback().await;
+            return Err(protocol_error_with_peer(
+                NetworkErrorCode::Timeout,
+                "application E2EE handshake timed out",
+                "connect",
+                &peer_id,
+            ));
+        }
+    };
+    if state.connection_sessions.current_session_id(&peer_id).await != Some(admission.session_id) {
+        claim_guard.rollback().await;
         connection.close(
             VarInt::from_u32(0),
             b"session was replaced before route publication",
@@ -186,6 +197,7 @@ pub(crate) async fn connect_direct_with_crypto(
             &peer_id,
         ));
     }
+    claim_guard.disarm();
     Ok((connection, crypto, admission))
 }
 

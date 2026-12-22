@@ -61,6 +61,7 @@ pub(crate) struct ConnectionAdmission {
     pub(crate) session_id: SessionId,
     pub(crate) decision: SessionCryptoDecision,
     pub(crate) replaced_session_id: Option<SessionId>,
+    pub(crate) claimed_reserved: bool,
 }
 
 /// Result of one authenticated connection admission.
@@ -223,6 +224,7 @@ impl ConnectionSessionStore {
                     session_id,
                     decision: SessionCryptoDecision::Initialize,
                     replaced_session_id: None,
+                    claimed_reserved: false,
                 },
             });
         };
@@ -266,6 +268,7 @@ impl ConnectionSessionStore {
                     session_id,
                     decision: SessionCryptoDecision::ReplaceWithNew,
                     replaced_session_id: Some(replaced_session_id),
+                    claimed_reserved: false,
                 },
             });
         }
@@ -281,6 +284,7 @@ impl ConnectionSessionStore {
                 session_id: current.id,
                 decision: SessionCryptoDecision::Initialize,
                 replaced_session_id: None,
+                claimed_reserved: true,
             },
         })
     }
@@ -320,28 +324,74 @@ impl ConnectionSessionStore {
         Ok(())
     }
 
-    /// Release an unfinalized authenticated claim so another candidate can
-    /// retry the same reserved connection identity. Finalized security state
-    /// must be retired by the connection owner, never silently reopened.
+    /// Roll back an unfinalized authenticated claim so handshake failures never
+    /// leak a `Claimed` slot or leave an ownerless `Reserved` orphan.
+    ///
+    /// - When `claimed_reserved == true`, the claim borrowed an existing
+    ///   caller-owned `Reserved` session and restores it to `Reserved` with no
+    ///   remote binding so another candidate in the same attempt can retry.
+    /// - When `claimed_reserved == false`, the claim created or replaced the
+    ///   session and removes the entry completely.
+    /// - Finalized (`Authenticated`) or mismatched entries are left untouched.
+    pub(crate) async fn rollback_claimed_session(
+        &self,
+        peer_id: &str,
+        expected_session_id: SessionId,
+        remote_session_binding: &str,
+        claimed_reserved: bool,
+    ) -> bool {
+        let mut sessions = self.sessions.write().await;
+        let matches_claim = sessions.get(peer_id).is_some_and(|session| {
+            session.id == expected_session_id
+                && session.phase == AdmissionPhase::Claimed
+                && session.remote_session_binding.as_deref() == Some(remote_session_binding)
+        });
+        if !matches_claim {
+            return false;
+        }
+        if claimed_reserved {
+            if let Some(session) = sessions.get_mut(peer_id) {
+                session.remote_session_binding = None;
+                session.phase = AdmissionPhase::Reserved;
+            }
+        } else {
+            sessions.remove(peer_id);
+        }
+        true
+    }
+
+    /// Release an unfinalized authenticated claim back to `Reserved` (test
+    /// compatibility helper for callers exercising reserved-slot reopening).
+    #[cfg(test)]
     pub(crate) async fn release_authenticated_session(
         &self,
         peer_id: &str,
         expected_session_id: SessionId,
         remote_session_binding: &str,
     ) -> bool {
+        self.rollback_claimed_session(peer_id, expected_session_id, remote_session_binding, true)
+            .await
+    }
+
+    /// Retire an unclaimed `Reserved` session owned by a failed attempt.
+    ///
+    /// If a concurrent inbound handshake has already claimed or finalized the
+    /// same `SessionId`, leave it intact so the failed outbound branch never
+    /// disrupts the winning inbound connection.
+    pub(crate) async fn retire_reserved_session(
+        &self,
+        peer_id: &str,
+        expected_session_id: SessionId,
+    ) -> bool {
         let mut sessions = self.sessions.write().await;
-        let Some(session) = sessions.get_mut(peer_id) else {
-            return false;
-        };
-        if session.id != expected_session_id
-            || session.phase != AdmissionPhase::Claimed
-            || session.remote_session_binding.as_deref() != Some(remote_session_binding)
-        {
-            return false;
+        if sessions.get(peer_id).is_some_and(|session| {
+            session.id == expected_session_id && session.phase == AdmissionPhase::Reserved
+        }) {
+            sessions.remove(peer_id);
+            true
+        } else {
+            false
         }
-        session.remote_session_binding = None;
-        session.phase = AdmissionPhase::Reserved;
-        true
     }
 
     /// Retire one exact connection admission after transport/security teardown.

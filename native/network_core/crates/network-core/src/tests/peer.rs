@@ -2483,3 +2483,784 @@ async fn explicit_runtime_port_conflict_fails_before_claiming_runtime_state() {
     assert_eq!(error.code, NetworkErrorCode::IoError as i32);
     assert!(state.lifecycle.endpoint.read().await.is_none());
 }
+
+async fn configure_loopback_peer_runtime(
+    device_id: &str,
+    identity_seed: u8,
+    e2e_seed: u8,
+) -> (Arc<RuntimeState>, Arc<DeviceIdentity>, SocketAddr) {
+    let state = new_test_state().await;
+    let identity_key = vec![identity_seed; 32];
+    let e2e_key = vec![e2e_seed; 32];
+    configure_runtime(
+        Arc::clone(&state),
+        network_protocol::ConfigureRuntimeCommand {
+            device_id: device_id.to_string(),
+            identity_private_key: identity_key,
+            e2e_private_key: e2e_key,
+            listen_address: "127.0.0.1:0".into(),
+            receive_directory: std::env::temp_dir()
+                .join(format!("ssh-mobile-test-{device_id}-{identity_seed}"))
+                .to_string_lossy()
+                .into_owned(),
+        },
+    )
+    .await
+    .expect("configure loopback peer runtime");
+    let identity = state
+        .lifecycle
+        .identity
+        .read()
+        .await
+        .clone()
+        .expect("configured runtime identity");
+    let address = state
+        .lifecycle
+        .endpoint
+        .read()
+        .await
+        .as_ref()
+        .expect("configured QUIC endpoint")
+        .local_addr()
+        .expect("configured QUIC endpoint address");
+    (state, identity, address)
+}
+
+async fn register_direct_peer(
+    state: &RuntimeState,
+    peer_id: &str,
+    peer_identity: &DeviceIdentity,
+    peer_address: SocketAddr,
+) {
+    upsert_peer(
+        state,
+        UpsertPeerCommand {
+            peer_id: peer_id.to_string(),
+            endpoint_address: peer_address.to_string(),
+            identity_public_key: peer_identity.public_identity_key().to_bytes().to_vec(),
+            e2e_public_key: peer_identity.public_e2e_key().to_bytes().to_vec(),
+        },
+    )
+    .await
+    .expect("register trusted peer");
+    state.allow_routes_for_test(peer_id).await;
+}
+
+async fn shutdown_test_runtime(state: &Arc<RuntimeState>) {
+    if let Some(endpoint) = state.lifecycle.endpoint.read().await.clone() {
+        endpoint.close(VarInt::from_u32(0), b"test complete");
+    }
+    state.task_supervisor.cancel_root();
+    state.task_supervisor.shutdown().await;
+}
+
+async fn wait_until_condition<F, Fut>(limit: Duration, mut predicate: F) -> bool
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = bool>,
+{
+    let deadline = Instant::now() + limit;
+    loop {
+        if predicate().await {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn inbound_quic_and_tcp_drop_before_confirm_do_not_leak_claimed_session() {
+    let (server_state, server_identity, server_address) =
+        configure_loopback_peer_runtime("drop-server", 61, 71).await;
+    let client_identity = Arc::new(DeviceIdentity::from_private_keys(
+        "drop-client".into(),
+        [62u8; 32],
+        [72u8; 32],
+    ));
+    register_direct_peer(
+        &server_state,
+        "drop-client",
+        &client_identity,
+        server_address,
+    )
+    .await;
+    let server_public_key = server_identity.public_identity_key().to_bytes();
+
+    // 1) Inbound QUIC: abort right after receiving encrypted_seed (before encrypted_confirm).
+    let quic_binding = SessionId::new().wire_key();
+    let client_endpoint = QuicEndpointManager::new(
+        "127.0.0.1:0".parse().expect("client bind address"),
+        Arc::new(PathManager::new()),
+    )
+    .expect("create client QUIC endpoint")
+    .endpoint;
+    let first_quic = connect_direct(
+        client_endpoint.clone(),
+        server_address,
+        Arc::clone(&client_identity),
+        server_public_key,
+        "drop-server".into(),
+        "drop-quic-1".into(),
+        Duration::from_secs(2),
+    )
+    .await
+    .expect("first QUIC transport handshake");
+    let aborted = crate::crypto_handshake::initiate_quic_with_policy(
+        &first_quic,
+        Arc::clone(&client_identity),
+        "drop-server",
+        server_public_key,
+        &quic_binding,
+        crate::crypto_handshake::path_handshake::E2eePolicy::Required,
+        |_peer_id, _remote_binding| async {
+            Err::<(String, ()), _>(crate::crypto_handshake::CryptoHandshakeError::Failed)
+        },
+    )
+    .await;
+    assert!(aborted.is_err(), "simulated pre-confirm abort must fail");
+    first_quic.close(VarInt::from_u32(0), b"drop before confirm");
+
+    assert!(
+        wait_until_condition(Duration::from_secs(1), || async {
+            server_state
+                .connection_sessions
+                .current_session_id("drop-client")
+                .await
+                .is_none()
+        })
+        .await,
+        "aborted inbound QUIC handshake must roll back Claimed without leaving a leaked session"
+    );
+
+    // Retrying with the exact same session_binding must succeed cleanly.
+    let second_quic = connect_direct(
+        client_endpoint.clone(),
+        server_address,
+        Arc::clone(&client_identity),
+        server_public_key,
+        "drop-server".into(),
+        "drop-quic-2".into(),
+        Duration::from_secs(2),
+    )
+    .await
+    .expect("second QUIC transport handshake");
+    let retry_binding = quic_binding.clone();
+    crate::crypto_handshake::initiate_quic_with_policy(
+        &second_quic,
+        Arc::clone(&client_identity),
+        "drop-server",
+        server_public_key,
+        &quic_binding,
+        crate::crypto_handshake::path_handshake::E2eePolicy::Required,
+        move |_peer_id, _remote_binding| async move { Ok((retry_binding, ())) },
+    )
+    .await
+    .expect("retrying QUIC with the same session binding after rollback must succeed");
+    second_quic.close(VarInt::from_u32(0), b"quic retry complete");
+    if let Some(session_id) = server_state
+        .connection_sessions
+        .current_session_id("drop-client")
+        .await
+    {
+        server_state.fail_session("drop-client", session_id).await;
+    }
+
+    // 2) Inbound TCP: abort right after receiving encrypted_seed (before encrypted_confirm).
+    let tcp_binding = SessionId::new().wire_key();
+    let mut first_tcp = GenericConnection::connect_tcp(
+        "0.0.0.0:0".parse().expect("wildcard address"),
+        server_address,
+    )
+    .await
+    .expect("first TCP dial");
+    let aborted_tcp = crate::crypto_handshake::initiate_generic_with_policy(
+        &mut first_tcp,
+        Arc::clone(&client_identity),
+        "drop-server",
+        server_public_key,
+        &tcp_binding,
+        crate::crypto_handshake::path_handshake::E2eePolicy::Required,
+        |_peer_id, _remote_binding| async {
+            Err::<(String, ()), _>(crate::crypto_handshake::CryptoHandshakeError::Failed)
+        },
+    )
+    .await;
+    assert!(
+        aborted_tcp.is_err(),
+        "simulated TCP pre-confirm abort must fail"
+    );
+    drop(first_tcp);
+
+    assert!(
+        wait_until_condition(Duration::from_secs(1), || async {
+            server_state
+                .connection_sessions
+                .current_session_id("drop-client")
+                .await
+                .is_none()
+        })
+        .await,
+        "aborted inbound TCP handshake must roll back Claimed without leaving a leaked session"
+    );
+
+    let mut second_tcp = GenericConnection::connect_tcp(
+        "0.0.0.0:0".parse().expect("wildcard address"),
+        server_address,
+    )
+    .await
+    .expect("second TCP dial");
+    let retry_tcp_binding = tcp_binding.clone();
+    crate::crypto_handshake::initiate_generic_with_policy(
+        &mut second_tcp,
+        Arc::clone(&client_identity),
+        "drop-server",
+        server_public_key,
+        &tcp_binding,
+        crate::crypto_handshake::path_handshake::E2eePolicy::Required,
+        move |_peer_id, _remote_binding| async move { Ok((retry_tcp_binding, ())) },
+    )
+    .await
+    .expect("retrying TCP with the same session binding after rollback must succeed");
+    drop(second_tcp);
+
+    client_endpoint.close(VarInt::from_u32(0), b"test complete");
+    shutdown_test_runtime(&server_state).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn outbound_direct_quic_and_tcp_finalize_session_for_peer_restart_replacement() {
+    // 1) Outbound Direct QUIC via probe_input_path -> attach_direct_route.
+    let (client_state, client_identity, client_address) =
+        configure_loopback_peer_runtime("finalize-client", 63, 73).await;
+    let (server_state, server_identity, server_address) =
+        configure_loopback_peer_runtime("finalize-server", 64, 74).await;
+    register_direct_peer(
+        &client_state,
+        "finalize-server",
+        &server_identity,
+        server_address,
+    )
+    .await;
+    register_direct_peer(
+        &server_state,
+        "finalize-client",
+        &client_identity,
+        client_address,
+    )
+    .await;
+
+    let connected = crate::connect::ConnectivityAttemptCoordinator::new(Arc::clone(&client_state))
+        .probe_input_path("finalize-server", server_address)
+        .await
+        .expect("outbound QUIC probe_input_path");
+    assert!(connected, "outbound QUIC probe_input_path should connect");
+
+    let quic_session = client_state
+        .connection_sessions
+        .current_session_id("finalize-server")
+        .await
+        .expect("outbound QUIC session must be recorded");
+    let replaced_quic = client_state
+        .connection_sessions
+        .admit_authenticated_session(
+            "finalize-server",
+            Some(quic_session),
+            "restarted-quic-remote-binding",
+        )
+        .await
+        .expect("finalized outbound QUIC session must allow peer-restart replacement");
+    assert_eq!(
+        replaced_quic.decision,
+        crate::session::SessionCryptoDecision::ReplaceWithNew
+    );
+
+    // 2) Outbound Direct TCP (Generic) -> attach_direct_route.
+    let tcp_client_state = new_test_state().await;
+    let tcp_peer_id = "finalize-tcp-server";
+    let tcp_local_id = "finalize-tcp-client";
+    let tcp_local_identity = Arc::new(DeviceIdentity::from_private_keys(
+        tcp_local_id.into(),
+        [41u8; 32],
+        [51u8; 32],
+    ));
+    let tcp_remote_identity =
+        DeviceIdentity::from_private_keys(tcp_peer_id.into(), [42u8; 32], [52u8; 32]);
+    let (tcp_address, release_tx, responder_task) =
+        spawn_tcp_generic_responder(tcp_peer_id, tcp_local_id).await;
+    register_direct_peer(
+        &tcp_client_state,
+        tcp_peer_id,
+        &tcp_remote_identity,
+        tcp_address,
+    )
+    .await;
+    let tcp_session = started_session(&tcp_client_state, tcp_peer_id).await;
+    let route = OutboundGenericConnector::connect_tcp_route(
+        tcp_address,
+        tcp_local_identity,
+        tcp_remote_identity.public_identity_key().to_bytes(),
+        tcp_peer_id.into(),
+        tcp_session.wire_key(),
+        Arc::clone(&tcp_client_state),
+        tcp_session,
+        CAPABILITY_RELIABLE_STREAM,
+    )
+    .await
+    .expect("outbound TCP route connect");
+    let admission =
+        crate::connect::ConnectivityAttemptCoordinator::new(Arc::clone(&tcp_client_state))
+            .attach_direct_route(tcp_peer_id, ConnectedRoute::Generic(route))
+            .await
+            .expect("attach outbound TCP route");
+    let replaced_tcp = tcp_client_state
+        .connection_sessions
+        .admit_authenticated_session(
+            tcp_peer_id,
+            Some(admission.session_id),
+            "restarted-tcp-remote-binding",
+        )
+        .await
+        .expect("finalized outbound TCP session must allow peer-restart replacement");
+    assert_eq!(
+        replaced_tcp.decision,
+        crate::session::SessionCryptoDecision::ReplaceWithNew
+    );
+
+    let _ = release_tx.send(());
+    responder_task.await.expect("tcp responder task");
+    tcp_client_state.task_supervisor.cancel_root();
+    tcp_client_state.task_supervisor.shutdown().await;
+    shutdown_test_runtime(&client_state).await;
+    shutdown_test_runtime(&server_state).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn simultaneous_probe_input_path_converges_over_quic_without_deadlock() {
+    let (state_a, identity_a, address_a) =
+        configure_loopback_peer_runtime("simul-device-alpha", 65, 75).await;
+    let (state_b, identity_b, address_b) =
+        configure_loopback_peer_runtime("simul-device-beta", 66, 76).await;
+    register_direct_peer(&state_a, "simul-device-beta", &identity_b, address_b).await;
+    register_direct_peer(&state_b, "simul-device-alpha", &identity_a, address_a).await;
+
+    for round in 0..5 {
+        let coord_a = crate::connect::ConnectivityAttemptCoordinator::new(Arc::clone(&state_a));
+        let coord_b = crate::connect::ConnectivityAttemptCoordinator::new(Arc::clone(&state_b));
+        let (res_a, res_b) = tokio::join!(
+            coord_a.probe_input_path("simul-device-beta", address_b),
+            coord_b.probe_input_path("simul-device-alpha", address_a),
+        );
+        assert!(
+            res_a.is_ok() && res_b.is_ok(),
+            "round {round}: simultaneous probe_input_path returned error: a={res_a:?}, b={res_b:?}"
+        );
+
+        let both_ready = wait_until_condition(Duration::from_secs(1), || async {
+            state_a
+                .has_ready_direct_path_for_capability(
+                    "simul-device-beta",
+                    CAPABILITY_RELIABLE_STREAM,
+                )
+                .await
+                && state_b
+                    .has_ready_direct_path_for_capability(
+                        "simul-device-alpha",
+                        CAPABILITY_RELIABLE_STREAM,
+                    )
+                    .await
+        })
+        .await;
+        assert!(
+            both_ready,
+            "round {round}: both peers must converge to a ready direct path without deadlock"
+        );
+
+        let both_quic = state_a
+            .has_ready_direct_path_for_capability(
+                "simul-device-beta",
+                CAPABILITY_UNRELIABLE_DATAGRAM,
+            )
+            .await
+            && state_b
+                .has_ready_direct_path_for_capability(
+                    "simul-device-alpha",
+                    CAPABILITY_UNRELIABLE_DATAGRAM,
+                )
+                .await;
+        assert!(
+            both_quic,
+            "round {round}: simultaneous startup should converge over QUIC rather than falling back to TCP"
+        );
+
+        // Tear down both sides cleanly before the next cold-start round.
+        if let Some(session_a) = state_a
+            .connection_sessions
+            .current_session_id("simul-device-beta")
+            .await
+        {
+            state_a.fail_session("simul-device-beta", session_a).await;
+        }
+        if let Some(session_b) = state_b
+            .connection_sessions
+            .current_session_id("simul-device-alpha")
+            .await
+        {
+            state_b.fail_session("simul-device-alpha", session_b).await;
+        }
+        assert!(
+            wait_until_condition(Duration::from_secs(1), || async {
+                !state_a
+                    .has_ready_direct_path_for_capability(
+                        "simul-device-beta",
+                        CAPABILITY_RELIABLE_STREAM,
+                    )
+                    .await
+                    && !state_b
+                        .has_ready_direct_path_for_capability(
+                            "simul-device-alpha",
+                            CAPABILITY_RELIABLE_STREAM,
+                        )
+                        .await
+            })
+            .await,
+            "round {round}: teardown should clear both direct paths"
+        );
+    }
+
+    shutdown_test_runtime(&state_a).await;
+    shutdown_test_runtime(&state_b).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn outbound_quic_tail_failure_rolls_back_claimed_for_same_attempt_tcp_fallback() {
+    let client_state = new_test_state().await;
+    let peer_id = "tail-fail-peer";
+    let local_peer_id = "tail-fail-local";
+    let local_identity = Arc::new(DeviceIdentity::from_private_keys(
+        local_peer_id.into(),
+        [41u8; 32],
+        [51u8; 32],
+    ));
+    let remote_identity = Arc::new(DeviceIdentity::from_private_keys(
+        peer_id.into(),
+        [42u8; 32],
+        [52u8; 32],
+    ));
+    let remote_public_key = remote_identity.public_identity_key().to_bytes();
+    let local_public_key = local_identity.public_identity_key().to_bytes();
+
+    // Bind a UDP proxy and a TCP responder on the exact same loopback port.
+    let (tcp_listener, udp_proxy_socket, shared_address) = loop {
+        let tcp_listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind TCP fallback responder");
+        let address = tcp_listener.local_addr().expect("TCP responder address");
+        if let Ok(udp_socket) = tokio::net::UdpSocket::bind(address).await {
+            break (tcp_listener, udp_socket, address);
+        }
+    };
+    let udp_proxy_socket = Arc::new(udp_proxy_socket);
+
+    // Working TCP responder on shared_address.
+    let (tcp_release_tx, tcp_release_rx) = oneshot::channel::<()>();
+    let tcp_remote_identity = Arc::clone(&remote_identity);
+    let tcp_local_peer_id = local_peer_id.to_string();
+    let tcp_task = tokio::spawn(async move {
+        if let Ok((stream, _)) = tcp_listener.accept().await {
+            let mut connection = GenericConnection::from_transport(Transport::Tcp(
+                TcpTransport::from_stream(stream),
+            ));
+            let trusted_peer_keys =
+                tokio::sync::RwLock::new(HashMap::from([(tcp_local_peer_id, local_public_key)]));
+            let _ = authenticate_responder(
+                &mut connection,
+                tcp_remote_identity,
+                &trusted_peer_keys,
+                move |_peer, _remote| async move { Ok(("55".repeat(16), ())) },
+            )
+            .await;
+            let _ = tcp_release_rx.await;
+        }
+    });
+
+    // Real QUIC responder behind the UDP proxy. Once it starts sending encrypted_seed,
+    // the proxy blocks client->responder packets so encrypted_confirm never reaches
+    // the responder; after the client claims the session, the responder closes the
+    // QUIC connection so the client fails right after admit_single_winner.
+    let quic_responder_endpoint = QuicEndpointManager::new(
+        "127.0.0.1:0".parse().expect("responder QUIC bind"),
+        Arc::new(PathManager::new()),
+    )
+    .expect("create responder QUIC endpoint")
+    .endpoint;
+    let quic_responder_address = quic_responder_endpoint
+        .local_addr()
+        .expect("responder QUIC address");
+    let block_client_to_server = Arc::new(AtomicBool::new(false));
+    let block_for_proxy = Arc::clone(&block_client_to_server);
+    let proxy_stop = Arc::new(AtomicBool::new(false));
+    let proxy_stop_loop = Arc::clone(&proxy_stop);
+    let proxy_socket_task = Arc::clone(&udp_proxy_socket);
+    let proxy_task = tokio::spawn(async move {
+        let mut buf = [0u8; 65535];
+        let mut client_addr: Option<SocketAddr> = None;
+        while !proxy_stop_loop.load(Ordering::Acquire) {
+            let recv = tokio::time::timeout(
+                Duration::from_millis(50),
+                proxy_socket_task.recv_from(&mut buf),
+            )
+            .await;
+            let Ok(Ok((len, from))) = recv else {
+                continue;
+            };
+            if from == quic_responder_address {
+                if let Some(target) = client_addr {
+                    let _ = proxy_socket_task.send_to(&buf[..len], target).await;
+                }
+            } else {
+                client_addr = Some(from);
+                if !block_for_proxy.load(Ordering::Acquire) {
+                    let _ = proxy_socket_task
+                        .send_to(&buf[..len], quic_responder_address)
+                        .await;
+                }
+            }
+        }
+    });
+
+    let quic_responder_identity = Arc::clone(&remote_identity);
+    let quic_endpoint_task = quic_responder_endpoint.clone();
+    let block_for_responder = Arc::clone(&block_client_to_server);
+    let client_state_for_responder = Arc::clone(&client_state);
+    let quic_responder_task = tokio::spawn(async move {
+        let Some(incoming) = quic_endpoint_task.accept().await else {
+            return;
+        };
+        let Ok(connection) = incoming.await else {
+            return;
+        };
+        let trusted_peer_keys = tokio::sync::RwLock::new(HashMap::from([(
+            local_peer_id.to_string(),
+            local_public_key,
+        )]));
+        let Ok(session) = QuicPeerSession::accept_trusted(
+            connection,
+            &quic_responder_identity,
+            &trusted_peer_keys,
+        )
+        .await
+        else {
+            return;
+        };
+        let abort_connection = session.connection.clone();
+        let watcher = tokio::spawn(async move {
+            let _ = wait_until_condition(Duration::from_secs(2), || async {
+                client_state_for_responder
+                    .connection_sessions
+                    .current_remote_session_binding(peer_id)
+                    .await
+                    .is_some()
+            })
+            .await;
+            abort_connection.close(VarInt::from_u32(0), b"drop before accept");
+        });
+        let _ = crate::crypto_handshake::respond_quic_with_policy(
+            &session.connection,
+            quic_responder_identity,
+            &trusted_peer_keys,
+            crate::crypto_handshake::path_handshake::E2eePolicy::Required,
+            move |_peer, _remote| async move {
+                block_for_responder.store(true, Ordering::Release);
+                Ok(("44".repeat(16), ()))
+            },
+        )
+        .await;
+        let _ = watcher.await;
+    });
+
+    register_direct_peer(&client_state, peer_id, &remote_identity, shared_address).await;
+    let session_id = started_session(&client_state, peer_id).await;
+    let client_endpoint = QuicEndpointManager::new(
+        "127.0.0.1:0".parse().expect("client QUIC bind"),
+        Arc::new(PathManager::new()),
+    )
+    .expect("create client QUIC endpoint")
+    .endpoint;
+    let (candidate_update_tx, candidate_updates) = watch::channel(None);
+    drop(candidate_update_tx);
+    let attempt = DirectRouteAttempt {
+        state: Arc::clone(&client_state),
+        endpoint: client_endpoint.clone(),
+        candidates: vec![Candidate::new(
+            shared_address,
+            CandidateKind::Lan,
+            "quic-tail-fail-tcp-ok".into(),
+        )],
+        identity: local_identity,
+        expected_peer_public_key: remote_public_key,
+        peer_id: peer_id.to_string(),
+        session_binding: session_id.wire_key(),
+        session_id,
+        attempt_id: "quic-tail-fail-fallback".into(),
+        connect_window: crate::connect::DIRECT_CONNECT_WINDOW,
+        required_capabilities: CAPABILITY_RELIABLE_STREAM,
+        allow_websocket: false,
+        candidate_updates,
+    };
+
+    let route = tokio::time::timeout(Duration::from_secs(5), connect_direct_or_generic(attempt))
+        .await
+        .expect("direct attempt should complete within window")
+        .expect("TCP fallback in the same attempt must succeed after QUIC rolls back Claimed");
+    let ConnectedRoute::Generic(generic) = route else {
+        panic!("expected TCP fallback generic route after QUIC tail failure");
+    };
+    generic.scope.close().await;
+
+    proxy_stop.store(true, Ordering::Release);
+    let _ = tcp_release_tx.send(());
+    quic_responder_endpoint.close(VarInt::from_u32(0), b"test complete");
+    client_endpoint.close(VarInt::from_u32(0), b"test complete");
+    let _ = quic_responder_task.await;
+    let _ = proxy_task.await;
+    let _ = tcp_task.await;
+    client_state.task_supervisor.cancel_root();
+    client_state.task_supervisor.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn higher_device_id_performs_fast_quic_retry_after_simultaneous_auth_collision() {
+    let client_state = new_test_state().await;
+    let local_peer_id = "retry-device-zeta";
+    let peer_id = "retry-device-alpha";
+    let local_identity = Arc::new(DeviceIdentity::from_private_keys(
+        local_peer_id.into(),
+        [67u8; 32],
+        [77u8; 32],
+    ));
+    let remote_identity = Arc::new(DeviceIdentity::from_private_keys(
+        peer_id.into(),
+        [68u8; 32],
+        [78u8; 32],
+    ));
+    let remote_public_key = remote_identity.public_identity_key().to_bytes();
+    let local_public_key = local_identity.public_identity_key().to_bytes();
+
+    let responder_endpoint = QuicEndpointManager::new(
+        "127.0.0.1:0".parse().expect("responder bind address"),
+        Arc::new(PathManager::new()),
+    )
+    .expect("create responder QUIC endpoint")
+    .endpoint;
+    let responder_address = responder_endpoint
+        .local_addr()
+        .expect("responder QUIC address");
+    let responder_endpoint_task = responder_endpoint.clone();
+    let responder_identity_task = Arc::clone(&remote_identity);
+    let responder_task = tokio::spawn(async move {
+        let trusted_peer_keys = tokio::sync::RwLock::new(HashMap::from([(
+            local_peer_id.to_string(),
+            local_public_key,
+        )]));
+        // Attempt 1: fail inside resolve_local_session_binding to simulate a transient
+        // simultaneous-dial collision on the remote side.
+        if let Some(incoming) = responder_endpoint_task.accept().await {
+            if let Ok(connection) = incoming.await {
+                if let Ok(session) = QuicPeerSession::accept_trusted(
+                    connection,
+                    &responder_identity_task,
+                    &trusted_peer_keys,
+                )
+                .await
+                {
+                    let _ = crate::crypto_handshake::respond_quic_with_policy(
+                        &session.connection,
+                        Arc::clone(&responder_identity_task),
+                        &trusted_peer_keys,
+                        crate::crypto_handshake::path_handshake::E2eePolicy::Required,
+                        |_peer, _remote| async {
+                            Err::<(String, ()), _>(
+                                crate::crypto_handshake::CryptoHandshakeError::Failed,
+                            )
+                        },
+                    )
+                    .await;
+                    session
+                        .connection
+                        .close(VarInt::from_u32(0), b"transient collision");
+                }
+            }
+        }
+        // Attempt 2: accept the fast QUIC retry cleanly.
+        if let Some(incoming) = responder_endpoint_task.accept().await {
+            if let Ok(connection) = incoming.await {
+                if let Ok(session) = QuicPeerSession::accept_trusted(
+                    connection,
+                    &responder_identity_task,
+                    &trusted_peer_keys,
+                )
+                .await
+                {
+                    let _ = crate::crypto_handshake::respond_quic_with_policy(
+                        &session.connection,
+                        Arc::clone(&responder_identity_task),
+                        &trusted_peer_keys,
+                        crate::crypto_handshake::path_handshake::E2eePolicy::Required,
+                        |_peer, _remote| async { Ok(("66".repeat(16), ())) },
+                    )
+                    .await;
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+            }
+        }
+    });
+
+    register_direct_peer(&client_state, peer_id, &remote_identity, responder_address).await;
+    let session_id = started_session(&client_state, peer_id).await;
+    let client_endpoint = QuicEndpointManager::new(
+        "127.0.0.1:0".parse().expect("client QUIC bind"),
+        Arc::new(PathManager::new()),
+    )
+    .expect("create client QUIC endpoint")
+    .endpoint;
+    let (candidate_update_tx, candidate_updates) = watch::channel(None);
+    drop(candidate_update_tx);
+    let route = tokio::time::timeout(
+        Duration::from_secs(3),
+        connect_direct_or_generic(DirectRouteAttempt {
+            state: Arc::clone(&client_state),
+            endpoint: client_endpoint.clone(),
+            candidates: vec![Candidate::new(
+                responder_address,
+                CandidateKind::Lan,
+                "fast-quic-retry".into(),
+            )],
+            identity: local_identity,
+            expected_peer_public_key: remote_public_key,
+            peer_id: peer_id.to_string(),
+            session_binding: session_id.wire_key(),
+            session_id,
+            attempt_id: "fast-quic-retry-test".into(),
+            connect_window: crate::connect::DIRECT_CONNECT_WINDOW,
+            required_capabilities: CAPABILITY_RELIABLE_STREAM,
+            allow_websocket: false,
+            candidate_updates,
+        }),
+    )
+    .await
+    .expect("fast QUIC retry should complete within timeout")
+    .expect("higher device_id should recover over QUIC via fast retry");
+    let ConnectedRoute::Quic { connection, .. } = route else {
+        panic!("expected fast QUIC retry to produce a QUIC route");
+    };
+    connection.close(VarInt::from_u32(0), b"fast retry complete");
+
+    responder_endpoint.close(VarInt::from_u32(0), b"test complete");
+    client_endpoint.close(VarInt::from_u32(0), b"test complete");
+    let _ = responder_task.await;
+    client_state.task_supervisor.cancel_root();
+    client_state.task_supervisor.shutdown().await;
+}

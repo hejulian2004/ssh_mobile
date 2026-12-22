@@ -187,20 +187,44 @@ impl RuntimeState {
         self.path_changed.notified()
     }
 
-    pub(crate) async fn release_claimed_session(
+    pub(crate) async fn rollback_claimed_session(
         &self,
         peer_id: &str,
         session_id: SessionId,
         remote_session_binding: &str,
+        claimed_reserved: bool,
     ) -> bool {
-        let released = self
+        let rolled_back = self
             .connection_sessions
-            .release_authenticated_session(peer_id, session_id, remote_session_binding)
+            .rollback_claimed_session(
+                peer_id,
+                session_id,
+                remote_session_binding,
+                claimed_reserved,
+            )
             .await;
-        if released {
+        if rolled_back {
             self.notify_path_changed();
         }
-        released
+        rolled_back
+    }
+
+    pub(crate) async fn retire_reserved_session(
+        &self,
+        peer_id: &str,
+        session_id: SessionId,
+    ) -> bool {
+        if self
+            .connection_sessions
+            .retire_reserved_session(peer_id, session_id)
+            .await
+        {
+            self.cancel_session_tasks(peer_id, session_id).await;
+            self.notify_path_changed();
+            true
+        } else {
+            false
+        }
     }
 
     /// Return the command-registered route policy. A missing record is not

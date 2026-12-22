@@ -15,6 +15,12 @@ impl ConnectivityAttemptCoordinator {
                 admission,
             } => {
                 let session_id = admission.session_id;
+                let claim_guard = crate::runtime::SessionClaimGuard::armed(
+                    Arc::clone(&state),
+                    peer_id,
+                    &admission,
+                    &crypto.remote_session_binding,
+                );
                 let profile =
                     crate::connection::ConnectionProfile::for_route(RouteType::QuicDirect)
                         .expect("QUIC direct route has a composed profile");
@@ -23,13 +29,7 @@ impl ConnectivityAttemptCoordinator {
                     .await
                 {
                     connection.close(VarInt::from_u32(0), b"candidate lacks requested capability");
-                    state
-                        .release_claimed_session(
-                            peer_id,
-                            session_id,
-                            &crypto.remote_session_binding,
-                        )
-                        .await;
+                    claim_guard.rollback().await;
                     return Err(protocol_error_with_peer(
                         NetworkErrorCode::NoRoute,
                         "QUIC route does not satisfy the requested capability",
@@ -37,11 +37,35 @@ impl ConnectivityAttemptCoordinator {
                         peer_id,
                     ));
                 }
+                if state
+                    .connection_sessions
+                    .finalize_authenticated_session(
+                        peer_id,
+                        session_id,
+                        &crypto.remote_session_binding,
+                    )
+                    .await
+                    .is_err()
+                {
+                    connection.close(
+                        VarInt::from_u32(0),
+                        b"session was replaced before route publication",
+                    );
+                    claim_guard.rollback().await;
+                    return Err(protocol_error_with_peer(
+                        NetworkErrorCode::Cancelled,
+                        "connection completed after Session was closed",
+                        "connect",
+                        peer_id,
+                    ));
+                }
+                claim_guard.disarm();
                 if install_admitted_crypto(&state, peer_id, &admission, &crypto)
                     .await
                     .is_err()
                 {
                     connection.close(VarInt::from_u32(0), b"application E2EE install failed");
+                    state.fail_session(peer_id, session_id).await;
                     return Err(protocol_error_with_peer(
                         NetworkErrorCode::AuthenticationFailed,
                         "application E2EE handshake was not accepted",
@@ -60,14 +84,12 @@ impl ConnectivityAttemptCoordinator {
                 {
                     Ok(previous_route) => previous_route,
                     Err(_) => {
+                        connection.close(
+                            VarInt::from_u32(0),
+                            b"connection completed after Session was closed",
+                        );
                         state.crypto.remove_session(peer_id, &session_id.wire_key());
-                        state
-                            .release_claimed_session(
-                                peer_id,
-                                session_id,
-                                &crypto.remote_session_binding,
-                            )
-                            .await;
+                        state.fail_session(peer_id, session_id).await;
                         return Err(protocol_error_with_peer(
                             NetworkErrorCode::Cancelled,
                             "connection completed after Session was closed",
@@ -77,14 +99,12 @@ impl ConnectivityAttemptCoordinator {
                     }
                 };
                 if state.connection_sessions.current_session_id(peer_id).await != Some(session_id) {
+                    connection.close(
+                        VarInt::from_u32(0),
+                        b"connection completed after Session was closed",
+                    );
                     state.crypto.remove_session(peer_id, &session_id.wire_key());
-                    state
-                        .release_claimed_session(
-                            peer_id,
-                            session_id,
-                            &crypto.remote_session_binding,
-                        )
-                        .await;
+                    state.fail_session(peer_id, session_id).await;
                     return Err(protocol_error_with_peer(
                         NetworkErrorCode::Cancelled,
                         "connection completed after Session was closed",
@@ -127,18 +147,18 @@ impl ConnectivityAttemptCoordinator {
                     .expect("supervised GenericRoute scope has a profile");
                 let admission = generic.admission;
                 let session_id = admission.session_id;
+                let claim_guard = crate::runtime::SessionClaimGuard::armed(
+                    Arc::clone(&state),
+                    peer_id,
+                    &admission,
+                    &generic.crypto.remote_session_binding,
+                );
                 if !state
                     .candidate_supports_required(peer_id, session_id, profile)
                     .await
                 {
                     scope.close().await;
-                    state
-                        .release_claimed_session(
-                            peer_id,
-                            session_id,
-                            &generic.crypto.remote_session_binding,
-                        )
-                        .await;
+                    claim_guard.rollback().await;
                     return Err(protocol_error_with_peer(
                         NetworkErrorCode::NoRoute,
                         "generic route does not satisfy the requested capability",
@@ -146,6 +166,26 @@ impl ConnectivityAttemptCoordinator {
                         peer_id,
                     ));
                 }
+                if state
+                    .connection_sessions
+                    .finalize_authenticated_session(
+                        peer_id,
+                        session_id,
+                        &generic.crypto.remote_session_binding,
+                    )
+                    .await
+                    .is_err()
+                {
+                    scope.close().await;
+                    claim_guard.rollback().await;
+                    return Err(protocol_error_with_peer(
+                        NetworkErrorCode::Cancelled,
+                        "generic connection completed after Session was closed",
+                        "connect",
+                        peer_id,
+                    ));
+                }
+                claim_guard.disarm();
                 if install_admitted_crypto(&state, peer_id, &admission, &generic.crypto)
                     .await
                     .is_err()
@@ -167,13 +207,7 @@ impl ConnectivityAttemptCoordinator {
                     Err(_) => {
                         scope.close().await;
                         state.crypto.remove_session(peer_id, &session_id.wire_key());
-                        state
-                            .release_claimed_session(
-                                peer_id,
-                                session_id,
-                                &generic.crypto.remote_session_binding,
-                            )
-                            .await;
+                        state.fail_session(peer_id, session_id).await;
                         return Err(protocol_error_with_peer(
                             NetworkErrorCode::Cancelled,
                             "generic connection completed after Session was closed",

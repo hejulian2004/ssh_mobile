@@ -33,11 +33,14 @@ use network_protocol::NetworkEvent;
 use network_relay::RelayDataClient;
 
 mod admission;
+mod claim_guard;
 mod facade;
 mod lifecycle;
 mod path_acquire;
 mod path_close;
 mod path_publish;
+
+pub(crate) use claim_guard::SessionClaimGuard;
 
 use lifecycle::RuntimeLifecycleState;
 

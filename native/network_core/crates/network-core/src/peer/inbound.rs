@@ -14,7 +14,7 @@ use tokio::net::TcpListener;
 use crate::connect::profile_capability_mask;
 use crate::connection::{ConnectionProfile, GenericConnection};
 use crate::events::{emit_peer_state, emit_route_changed};
-use crate::runtime::{RuntimeState, PEER_CONNECT_TIMEOUT};
+use crate::runtime::{RuntimeState, SessionClaimGuard, PEER_CONNECT_TIMEOUT};
 
 use super::receiver::ConnectionReceiverSupervisor;
 use super::registry::install_admitted_crypto;
@@ -36,6 +36,8 @@ impl InboundConnectionAcceptor {
             let supervisor = Arc::clone(&state.task_supervisor);
             let _ = supervisor.spawn_runtime("incoming-quic-handshake", async move {
                 let mut attempted_session = None;
+                let claim_guard = SessionClaimGuard::new(Arc::clone(&state));
+                let claim_recorder = claim_guard.recorder();
                 let result = async {
                     let connection = incoming.await?;
                     let identity = state
@@ -104,6 +106,11 @@ impl InboundConnectionAcceptor {
                                         .map_err(|_| {
                                             crate::crypto_handshake::CryptoHandshakeError::Failed
                                         })?;
+                                    claim_recorder.record(
+                                        &authenticated_peer_id,
+                                        &admission,
+                                        &remote_session_binding,
+                                    );
                                     Ok((admission.session_id.wire_key(), admission))
                                 }
                             },
@@ -137,19 +144,11 @@ impl InboundConnectionAcceptor {
                         .candidate_supports_required(&peer_id, session_id, quic_profile)
                         .await
                     {
-                        state
-                            .release_claimed_session(
-                                &peer_id,
-                                session_id,
-                                &crypto.remote_session_binding,
-                            )
-                            .await;
                         return Err(std::io::Error::other(
                             "inbound QUIC route lacks the requested capability",
                         )
                         .into());
                     }
-                    attempted_session = Some((peer_id.clone(), session_id));
                     state
                         .connection_sessions
                         .finalize_authenticated_session(
@@ -161,6 +160,8 @@ impl InboundConnectionAcceptor {
                         .map_err(|_| {
                             std::io::Error::other("Session was replaced during handshake")
                         })?;
+                    claim_guard.disarm();
+                    attempted_session = Some((peer_id.clone(), session_id));
                     install_admitted_crypto(&state, &peer_id, &admission, &crypto).await?;
                     let _previous_route = state
                         .attach_connection_for_session(
@@ -212,6 +213,7 @@ impl InboundConnectionAcceptor {
                 }
                 .await;
                 if let Err(error) = result {
+                    claim_guard.rollback().await;
                     if let Some((peer_id, session_id)) = attempted_session {
                         state.fail_session(&peer_id, session_id).await;
                     }

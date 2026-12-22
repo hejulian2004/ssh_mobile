@@ -128,15 +128,19 @@ impl ConnectivityAttemptCoordinator {
             }
         };
         let session_id = admission.session_id;
+        let claim_guard = crate::runtime::SessionClaimGuard::armed(
+            Arc::clone(&state),
+            peer_id,
+            &admission,
+            &crypto.remote_session_binding,
+        );
         let relay_profile = crate::connection::ConnectionProfile::for_route(RouteType::Relay)
             .expect("Relay route has a composed profile");
         if !state
             .candidate_supports(peer_id, session_id, relay_profile, capability)
             .await
         {
-            state
-                .release_claimed_session(peer_id, session_id, &crypto.remote_session_binding)
-                .await;
+            claim_guard.rollback().await;
             return Err(protocol_error_with_peer(
                 NetworkErrorCode::NoRoute,
                 "Relay route does not satisfy the requested capability",
@@ -144,10 +148,26 @@ impl ConnectivityAttemptCoordinator {
                 peer_id,
             ));
         }
+        if state
+            .connection_sessions
+            .finalize_authenticated_session(peer_id, session_id, &crypto.remote_session_binding)
+            .await
+            .is_err()
+        {
+            claim_guard.rollback().await;
+            return Err(protocol_error_with_peer(
+                NetworkErrorCode::Cancelled,
+                "Relay route completed after Session was closed",
+                "connect",
+                peer_id,
+            ));
+        }
+        claim_guard.disarm();
         if install_admitted_crypto(&state, peer_id, &admission, &crypto)
             .await
             .is_err()
         {
+            state.fail_session(peer_id, session_id).await;
             return Err(protocol_error_with_peer(
                 NetworkErrorCode::AuthenticationFailed,
                 "Relay application E2EE handshake was not accepted",
@@ -160,6 +180,7 @@ impl ConnectivityAttemptCoordinator {
             .await;
         if !attached {
             state.crypto.remove_session(peer_id, &session_id.wire_key());
+            state.fail_session(peer_id, session_id).await;
             return Err(protocol_error_with_peer(
                 NetworkErrorCode::Cancelled,
                 "Relay route completed after Session was closed",

@@ -229,6 +229,10 @@ impl RelayResponderHandshake {
 }
 
 impl<T> RelayResponderConfirmation<T> {
+    pub(crate) fn admission(&self) -> &T {
+        &self.admission
+    }
+
     pub(crate) fn accept_root_confirm(
         self,
         encrypted_confirm: &[u8],

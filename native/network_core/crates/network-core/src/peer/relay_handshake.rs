@@ -8,13 +8,13 @@ use tokio::time::timeout;
 use crate::crypto_handshake::SessionCryptoMaterial;
 use crate::events::protocol_error_with_peer;
 use crate::runtime::{
-    ConnectionAdmissionLease, RuntimeState, MAX_PENDING_RELAY_CRYPTO_HANDSHAKES,
+    ConnectionAdmissionLease, RuntimeState, SessionClaimGuard, MAX_PENDING_RELAY_CRYPTO_HANDSHAKES,
     PEER_CONNECT_TIMEOUT,
 };
 use crate::session::SessionId;
 
 pub(crate) async fn establish_relay_crypto(
-    state: &RuntimeState,
+    state: &Arc<RuntimeState>,
     data: Arc<RelayDataClient>,
     peer_id: &str,
     session_id: SessionId,
@@ -59,6 +59,7 @@ pub(crate) async fn establish_relay_crypto(
     }
     waiters.insert(key.clone(), response_tx);
     drop(waiters);
+    let claim_guard = SessionClaimGuard::new(Arc::clone(state));
     let result = async {
         crate::relay::send_relay_crypto(
             &data,
@@ -132,6 +133,7 @@ pub(crate) async fn establish_relay_crypto(
                     peer_id,
                 )
             })?;
+        claim_guard.arm(peer_id, &admission, &remote_session_binding);
         let (confirmation, encrypted_confirm) = confirmation
             .confirm(admission.session_id.wire_key())
             .map_err(|_| {
@@ -187,7 +189,16 @@ pub(crate) async fn establish_relay_crypto(
     }
     .await;
     state.relay.crypto_waiters.write().await.remove(&key);
-    result
+    match result {
+        Ok(value) => {
+            claim_guard.disarm();
+            Ok(value)
+        }
+        Err(error) => {
+            claim_guard.rollback().await;
+            Err(error)
+        }
+    }
 }
 
 pub(crate) async fn receive_relay_crypto_step(

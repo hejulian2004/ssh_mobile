@@ -61,7 +61,17 @@ pub(crate) async fn handle_relay_crypto_handshake(
             })?;
         }
         crate::crypto_handshake::RELAY_CRYPTO_HELLO => {
-            state.relay.crypto_confirmers.lock().await.remove(&key);
+            if let Some(old_confirmer) = state.relay.crypto_confirmers.lock().await.remove(&key) {
+                let old_admission = old_confirmer.admission();
+                state
+                    .rollback_claimed_session(
+                        peer_id,
+                        old_admission.session_id,
+                        session_token,
+                        old_admission.claimed_reserved,
+                    )
+                    .await;
+            }
             let identity = state
                 .lifecycle
                 .identity
@@ -106,12 +116,15 @@ pub(crate) async fn handle_relay_crypto_handshake(
                     )
                 })?;
             let binding_state = Arc::clone(state);
-            let (authenticated_peer_id, confirmer, encrypted_seed) = responder
+            let claim_guard = crate::runtime::SessionClaimGuard::new(Arc::clone(state));
+            let claim_recorder = claim_guard.recorder();
+            let (authenticated_peer_id, confirmer, encrypted_seed) = match responder
                 .accept_final(
                     payload,
                     &state.trusted_peer_keys,
                     move |authenticated_peer_id, remote_session_binding| {
                         let binding_state = Arc::clone(&binding_state);
+                        let claim_recorder = claim_recorder.clone();
                         let authenticated_peer_id = authenticated_peer_id.to_string();
                         let remote_session_binding = remote_session_binding.to_string();
                         async move {
@@ -125,15 +138,29 @@ pub(crate) async fn handle_relay_crypto_handshake(
                                 .map_err(|_| {
                                     crate::crypto_handshake::CryptoHandshakeError::Failed
                                 })?;
+                            claim_recorder.record(
+                                &authenticated_peer_id,
+                                &admission,
+                                &remote_session_binding,
+                            );
                             Ok((admission.session_id.wire_key(), admission))
                         }
                     },
                 )
                 .await
-                .map_err(|error| {
-                    std::io::Error::new(std::io::ErrorKind::PermissionDenied, error.to_string())
-                })?;
+            {
+                Ok(result) => result,
+                Err(error) => {
+                    claim_guard.rollback().await;
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::PermissionDenied,
+                        error.to_string(),
+                    )
+                    .into());
+                }
+            };
             if authenticated_peer_id != peer_id {
+                claim_guard.rollback().await;
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::PermissionDenied,
                     "Relay E2EE identity does not match the routed peer",
@@ -144,10 +171,13 @@ pub(crate) async fn handle_relay_crypto_handshake(
             if confirmers.len() >= MAX_PENDING_RELAY_CRYPTO_HANDSHAKES
                 && !confirmers.contains_key(&key)
             {
+                drop(confirmers);
+                claim_guard.rollback().await;
                 return Err(std::io::Error::other("Relay E2EE confirmer queue is full").into());
             }
             confirmers.insert(key, confirmer);
             drop(confirmers);
+            claim_guard.disarm();
             let root_seed = crate::crypto_handshake::encode_relay_frame(
                 crate::crypto_handshake::RELAY_CRYPTO_ROOT_SEED,
                 &encrypted_seed,
@@ -170,25 +200,51 @@ pub(crate) async fn handle_relay_crypto_handshake(
                         "Relay E2EE confirmation has no authenticated responder",
                     )
                 })?;
+            let claim_guard = crate::runtime::SessionClaimGuard::armed(
+                Arc::clone(state),
+                peer_id,
+                confirmer.admission(),
+                session_token,
+            );
             let (authenticated_peer_id, encrypted_accept, material, admission) =
-                confirmer.accept_root_confirm(payload).map_err(|error| {
-                    std::io::Error::new(std::io::ErrorKind::PermissionDenied, error.to_string())
-                })?;
+                match confirmer.accept_root_confirm(payload) {
+                    Ok(result) => result,
+                    Err(error) => {
+                        claim_guard.rollback().await;
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::PermissionDenied,
+                            error.to_string(),
+                        )
+                        .into());
+                    }
+                };
             if authenticated_peer_id != peer_id {
+                claim_guard.rollback().await;
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::PermissionDenied,
                     "Relay E2EE confirmation identity does not match the routed peer",
                 )
                 .into());
             }
-            let accept = crate::crypto_handshake::encode_relay_frame(
+            let accept = match crate::crypto_handshake::encode_relay_frame(
                 crate::crypto_handshake::RELAY_CRYPTO_ACCEPT,
                 &encrypted_accept,
-            )
-            .map_err(|error| {
-                std::io::Error::new(std::io::ErrorKind::InvalidData, error.to_string())
-            })?;
-            send_relay_crypto_raw(data, session_token, &accept).await?;
+            ) {
+                Ok(frame) => frame,
+                Err(error) => {
+                    claim_guard.rollback().await;
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        error.to_string(),
+                    )
+                    .into());
+                }
+            };
+            if let Err(error) = send_relay_crypto_raw(data, session_token, &accept).await {
+                claim_guard.rollback().await;
+                return Err(error.into());
+            }
+            claim_guard.disarm();
             // Root/Accept is the complete authenticated Relay admission
             // boundary.  PathHandshakeV2 metadata/proof was already bound to
             // this Noise transcript; no pending responder or second frame is
@@ -220,11 +276,17 @@ pub(crate) async fn complete_relay_admission(
     admission: ConnectionAdmissionLease,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let session_id = admission.session_id;
+    let claim_guard = crate::runtime::SessionClaimGuard::armed(
+        Arc::clone(state),
+        peer_id,
+        &admission,
+        &material.remote_session_binding,
+    );
     if state.e2ee_policy(peer_id).await
         != crate::crypto_handshake::path_handshake::E2eePolicy::Required
         || material.e2ee_policy != crate::crypto_handshake::path_handshake::E2eePolicy::Required
     {
-        state.fail_session(peer_id, session_id).await;
+        claim_guard.rollback().await;
         return Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
             "Relay application E2EE policy is not Required",
@@ -234,7 +296,7 @@ pub(crate) async fn complete_relay_admission(
     if material.local_session_binding != session_id.wire_key()
         || material.remote_session_binding != session_token
     {
-        state.fail_session(peer_id, session_id).await;
+        claim_guard.rollback().await;
         return Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
             "Relay E2EE Session/token binding is invalid",
@@ -252,7 +314,7 @@ pub(crate) async fn complete_relay_admission(
         )
         .await
     {
-        state.fail_session(peer_id, session_id).await;
+        claim_guard.rollback().await;
         return Err(std::io::Error::other(
             "Relay route no longer satisfies the requested capability",
         )
@@ -264,12 +326,13 @@ pub(crate) async fn complete_relay_admission(
         .await
         .is_err()
     {
-        state.fail_session(peer_id, session_id).await;
+        claim_guard.rollback().await;
         return Err(std::io::Error::other(
             "Relay Session admission became stale before route commit",
         )
         .into());
     }
+    claim_guard.disarm();
     crate::peer::install_admitted_crypto(state, peer_id, &admission, &material).await?;
     if !state
         .mark_relay_route_connected(peer_id, session_id, Some(Arc::clone(data)))

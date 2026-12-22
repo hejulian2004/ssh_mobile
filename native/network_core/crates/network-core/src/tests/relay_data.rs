@@ -1378,3 +1378,142 @@ async fn relay_admission_rejects_a_session_that_becomes_stale_before_finalize() 
     .expect_err("a second finalize must fail closed");
     assert!(error.to_string().contains("stale"));
 }
+
+#[tokio::test]
+async fn relay_responder_hello_supersede_bad_confirm_and_disconnect_roll_back_claimed_session() {
+    let state = state();
+    let initiator = Arc::new(network_identity::DeviceIdentity::from_private_keys(
+        "peer-a".into(),
+        [71u8; 32],
+        [81u8; 32],
+    ));
+    let responder = Arc::new(network_identity::DeviceIdentity::from_private_keys(
+        "local-a".into(),
+        [72u8; 32],
+        [82u8; 32],
+    ));
+    state.peers.write().await.insert(
+        "peer-a".into(),
+        PeerConfig {
+            endpoint: None,
+            identity_public_key: initiator.public_identity_key().to_bytes(),
+            e2e_public_key: initiator.public_e2e_key().to_bytes(),
+            e2ee_policy: network_protocol::E2eePolicy::Required,
+        },
+    );
+    state.allow_routes_for_test("peer-a").await;
+    state
+        .trusted_peer_keys
+        .write()
+        .await
+        .insert("peer-a".into(), initiator.public_identity_key().to_bytes());
+    *state.lifecycle.identity.write().await = Some(Arc::clone(&responder));
+    let data = Arc::new(data_client());
+    let token = "aa".repeat(16);
+
+    let seed_confirmer = |state: Arc<RuntimeState>,
+                          initiator: Arc<network_identity::DeviceIdentity>,
+                          responder: Arc<network_identity::DeviceIdentity>,
+                          token: String| async move {
+        let (mut init_hs, hello) =
+            crate::crypto_handshake::RelayInitiatorHandshake::start(initiator, &token)
+                .expect("start hello");
+        let (resp_hs, response) = crate::crypto_handshake::RelayResponderHandshake::accept_hello(
+            Arc::clone(&responder),
+            &hello,
+        )
+        .expect("accept hello");
+        let final_msg = init_hs
+            .accept_response(
+                &response,
+                &responder.device_id,
+                responder.public_identity_key().to_bytes(),
+            )
+            .expect("accept response");
+        let admission = state
+            .admit_authenticated_session("peer-a", None, &token)
+            .await
+            .expect("admit Relay session");
+        let (_, confirmer, _) = resp_hs
+            .accept_final(&final_msg, &state.trusted_peer_keys, move |_, _| {
+                let admission = admission;
+                async move { Ok((admission.session_id.wire_key(), admission)) }
+            })
+            .await
+            .expect("accept final");
+        state
+            .relay
+            .crypto_confirmers
+            .lock()
+            .await
+            .insert(relay_crypto_key("peer-a", &token), confirmer);
+        hello
+    };
+
+    // 1) A superseding RELAY_CRYPTO_HELLO rolls back the previous unfinalized Claimed session.
+    let hello = seed_confirmer(
+        Arc::clone(&state),
+        Arc::clone(&initiator),
+        Arc::clone(&responder),
+        token.clone(),
+    )
+    .await;
+    assert!(state
+        .connection_sessions
+        .current_session_id("peer-a")
+        .await
+        .is_some());
+    let hello_frame = crate::crypto_handshake::encode_relay_frame(
+        crate::crypto_handshake::RELAY_CRYPTO_HELLO,
+        &hello,
+    )
+    .expect("encode hello");
+    // Data socket is unconnected so send fails after replacing confirmer, which still rolls back.
+    let _ = handle_relay_crypto_handshake(&state, &data, &token, "peer-a", &hello_frame).await;
+    assert_eq!(
+        state.connection_sessions.current_session_id("peer-a").await,
+        None
+    );
+
+    // 2) An invalid RELAY_CRYPTO_ROOT_CONFIRM fails and rolls back Claimed.
+    let _ = seed_confirmer(
+        Arc::clone(&state),
+        Arc::clone(&initiator),
+        Arc::clone(&responder),
+        token.clone(),
+    )
+    .await;
+    let bad_confirm_frame = crate::crypto_handshake::encode_relay_frame(
+        crate::crypto_handshake::RELAY_CRYPTO_ROOT_CONFIRM,
+        b"corrupt-confirm",
+    )
+    .expect("encode bad confirm");
+    let confirm_err =
+        handle_relay_crypto_handshake(&state, &data, &token, "peer-a", &bad_confirm_frame)
+            .await
+            .expect_err("corrupt root confirm must fail");
+    assert!(!confirm_err.to_string().is_empty());
+    assert_eq!(
+        state.connection_sessions.current_session_id("peer-a").await,
+        None
+    );
+
+    // 3) Relay data disconnect clears pending confirmers and rolls back Claimed.
+    let _ = seed_confirmer(
+        Arc::clone(&state),
+        Arc::clone(&initiator),
+        Arc::clone(&responder),
+        token.clone(),
+    )
+    .await;
+    assert!(state
+        .connection_sessions
+        .current_session_id("peer-a")
+        .await
+        .is_some());
+    cleanup_relay_state(&state, Some("peer-a")).await;
+    assert_eq!(
+        state.connection_sessions.current_session_id("peer-a").await,
+        None
+    );
+}
