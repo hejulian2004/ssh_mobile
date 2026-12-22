@@ -5,7 +5,7 @@
 #include <ws2tcpip.h>
 
 #include "input_sharing_environment.h"
-#include "input_sharing_pump.h"
+#include "input_sharing_session.h"
 
 #include <iphlpapi.h>
 
@@ -250,4 +250,44 @@ InputSharingApi InputSharingApi::Resolve() {
 
 InputSharingApi::operator bool() const {
   return attach && report && next && status && start && end && close;
+}
+
+/// Stop the session if the approved displays or networks change.
+void WindowsInputSharingSession::WatchEnvironment() {
+  std::unique_lock<std::mutex> lock(env_mutex_);
+  while (!stopping_) {
+    if (env_cv_.wait_for(lock, std::chrono::milliseconds(1000), [this]() { return stopping_.load(); })) {
+      return;
+    }
+    lock.unlock();
+    const bool changed = InputSharingDisplays() != displays_ || InputSharingNetworks() != networks_;
+    if (changed) {
+      environment_changed_.store(true, std::memory_order_relaxed);
+      if (const auto id = thread_id_.load()) PostThreadMessageW(id, WM_NULL, 0, 0);
+      return;
+    }
+    lock.lock();
+  }
+}
+
+/// Leave mouse capture and injection on separate queues. Only remember the
+/// return point once, even if the shell takes the cursor back mid-session.
+void WindowsInputSharingSession::Capture(int phase) {
+  using input_sharing::CursorAction;
+  const auto action = parking_.Update(phase, GetTickCount64(), InputSharingCursorHidden);
+  if (action == CursorAction::None) return;
+  const auto started = static_cast<uint32_t>(GetTickCount64());
+  if (action == CursorAction::Restore) {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
+    ShowWindow(cursor_window_, SW_HIDE);
+    SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+  } else {
+    if (action == CursorAction::Park) {
+      SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+      check_restore_ = false;
+    }
+    if (!check_restore_) check_restore_ = GetCursorPos(&anchor_) != FALSE;
+    if (check_restore_) ParkInputSharingCursor(cursor_window_, anchor_);
+  }
+  (phase == 5 ? sent_ : received_).timing.Capture(static_cast<uint32_t>(GetTickCount64()) - started);
 }

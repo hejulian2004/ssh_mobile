@@ -10,11 +10,8 @@ use super::{frame::*, Edge, Layout};
 pub(crate) const QUEUE_AGE: Duration = Duration::from_millis(120);
 const CROSS_TIMEOUT: Duration = Duration::from_millis(150);
 const RETRY_DELAY: Duration = Duration::from_millis(180);
-/// Return focus to the local desktop without tearing down the session.
-const RETURN_LOCAL: i32 = 12;
-/// Local-only platform control code that enters remote control during an active
-/// drag-promise handoff while the physical mouse button is held down.
-const ENTER_REMOTE: i32 = 13;
+#[path = "focus_handoff.rs"]
+mod handoff;
 
 pub struct InputFocus {
     layout: Layout,
@@ -26,6 +23,8 @@ pub struct InputFocus {
     returning: Point,
     physical: Pressed,
     injected: Pressed,
+    remote_left_released: bool,
+    entering_drag: bool,
     hotkeys: LocalHotkeys,
     toggle_pending: bool,
     pub(super) deadline: Option<Instant>,
@@ -49,6 +48,8 @@ impl InputFocus {
             returning: cursor,
             physical: Pressed::empty(),
             injected: Pressed::empty(),
+            remote_left_released: false,
+            entering_drag: false,
             hotkeys: LocalHotkeys::default(),
             toggle_pending: false,
             deadline: None,
@@ -82,6 +83,7 @@ impl InputFocus {
 
     pub fn activate(&mut self, controller: bool) {
         self.initiator = controller;
+        self.remote_left_released = false;
         self.generation = 0;
         self.edge = self.layout.edge;
         self.mode = self.home_mode();
@@ -115,6 +117,7 @@ impl InputFocus {
         self.edge = self.layout.edge;
         self.hotkeys.clear_receiver_mods();
         self.mode = FocusMode::Idle;
+        self.remote_left_released = false;
         self.deadline = None;
         self.toggle_pending = false;
         self.queues.set_release();
@@ -136,21 +139,8 @@ impl InputFocus {
     /// A platform calls this for physical input only. True means it must
     /// suppress local delivery of this event.
     pub fn local(&mut self, now: Instant, [kind, a, b, c, d]: Event) -> bool {
-        if kind == RETURN_LOCAL {
-            if matches!(self.mode, FocusMode::Remote | FocusMode::Receiving) {
-                self.leave(now, true);
-                self.physical.buttons.fill(false);
-            }
-            return false;
-        }
-        if kind == ENTER_REMOTE {
-            if matches!(self.mode, FocusMode::Local | FocusMode::Standby) {
-                self.physical.buttons.fill(false);
-                self.enter(now, u16::MAX / 2);
-            } else if self.mode == FocusMode::Receiving {
-                self.handoff_to_remote(now, u16::MAX / 2);
-            }
-            return false;
+        if let Some(result) = self.handoff(now, kind, a) {
+            return result;
         }
         let is_input = match kind {
             MOVE => c != 0 || d != 0,
@@ -198,7 +188,10 @@ impl InputFocus {
                     self.leave(now, true);
                     return false;
                 }
-                if matches!(kind, MOVE | SCROLL) {
+                // A quick drop can precede ENTERED. Queue the release in the
+                // same generation so a delayed offer cannot synthesize a stuck press.
+                let release = self.entering_drag && (kind, a, b) == (BUTTON, 1, 0);
+                if matches!(kind, MOVE | SCROLL) || release {
                     let (x, y) = if kind == MOVE { (c, d) } else { (a, b) };
                     if !self.queues.buffer_entering(kind, x, y) {
                         self.fail();
@@ -315,6 +308,7 @@ impl InputFocus {
         self.toggle_pending = false;
         self.returning = returning;
         self.generation = generation;
+        self.entering_drag = false;
         self.mode = FocusMode::Entering;
         self.queues.cancel_entering();
         self.deadline = Some(now + CROSS_TIMEOUT);
@@ -376,6 +370,7 @@ impl InputFocus {
         self.hotkeys.clear_receiver_mods();
         self.toggle_pending = false;
         self.mode = FocusMode::Receiving;
+        self.remote_left_released = false;
         self.retry_after = None;
         self.reverse_distance = 0;
         self.queue_action(now, [MOVE, cursor.0, cursor.1, 0, 0]);
@@ -459,6 +454,9 @@ impl InputFocus {
         } else {
             if matches!(kind, BUTTON | KEY) {
                 self.reverse_distance = 0;
+            }
+            if kind == BUTTON && a == 1 {
+                self.remote_left_released = b == 0;
             }
             self.injected.update(kind, a, b);
             self.queue_action(now, [kind, a, b, 0, 0]);

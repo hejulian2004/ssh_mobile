@@ -19,6 +19,7 @@ class InputBluetooth;
 
 class WindowsInputSharingSession {
  public:
+  static constexpr ULONG_PTR kInjected = 0x534d4950;
   WindowsInputSharingSession(uint64_t token, InputSharingApi api,
       std::vector<int32_t> layout, std::vector<InputSharingDisplay> displays,
       std::vector<int32_t> networks, std::unordered_map<int32_t, int32_t> usages,
@@ -30,7 +31,11 @@ class WindowsInputSharingSession {
   bool StartBluetooth(uint64_t selected) const;
   bool Start() const;
   void End() const;
-  void EnterRemote() const;
+  /// Request a focus transition before publishing drag metadata.
+  bool CrossWithFiles() const;
+  /// Synchronize pointer restoration and press injection with the input pump.
+  bool PrepareDragHold();
+  bool PressDragHold(HWND catcher);
   int Status() const;
   std::array<int32_t, 30> TakeMotionStats();
 
@@ -39,6 +44,13 @@ class WindowsInputSharingSession {
   static LRESULT CALLBACK Keyboard(int code, WPARAM wparam, LPARAM lparam);
   static LRESULT CALLBACK Mouse(int code, WPARAM wparam, LPARAM lparam);
 
+  static constexpr UINT kMsgDragPrepare = WM_APP + 80;
+  static constexpr UINT kMsgDragPress = WM_APP + 81;
+  bool RequestDrag(UINT message, HWND catcher);
+  bool HandleDrag(UINT message, HWND catcher);
+  input_sharing::DragPress drag_press_;
+  std::atomic<UINT> drag_request_{0};
+  std::atomic<HWND> catcher_{nullptr};
   void Run(std::promise<bool> ready);
   void WatchEnvironment();
   bool Install();

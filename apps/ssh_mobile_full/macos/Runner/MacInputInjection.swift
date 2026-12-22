@@ -1,6 +1,6 @@
 import AppKit
 import CoreGraphics
-import UniformTypeIdentifiers
+
 
 /// Tracks only the input injected by this session. Local physical key state
 /// never participates in the release list.
@@ -117,6 +117,16 @@ final class MacInputInjection {
     CGMouseButton(rawValue: UInt32(clamping: index - 1)) ?? .center
   }
 
+  /// Recreate a suppressed physical press. Its real up will bypass suppression.
+  func pressHeldPhysicalLeft() -> Bool {
+    guard let point = CGEvent(source: nil)?.location,
+      let event = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
+        mouseCursorPosition: point, mouseButton: .left) else { return false }
+    event.setIntegerValueField(.mouseEventClickState, value: 1)
+    post(event)
+    return true
+  }
+
   private func button(_ index: Int32, down: Bool) -> Bool {
     if !down && !buttons.contains(index) { return true }
     let type: CGEventType = switch (index, down) {
@@ -177,281 +187,6 @@ final class MacInputInjection {
     event.post(tap: .cghidEventTap)
   }
 }
-
-/// Metadata for one file offered in a cross-screen drag promise.
-struct MacDragPromiseFile {
-  let index: Int
-  let name: String
-  let size: Int64
-
-  /// Resolve the native icon and promise type using only the offered name.
-  var contentType: UTType {
-    let ext = (name as NSString).pathExtension.lowercased()
-    return ext.isEmpty ? .data : UTType(filenameExtension: ext) ?? .data
-  }
-}
-
-/// Hosts a floating non-activating panel at the pointer so the user
-/// can drag native macOS file icons (`NSFilePromiseProvider`) directly onto
-/// Desktop, Finder folders, or any app; transfer starts only upon drop.
-final class MacDragPromiseHost: NSObject {
-  typealias FulfillHandler = (
-    _ offerId: String,
-    _ fileIndex: Int,
-    _ targetPath: String,
-    _ completion: @escaping (Bool) -> Void
-  ) -> Void
-
-  private var panel: NSPanel?
-  private var dismissTimer: Timer?
-  private var activeView: DragPromiseCardView?
-  private let isChinese: Bool
-  private let onFulfill: FulfillHandler
-
-  init(isChinese: Bool, onFulfill: @escaping FulfillHandler) {
-    self.isChinese = isChinese
-    self.onFulfill = onFulfill
-    super.init()
-  }
-
-  /// Show the system file icon at the pointer without fetching a file body.
-  func present(offerId: String, files: [MacDragPromiseFile]) {
-    guard !files.isEmpty, panel == nil || activeView?.hasStartedDrag != true else { return }
-    dismiss()
-    let point = NSEvent.mouseLocation
-    guard let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main else { return }
-    let frame = Self.previewFrame(at: point, visible: screen.visibleFrame)
-    let panel = NSPanel(
-      contentRect: frame,
-      styleMask: [.borderless, .nonactivatingPanel],
-      backing: .buffered,
-      defer: false
-    )
-    panel.isOpaque = false
-    panel.backgroundColor = .clear
-    panel.hasShadow = true
-    panel.level = .floating
-    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-    panel.hidesOnDeactivate = false
-    panel.isMovable = false
-
-    let card = DragPromiseCardView(
-      frame: NSRect(x: 0, y: 0, width: frame.width, height: frame.height),
-      offerId: offerId,
-      files: files,
-      isChinese: isChinese,
-      onDragBegan: { [weak self] in self?.fadePanelForDrag() },
-      onDragEnded: { [weak self] in self?.dismiss() },
-      onClose: { [weak self] in self?.dismiss() },
-      onFulfill: onFulfill
-    )
-    panel.contentView = card
-    panel.alphaValue = 1.0
-    panel.orderFrontRegardless()
-    self.panel = panel
-    self.activeView = card
-
-    dismissTimer = Timer.scheduledTimer(withTimeInterval: 45, repeats: false) { [weak self] _ in
-      self?.dismiss()
-    }
-  }
-
-  /// Keeps the host panel ordered in (transparent) while `NSDraggingSession`
-  /// is active; ordering out before drag ends aborts the AppKit drag session.
-  private func fadePanelForDrag() {
-    dismissTimer?.invalidate()
-    dismissTimer = nil
-    panel?.alphaValue = 0.0
-  }
-
-  /// Closes the floating panel and cancels the auto-dismiss timer.
-  func dismiss() {
-    dismissTimer?.invalidate()
-    dismissTimer = nil
-    panel?.orderOut(nil)
-    panel = nil
-    if activeView?.hasStartedDrag != true { activeView = nil }
-  }
-
-  /// Keep the preview close to the pointer on any display, including negative origins.
-  static func previewFrame(at point: CGPoint, visible: CGRect) -> CGRect {
-    let width = min(152, visible.width)
-    let height = min(100, visible.height)
-    return CGRect(
-      x: min(max(point.x - width / 2, visible.minX), visible.maxX - width),
-      y: min(max(point.y - height * 0.6, visible.minY), visible.maxY - height),
-      width: width, height: height)
-  }
-}
-
-/// The user chooses the destination by dragging this native file promise.
-private final class DragPromiseCardView: NSView, NSDraggingSource, NSFilePromiseProviderDelegate {
-  private let offerId: String
-  private let files: [MacDragPromiseFile]
-  private let onDragBegan: () -> Void
-  private let onDragEnded: () -> Void
-  private let onClose: () -> Void
-  private let onFulfill: MacDragPromiseHost.FulfillHandler
-  private let promiseQueue = OperationQueue()
-  private var mouseDownPoint: NSPoint?
-  private var dragStarted = false
-
-  /// Whether `beginDraggingSession` has already started for this card.
-  var hasStartedDrag: Bool { dragStarted }
-
-  init(
-    frame: NSRect,
-    offerId: String,
-    files: [MacDragPromiseFile],
-    isChinese: Bool,
-    onDragBegan: @escaping () -> Void,
-    onDragEnded: @escaping () -> Void,
-    onClose: @escaping () -> Void,
-    onFulfill: @escaping MacDragPromiseHost.FulfillHandler
-  ) {
-    self.offerId = offerId
-    self.files = files
-    self.onDragBegan = onDragBegan
-    self.onDragEnded = onDragEnded
-    self.onClose = onClose
-    self.onFulfill = onFulfill
-    super.init(frame: frame)
-    setupUI(isChinese: isChinese)
-  }
-
-  required init?(coder: NSCoder) { nil }
-
-  /// The label and icon must hand the drag gesture to the promise source.
-  override func hitTest(_ point: NSPoint) -> NSView? {
-    guard let hit = super.hitTest(point) else { return nil }
-    return hit is NSButton ? hit : self
-  }
-
-  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-  private func setupUI(isChinese: Bool) {
-    let first = files[0]
-    let icon = NSImageView(frame: NSRect(x: 46, y: 36, width: 60, height: 60))
-    icon.image = NSWorkspace.shared.icon(for: first.contentType)
-    icon.imageScaling = .scaleProportionallyUpOrDown
-    addSubview(icon)
-
-    let title = NSTextField(labelWithString: first.name)
-    title.frame = NSRect(x: 3, y: 5, width: 146, height: 22)
-    title.alignment = .center
-    title.lineBreakMode = .byTruncatingMiddle
-    title.font = .systemFont(ofSize: 13, weight: .medium)
-    title.textColor = .alternateSelectedControlTextColor
-    title.drawsBackground = true
-    title.backgroundColor = .selectedContentBackgroundColor
-    addSubview(title)
-    if files.count > 1 {
-      let count = NSTextField(labelWithString: String(files.count))
-      count.frame = NSRect(x: 88, y: 33, width: 36, height: 20)
-      count.alignment = .center
-      count.drawsBackground = true
-      count.backgroundColor = .controlAccentColor
-      count.textColor = .alternateSelectedControlTextColor
-      addSubview(count)
-    }
-    toolTip = isChinese ? "拖到目标文件夹后接收" : "Drag to a folder to receive"
-    let closeBtn = NSButton(frame: NSRect(x: 120, y: 74, width: 24, height: 24))
-    closeBtn.isBordered = false
-    closeBtn.title = "✕"
-    closeBtn.font = .systemFont(ofSize: 11, weight: .medium)
-    closeBtn.target = self
-    closeBtn.action = #selector(handleClose)
-    addSubview(closeBtn)
-  }
-
-  @objc private func handleClose() { onClose() }
-
-  override func mouseDown(with event: NSEvent) {
-    mouseDownPoint = convert(event.locationInWindow, from: nil)
-    dragStarted = false
-  }
-
-  override func mouseDragged(with event: NSEvent) {
-    guard !dragStarted, let origin = mouseDownPoint else { return }
-    let current = convert(event.locationInWindow, from: nil)
-    if hypot(current.x - origin.x, current.y - origin.y) < 3 { return }
-    beginDrag(at: current, event: event)
-  }
-
-  /// Starts the AppKit `NSDraggingSession` for all offered files at [point].
-  func beginDrag(at point: NSPoint, event: NSEvent) {
-    guard !dragStarted else { return }
-    dragStarted = true
-    var items: [NSDraggingItem] = []
-    for (offset, file) in files.enumerated() {
-      let fileType = file.contentType.identifier
-      let provider = NSFilePromiseProvider(fileType: fileType, delegate: self)
-      provider.userInfo = file
-      let item = NSDraggingItem(pasteboardWriter: provider)
-      let icon = NSWorkspace.shared.icon(for: file.contentType)
-      let iconRect = NSRect(
-        x: point.x - 24 + CGFloat(offset * 4),
-        y: point.y - 24 - CGFloat(offset * 4),
-        width: 48,
-        height: 48
-      )
-      item.setDraggingFrame(iconRect, contents: icon)
-      items.append(item)
-    }
-    beginDraggingSession(with: items, event: event, source: self)
-    onDragBegan()
-  }
-
-  func draggingSession(
-    _ session: NSDraggingSession,
-    endedAt screenPoint: NSPoint,
-    operation: NSDragOperation
-  ) {
-    onDragEnded()
-  }
-
-  func draggingSession(
-    _ session: NSDraggingSession,
-    sourceOperationMaskFor context: NSDraggingContext
-  ) -> NSDragOperation {
-    .copy
-  }
-
-  func filePromiseProvider(
-    _ filePromiseProvider: NSFilePromiseProvider,
-    fileNameForType fileType: String
-  ) -> String {
-    (filePromiseProvider.userInfo as? MacDragPromiseFile)?.name ?? "shared_file"
-  }
-
-  func operationQueue(for filePromiseProvider: NSFilePromiseProvider) -> OperationQueue {
-    promiseQueue
-  }
-
-  func filePromiseProvider(
-    _ filePromiseProvider: NSFilePromiseProvider,
-    writePromiseTo url: URL,
-    completionHandler: @escaping (Error?) -> Void
-  ) {
-    guard let file = filePromiseProvider.userInfo as? MacDragPromiseFile else {
-      completionHandler(NSError(domain: "ssh_mobile.drag", code: 1))
-      return
-    }
-    // Stream directly into Finder's promised destination URL so Finder can
-    // atomically finalize the file on Desktop or in any target folder.
-    DispatchQueue.main.async { [offerId, onFulfill] in
-      onFulfill(offerId, file.index, url.path) { ok in
-        let exists = FileManager.default.fileExists(atPath: url.path)
-        if ok && exists {
-          completionHandler(nil)
-        } else {
-          completionHandler(NSError(domain: "ssh_mobile.drag", code: 2))
-        }
-      }
-    }
-  }
-}
-
 
 /// Aggregate motion cadence on the input thread. No positions or key data.
 struct MacMotionTiming {

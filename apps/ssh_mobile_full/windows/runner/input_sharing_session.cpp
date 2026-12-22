@@ -8,14 +8,13 @@
 namespace {
 using Clock = std::chrono::steady_clock;
 using input_sharing::Stage;
-constexpr ULONG_PTR kInjected = 0x534d4950;
 constexpr wchar_t kWindowClass[] = L"SSHMobileInputSharing";
 thread_local WindowsInputSharingSession* current = nullptr;
 
 INPUT Pointer(DWORD flags, LONG x = 0, LONG y = 0, DWORD data = 0) {
   INPUT input{};
   input.type = INPUT_MOUSE;
-  input.mi = {x, y, data, flags, 0, kInjected};
+  input.mi = {x, y, data, flags, 0, WindowsInputSharingSession::kInjected};
   return input;
 }
 
@@ -58,23 +57,6 @@ bool WindowsInputSharingSession::Attach() {
   return ok;
 }
 
-void WindowsInputSharingSession::WatchEnvironment() {
-  std::unique_lock<std::mutex> lock(env_mutex_);
-  while (!stopping_) {
-    if (env_cv_.wait_for(lock, std::chrono::milliseconds(1000), [this]() { return stopping_.load(); })) {
-      return;
-    }
-    lock.unlock();
-    const bool changed = InputSharingDisplays() != displays_ || InputSharingNetworks() != networks_;
-    if (changed) {
-      environment_changed_.store(true, std::memory_order_relaxed);
-      if (const auto id = thread_id_.load()) PostThreadMessageW(id, WM_NULL, 0, 0);
-      return;
-    }
-    lock.lock();
-  }
-}
-
 // Radio availability never gates a LAN-only desktop session.
 bool WindowsInputSharingSession::EnableBluetooth(bool enabled) {
   if (!enabled) radio_.reset();
@@ -106,8 +88,29 @@ void WindowsInputSharingSession::End() const {
   if (radio_) radio_->Cancel();
   api_.end(token_);
 }
-void WindowsInputSharingSession::EnterRemote() const {
-  if (!stopping_) api_.report(token_, 13, 0, 0, 0, 0);
+/// The pump owns injected state. The separate physical hook can race a release.
+bool WindowsInputSharingSession::HandleDrag(UINT message, HWND catcher) {
+  if (stopping_ || !IsInputSharingDesktop()) return false;
+  if (message == kMsgDragPrepare) {
+    if (ReadPhase() == 5 && drag_press_.Held()) api_.report(token_, 12, 0, 0, 0, 0);
+    Pump();
+    return !stopping_ && (phase_ == 6 || ((phase_ == 3 || phase_ == 7) && drag_press_.Held()));
+  }
+  POINT pt{};
+  if (!catcher || !GetCursorPos(&pt) || WindowFromPoint(pt) != catcher) return false;
+  const int phase = ReadPhase();
+  if (phase == 6) {
+    return !buttons_.count(1) && api_.report(token_, 14, phase, 0, 0, 0) && SendButton(1, true);
+  }
+  if ((phase != 3 && phase != 7) || !drag_press_.Claim()) return false;
+  const bool held = api_.report(token_, 14, phase, 0, 0, 0);
+  const bool posted = held && Submit(Pointer(MOUSEEVENTF_LEFTDOWN));
+  if (!drag_press_.Complete(posted)) {
+    if (held) api_.report(token_, 8, 1, 0, 0, 0);
+    if (posted) Submit(Pointer(MOUSEEVENTF_LEFTUP));
+    return false;
+  }
+  return posted;
 }
 // Include the time spent discovering a physical service before Rust claims it.
 int WindowsInputSharingSession::Status() const {
@@ -250,6 +253,10 @@ void WindowsInputSharingSession::MouseLoop(std::promise<bool> ready) {
 LRESULT CALLBACK WindowsInputSharingSession::Message(HWND window, UINT message,
     WPARAM wparam, LPARAM lparam) {
   if (current) {
+    if ((message == kMsgDragPrepare || message == kMsgDragPress) &&
+        window == current->cursor_window_ && current->drag_request_.exchange(0) == message) {
+      return current->HandleDrag(message, current->catcher_.load());
+    }
     if (message == WM_INPUT) current->RawMotion(reinterpret_cast<HRAWINPUT>(lparam));
     if (message == WM_SETCURSOR && window == current->cursor_window_ && current->parking_.active()) {
       SetCursor(nullptr);
@@ -313,6 +320,11 @@ bool WindowsInputSharingSession::OnMouse(WPARAM type, const MSLLHOOKSTRUCT& even
       default: return false;
     }
     suppress = api_.report(token_, 8, button, down, 0, 0);
+    if (button == 1) {
+      if (down && suppress) drag_press_.Suppress();
+      if (!down && drag_press_.Release()) suppress = true;
+      return suppress;
+    }
     if (down && suppress) suppressed_buttons_.insert(button);
     if (!down && suppressed_buttons_.erase(button)) suppress = true;
   }
@@ -472,26 +484,4 @@ void WindowsInputSharingSession::Release() {
   const auto buttons = buttons_;
   for (const auto key : keys) SendKey(key, false);
   for (const auto button : buttons) SendButton(button, false);
-}
-
-/// Leave mouse capture and injection on separate queues. Only remember the
-/// return point once, even if the shell takes the cursor back mid-session.
-void WindowsInputSharingSession::Capture(int phase) {
-  using input_sharing::CursorAction;
-  const auto action = parking_.Update(phase, GetTickCount64(), InputSharingCursorHidden);
-  if (action == CursorAction::None) return;
-  const auto started = MessageClock();
-  if (action == CursorAction::Restore) {
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
-    ShowWindow(cursor_window_, SW_HIDE);
-    SetCursor(LoadCursorW(nullptr, IDC_ARROW));
-  } else {
-    if (action == CursorAction::Park) {
-      SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
-      check_restore_ = false;
-    }
-    if (!check_restore_) check_restore_ = GetCursorPos(&anchor_) != FALSE;
-    if (check_restore_) ParkInputSharingCursor(cursor_window_, anchor_);
-  }
-  (phase == 5 ? sent_ : received_).timing.Capture(MessageClock() - started);
 }

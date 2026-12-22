@@ -79,10 +79,11 @@ abstract interface class AppInputSharingClipboardPort {
   /// Sends a lightweight drag offer to [peerId] without transferring file data.
   Future<bool> sendDragOffer(String peerId, List<String> paths);
 
-  /// Presents a native floating drag card for [offer] on supported platforms.
+  /// Starts a native drag at the current pointer without fetching file bodies.
+  /// Silently ignores the offer if the user already released the button.
   Future<void> presentDragOffer(DragOfferEvent offer);
 
-  /// Dismisses any visible floating drag promise card.
+  /// Dismisses a pending handoff and releases its transient native window.
   Future<void> dismissDragOffer();
 
   /// Writes plain [text] to the local clipboard and returns the new sequence.

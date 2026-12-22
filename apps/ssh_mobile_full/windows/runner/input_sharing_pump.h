@@ -11,6 +11,34 @@
 
 namespace input_sharing {
 
+/// Share just the suppressed left button between the low-level hook and pump.
+/// Never hold a lock across SendInput, which can call back into the hook.
+class DragPress {
+ public:
+  /// Only a suppressed physical down can be handed back to the local desktop.
+  void Suppress() { state_ = State::Held; }
+  bool Held() const { return state_ == State::Held; }
+
+  /// The hook consumes an up while the press is still suppressed or being posted.
+  bool Release() { return state_.exchange(State::Idle) != State::Idle; }
+
+  /// Reserve the press without letting a second offer reuse it.
+  bool Claim() {
+    auto expected = State::Held;
+    return state_.compare_exchange_strong(expected, State::Posting);
+  }
+
+  /// False means the hook already consumed a racing up. Balance a posted down.
+  bool Complete(bool posted) {
+    auto expected = State::Posting;
+    return state_.compare_exchange_strong(expected, posted ? State::Idle : State::Held);
+  }
+
+ private:
+  enum class State { Idle, Held, Posting };
+  std::atomic<State> state_{State::Idle};
+};
+
 constexpr bool UsesRawMotion(int phase) { return phase == 4 || phase == 5; }
 
 /// Keep the popup away from the taskbar and screen border, including negative origins.

@@ -44,6 +44,23 @@ static void CheckCursorHandoff() {
 
 /// Exercise the portable Windows input contracts under both Clang and MSVC.
 int main() {
+  // Only consume the release if the physical down had been swallowed.
+  input_sharing::DragPress press;
+  assert(!press.Release() && !press.Held());
+  assert(!press.Claim());
+  press.Suppress();
+  assert(press.Release() && !press.Claim());
+  press.Suppress();
+  assert(press.Held() && press.Claim());
+  assert(press.Complete(true));
+  assert(!press.Release());
+  // An up racing SendInput is suppressed and MUST be balanced on the pump.
+  press.Suppress();
+  assert(press.Claim() && press.Release());
+  assert(!press.Complete(true));
+  press.Suppress();
+  assert(press.Claim() && press.Complete(false));
+  assert(press.Release());
   CheckCursorHandoff();
   // A lost timer wake must not leave a ready queue waiting indefinitely.
   // A normal message wake must not schedule an extra pump.

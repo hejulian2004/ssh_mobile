@@ -108,14 +108,115 @@ final class RunnerTests: XCTestCase {
     XCTAssertFalse(cadence.interactive)
   }
 
+  /// Only a receiving session or a still-held physical press can start a drag.
+  func testNativeDragHoldPhases() {
+    for phase: Int32 in -2...8 {
+      XCTAssertEqual(MacDragHoldPolicy.mode(phase: phase, localLeftHeld: false), phase == 6 ? .receiving : .none)
+      let expected: MacDragHoldMode = switch phase {
+      case 6: .receiving
+      case 5: .returnThenLocal
+      case 3, 7: .local
+      default: .none
+      }
+      XCTAssertEqual(MacDragHoldPolicy.mode(phase: phase, localLeftHeld: true), expected)
+    }
+  }
+
+  /// Unavailable holds never fetch files. A pending press expires even if no event arrives.
+  func testCatcherTimeoutAndReleasedOffer() {
+    let host = MacDragPromiseHost { _, _, _, _ in XCTFail("premature fetch") }
+    let files = [MacDragPromiseFile(index: 0, name: "document.pdf", size: 20)]
+    host.begin(offerId: "test", files: files, prepare: { .none }, press: { _ in XCTFail(); return false })
+    XCTAssertFalse(host.active)
+    host.begin(offerId: "test", files: files, prepare: { .local }, press: { _ in false })
+    XCTAssertFalse(host.active)
+    host.begin(offerId: "test", files: files, prepare: { .receiving }, press: { $0 == .receiving })
+    XCTAssertTrue(host.active)
+    host.begin(offerId: "other", files: files, prepare: { XCTFail(); return .none }, press: { _ in false })
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
+    XCTAssertFalse(host.active)
+  }
+
+  /// Hide only the catcher during the gesture and detach it on cancellation.
+  func testNativeDragPanelLifecycle() throws {
+    let host = MacDragPromiseHost { _, _, _, _ in XCTFail("unexpected write") }
+    defer { host.dismiss() }
+    host.begin(offerId: "test", files: [MacDragPromiseFile(index: 0, name: "a.txt", size: 1)],
+               prepare: { .local }, press: { $0 == .local })
+    let source = try XCTUnwrap(NSApplication.shared.windows.compactMap { $0.contentView as? MacPromiseSource }.first)
+    let panel = try XCTUnwrap(source.window)
+    let click = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: .zero,
+      modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+      eventNumber: 1, clickCount: 1, pressure: 1))
+    source.mouseDown(with: click)
+    XCTAssertFalse(panel.ignoresMouseEvents)
+    source.onBegan?()
+    XCTAssertTrue(panel.ignoresMouseEvents)
+    XCTAssertEqual(panel.alphaValue, 0)
+    XCTAssertTrue(host.active)
+    source.onEnded?()
+    XCTAssertFalse(host.active)
+    XCTAssertFalse(panel.isVisible)
+  }
+
+  /// Reject foreign providers and report a failed write without publishing a file.
+  func testNativePromiseFailure() throws {
+    let done = expectation(description: "both writes rejected")
+    done.expectedFulfillmentCount = 2
+    let files = [MacDragPromiseFile(index: 0, name: "empty.png", size: 8)]
+    let first = MacPromiseSource(offerId: "a", files: files) { _, _, _, completion in completion(false) }
+    let second = MacPromiseSource(offerId: "b", files: files) { _, _, _, _ in XCTFail() }
+    let provider = try XCTUnwrap(first.draggingItems(at: .zero)[0].item as? NSFilePromiseProvider)
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    for source in [first, second] {
+      source.filePromiseProvider(provider, writePromiseTo: url) { error in
+        XCTAssertNotNil(error)
+        done.fulfill()
+      }
+    }
+    wait(for: [done], timeout: 2)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+  }
+
+  /// A native item is metadata-only until its destination requests a write.
+  func testNativePromiseItems() throws {
+    let done = expectation(description: "requested file written")
+    let files = ["a.pdf", "b.png", "c"].enumerated().map {
+      MacDragPromiseFile(index: $0.offset, name: $0.element, size: 3)
+    }
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let source = MacPromiseSource(offerId: "batch", files: files) { offer, index, path, completion in
+      XCTAssertEqual(offer, "batch")
+      XCTAssertEqual(index, 1)
+      XCTAssertEqual(path, url.path)
+      completion(FileManager.default.createFile(atPath: path, contents: Data([1, 2, 3])))
+    }
+    XCTAssertTrue(source.acceptsFirstMouse(for: nil))
+    let items = source.draggingItems(at: .zero)
+    XCTAssertEqual(items.count, 3)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    let provider = try XCTUnwrap(items[1].item as? NSFilePromiseProvider)
+    XCTAssertEqual(source.filePromiseProvider(provider, fileNameForType: provider.fileType), "b.png")
+    XCTAssertNotIdentical(source.operationQueue(for: provider), OperationQueue.main)
+    source.filePromiseProvider(provider, writePromiseTo: url) { error in
+      XCTAssertNil(error)
+      done.fulfill()
+    }
+    wait(for: [done], timeout: 2)
+    XCTAssertEqual(try Data(contentsOf: url), Data([1, 2, 3]))
+  }
+
   /// Use the promised extension and the selected screen without accessing a file.
-  func testDragPreviewUsesSystemTypeAndStaysWithinScreen() {
+  func testDragCatcherUsesSystemTypeAndStaysWithinScreen() {
     XCTAssertEqual(MacDragPromiseFile(index: 0, name: "photo.PNG", size: 1).contentType, .png)
     XCTAssertEqual(MacDragPromiseFile(index: 0, name: "README", size: 1).contentType, .data)
     let screen = CGRect(x: -1440, y: 12, width: 1440, height: 870)
     for point in [CGPoint(x: -1440, y: 12), CGPoint(x: -1, y: 881), CGPoint(x: -300, y: 450)] {
-      let frame = MacDragPromiseHost.previewFrame(at: point, visible: screen)
+      let frame = MacDragPromiseHost.catcherFrame(at: point, visible: screen)
       XCTAssertTrue(screen.contains(frame))
+      XCTAssertTrue(frame.contains(point))
+      XCTAssertEqual(frame.width, 96)
       XCTAssertLessThanOrEqual(abs(frame.midX - point.x), frame.width / 2 + 10)
       XCTAssertLessThanOrEqual(abs(frame.midY - point.y), frame.height / 2 + 10)
     }

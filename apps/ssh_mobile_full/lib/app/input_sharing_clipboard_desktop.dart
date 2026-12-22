@@ -177,8 +177,8 @@ final class AppInputSharingClipboardDesktop
   Future<bool> sendDragOffer(String peerId, List<String> paths) =>
       _lan.sendDragOffer(peerId, paths);
 
-  /// Presents a native floating drag card so the user can drag the promised
-  /// file icons directly onto Desktop or Finder / File Explorer.
+  /// Starts a native drag at the current pointer without fetching file bodies.
+  /// Silently ignores the offer if the user already released the button.
   @override
   Future<void> presentDragOffer(DragOfferEvent offer) async {
     if (!AppInputSharingDesktop.supported) return;
@@ -197,7 +197,7 @@ final class AppInputSharingClipboardDesktop
     }
   }
 
-  /// Dismisses any visible floating drag promise card.
+  /// Dismisses a pending handoff and releases its transient native window.
   @override
   Future<void> dismissDragOffer() async {
     if (!AppInputSharingDesktop.supported) return;
