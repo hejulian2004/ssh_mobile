@@ -38,16 +38,12 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
       final strings = AppStrings(runtime.appSettings.language);
       _warningPending = true;
       try {
-        final banner = showInputSharingFailure(context, strings, failure);
-        _failureBanner = banner;
-        await banner?.closed;
+        await showInputSharingFailure(context, strings, failure);
       } finally {
-        _failureBanner = null;
         _warningPending = false;
       }
     };
     _controller.onDiagnostic = _journal.record;
-    _controller.addListener(_onControllerChanged);
     _runtime.appSettings.addListener(_onSettingsChanged);
   }
 
@@ -59,22 +55,10 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
   final GlobalKey<NavigatorState> _navigator;
   final AppInputSharingClipboardDesktop _clipboardDesktop;
   late final AppInputSharingCoordinator _controller;
-  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _failureBanner;
   bool _lastAutoConnect;
   InputSharingRoute _lastRoute;
   bool _open = false;
   bool _warningPending = false;
-
-  /// Dismisses any stale disconnect banner once a session recovers.
-  void _onControllerChanged() {
-    if (_failureBanner == null) return;
-    final context = _navigator.currentContext;
-    if (context == null || !context.mounted) return;
-    if (_controller.hasConnectedSession) {
-      _failureBanner?.close();
-      _failureBanner = null;
-    }
-  }
 
   /// Propagates dynamic auto-connect and route priority changes immediately.
   void _onSettingsChanged() {
@@ -125,8 +109,6 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
   /// Shuts down the coordinator when the app releases its sharing entry.
   Future<void> close() async {
     _runtime.appSettings.removeListener(_onSettingsChanged);
-    _controller.removeListener(_onControllerChanged);
-    _failureBanner = null;
     final receiver = _runtime.lanReceiverCoordinator;
     if (receiver.onInputLayout == _controller.receiveLayout) {
       receiver.onInputLayout = null;
@@ -139,25 +121,25 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
   }
 }
 
-/// Shows a redacted, auto-dismissing warning and returns its controller so
-/// recovery can dismiss it early.
-ScaffoldFeatureController<SnackBar, SnackBarClosedReason>?
-showInputSharingFailure(
+/// Completes on timeout or manual dismissal of this specific notice.
+Future<void> showInputSharingFailure(
   BuildContext context,
   AppStrings strings,
   InputSharingFailure failure,
-) {
+) async {
   final message = switch (failure) {
     InputSharingFailure.connection => strings.inputSharingConnectionLost,
     InputSharingFailure.desktop => strings.inputSharingDesktopLost,
     InputSharingFailure.status => strings.inputSharingStatusLost,
   };
-  return ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-    SnackBar(
-      content: Text(message),
-      showCloseIcon: true,
-      persist: false,
-      duration: const Duration(seconds: 3),
-    ),
-  );
+  await ScaffoldMessenger.maybeOf(context)
+      ?.showSnackBar(
+        SnackBar(
+          content: Text(message),
+          showCloseIcon: true,
+          persist: false,
+          duration: const Duration(seconds: 3),
+        ),
+      )
+      .closed;
 }
