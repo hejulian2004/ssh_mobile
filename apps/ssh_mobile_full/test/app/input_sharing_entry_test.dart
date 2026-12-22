@@ -12,7 +12,6 @@ import 'package:ssh_mobile/app/app_runtime.dart';
 import 'package:ssh_mobile/app/input_sharing_coordinator.dart';
 import 'package:ssh_mobile/app/input_sharing_desktop.dart';
 import 'package:ssh_mobile/app/input_sharing_entry.dart';
-import 'package:ssh_mobile/app/input_sharing_journal.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 
 import 'support/app_runtime_test_support.dart';
@@ -144,11 +143,6 @@ void main() {
           await tester.pump(const Duration(milliseconds: 500));
           await route;
           expect(find.byType(CollaborationPage), findsNothing);
-          controller.onDiagnostic!(
-            InputLogEvent.phase,
-            CollaborationPhase.disconnected,
-            0,
-          );
           controller.onFailure!(InputSharingFailure.desktop);
           controller.onFailure!(InputSharingFailure.desktop);
           await tester.pump();
@@ -159,7 +153,6 @@ void main() {
             ),
             findsOneWidget,
           );
-          await controller.stop('paired');
           await tester.pump(const Duration(seconds: 4));
           await tester.pump(const Duration(milliseconds: 500));
           await tester.pump(const Duration(milliseconds: 500));
