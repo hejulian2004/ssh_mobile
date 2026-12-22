@@ -130,10 +130,54 @@ extension _DisplayRecovery on AppInputSharingCoordinator {
         : CollaborationResult.layout;
   }
 
+  /// Only a confirmed display change may resume a previously active session.
+  Future<void> _handleClosedSlot(
+    AppInputSharingSlot slot,
+    InputSharingFailure failure,
+  ) async {
+    if (slot != _slot || _closed) return;
+    final active = AppInputSharingCoordinator._isActivePhase(_phase);
+    final silentRecovery = _shouldKeepAlive;
+    final switching =
+        failure == InputSharingFailure.desktop && slot.displayChanged;
+    final owner = _owner;
+    if (active && switching && owner != null) {
+      _resumeDisplay = (
+        peerId: owner.peerId,
+        pairing: owner.pairing,
+        age: Stopwatch()..start(),
+      );
+    } else {
+      _resumeDisplay = null;
+    }
+    try {
+      await _release();
+    } catch (_) {
+      _record(InputLogEvent.closeFailed);
+    }
+    if (_closed) return;
+    if (active && !switching && !silentRecovery) onFailure?.call(failure);
+    // Arm retries before recovery so a transient backend error cannot stop them.
+    _scheduleRecovery();
+    await _recoverSaved();
+    _syncKeepAliveTray();
+  }
+
+  /// Apply a layout deferred while the previous session owned the desktop.
+  void _applyDeferred() {
+    if (_closed ||
+        !_deferred ||
+        AppInputSharingCoordinator._isActivePhase(_phase)) {
+      return;
+    }
+    _deferred = false;
+    unawaited(restore());
+  }
+
   /// Retries the saved grant after display or desktop changes close the slot.
   void _scheduleRecovery() {
     if (_closed || _slot != null || _recoveryTimer != null) return;
-    _recoveryTimer = Timer.periodic(reattachInterval, (_) {
+    _recoveryTimer = Timer.periodic(schedule.reattachInterval, (_) {
       if (_closed || _recovering || _slot != null) return;
       _recovering = true;
       // Retry only after the previous recovery operation has finished.
@@ -144,6 +188,7 @@ extension _DisplayRecovery on AppInputSharingCoordinator {
         ),
       );
     });
+    _syncKeepAliveTray();
   }
 
   /// Cancels any pending hot-plug recovery timer.
@@ -158,12 +203,13 @@ extension _DisplayRecovery on AppInputSharingCoordinator {
     if (_closed || _slot != null) return _cancelRecovery();
     final saved = await _saved();
     if (saved == null) return _cancelRecovery();
+    _savedPeerId = saved.peerId;
     if (await _backend.pairing(saved.peerId, activate: true) != saved.pairing) {
       await _invalidate(saved.peerId);
       return;
     }
     final resume = _resumeDisplay;
-    if (!await _attachSaved(saved)) return;
+    if (!await _attachSaved(saved, autoKick: resume == null)) return;
     if (_closed ||
         resume == null ||
         resume.peerId != saved.peerId ||
@@ -173,7 +219,7 @@ extension _DisplayRecovery on AppInputSharingCoordinator {
     // Reuse the normal two-second reattach cadence, but never redial long after
     // a dock was removed or the desktop became unavailable.
     if (resume.age.elapsed >= const Duration(seconds: 10)) {
-      onFailure?.call(InputSharingFailure.connection);
+      if (!_shouldKeepAlive) onFailure?.call(InputSharingFailure.connection);
       return;
     }
     final result = await _resumeAfterDisplayChange();
@@ -214,7 +260,10 @@ extension _DisplayRecovery on AppInputSharingCoordinator {
   }
 
   /// Resolve the local target anew at startup and after native slot loss.
-  Future<bool> _attachSaved(_Authorization saved) async {
+  Future<bool> _attachSaved(
+    _Authorization saved, {
+    bool autoKick = false,
+  }) async {
     if (_closed || !await _backend.permitted()) {
       _resumeDisplay = null;
       return false;
@@ -224,7 +273,7 @@ extension _DisplayRecovery on AppInputSharingCoordinator {
     if (!screens.any((screen) => screen.id == next.layout.displayId)) {
       return false;
     }
-    return _attach(next);
+    return _attach(next, autoKick: autoKick);
   }
 }
 

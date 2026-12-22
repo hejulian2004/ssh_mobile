@@ -117,6 +117,26 @@ void main() {
       ]);
     },
   );
+
+  test(
+    'probePeersOnce sends one lightweight probe without starting scanning',
+    () async {
+      final service = _NsdDiscovery();
+      addTearDown(service.close);
+      // Safe no-op before advertising opens the UDP socket.
+      await service.probePeersOnce();
+      expect(service.isScanning, isFalse);
+
+      final advertised = await service.startAdvertising(port: 0);
+      expect(advertised.isSuccess, isTrue);
+      await service.probePeersOnce();
+      expect(service.isScanning, isFalse);
+
+      await service.close();
+      await service.probePeersOnce();
+      expect(service.isScanning, isFalse);
+    },
+  );
 }
 
 class _NsdDiscovery extends LanDiscoveryService {

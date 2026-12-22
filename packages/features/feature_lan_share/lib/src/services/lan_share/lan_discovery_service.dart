@@ -225,6 +225,11 @@ class LanDiscoveryService {
   Future<NetworkResult<void>> stopAdvertising() =>
       LanDiscoveryAdvertisingOperations(this).stopAdvertising();
 
+  /// Sends one lightweight UDP discovery probe without starting continuous
+  /// scanning or a `/24` subnet sweep.
+  Future<void> probePeersOnce() =>
+      LanDiscoveryAdvertisingOperations(this).probePeersOnce();
+
   /// Starts the isolated WebShare HTTPS session.
   Future<NetworkResult<String>> startWebShareServer({
     int port = 53319,

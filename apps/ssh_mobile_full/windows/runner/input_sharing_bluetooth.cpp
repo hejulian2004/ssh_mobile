@@ -125,24 +125,30 @@ struct RadioBuffer {
   ULONGLONG since = 0;
 
   // Bound each burst so both directions and shutdown keep making progress.
+  // Drain TX before RX so an explicit STOP flushes even if a heartbeat arrives.
   bool Pump(SOCKET link, const InputSharingApi& api, uint64_t owner, uint64_t serial) {
-    for (int i = 0; i < 16; ++i) {
-      const int n = recv(link, reinterpret_cast<char*>(rx.data()), static_cast<int>(rx.size()), 0);
-      if (n == SOCKET_ERROR && WSAGetLastError() == WSAEWOULDBLOCK) break;
-      if (n <= 0 || !api.write_radio(owner, serial, rx.data(), static_cast<size_t>(n))) return false;
-    }
     for (int i = 0; i < 16; ++i) {
       if (offset == size) {
         offset = 0;
         size = api.read_radio(owner, serial, tx.data(), tx.size());
-        if (size <= 0) return size == 0;
+        if (size < 0) return false;
+        if (size == 0) break;
         since = GetTickCount64();
       }
       if (GetTickCount64() - since > 120) return false;
       const int n = send(link, reinterpret_cast<const char*>(tx.data() + offset), size - offset, 0);
-      if (n == SOCKET_ERROR && WSAGetLastError() == WSAEWOULDBLOCK) return true;
+      if (n == SOCKET_ERROR && WSAGetLastError() == WSAEWOULDBLOCK) break;
       if (n <= 0) return false;
       offset += n;
+    }
+    for (int i = 0; i < 16; ++i) {
+      const int n = recv(link, reinterpret_cast<char*>(rx.data()), static_cast<int>(rx.size()), 0);
+      if (n == SOCKET_ERROR && WSAGetLastError() == WSAEWOULDBLOCK) break;
+      if (n <= 0) return false;
+      if (!api.write_radio(owner, serial, rx.data(), static_cast<size_t>(n))) {
+        if (api.status && api.status(owner) == 1) break;
+        return false;
+      }
     }
     return true;
   }

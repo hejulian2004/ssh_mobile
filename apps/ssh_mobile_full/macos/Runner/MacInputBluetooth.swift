@@ -26,6 +26,7 @@ final class MacInputBluetooth: NSObject, IOBluetoothRFCOMMChannelDelegate {
   private var failed = false
   private var writing = false
   private var writeDeadline: TimeInterval = 0
+  private var endingDeadline: TimeInterval = 0
   private var offset = 0
   private var remaining = 0
   private let buffer = NSMutableData(length: 8192)!
@@ -214,8 +215,23 @@ final class MacInputBluetooth: NSObject, IOBluetoothRFCOMMChannelDelegate {
     return min(remaining, mtu)
   }
 
+  /// Drains an explicit STOP frame briefly before tearing down the RFCOMM link.
+  func requestEnd() {
+    cancelSearch()
+    guard channel != nil, serial != 0 else {
+      end()
+      return
+    }
+    endingDeadline = ProcessInfo.processInfo.systemUptime + 0.15
+    pump()
+  }
+
   /// Drain currently ready records; a write completion immediately resumes work.
   func pump() {
+    if endingDeadline != 0 && ProcessInfo.processInfo.systemUptime >= endingDeadline {
+      end()
+      return
+    }
     if deadline != 0 && (ProcessInfo.processInfo.systemUptime >= deadline || abi.status(owner) >= 2) {
       fail()
       return
@@ -223,7 +239,12 @@ final class MacInputBluetooth: NSObject, IOBluetoothRFCOMMChannelDelegate {
     if writing && ProcessInfo.processInfo.systemUptime >= writeDeadline { fail(); return }
     guard let socket = channel, serial != 0, !writing else { return }
     if remaining == 0 {
-      remaining = Int(read(owner, serial, buffer.mutableBytes, buffer.length))
+      let countRead = Int(read(owner, serial, buffer.mutableBytes, buffer.length))
+      if countRead < 0 {
+        if endingDeadline != 0 { end() } else { fail() }
+        return
+      }
+      remaining = countRead
       offset = 0
       if remaining == 0 { return }
     }
@@ -269,6 +290,7 @@ final class MacInputBluetooth: NSObject, IOBluetoothRFCOMMChannelDelegate {
     socket?.close()
     writing = false
     remaining = 0
+    endingDeadline = 0
   }
 
   /// Release the listener before closing the final connection.

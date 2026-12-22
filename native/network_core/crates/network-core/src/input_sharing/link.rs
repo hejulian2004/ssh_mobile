@@ -305,7 +305,10 @@ impl Link {
         while let Ok(Ok(frame)) = tokio::time::timeout(LINK_LOSS_TIMEOUT, self.read()).await {
             match frame.words()[0] {
                 HEARTBEAT => {}
-                STOP => return,
+                STOP => {
+                    self.attempt.mark_peer_stopped();
+                    return;
+                }
                 _ if self.attempt.receive(frame) => {}
                 _ => return,
             }
@@ -319,7 +322,9 @@ impl Link {
         loop {
             self.attempt.wait_for_input(check).await;
             if !self.attempt.healthy() {
-                let _ = tokio::time::timeout(STOP_TIMEOUT, self.send_control(STOP)).await;
+                if self.attempt.stop_requested() {
+                    let _ = tokio::time::timeout(STOP_TIMEOUT, self.send_control(STOP)).await;
+                }
                 return;
             }
             if heartbeat.elapsed() >= HEARTBEAT_INTERVAL {

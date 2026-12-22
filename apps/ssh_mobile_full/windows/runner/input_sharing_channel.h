@@ -34,6 +34,8 @@ class InputSharingChannel {
   uint64_t selected_ = 0;
   bool tray_ = false;
   bool hidden_ = false;
+  bool keep_alive_reconnecting_ = false;
+  bool tray_reconnecting_ = false;
   int phase_ = 0;
 };
 

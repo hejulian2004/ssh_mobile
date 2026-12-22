@@ -40,6 +40,11 @@ impl RadioPort {
         self.input.try_send(bytes.to_vec()).ok()
     }
 
+    /// Returns true once the async task has dropped its outbound sender.
+    pub(super) fn is_closed(&self) -> bool {
+        self.output.is_closed()
+    }
+
     /// Expired input may not be injected after a stalled desktop resumes.
     pub(super) fn pop(&mut self, buffer: &mut [u8]) -> Option<usize> {
         // Combine only records already ready. Never delay the first key to fill a packet.
@@ -59,6 +64,7 @@ impl RadioPort {
                     }
                 }
                 Err(mpsc::error::TryRecvError::Empty) => return Some(n),
+                Err(mpsc::error::TryRecvError::Disconnected) if n > 0 => return Some(n),
                 _ => return None,
             }
         }
@@ -297,6 +303,11 @@ pub(super) async fn run(
     loop {
         tokio::select! {
             data=pipe.recv()=>{
+                if attempt.stop_requested() {
+                    let frame=Frame::try_from([STOP,0,0,0,0]).expect("stop");
+                    let _ = session.write(&mut pipe,frame).await;
+                    return;
+                }
                 let Ok(data)=data else{return;};
                 if !authorized(&state,&attempt).await {return;}
                 let Ok(frame)=session.decode(&data) else{return;};
@@ -306,7 +317,10 @@ pub(super) async fn run(
                     ADDRESS => upgrade.observe(&attempt.owner, frame),
                     DRAIN if upgrade.receive_fence(frame) => {},
                     _ if upgrade.drained_inbound()=>return,
-                    STOP=>return,
+                    STOP=>{
+                        attempt.mark_peer_stopped();
+                        return;
+                    },
                     _ if attempt.receive(frame)=>{},
                     _=>return,
                 }
@@ -319,6 +333,11 @@ pub(super) async fn run(
                     attempt.wait_for_input(check).await;
                 }
             }=>{
+                if attempt.stop_requested() {
+                    let frame=Frame::try_from([STOP,0,0,0,0]).expect("stop");
+                    let _ = session.write(&mut pipe,frame).await;
+                    return;
+                }
                 if last.elapsed()>=Duration::from_secs(3) || !authorized(&state,&attempt).await {return;}
                 if heartbeat.elapsed()>=Duration::from_millis(250){
                     let frame=Frame::try_from([HEARTBEAT,0,0,0,0]).expect("heartbeat");

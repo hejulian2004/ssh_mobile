@@ -102,6 +102,10 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
   @override
   InputSharingRoute get priority => _settings.inputSharingRoute;
 
+  /// Read continuously so runtime setting toggles apply without restart.
+  @override
+  bool get autoConnect => _settings.inputSharingAutoConnect;
+
   final lan.LanReceiverCoordinator _lan;
   final NetworkRuntime _runtime;
   static const _grantStore = DesktopInputSharingGrantStore();
@@ -113,6 +117,32 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
   /// Forwards changes from the LAN trust store.
   @override
   Stream<void> get pairingChanges => _lan.inputSharingTrustChanges;
+
+  /// Forwards peer IDs whose LAN discovery endpoint newly appeared or changed.
+  @override
+  Stream<String> get peerDiscoveries => _lan.inputSharingPeerDiscovered;
+
+  /// Triggers one lightweight background LAN discovery probe.
+  @override
+  Future<void> probeDiscovery() => _lan.probeInputSharingPeers();
+
+  /// Synchronizes keep-alive and reconnecting state with the desktop tray.
+  @override
+  Future<void> setKeepAliveState({
+    required bool active,
+    required bool reconnecting,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('setKeepAliveState', {
+        'active': active,
+        'reconnecting': reconnecting,
+      });
+    } on MissingPluginException {
+      // Non-desktop targets do not implement tray keep-alive state.
+    } on PlatformException {
+      // Ignore transient tray update errors.
+    }
+  }
 
   /// Reads the saved desktop grant through the secure store.
   @override

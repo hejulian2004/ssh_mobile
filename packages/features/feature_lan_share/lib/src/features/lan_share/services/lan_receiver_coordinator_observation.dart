@@ -11,6 +11,17 @@ extension LanReceiverCoordinatorObservation on LanReceiverCoordinator {
   Stream<LanPairingRequest> get pairingRequestStream =>
       _pairingRequestController.stream;
 
+  /// Emits a peer ID when a peer newly appears or its advertised endpoint
+  /// changes, allowing background input sharing to wake immediately.
+  Stream<String> get inputSharingPeerDiscovered =>
+      _inputSharingPeerDiscoveredController.stream;
+
+  /// Sends a single lightweight UDP discovery probe while the receiver is active.
+  Future<void> probeInputSharingPeers() async {
+    if (_disposed || !_receiverActive) return;
+    await _discoveryService?.probePeersOnce();
+  }
+
   /// 返回 [sessionId] 对应的未过期配对请求。
   LanPairingRequest? pairingRequestForSession(String sessionId) {
     final request = _latestPairingRequests[sessionId];
@@ -99,6 +110,23 @@ extension LanReceiverCoordinatorObservation on LanReceiverCoordinator {
         details: '$error\n$stackTrace',
       );
     }
+    _publishDiscoveredInputPeers(peers);
+  }
+
+  /// Publishes peer IDs whose discovery endpoint newly appeared or changed.
+  void _publishDiscoveredInputPeers(Iterable<LanDiscoveredPeer> peers) {
+    if (_disposed || _inputSharingPeerDiscoveredController.isClosed) return;
+    final seen = <String>{};
+    for (final peer in peers) {
+      if (peer.ip.trim().isEmpty) continue;
+      seen.add(peer.deviceId);
+      final sig =
+          '${peer.ip}:${peer.controlPort}:${peer.advertisedNativePort ?? 0}';
+      if (_observedInputSharingEndpoints[peer.deviceId] == sig) continue;
+      _observedInputSharingEndpoints[peer.deviceId] = sig;
+      _inputSharingPeerDiscoveredController.add(peer.deviceId);
+    }
+    _observedInputSharingEndpoints.removeWhere((id, _) => !seen.contains(id));
   }
 
   /// 配对完成后同步当前 native runtime 的完整信任注册。

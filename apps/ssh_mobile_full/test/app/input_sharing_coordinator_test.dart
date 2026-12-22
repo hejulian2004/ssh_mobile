@@ -187,7 +187,9 @@ void main() {
         ..route = false;
       final controller = AppInputSharingCoordinator(
         backend: backend,
-        pollInterval: const Duration(milliseconds: 5),
+        schedule: const InputSharingSchedule(
+          pollInterval: Duration(milliseconds: 5),
+        ),
       );
       addTearDown(controller.close);
       await controller.authorize('paired', _layout);
@@ -220,7 +222,10 @@ void main() {
     final backend = _Backend()
       ..priority = InputSharingRoute.lanFirst
       ..route = false;
-    final controller = AppInputSharingCoordinator(backend: backend);
+    final controller = AppInputSharingCoordinator(
+      backend: backend,
+      schedule: const InputSharingSchedule(probeWait: Duration.zero),
+    );
     addTearDown(controller.close);
     expect(
       await controller.pairAndStart('paired', _layout),
@@ -228,8 +233,13 @@ void main() {
     );
     await controller.authorize('paired', _layout);
     final slot = backend.slots.single;
-    await controller.autoConnectSaved(enabled: () => true);
+    backend.autoConnect = true;
+    await controller.restore();
+    await controller.retrySaved();
+    await Future<void>.delayed(Duration.zero);
+    await controller.settings('paired');
     expect(slot.prompts, isEmpty);
+    backend.autoConnect = false;
     await controller.stop('paired');
     await controller.toggleSaved();
     expect(slot.prompts, [false]);
@@ -241,6 +251,7 @@ void main() {
     );
     expect(slot.prompts, [false, true]);
     expect(backend.attempts, [
+      'lan',
       'lan',
       'bluetooth',
       'lan',
@@ -326,7 +337,9 @@ void main() {
       final backend = _Backend()..priority = InputSharingRoute.lanFirst;
       final controller = AppInputSharingCoordinator(
         backend: backend,
-        pollInterval: const Duration(milliseconds: 10),
+        schedule: const InputSharingSchedule(
+          pollInterval: Duration(milliseconds: 10),
+        ),
       );
       addTearDown(controller.close);
       await controller.authorize('paired', _layout);
@@ -351,7 +364,9 @@ void main() {
         ..priority = InputSharingRoute.lanFirst;
       final controller = AppInputSharingCoordinator(
         backend: backend,
-        pollInterval: const Duration(milliseconds: 10),
+        schedule: const InputSharingSchedule(
+          pollInterval: Duration(milliseconds: 10),
+        ),
       );
       addTearDown(controller.close);
       await controller.authorize('paired', _layout);
@@ -375,7 +390,9 @@ void main() {
         final backend = _Backend()..priority = InputSharingRoute.lanFirst;
         final controller = AppInputSharingCoordinator(
           backend: backend,
-          pollInterval: const Duration(milliseconds: 10),
+          schedule: const InputSharingSchedule(
+            pollInterval: Duration(milliseconds: 10),
+          ),
         );
         addTearDown(controller.close);
         await controller.authorize('paired', _layout);
@@ -440,10 +457,14 @@ void main() {
       expect(await controller.requestPermission('listen'), isTrue);
       await controller.authorize('paired', _layout);
       expect((await controller.settings('paired')).layout, _layout);
-      await controller.autoConnectSaved(enabled: () => false);
+      backend.autoConnect = false;
+      await controller.restore();
       expect(backend.slots.single.starts, 0);
-      await controller.autoConnectSaved(enabled: () => true);
+      backend.autoConnect = true;
+      await controller.retrySaved();
+      await controller.settings('paired');
       expect(backend.slots.single.starts, 1);
+      backend.autoConnect = false;
       expect(
         await controller.authorize('other', _layout),
         CollaborationResult.busy,
@@ -482,8 +503,10 @@ void main() {
       final backend = _Backend();
       final controller = AppInputSharingCoordinator(
         backend: backend,
-        pollInterval: const Duration(milliseconds: 10),
-        reattachInterval: const Duration(milliseconds: 20),
+        schedule: const InputSharingSchedule(
+          pollInterval: Duration(milliseconds: 10),
+          reattachInterval: Duration(milliseconds: 20),
+        ),
       );
       addTearDown(controller.close);
       final warnings = <InputSharingFailure>[];
@@ -507,7 +530,9 @@ void main() {
     final backend = _Backend();
     final controller = AppInputSharingCoordinator(
       backend: backend,
-      pollInterval: const Duration(milliseconds: 10),
+      schedule: const InputSharingSchedule(
+        pollInterval: Duration(milliseconds: 10),
+      ),
     );
     addTearDown(controller.close);
     final warnings = <InputSharingFailure>[];
@@ -670,8 +695,10 @@ void main() {
       final backend = _Backend();
       final controller = AppInputSharingCoordinator(
         backend: backend,
-        pollInterval: const Duration(milliseconds: 10),
-        reattachInterval: const Duration(milliseconds: 35),
+        schedule: const InputSharingSchedule(
+          pollInterval: Duration(milliseconds: 10),
+          reattachInterval: Duration(milliseconds: 35),
+        ),
       );
       final warnings = <InputSharingFailure>[];
       controller.onFailure = warnings.add;
@@ -731,8 +758,10 @@ void main() {
       final backend = _Backend()..external = true;
       final controller = AppInputSharingCoordinator(
         backend: backend,
-        pollInterval: const Duration(milliseconds: 10),
-        reattachInterval: const Duration(milliseconds: 35),
+        schedule: const InputSharingSchedule(
+          pollInterval: Duration(milliseconds: 10),
+          reattachInterval: Duration(milliseconds: 35),
+        ),
       );
       const dock = CollaborationLayout(
         displayId: 'external',
@@ -749,7 +778,9 @@ void main() {
         await controller.settings('paired');
         expect(backend.attached.last.displayId, 'display');
         expect(backend.slots.last.starts, 0);
-        await controller.autoConnectSaved(enabled: () => true);
+        backend.autoConnect = true;
+        await controller.retrySaved();
+        await controller.settings('paired');
         expect(backend.saved, saved);
         expect(backend.slots.last.starts, 1);
         await controller.stop('paired');
@@ -776,8 +807,10 @@ void main() {
       final backend = _Backend();
       final controller = AppInputSharingCoordinator(
         backend: backend,
-        pollInterval: const Duration(milliseconds: 10),
-        reattachInterval: const Duration(milliseconds: 40),
+        schedule: const InputSharingSchedule(
+          pollInterval: Duration(milliseconds: 10),
+          reattachInterval: Duration(milliseconds: 40),
+        ),
       );
       try {
         await controller.authorize('paired', _layout);
@@ -821,8 +854,10 @@ void main() {
       final backend = _Backend();
       final controller = AppInputSharingCoordinator(
         backend: backend,
-        pollInterval: const Duration(milliseconds: 20),
-        reattachInterval: const Duration(milliseconds: 30),
+        schedule: const InputSharingSchedule(
+          pollInterval: Duration(milliseconds: 20),
+          reattachInterval: Duration(milliseconds: 30),
+        ),
       );
       addTearDown(controller.close);
 
@@ -872,11 +907,28 @@ class _Backend implements AppInputSharingBackend {
   Completer<void> started = Completer<void>();
   @override
   InputSharingRoute priority = InputSharingRoute.lanOnly;
+  @override
+  bool autoConnect = false;
   final slots = <_Slot>[];
 
   /// Keeps trust changes under explicit test control.
   @override
   Stream<void> pairingChanges = const Stream.empty();
+
+  /// Keeps peer discovery wake events under explicit test control.
+  @override
+  Stream<String> peerDiscoveries = const Stream.empty();
+
+  /// No-op discovery probe in coordinator baseline unit tests.
+  @override
+  Future<void> probeDiscovery() async {}
+
+  /// No-op tray state sync in coordinator baseline unit tests.
+  @override
+  Future<void> setKeepAliveState({
+    required bool active,
+    required bool reconnecting,
+  }) async {}
 
   /// Returns the in-memory serialized grant.
   @override

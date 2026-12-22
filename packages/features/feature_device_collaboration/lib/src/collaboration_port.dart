@@ -41,6 +41,9 @@ abstract interface class CollaborationPort implements Listenable {
   /// Reports the selected peer's current sharing phase.
   CollaborationPhase phaseFor(String peerId);
 
+  /// Whether background keep-alive is actively retrying a connection to [peerId].
+  bool reconnectingFor(String peerId);
+
   /// Reads display, authorization and permission state for the editor.
   Future<CollaborationSettings> settings(String peerId);
 

@@ -370,11 +370,127 @@ void main() {
     expect(laptopSize.width / laptopSize.height, closeTo(302 / 196, 0.05));
     expect(find.text('Monitor 27'), findsOneWidget);
   });
+
+  testWidgets(
+    'reconnecting state exposes retry and stop actions without locking settings',
+    (tester) async {
+      final port = _Port()
+        ..phase = CollaborationPhase.disconnected
+        ..reconnecting = true
+        ..layout = const CollaborationLayout(
+          displayId: 'display',
+          edge: CollaborationEdge.right,
+        );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CollaborationPage(
+            port: port,
+            peerId: 'peer',
+            peerName: 'Windows Desktop',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Reconnecting in the background…'), findsOneWidget);
+      expect(find.text('Retry now'), findsOneWidget);
+      expect(find.text('Stop reconnecting'), findsOneWidget);
+
+      await tester.tap(find.text('Retry now'));
+      await tester.pumpAndSettle();
+      expect(port.startCalls, 1);
+
+      port.phase = CollaborationPhase.disconnected;
+      port.refresh();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Stop reconnecting'));
+      await tester.pumpAndSettle();
+      expect(port.stopCalls, 1);
+    },
+  );
+
+  testWidgets(
+    'active session clears stale errors on recovery, reloads on detach and revokes',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final port = _Port()
+        ..phase = CollaborationPhase.connecting
+        ..reconnecting = true
+        ..startResult = CollaborationResult.route
+        ..layout = const CollaborationLayout(
+          displayId: 'display',
+          edge: CollaborationEdge.right,
+        );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CollaborationPage(
+            port: port,
+            peerId: 'peer',
+            peerName: 'Windows Desktop',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Reconnecting automatically…'), findsOneWidget);
+      await tester.tap(find.text('End'));
+      await tester.pumpAndSettle();
+      expect(port.stopCalls, 1);
+
+      // Simulate a failed manual start followed by automatic recovery.
+      port.phase = CollaborationPhase.ready;
+      port.reconnecting = false;
+      port.refresh();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Start'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Could not connect directly. Check sharing settings, Bluetooth pairing or the LAN on both computers.',
+        ),
+        findsOneWidget,
+      );
+
+      port.phase = CollaborationPhase.local;
+      port.refresh();
+      await tester.pumpAndSettle();
+      expect(find.text('Controlling this computer'), findsOneWidget);
+      expect(
+        find.text(
+          'Could not connect directly. Check sharing settings, Bluetooth pairing or the LAN on both computers.',
+        ),
+        findsNothing,
+      );
+
+      // Detaching to off reloads displays/settings.
+      final callsBeforeDetach = port.settingsCalls;
+      port.phase = CollaborationPhase.off;
+      port.refresh();
+      await tester.pumpAndSettle();
+      expect(port.settingsCalls, greaterThan(callsBeforeDetach));
+
+      // Revoking removes the saved authorization.
+      await tester.tap(find.text('Revoke access'));
+      await tester.pumpAndSettle();
+      expect(port.revokedPeer, 'peer');
+      expect(port.layout, isNull);
+    },
+  );
 }
 
 final class _Port extends ChangeNotifier implements CollaborationPort {
   @override
   bool bluetoothEnabled = false;
+  bool reconnecting = false;
+  CollaborationPhase phase = CollaborationPhase.off;
+  int startCalls = 0;
+  int stopCalls = 0;
+  int settingsCalls = 0;
+  CollaborationResult startResult = CollaborationResult.ok;
+  String? revokedPeer;
   String? pairingPeer;
 
   /// Sends a settings change to the route.
@@ -407,21 +523,26 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
   ];
   final permissionRequests = <String>[];
 
-  CollaborationPhase phase = CollaborationPhase.off;
-
   /// Reflects session transitions in the settings editor.
   @override
   CollaborationPhase phaseFor(String peerId) => phase;
 
+  /// Reports whether this fixture simulates active background retries.
+  @override
+  bool reconnectingFor(String peerId) => reconnecting;
+
   /// Returns the test displays and the last authorized layout.
   @override
-  Future<CollaborationSettings> settings(String peerId) async => (
-    displays: displays,
-    layout: layout,
-    authorized: layout != null,
-    permitted: permitted,
-    missing: missing,
-  );
+  Future<CollaborationSettings> settings(String peerId) async {
+    settingsCalls++;
+    return (
+      displays: displays,
+      layout: layout,
+      authorized: layout != null,
+      permitted: permitted,
+      missing: missing,
+    );
+  }
 
   /// Records which system settings action the user selected.
   @override
@@ -447,20 +568,27 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
     String peerId,
     CollaborationLayout layout,
   ) async {
-    this.layout = layout;
-    phase = CollaborationPhase.connecting;
-    refresh();
-    return CollaborationResult.ok;
+    startCalls++;
+    if (startResult == CollaborationResult.ok) {
+      this.layout = layout;
+      phase = CollaborationPhase.connecting;
+      refresh();
+    }
+    return startResult;
   }
 
   /// Completes immediately because the fixture has no live connection.
   @override
   Future<void> stop(String peerId) async {
+    stopCalls++;
     phase = CollaborationPhase.off;
     refresh();
   }
 
   /// Completes without accessing persistent credentials.
   @override
-  Future<void> revoke(String peerId) async {}
+  Future<void> revoke(String peerId) async {
+    revokedPeer = peerId;
+    layout = null;
+  }
 }

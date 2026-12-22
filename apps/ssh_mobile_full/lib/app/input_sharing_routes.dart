@@ -16,8 +16,23 @@ abstract interface class AppInputSharingBackend {
   /// Reads the current user preference without acquiring the radio.
   InputSharingRoute get priority;
 
+  /// Whether background keep-alive and auto-reconnect are enabled.
+  bool get autoConnect;
+
   /// Signals when the saved pairing must be checked again.
   Stream<void> get pairingChanges;
+
+  /// Emits peer IDs whose LAN discovery endpoint newly appeared or changed.
+  Stream<String> get peerDiscoveries;
+
+  /// Triggers one lightweight background LAN discovery probe.
+  Future<void> probeDiscovery();
+
+  /// Updates the native tray and power-nap activity with keep-alive state.
+  Future<void> setKeepAliveState({
+    required bool active,
+    required bool reconnecting,
+  });
 
   /// Reads the serialized grant, if the user has saved one.
   Future<String?> load();

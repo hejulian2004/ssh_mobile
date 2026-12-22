@@ -12,18 +12,19 @@ import 'package:ssh_mobile/app/app_runtime.dart';
 import 'package:ssh_mobile/app/input_sharing_coordinator.dart';
 import 'package:ssh_mobile/app/input_sharing_desktop.dart';
 import 'package:ssh_mobile/app/input_sharing_entry.dart';
+import 'package:ssh_mobile/app/input_sharing_journal.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 
 import 'support/app_runtime_test_support.dart';
 
-/// Simulates a tray click, including the absence of an installed handler.
-Future<Object?> _trayClick() async {
+/// Simulates a tray method call, including the absence of an installed handler.
+Future<Object?> _trayCall(String method) async {
   const channel = AppInputSharingDesktop.channel;
   final reply = Completer<Object?>();
   await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .handlePlatformMessage(
         channel.name,
-        channel.codec.encodeMethodCall(const MethodCall('trayToggleSharing')),
+        channel.codec.encodeMethodCall(MethodCall(method)),
         (data) {
           reply.complete(
             data == null ? null : channel.codec.decodeEnvelope(data),
@@ -50,9 +51,15 @@ void main() {
     addTearDown(runtime.dispose);
     final entry = AppInputSharingEntry(runtime, GlobalKey<NavigatorState>());
     await entry.restore();
-    expect(await _trayClick(), isFalse);
+    expect(await _trayCall('trayToggleSharing'), isFalse);
+    expect(await _trayCall('trayRetrySharing'), isFalse);
+    await _trayCall('trayStopSharing');
+    await runtime.appSettings.setInputSharingAutoConnect(false);
+    await runtime.appSettings.setInputSharingRoute(InputSharingRoute.lanFirst);
     await entry.close();
-    expect(await _trayClick(), isNull);
+    expect(await _trayCall('trayToggleSharing'), isNull);
+    expect(await _trayCall('trayRetrySharing'), isNull);
+    expect(await _trayCall('trayStopSharing'), isNull);
   });
 
   group('paired desktop', () {
@@ -137,6 +144,11 @@ void main() {
           await tester.pump(const Duration(milliseconds: 500));
           await route;
           expect(find.byType(CollaborationPage), findsNothing);
+          controller.onDiagnostic!(
+            InputLogEvent.phase,
+            CollaborationPhase.disconnected,
+            0,
+          );
           controller.onFailure!(InputSharingFailure.desktop);
           controller.onFailure!(InputSharingFailure.desktop);
           await tester.pump();
@@ -147,6 +159,7 @@ void main() {
             ),
             findsOneWidget,
           );
+          await controller.stop('paired');
           await tester.pump(const Duration(seconds: 4));
           await tester.pump(const Duration(milliseconds: 500));
           await tester.pump(const Duration(milliseconds: 500));

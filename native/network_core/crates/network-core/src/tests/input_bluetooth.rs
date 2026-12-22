@@ -340,3 +340,82 @@ fn writer_wakes_only_for_queued_input_including_the_last_crossing_move() {
     assert!(notified());
     runtime.stop().unwrap();
 }
+
+/// Verifies explicit `end_session()` flushes a STOP frame so the peer returns
+/// to ready (1) instead of disconnected (-2), then closes the radio drain.
+#[test]
+fn explicit_end_session_signals_ready_to_peer_over_bluetooth() {
+    let me = DeviceIdentity::from_private_keys("mac".into(), [1; 32], [2; 32]);
+    let peer = DeviceIdentity::from_private_keys("win".into(), [3; 32], [4; 32]);
+    let (ra, a) = desktop(&me, &peer, DesktopOs::Mac);
+    let (rb, b) = desktop(&peer, &me, DesktopOs::Windows);
+    let x = a.bluetooth_open(true).unwrap();
+    let y = b.bluetooth_open(false).unwrap();
+    drive(&a, x, &b, y, || a.status() == 3 && b.status() == 7);
+    a.end_session();
+    assert_eq!(a.status(), 1);
+    drive(&a, x, &b, y, || b.status() == 1);
+    let mut bytes = [0; 64];
+    let until = Instant::now() + Duration::from_secs(1);
+    while a.bluetooth_read(x, &mut bytes).is_some() {
+        assert!(Instant::now() < until, "stopping radio did not close");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(b.status(), 1);
+    ra.stop().unwrap();
+    rb.stop().unwrap();
+}
+
+/// Verifies `close()` (sleep/lock/quit) omits STOP and leaves the peer in
+/// STATUS_DISCONNECTED so auto-reconnect resumes when it returns.
+#[test]
+fn close_does_not_send_stop_and_marks_peer_disconnected() {
+    let me = DeviceIdentity::from_private_keys("mac".into(), [1; 32], [2; 32]);
+    let peer = DeviceIdentity::from_private_keys("win".into(), [3; 32], [4; 32]);
+    let (ra, a) = desktop(&me, &peer, DesktopOs::Mac);
+    let (rb, b) = desktop(&peer, &me, DesktopOs::Windows);
+    let x = a.bluetooth_open(true).unwrap();
+    let y = b.bluetooth_open(false).unwrap();
+    drive(&a, x, &b, y, || a.status() == 3 && b.status() == 7);
+    a.close();
+    assert_eq!(a.status(), STATUS_CLOSED);
+    assert!(a.bluetooth_read(x, &mut [0; 64]).is_none());
+    b.bluetooth_close(y);
+    assert_eq!(b.status(), STATUS_DISCONNECTED);
+    ra.stop().unwrap();
+    rb.stop().unwrap();
+}
+
+/// Verifies Attempt stop flags separate explicit user stop from close/drop.
+#[test]
+fn attempt_distinguishes_stop_requested_and_peer_stopped() {
+    let me = DeviceIdentity::from_private_keys("mac".into(), [1; 32], [2; 32]);
+    let peer = DeviceIdentity::from_private_keys("win".into(), [3; 32], [4; 32]);
+    let (ra, a) = desktop(&me, &peer, DesktopOs::Mac);
+
+    let first = a.claim().unwrap();
+    assert!(!first.stop_requested());
+    a.end_session();
+    assert!(first.stop_requested());
+    drop(first);
+    assert_eq!(a.status(), 1);
+
+    let second = a.claim().unwrap();
+    second.mark_peer_stopped();
+    drop(second);
+    assert_eq!(a.status(), 1);
+
+    let third = a.claim().unwrap();
+    a.close();
+    assert!(!third.stop_requested());
+    drop(third);
+    assert_eq!(a.status(), STATUS_CLOSED);
+
+    let (rb, b) = desktop(&peer, &me, DesktopOs::Windows);
+    let fourth = b.claim().unwrap();
+    drop(fourth);
+    assert_eq!(b.status(), STATUS_DISCONNECTED);
+
+    ra.stop().unwrap();
+    rb.stop().unwrap();
+}
