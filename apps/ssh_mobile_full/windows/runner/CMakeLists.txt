@@ -11,6 +11,8 @@ add_executable(${BINARY_NAME} WIN32
   "input_sharing_bluetooth.cpp"
   "input_sharing_channel.cpp"
   "input_sharing_clipboard.cpp"
+  "input_sharing_drag_data_object.cpp"
+  "input_sharing_drag_image.cpp"
   "input_sharing_drag_promise.cpp"
   "input_sharing_environment.cpp"
   "input_sharing_session.cpp"

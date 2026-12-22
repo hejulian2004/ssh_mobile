@@ -69,6 +69,10 @@ class LanTransferService {
   /// this hook to register the peer in Native Network V2 before the UI can
   /// start a data-plane transfer.
   Future<void> Function(LanDiscoveredPeer peer)? onPairingCommitted;
+
+  /// Applies settings only when the App also verifies its local desktop grant.
+  Future<bool> Function(String peerId, Map<String, int> layout)? onInputLayout;
+
   late final LanTransferProtocolGuard _protocolGuard;
 
   HttpServer? _server;
@@ -192,26 +196,6 @@ class LanTransferService {
   Stream<LanDragOfferEvent> get incomingDragOfferStream =>
       _incomingDragOfferController.stream;
 
-  /// Records the transient remote IPv4 of an already-authenticated inbound
-  /// paired peer request in memory so cross-subnet reverse requests (such as
-  /// clipboard sync and drag promises) work even when mDNS cannot see the peer.
-  void _recordAuthenticatedPeerIp(String peerId, HttpRequest request) {
-    final String raw;
-    try {
-      raw = request.connectionInfo?.remoteAddress.address.trim() ?? '';
-    } catch (_) {
-      return;
-    }
-    final normalized = raw.startsWith('::ffff:') ? raw.substring(7) : raw;
-    final parsed = InternetAddress.tryParse(normalized);
-    if (parsed == null ||
-        parsed.type != InternetAddressType.IPv4 ||
-        parsed.isLoopback) {
-      return;
-    }
-    _recentAuthenticatedPeerIps[peerId] = normalized;
-  }
-
   /// Returns a transient discovery record built from the most recent
   /// authenticated inbound request from [peerId], or `null` if none was seen.
   LanDiscoveredPeer? recentAuthenticatedPeer(String peerId) {
@@ -306,62 +290,6 @@ class LanTransferService {
         lanNetworkError(error, operation: NetworkOperation.startLanListener),
       );
     }
-  }
-
-  /// 在 [startListening] 完成生命周期校验后绑定 HTTPS 监听器。
-  Future<int> _bindListeningServer({required int port}) async {
-    final securityContext = await securityService.getOrCreateSecurityContext(
-      currentDeviceId,
-    );
-    if (_closing || _closed) {
-      throw StateError('LAN transfer service is closed.');
-    }
-    final candidates = [port, ...httpPortCandidates.where((p) => p != port)];
-
-    for (final candidate in candidates) {
-      try {
-        final server = await HttpServer.bindSecure(
-          InternetAddress.anyIPv4,
-          candidate,
-          securityContext,
-          requestClientCertificate: false,
-        );
-        if (_closing || _closed) {
-          await server.close(force: true);
-          throw StateError('LAN transfer service is closed.');
-        }
-        _server = server;
-        _isListening = true;
-        _server!.listen(handleHttpRequest);
-        debugPrint(
-          '[LanTransferService] HTTPS server listening on port ${_server!.port}',
-        );
-        return _server!.port;
-      } catch (error) {
-        if (_closing || _closed) rethrow;
-        debugPrint(
-          '[LanTransferService] HTTPS port $candidate unavailable: $error',
-        );
-      }
-    }
-
-    final server = await HttpServer.bindSecure(
-      InternetAddress.anyIPv4,
-      0,
-      securityContext,
-      requestClientCertificate: false,
-    );
-    if (_closing || _closed) {
-      await server.close(force: true);
-      throw StateError('LAN transfer service is closed.');
-    }
-    _server = server;
-    _isListening = true;
-    _server!.listen(handleHttpRequest);
-    debugPrint(
-      '[LanTransferService] HTTPS server listening on ephemeral port ${_server!.port}',
-    );
-    return _server!.port;
   }
 
   /// 停止 HTTPS 监听器并返回类型化结果。

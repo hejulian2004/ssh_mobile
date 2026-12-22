@@ -198,9 +198,12 @@ final class AppInputSharingDesktop implements AppInputSharingBackend {
 
   /// Filters malformed display records and preserves optional physical sizes.
   @override
-  Future<List<CollaborationDisplay>> displays() async {
+  Future<List<CollaborationDisplay>> displays({String? preferred}) async {
     try {
-      final values = await _channel.invokeListMethod<Object?>('displays');
+      final values = await _channel.invokeListMethod<Object?>(
+        'displays',
+        defaultTargetPlatform == TargetPlatform.macOS ? preferred : null,
+      );
       return [
         for (final value in values ?? const [])
           if (value case {
@@ -391,18 +394,27 @@ final class DesktopInputSharingSlot implements AppInputSharingSlot {
     await _channel.invokeMethod<void>('close');
   }
 
+  /// Only a Mac display transition can request automatic reconnection.
+  @override
+  bool get displayChanged => _displayChanged;
+  bool _displayChanged = false;
+
   /// Maps platform status codes to phases, treating unknown values as off.
   @override
-  Future<CollaborationPhase> phase() async =>
-      switch (await _channel.invokeMethod<int>('status')) {
-        1 => CollaborationPhase.ready,
-        2 => CollaborationPhase.connecting,
-        3 => CollaborationPhase.local,
-        4 => CollaborationPhase.crossing,
-        5 => CollaborationPhase.controlling,
-        6 => CollaborationPhase.receiving,
-        7 => CollaborationPhase.standby,
-        -2 => CollaborationPhase.disconnected,
-        _ => CollaborationPhase.off,
-      };
+  Future<CollaborationPhase> phase() async {
+    final status = await _channel.invokeMethod<int>('status');
+    _displayChanged =
+        status == -3 && defaultTargetPlatform == TargetPlatform.macOS;
+    return switch (status) {
+      1 => CollaborationPhase.ready,
+      2 => CollaborationPhase.connecting,
+      3 => CollaborationPhase.local,
+      4 => CollaborationPhase.crossing,
+      5 => CollaborationPhase.controlling,
+      6 => CollaborationPhase.receiving,
+      7 => CollaborationPhase.standby,
+      -2 => CollaborationPhase.disconnected,
+      _ => CollaborationPhase.off,
+    };
+  }
 }

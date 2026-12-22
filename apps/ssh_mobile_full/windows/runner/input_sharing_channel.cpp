@@ -128,19 +128,17 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
   WTSRegisterSessionNotification(window_, NOTIFY_FOR_THIS_SESSION);
   edge_drop_ = std::make_unique<input_sharing_clipboard::EdgeDropWindow>(
       [this](std::vector<std::string> paths) {
+        if (!session_ || !session_->CrossWithFiles()) return;
         EncodableList list;
         for (const auto& path : paths) list.emplace_back(EncodableValue(path));
         channel_.InvokeMethod("dragFilesCrossed",
                               std::make_unique<EncodableValue>(std::move(list)));
-        if (session_) {
-          const int status = session_->Status();
-          if (status == 3 || status == 7) {
-            session_->EnterRemote();
-          }
-        }
       });
-  drag_promise_ = std::make_unique<input_sharing_drag::WindowsDragPromiseHost>(
-      chinese_, [this](const std::string& offer_id, int file_index,
+  drag_promise_ = std::make_shared<input_sharing_drag::WindowsDragPromiseHost>(
+      input_sharing_drag::DragHoldPort{
+          [this]() { return session_ && session_->PrepareDragHold(); },
+          [this](HWND catcher) { return session_ && session_->PressDragHold(catcher); }},
+      [this](const std::string& offer_id, int file_index,
                        const std::string& temp_path,
                        input_sharing_drag::WindowsDragPromiseHost::DoneCallback done) {
         EncodableMap payload{
@@ -188,6 +186,10 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
     } else if (method == "attach") {
       const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr;
       result->Success(EncodableValue(args && Attach(*args)));
+    } else if (method == "motionStats") {
+      EncodableList counts;
+      if (session_) for (auto n : session_->TakeMotionStats()) counts.emplace_back(n);
+      result->Success(EncodableValue(std::move(counts)));
     } else if (method == "status") {
       result->Success(EncodableValue(int32_t(session_ ? session_->Status() : -1)));
     } else if (method == "enableBluetooth") {
@@ -220,11 +222,14 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
     } else if (method == "start") {
       result->Success(EncodableValue(session_ && session_->Start()));
     } else if (method == "end") {
+      drag_promise_->Dismiss();
       if (session_) session_->End();
       result->Success();
     } else if (method == "close") {
       Close();
       result->Success();
+    } else if (method == "clipboardSequence") {
+      result->Success(EncodableValue(static_cast<int64_t>(GetClipboardSequenceNumber())));
     } else if (method == "clipboardSnapshot") {
       std::optional<int64_t> last_seq;
       if (const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr) {
@@ -272,28 +277,10 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
       }
       result->Success();
     } else if (method == "presentDragOffer") {
-      if (drag_promise_) {
-        if (const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr) {
-          const auto* oid_v = Value(*args, "offerId");
-          const auto* files_v = Value(*args, "files");
-          const auto* oid = oid_v ? std::get_if<std::string>(oid_v) : nullptr;
-          const auto* list = files_v ? std::get_if<EncodableList>(files_v) : nullptr;
-          if (oid && !oid->empty() && list) {
-            std::vector<input_sharing_drag::DragPromiseFile> files;
-            for (const auto& entry : *list) {
-              const auto* m = std::get_if<EncodableMap>(&entry);
-              if (!m) continue;
-              const auto idx = Integer(Value(*m, "index"));
-              const auto sz = Integer(Value(*m, "size"));
-              const auto* nv = Value(*m, "name");
-              const auto* name = nv ? std::get_if<std::string>(nv) : nullptr;
-              if (idx >= 0 && sz > 0 && name && !name->empty()) {
-                files.push_back({static_cast<int>(idx), *name, sz});
-              }
-            }
-            if (!files.empty()) drag_promise_->Present(*oid, std::move(files));
-          }
-        }
+      const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr;
+      if (args && drag_promise_) {
+        auto offer = input_sharing_drag::ParseDragOffer(*args);
+        if (!offer.files.empty()) drag_promise_->Begin(offer.id, std::move(offer.files));
       }
       result->Success();
     } else if (method == "dismissDragOffer") {
@@ -363,12 +350,11 @@ bool InputSharingChannel::Attach(const EncodableMap& args) {
   if (!extras) return false;
   settings.insert(settings.end(), extras->begin(), extras->end());
   const auto raw_hz = Integer(Value(args, "pollingRateHz"));
-  const int polling_hz = raw_hz > 0 ? static_cast<int>(raw_hz) : 500;
+  const int polling_hz = raw_hz > 0 ? static_cast<int>(raw_hz) : 1000;
   auto session = std::make_unique<WindowsInputSharingSession>(static_cast<uint64_t>(token), api,
       std::move(settings), std::move(displays), std::move(networks), std::move(usages), polling_hz);
   if (!session->Attach()) return false;
   if (edge_drop_) edge_drop_->Configure(selected->rect, static_cast<int>(edge));
-  if (drag_promise_) drag_promise_->Configure(selected->rect, static_cast<int>(edge));
   session_ = std::move(session);
   UpdateTray();
   SetTimer(window_, kTrayTimer, 100, nullptr);
@@ -419,6 +405,7 @@ bool InputSharingChannel::HandleMessage(UINT message, WPARAM wparam, LPARAM lpar
       SetForegroundWindow(window_);
     } else if (choice == 2 || choice == 4) {
       if (choice == 2 && active && session_) {
+        drag_promise_->Dismiss();
         session_->End();
       } else {
         channel_.InvokeMethod(
@@ -452,7 +439,7 @@ void InputSharingChannel::UpdateTray() {
   }
   if (edge_drop_) {
     const bool allow_edge_drop = phase == 3 || phase == 6 || phase == 7;
-    edge_drop_->UpdateVisibility(allow_edge_drop);
+    edge_drop_->UpdateVisibility(allow_edge_drop && !drag_promise_->Active());
   }
   if (tray_ && phase == phase_) return;
   phase_ = phase;

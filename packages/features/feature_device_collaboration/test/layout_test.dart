@@ -101,16 +101,21 @@ void main() {
     );
   });
 
-  test('polling rate persists in layout and defaults to 500 Hz', () {
+  test('new and legacy layouts default to 1000 Hz and keep saved rates', () {
     final fast = CollaborationLayout(
       displayId: 'display',
       edge: CollaborationEdge.right,
-    ).withOptions(pollingRateHz: 1000);
+    );
+    expect(fast.pollingRateHz, 1000);
     expect(fast.place(-1, 0).pollingRateHz, 1000);
     expect(CollaborationLayout.fromJson(fast.toJson())?.pollingRateHz, 1000);
     final legacy = Map<String, Object>.from(fast.toJson())
       ..remove('pollingRateHz');
-    expect(CollaborationLayout.fromJson(legacy)?.pollingRateHz, 500);
+    expect(CollaborationLayout.fromJson(legacy)?.pollingRateHz, 1000);
+    for (final hz in [125, 250, 500, 1000]) {
+      final saved = fast.withOptions(pollingRateHz: hz).toJson();
+      expect(CollaborationLayout.fromJson(saved)?.pollingRateHz, hz);
+    }
     expect(
       CollaborationLayout.fromJson({...fast.toJson(), 'pollingRateHz': 999}),
       isNull,

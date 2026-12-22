@@ -107,7 +107,7 @@ extension _AppRuntimeFactoryCore on _AppRuntimeFactoryContext {
     bootstrapClient = JsonBootstrapClient(
       executor: const AppSdkRequestExecutor(),
     );
-    pendingInitialization.add(
+    fullModeInitialization.add(
       start: (_) => runtimeConnectionRepository.initialize(),
       description: 'Connection repository initialization failed',
     );
@@ -123,7 +123,7 @@ extension _AppRuntimeFactoryCore on _AppRuntimeFactoryContext {
       description: 'High refresh-rate setup failed',
     );
 
-    appSettings = AppSettings();
+    appSettings = _RuntimeSettings();
     cleanup.add(appSettings.dispose, priority: _CleanupPriority.settings);
     webViewService = feature_webview.ClientWebViewService(
       logger: logger,

@@ -22,7 +22,7 @@ const HEARTBEAT_INTERVAL: Duration = Duration::from_millis(250);
 const LINK_LOSS_TIMEOUT: Duration = Duration::from_secs(3);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(2);
 const WRITE_TIMEOUT: Duration = Duration::from_millis(500);
-const TICK: Duration = Duration::from_millis(1);
+const STOP_TIMEOUT: Duration = Duration::from_millis(1);
 const MAX_ENVELOPE: usize = 128;
 
 struct RouteBinding {
@@ -313,17 +313,13 @@ impl Link {
     }
 
     async fn write_input(&self) {
-        let mut tick = tokio::time::interval(TICK);
-        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut heartbeat = Instant::now();
+        // Immediately flush input queued while a Bluetooth handover was fenced.
+        let mut check = heartbeat;
         loop {
-            // Wake immediately on new input, keeping the clock for liveness.
-            tokio::select! {
-                _ = tick.tick() => {},
-                _ = self.attempt.owner.input_ready.notified() => {},
-            }
+            self.attempt.wait_for_input(check).await;
             if !self.attempt.healthy() {
-                let _ = tokio::time::timeout(TICK, self.send_control(STOP)).await;
+                let _ = tokio::time::timeout(STOP_TIMEOUT, self.send_control(STOP)).await;
                 return;
             }
             if heartbeat.elapsed() >= HEARTBEAT_INTERVAL {
@@ -335,7 +331,9 @@ impl Link {
                 }
                 heartbeat = Instant::now();
             }
-            for _ in 0..16 {
+            check =
+                (Instant::now() + super::owner::HEALTH_CHECK).min(heartbeat + HEARTBEAT_INTERVAL);
+            for index in 0..16 {
                 let Some(frame) = self.attempt.outgoing() else {
                     break;
                 };
@@ -344,6 +342,10 @@ impl Link {
                     Ok(Ok(()))
                 ) {
                     return;
+                }
+                // Continue a full burst without waiting for another physical event.
+                if index == 15 {
+                    check = Instant::now();
                 }
             }
         }

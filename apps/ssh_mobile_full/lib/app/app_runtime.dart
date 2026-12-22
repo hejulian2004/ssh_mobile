@@ -70,12 +70,12 @@ final class AppRuntime implements Disposable {
       monitoring.MonitoringModule monitoringModule,
       monitoring.MonitoringService monitoringService,
       MonitoringWidgetAdapter? monitoringWidgetAdapter,
-      feature_playbook.PlaybookModule playbookModule,
+      feature_playbook.PlaybookModule Function() playbookModule,
       AppPlaybookSettingsAdapter playbookSettingsAdapter,
       AppPlaybookConnectionCatalogAdapter playbookConnectionCatalogAdapter,
-      feature_rag.RagModule ragModule,
+      feature_rag.RagModule Function() ragModule,
       AppRagSettingsAdapter ragSettingsAdapter,
-      feature_mcp.McpModule mcpModule,
+      feature_mcp.McpModule Function() mcpModule,
       AppMcpSettingsAdapter mcpSettingsAdapter,
       feature_lan_share.LanShareModule lanShareModule,
       AppLanShareSettingsAdapter lanShareSettingsAdapter,
@@ -98,7 +98,7 @@ final class AppRuntime implements Disposable {
       AppAiWebViewAdapter aiWebViewAdapter,
       AppAiServerCatalogAdapter aiServerCatalogAdapter,
       AppAiServerDiagnosticsAdapter aiServerDiagnosticsAdapter,
-      feature_ai.AiChatRuntimeFactory aiChatRuntimeFactory,
+      feature_ai.AiChatRuntimeFactory Function() aiChatRuntimeFactory,
     })
     ai,
     required ({
@@ -110,6 +110,7 @@ final class AppRuntime implements Disposable {
       TelemetryTraceRegistry? telemetryTraceRegistry,
       Future<void> Function() awaitPendingInitialization,
       void Function(String event)? lifecycleObserver,
+      void Function() disposeGateway,
       bool disposeLogger,
     })
     lifecycle,
@@ -135,13 +136,13 @@ final class AppRuntime implements Disposable {
        monitoringModule = services.monitoringModule,
        monitoringService = services.monitoringService,
        monitoringWidgetAdapter = services.monitoringWidgetAdapter,
-       playbookModule = services.playbookModule,
+       _playbookModule = services.playbookModule,
        playbookSettingsAdapter = services.playbookSettingsAdapter,
        playbookConnectionCatalogAdapter =
            services.playbookConnectionCatalogAdapter,
-       ragModule = services.ragModule,
+       _ragModule = services.ragModule,
        ragSettingsAdapter = services.ragSettingsAdapter,
-       mcpModule = services.mcpModule,
+       _mcpModule = services.mcpModule,
        mcpSettingsAdapter = services.mcpSettingsAdapter,
        lanShareModule = services.lanShareModule,
        lanShareSettingsAdapter = services.lanShareSettingsAdapter,
@@ -161,7 +162,7 @@ final class AppRuntime implements Disposable {
        aiWebViewAdapter = ai.aiWebViewAdapter,
        aiServerCatalogAdapter = ai.aiServerCatalogAdapter,
        aiServerDiagnosticsAdapter = ai.aiServerDiagnosticsAdapter,
-       aiChatRuntimeFactory = ai.aiChatRuntimeFactory,
+       _aiChatRuntimeFactory = ai.aiChatRuntimeFactory,
        telemetryClient = lifecycle.telemetryClient,
        telemetryConnectivityMonitor = lifecycle.telemetryConnectivityMonitor,
        networkTelemetryBridge = lifecycle.networkTelemetryBridge,
@@ -170,6 +171,7 @@ final class AppRuntime implements Disposable {
        telemetryTraceRegistry = lifecycle.telemetryTraceRegistry,
        _awaitPendingInitialization = lifecycle.awaitPendingInitialization,
        lifecycleObserver = lifecycle.lifecycleObserver,
+       _disposeGateway = lifecycle.disposeGateway,
        disposeLogger = lifecycle.disposeLogger;
 
   /// App Scope 唯一的日志实现；当前由 AppLogService 适配 Core Contract。
@@ -243,7 +245,8 @@ final class AppRuntime implements Disposable {
   final MonitoringWidgetAdapter? monitoringWidgetAdapter;
 
   /// Playbook Module 的唯一 App Scope Owner。
-  final feature_playbook.PlaybookModule playbookModule;
+  feature_playbook.PlaybookModule get playbookModule => _playbookModule();
+  final feature_playbook.PlaybookModule Function() _playbookModule;
 
   /// 供 Playbook Route Scope 使用的设置适配器，不拥有 AppSettings。
   final AppPlaybookSettingsAdapter playbookSettingsAdapter;
@@ -256,7 +259,8 @@ final class AppRuntime implements Disposable {
       playbookModule.service;
 
   /// RAG Module 的唯一 App Scope Owner。
-  final feature_rag.RagModule ragModule;
+  feature_rag.RagModule get ragModule => _ragModule();
+  final feature_rag.RagModule Function() _ragModule;
 
   /// 供 RAG Route Scope 使用的设置适配器，不拥有 AppSettings 或安全存储。
   final AppRagSettingsAdapter ragSettingsAdapter;
@@ -265,7 +269,8 @@ final class AppRuntime implements Disposable {
   feature_rag.RagService get ragService => ragModule.service;
 
   /// MCP Module 的唯一 App Scope Owner；Module 独占 mcp.db 和 Server。
-  final feature_mcp.McpModule mcpModule;
+  feature_mcp.McpModule get mcpModule => _mcpModule();
+  final feature_mcp.McpModule Function() _mcpModule;
 
   /// MCP Module 使用的设置适配器，不拥有 AppSettings。
   final AppMcpSettingsAdapter mcpSettingsAdapter;
@@ -338,7 +343,11 @@ final class AppRuntime implements Disposable {
   final AppAiWebViewAdapter aiWebViewAdapter;
   final AppAiServerCatalogAdapter aiServerCatalogAdapter;
   final AppAiServerDiagnosticsAdapter aiServerDiagnosticsAdapter;
-  final feature_ai.AiChatRuntimeFactory aiChatRuntimeFactory;
+
+  /// Resolves the chat factory for the current full-mode generation.
+  feature_ai.AiChatRuntimeFactory get aiChatRuntimeFactory =>
+      _aiChatRuntimeFactory();
+  final feature_ai.AiChatRuntimeFactory Function() _aiChatRuntimeFactory;
 
   /// 旧 API 兼容外观；实际接收器 Owner 是 [lanShareModule]。
   feature_lan_share.LanReceiverCoordinator get lanReceiverCoordinator =>
@@ -358,6 +367,7 @@ final class AppRuntime implements Disposable {
   /// dispose 后无法再次使用；回归测试可以关闭该开关，避免销毁跨用例共享的
   /// 单例日志实例。
   final bool disposeLogger;
+  final void Function() _disposeGateway;
 
   Future<void>? _disposeFuture;
   bool _disposed = false;
@@ -375,7 +385,7 @@ final class AppRuntime implements Disposable {
     if (inFlight != null) return inFlight;
 
     _disposed = true;
-    aiChatRuntimeFactory.cloudGateway?.dispose();
+    _disposeGateway();
     final future = _disposeResources();
     _disposeFuture = future;
     return future;

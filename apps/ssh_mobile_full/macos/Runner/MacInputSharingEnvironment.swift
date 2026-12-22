@@ -4,51 +4,20 @@ import CoreGraphics
 import Darwin
 import FlutterMacOS
 
-struct MacInputDisplay: Equatable {
-  let id: String
-  let rect: CGRect
-  let label: String
-  let widthMm: Int
-  let heightMm: Int
-
-  static func list() -> [MacInputDisplay] {
-    NSScreen.screens.compactMap { screen in
-      guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
-        let uuid = CGDisplayCreateUUIDFromDisplayID(number.uint32Value)?.takeRetainedValue()
-      else { return nil }
-      let displayId = number.uint32Value
-      let rect = CGDisplayBounds(displayId)
-      let mm = CGDisplayScreenSize(displayId)
-      return MacInputDisplay(
-        id: CFUUIDCreateString(nil, uuid) as String,
-        rect: rect,
-        label: screen.localizedName,
-        widthMm: mm.width.isFinite && mm.width > 0 ? Int(mm.width.rounded()) : 0,
-        heightMm: mm.height.isFinite && mm.height > 0 ? Int(mm.height.rounded()) : 0
-      )
-    }
-  }
-
-  /// Parks the local pointer in a corner away from the configured crossing edge.
-  static func parkPoint(for rect: CGRect, edge: Int32) -> CGPoint {
-    CGPoint(x: edge == 1 ? rect.minX : rect.maxX - 1, y: edge == 3 ? rect.minY : rect.maxY - 1)
-  }
-
-  /// Returns `true` when `point` touches the configured crossing edge within 2px.
-  static func isAtEdge(_ point: CGPoint, rect: CGRect, edge: Int32) -> Bool {
-    let (x, y) = (point.x.rounded(), point.y.rounded())
-    let (inY, inX) = (y >= rect.minY - 2 && y <= rect.maxY + 2, x >= rect.minX - 2 && x <= rect.maxX + 2)
-    switch edge {
-    case 0: return inY && x <= rect.minX + 2
-    case 1: return inY && x >= rect.maxX - 3
-    case 2: return inX && y <= rect.minY + 2
-    case 3: return inX && y >= rect.maxY - 3
-    default: return false
-    }
-  }
-}
-
 enum MacInputSharingEnvironment {
+  /// Keep slow network checks off the main thread. The owner checks AppKit on main.
+  static func watch(queue: DispatchQueue, networks expected: [Int32],
+                    checked: @escaping (Bool) -> Void) -> DispatchSourceTimer {
+    let watcher = DispatchSource.makeTimerSource(queue: queue)
+    watcher.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(200))
+    watcher.setEventHandler {
+      let valid = permitted && usableDesktop && networks() == expected
+      DispatchQueue.main.async { checked(valid) }
+    }
+    watcher.resume()
+    return watcher
+  }
+
   /// Localized status for the menu bar and accessibility label.
   static func statusTitle(_ phase: Int32, chinese isChinese: Bool) -> String {
     switch phase {
@@ -395,17 +364,6 @@ extension MacClipboardBridge {
   }
 }
 
-extension MacInputDisplay {
-  /// Encode the current screen geometry for the settings channel.
-  static func channelDisplays() -> [[String: Any]] {
-    MacInputDisplay.list().map { display in
-      ["id": display.id, "label": display.label, "x": Int(display.rect.minX),
-        "y": Int(display.rect.minY), "width": Int(display.rect.width),
-        "height": Int(display.rect.height), "widthMm": display.widthMm, "heightMm": display.heightMm]
-    }
-  }
-}
-
 extension MacClipboardBridge {
   /// Filter malformed promises before handing them to the desktop.
   static func dragFiles(_ rawFiles: [[String: Any]]) -> [MacDragPromiseFile] {
@@ -416,5 +374,81 @@ extension MacClipboardBridge {
       else { return nil }
       return MacDragPromiseFile(index: index, name: name, size: size)
     }
+  }
+}
+
+/// Use a short burst window so gaps between packets don't cause timer churn.
+struct MacInputCadence {
+  let hz: Int
+  private(set) var interactive = false
+  private(set) var preventNap = false
+  private var fastUntil: TimeInterval = 0
+
+  /// Clamp the saved rate to the same range supported by the desktop settings.
+  init(hz: Int) { self.hz = min(max(hz, 125), 1000) }
+
+  /// Keep the desktop watchdog alive when disconnected. Connected idle input
+  /// waits at most one 125 Hz interval before returning to the full rate.
+  mutating func rate(phase: Int32, active: Bool, now: TimeInterval) -> Int {
+    defer { preventNap = phase == 6 || interactive }
+    if phase == 1 || phase < 0 {
+      fastUntil = 0
+      interactive = false
+      return 20
+    }
+    if active || phase == 2 || phase == 4 { fastUntil = now + 0.15 }
+    interactive = now < fastUntil
+    return interactive ? hz : 125
+  }
+}
+
+/// Owns exactly one main-loop timer and changes it only on rate transitions.
+final class MacInputPump {
+  private var activity: NSObjectProtocol?
+  private var currentRate = 0
+  private var cadence: MacInputCadence
+  private var timer: Timer?
+  private let tick: () -> Void
+
+  /// The bridge lends a weak callback and owns this pump until detach.
+  init(hz: Int, tick: @escaping () -> Void) {
+    cadence = MacInputCadence(hz: hz)
+    self.tick = tick
+    update(phase: 1, active: false)
+  }
+
+  /// Schedule in common modes so menu and Finder tracking don't block input.
+  func update(phase: Int32, active: Bool) {
+    let wasInteractive = cadence.interactive
+    let rate = cadence.rate(phase: phase, active: active, now: ProcessInfo.processInfo.systemUptime)
+    // Keep a hidden receiver responsive between bursts without holding
+    // latency-critical scheduling or preventing idle system sleep.
+    if wasInteractive != cadence.interactive || !cadence.preventNap { endActivity() }
+    if cadence.preventNap && activity == nil {
+      var options: ProcessInfo.ActivityOptions = .userInitiatedAllowingIdleSystemSleep
+      if cadence.interactive { options.insert(.latencyCritical) }
+      activity = ProcessInfo.processInfo.beginActivity(
+        options: options, reason: "Interactive desktop input")
+    }
+    let interval = 1.0 / Double(rate)
+    guard rate != currentRate else { return }
+    currentRate = rate
+    timer?.invalidate()
+    // The run loop retains the timer, so never retain the pump here.
+    let next = Timer(timeInterval: interval, repeats: true) { [weak self] _ in self?.tick() }
+    next.tolerance = 0
+    timer = next
+    RunLoop.main.add(next, forMode: .common)
+  }
+
+  private func endActivity() {
+    guard let activity else { return }
+    ProcessInfo.processInfo.endActivity(activity)
+    self.activity = nil
+  }
+
+  deinit {
+    timer?.invalidate()
+    endActivity()
   }
 }

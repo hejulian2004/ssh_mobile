@@ -11,6 +11,33 @@ import 'package:ssh_mobile/app/input_sharing_clipboard_sync.dart';
 
 /// Runs unit tests for [InputSharingClipboardSync].
 void main() {
+  test('avoids decoding images on attach and repeat crossings', () async {
+    final port = _FakeClipboardPort()..setImage(Uint8List(64));
+    final sync = InputSharingClipboardSync(port: port);
+    addTearDown(() async {
+      await sync.close();
+      await port.close();
+    });
+
+    /// Settle one simulated focus change without waiting for the poll timer.
+    Future<void> move(CollaborationPhase phase) async {
+      sync.updateSession(peerId: 'peer', enabled: true, phase: phase);
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    await move(CollaborationPhase.local);
+    expect(port.payloadReads, 0);
+    await move(CollaborationPhase.controlling);
+    expect(port.sentImages, hasLength(1));
+    await move(CollaborationPhase.standby);
+    await move(CollaborationPhase.controlling);
+    expect(port.payloadReads, 1);
+    port.setText('new');
+    await move(CollaborationPhase.local);
+    await move(CollaborationPhase.controlling);
+    expect(port.sentTexts.single.text, 'new');
+  });
+
   test('syncs local text, image, and file clipboard changes', () async {
     final port = _FakeClipboardPort();
     final sync = InputSharingClipboardSync(
@@ -298,6 +325,7 @@ final class _FakeClipboardPort implements AppInputSharingClipboardPort {
   final readStarted = Completer<void>();
   Completer<void>? pendingRead;
   int _seq = 1;
+  int payloadReads = 0;
   ClipboardContentKind _kind = ClipboardContentKind.none;
   String? _text;
   Uint8List? _image;
@@ -394,6 +422,10 @@ final class _FakeClipboardPort implements AppInputSharingClipboardPort {
   @override
   Stream<List<String>> get draggedFiles => _draggedFiles.stream;
 
+  /// Read metadata without materializing a payload.
+  @override
+  Future<int?> readSequence() async => _seq;
+
   /// Returns the current simulated clipboard snapshot.
   @override
   Future<ClipboardSnapshot?> readSnapshot({int? lastSeq}) async {
@@ -412,6 +444,7 @@ final class _FakeClipboardPort implements AppInputSharingClipboardPort {
         filePaths: null,
       );
     }
+    payloadReads++;
     return (
       unchanged: false,
       seq: _seq,

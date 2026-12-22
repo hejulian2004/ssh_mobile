@@ -45,8 +45,8 @@ abstract interface class AppInputSharingBackend {
   /// Opens the system permission prompt or settings for the requested kind.
   Future<bool> requestPermission(String kind);
 
-  /// Lists displays available for attaching an input session.
-  Future<List<CollaborationDisplay>> displays();
+  /// macOS puts its automatic target first, favoring a preferred external screen.
+  Future<List<CollaborationDisplay>> displays({String? preferred});
 
   /// Binds an authorized layout to a native slot, or returns null on failure.
   Future<AppInputSharingSlot?> attach(
@@ -57,6 +57,9 @@ abstract interface class AppInputSharingBackend {
 }
 
 abstract interface class AppInputSharingSlot {
+  /// True only if the latest off status was caused by a display change.
+  bool get displayChanged;
+
   /// Reads the current state of the attached desktop adapter.
   Future<CollaborationPhase> phase();
 
@@ -155,12 +158,20 @@ extension _InputRoutes on AppInputSharingCoordinator {
   ) async {
     final intent = Object();
     Future<BluetoothPreparation>? pending;
-    final result = await _serial(() async {
+    final prepared = await _serial(() async {
       if (launch == _Launch.choose && !bluetoothEnabled) {
         return CollaborationResult.unavailable;
       }
-      final prepared = await _prepareStart(peerId, layout);
-      if (prepared != CollaborationResult.ok) return prepared;
+      final result = await _prepareStart(peerId, layout);
+      if (result == CollaborationResult.ok) _starting = intent;
+      return result;
+    });
+    if (prepared != CollaborationResult.ok) return prepared;
+    final approved = _owner;
+    await _publishSaved(prepared);
+    final result = await _serial(() async {
+      final ready = _afterLayoutSync(intent, approved);
+      if (ready != CollaborationResult.ok) return ready;
       final slot = _slot!;
       await _configureListener(slot);
       final choose = launch == _Launch.choose;
@@ -185,6 +196,23 @@ extension _InputRoutes on AppInputSharingCoordinator {
     return _serial(
       () => _finishPairing(intent, outcome, launch == _Launch.choose),
     );
+  }
+
+  /// Only the original request may continue after a network round trip.
+  CollaborationResult _afterLayoutSync(
+    Object intent,
+    _Authorization? approved,
+  ) {
+    if (_starting != intent) return CollaborationResult.unavailable;
+    _starting = null;
+    if (_closed || approved == null || _owner != approved || _slot == null) {
+      return CollaborationResult.unavailable;
+    }
+    if (_pairingIntent != null ||
+        AppInputSharingCoordinator._isActivePhase(_phase)) {
+      return CollaborationResult.busy;
+    }
+    return CollaborationResult.ok;
   }
 
   /// Unexpected channel failures must not leave future starts permanently busy.
@@ -240,6 +268,22 @@ extension _InputRoutes on AppInputSharingCoordinator {
       _slot!,
       selected: outcome == BluetoothPreparation.selected,
     );
+  }
+
+  /// Reconnect only the active peer displaced by a screen change. No system picker.
+  Future<CollaborationResult> _resumeAfterDisplayChange() async {
+    final grant = _owner;
+    final slot = _slot;
+    if (_closed || grant == null || slot == null) {
+      return CollaborationResult.unavailable;
+    }
+    var result = await _begin(grant, slot, false);
+    if (result == CollaborationResult.ok && bluetoothEnabled) {
+      _fallbackRadio = true;
+    } else if (result == CollaborationResult.route && bluetoothEnabled) {
+      result = await _begin(grant, slot, true);
+    }
+    return result;
   }
 
   /// Remember the second choice only until the first handshake succeeds.

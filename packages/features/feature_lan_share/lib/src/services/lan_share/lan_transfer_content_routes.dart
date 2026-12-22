@@ -75,15 +75,13 @@ extension LanTransferContentRoutes on LanTransferService {
   }
 
   Future<Map<String, dynamic>> _readEncryptedMetadata(
-    HttpRequest request,
-  ) async {
-    final blob = await _protocolGuard.readBytes(
-      request,
-      maxBytes: LanTransferProtocolGuard.maxMetadataBodyBytes + 60,
-    );
+    HttpRequest request, {
+    int limit = LanTransferProtocolGuard.maxMetadataBodyBytes,
+  }) async {
+    final blob = await _protocolGuard.readBytes(request, maxBytes: limit + 60);
     try {
       final plainBytes = await securityService.decryptE2E(blob);
-      if (plainBytes.length > LanTransferProtocolGuard.maxMetadataBodyBytes) {
+      if (plainBytes.length > limit) {
         throw const LanHttpException(
           HttpStatus.requestEntityTooLarge,
           'Metadata is too large.',
@@ -142,6 +140,40 @@ extension LanTransferContentRoutes on LanTransferService {
     request.response.statusCode = HttpStatus.ok;
     request.response.headers.contentType = ContentType.json;
     request.response.write(jsonEncode({'messageId': messageId}));
+    await request.response.close();
+  }
+
+  /// Only acknowledge once the authorized desktop has accepted the settings.
+  Future<void> _handleInputLayout(HttpRequest request) async {
+    final peer = await _protocolGuard.authorize(request);
+    if (request.headers.value('x-e2e-pubkey') != '1') {
+      throw const LanHttpException(
+        HttpStatus.upgradeRequired,
+        'Encrypted layout required.',
+      );
+    }
+    final json = await _readEncryptedMetadata(request, limit: 512);
+    final layout = json['layout'];
+    if (layout is! Map<String, dynamic> ||
+        layout.length != 6 ||
+        !layout.values.every((v) => v is int)) {
+      throw const LanHttpException(
+        HttpStatus.badRequest,
+        'Invalid desktop layout.',
+      );
+    }
+    if (_closing ||
+        _closed ||
+        await onInputLayout?.call(peer, Map<String, int>.from(layout)) !=
+            true) {
+      throw const LanHttpException(
+        HttpStatus.forbidden,
+        'Desktop layout not accepted.',
+      );
+    }
+    _recordAuthenticatedPeerIp(peer, request);
+    request.response.headers.contentType = ContentType.json;
+    request.response.write(jsonEncode({'ok': true}));
     await request.response.close();
   }
 

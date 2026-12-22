@@ -303,3 +303,40 @@ fn bluetooth_handover_preserves_focus_and_key_order() {
     ra.stop().unwrap();
     rb.stop().unwrap();
 }
+
+/// Local-only moves should not wake the writer. On acknowledgment, buffered
+/// motion must wake it immediately even when the mouse has already stopped.
+#[test]
+fn writer_wakes_only_for_queued_input_including_the_last_crossing_move() {
+    let me = DeviceIdentity::from_private_keys("win".into(), [1; 32], [2; 32]);
+    let peer = DeviceIdentity::from_private_keys("mac".into(), [3; 32], [4; 32]);
+    let (runtime, owner) = desktop(&me, &peer, DesktopOs::Windows);
+    let attempt = owner.claim().unwrap();
+    assert!(attempt.activate(true, DesktopOs::Mac));
+    // Consume only permits already issued by the synchronous focus transitions.
+    let notified = || {
+        runtime.handle().block_on(async {
+            tokio::time::timeout(Duration::ZERO, owner.input_ready.notified())
+                .await
+                .is_ok()
+        })
+    };
+    for x in 1..501 {
+        assert!(!owner.local([7, x, 300, 1, 0]));
+    }
+    assert!(
+        !notified(),
+        "ordinary local movement woke the network writer"
+    );
+    assert!(!owner.local([7, 999, 300, 9, 0]));
+    assert!(notified());
+    assert_eq!(attempt.outgoing().unwrap().words()[0], frame::ENTER);
+    assert!(owner.local([7, 0, 0, 2, -1]));
+    assert!(!notified());
+    assert!(attempt.receive(Frame::try_from([frame::ENTERED, 1, 0, 0, 0]).unwrap()));
+    assert!(notified());
+    assert_eq!(attempt.outgoing().unwrap().words(), [7, 1, 2, -1, 0]);
+    owner.end_session();
+    assert!(notified());
+    runtime.stop().unwrap();
+}

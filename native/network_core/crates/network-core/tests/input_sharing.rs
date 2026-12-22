@@ -709,3 +709,126 @@ fn idle_input_and_capslock_do_not_block_edge_crossing() {
     assert!(!source.local(now, [7, 999, 300, 9, 0]));
     assert_eq!(source.mode(), FocusMode::Entering);
 }
+
+/// Hand off a file without forwarding the original local press.
+fn drag_pair(now: Instant) -> (InputFocus, InputFocus) {
+    let mut source = focus(true);
+    let mut target = focus(false);
+    source.local(now, [8, 1, 1, 0, 0]);
+    source.local(now, [13, 0, 0, 0, 0]);
+    assert!(target.receive(now, source.outgoing(now).unwrap()));
+    assert!(source.receive(now, target.outgoing(now).unwrap()));
+    assert_eq!(target.action(now).unwrap()[0], 7);
+    (source, target)
+}
+
+/// A native drag pins receiving focus until the real button release.
+#[test]
+fn drag_hold_is_accepted_until_remote_release_and_pins_the_receiver() {
+    let now = Instant::now();
+    let (mut source, mut target) = drag_pair(now);
+    assert!(target.local(now, [14, 0, 0, 0, 0]));
+    assert!(target.action(now).is_none());
+    for (kind, a, b) in [(7, -90, 0), (8, 1, 0), (7, -90, 0)] {
+        let e = if kind == 7 {
+            [7, 0, 0, a, b]
+        } else {
+            [8, a, b, 0, 0]
+        };
+        assert!(source.local(now, e));
+        assert!(target.receive(now, source.outgoing(now).unwrap()));
+        if kind == 8 {
+            assert_eq!(target.mode(), FocusMode::Receiving);
+            assert_eq!(target.action(now).unwrap()[0], 7);
+            assert_eq!(target.action(now).unwrap(), [8, 1, 0, 0, 0]);
+        }
+    }
+    assert_eq!(target.mode(), FocusMode::Entering);
+}
+
+/// A late promise cannot revive an already released click.
+#[test]
+fn drag_hold_is_refused_after_remote_left_release() {
+    let now = Instant::now();
+    let (mut source, mut target) = drag_pair(now);
+    for down in [0, 1, 0] {
+        assert!(source.local(now, [8, 1, down, 0, 0]));
+        assert!(target.receive(now, source.outgoing(now).unwrap()));
+        assert_eq!(target.local(now, [14, 0, 0, 0, 0]), down == 1);
+    }
+}
+
+/// A release during the ENTER round trip must reach the receiving desktop too.
+#[test]
+fn drag_release_before_ack_is_not_lost() {
+    let now = Instant::now();
+    let (mut source, mut target) = (focus(true), focus(false));
+    source.local(now, [13, 0, 0, 0, 0]);
+    source.local(now, [8, 1, 0, 0, 0]);
+    assert!(target.receive(now, source.outgoing(now).unwrap()));
+    assert!(source.receive(now, target.outgoing(now).unwrap()));
+    assert!(target.receive(now, source.outgoing(now).unwrap()));
+    assert!(!target.local(now, [14, 0, 0, 0, 0]));
+}
+
+/// A returning physical mouse must release before it can cross again.
+#[test]
+fn drag_hold_after_return_local_keeps_physical_hold_until_release() {
+    let now = Instant::now();
+    let (mut source, _) = drag_pair(now);
+    source.local(now, [12, 0, 0, 0, 0]);
+    let later = now + Duration::from_millis(200);
+    assert!(source.local(now, [14, 0, 0, 0, 0]));
+    source.local(later, [7, 999, 300, 15, 0]);
+    assert_eq!(source.mode(), FocusMode::Local);
+    source.local(later, [8, 1, 0, 0, 0]);
+    source.local(later, [7, 999, 300, 15, 0]);
+    assert_eq!(source.mode(), FocusMode::Entering);
+    assert!(focus(false).local(now, [14, 0, 0, 0, 0]));
+}
+
+/// Control messages are local-only and must never enable an inactive stream.
+#[test]
+fn drag_hold_is_refused_while_entering_remote_or_idle() {
+    let now = Instant::now();
+    let (mut source, mut target) = drag_pair(now);
+    assert!(Frame::try_from([14, 1, 0, 0, 0]).is_err());
+    assert!(!source.local(now, [14, 0, 0, 0, 0]));
+    source.reset();
+    assert!(!source.local(now, [14, 0, 0, 0, 0]));
+    target.local(now, [13, 0, 0, 0, 0]);
+    assert_eq!(target.mode(), FocusMode::Entering);
+    assert!(!target.local(now, [14, 0, 0, 0, 0]));
+}
+
+/// A peer LEAVE between the platform's status read and the press must not
+/// convert a receiving drag into a local press with no matching release.
+#[test]
+fn drag_hold_rechecks_focus_at_press_for_all_desktop_pairs() {
+    let now = Instant::now();
+    for local in [DesktopOs::Mac, DesktopOs::Windows] {
+        for remote in [DesktopOs::Mac, DesktopOs::Windows] {
+            let (mut source, mut target) = drag_pair(now);
+            source.use_shortcuts(local, ShortcutMode::Physical);
+            source.peer_platform(remote);
+            target.use_shortcuts(remote, ShortcutMode::Physical);
+            target.peer_platform(local);
+            assert!(!target.local(now, [14, 7, 0, 0, 0]));
+            assert!(target.local(now, [14, 6, 0, 0, 0]));
+            // Escape cancels the OS gesture, the physical release still follows.
+            for (kind, code, down) in [(10, 41, 1), (10, 41, 0), (8, 1, 0)] {
+                assert!(source.local(now, [kind, code, down, 0, 0]));
+                assert!(target.receive(now, source.outgoing(now).unwrap()));
+                assert_eq!(target.action(now), Some([kind, code, down, 0, 0]));
+            }
+            source.local(now, [12, 0, 0, 0, 0]);
+            assert!(target.receive(now, source.outgoing(now).unwrap()));
+            assert_eq!(target.mode(), FocusMode::Standby);
+            assert!(!target.local(now, [14, 6, 0, 0, 0]));
+            assert!(target.local(now, [14, 7, 0, 0, 0]));
+            target.local(now, [8, 1, 0, 0, 0]);
+            target.local(now + Duration::from_millis(200), [7, 0, 300, -16, 0]);
+            assert_eq!(target.mode(), FocusMode::Entering);
+        }
+    }
+}

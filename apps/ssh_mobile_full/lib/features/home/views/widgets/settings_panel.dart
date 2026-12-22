@@ -14,6 +14,28 @@ class _SettingsPanel extends StatelessWidget {
     required this.onImport,
   });
 
+  /// A failed database open keeps the lightweight screen available for retry.
+  Future<void> _switchMode(
+    BuildContext context,
+    SettingsViewModel settings,
+    bool value,
+  ) async {
+    try {
+      await settings.setLightweightMode(value);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            settings.isEnglish
+                ? 'Could not switch modes. Please retry.'
+                : '模式切换失败，请重试。',
+          ),
+        ),
+      );
+    }
+  }
+
   /// Shows the selected priority without changing an active connection.
   Future<void> _pickRoute(
     BuildContext context,
@@ -70,7 +92,7 @@ class _SettingsPanel extends StatelessWidget {
         title: Text(strings.lightweightMode),
         subtitle: Text(strings.lightweightModeHint),
         value: lightweightMode,
-        onChanged: settings.setLightweightMode,
+        onChanged: (value) => _switchMode(context, settings, value),
       ),
       if (AppInputSharingDesktop.supported)
         SwitchListTile(
@@ -331,5 +353,65 @@ class _SettingsPage extends StatelessWidget {
         onImport: onImport,
       ),
     );
+  }
+}
+
+/// Backup actions available from the full settings drawer.
+extension _HomeBackups on _HomeScreenState {
+  /// Export only after an explicit request from the full settings drawer.
+  Future<void> _exportAppData(BuildContext context, AppStrings strings) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final settingsVm = context.read<SettingsViewModel>();
+    try {
+      final success = await settingsVm.exportAppData((fileName, bytes) async {
+        // file_picker 13.x 的 saveFile 返回 `Uri?`（取消为 null）；导出回调仍按
+        // 本地路径字符串约定判定成功。
+        final saved = await FilePicker.saveFile(
+          dialogTitle: strings.exportAppData,
+          fileName: fileName,
+          bytes: Uint8List.fromList(bytes),
+        );
+        return saved == null ? null : pickedFileUriToPath(saved);
+      });
+      if (!context.mounted) return;
+      if (success) {
+        messenger.showSnackBar(SnackBar(content: Text(strings.exportComplete)));
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(strings.exportFailed(e))));
+    }
+  }
+
+  /// Confirm destructive imports and return to the refreshed server list.
+  Future<void> _importAppData(BuildContext context, AppStrings strings) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await AppConfirmDialog.show(
+      context,
+      title: strings.importAppData,
+      content: strings.importAppDataWarning,
+      cancelLabel: strings.cancel,
+      confirmLabel: strings.importAction,
+      isDestructive: false,
+    );
+    if (!confirmed || !context.mounted) return;
+    final settingsVm = context.read<SettingsViewModel>();
+    try {
+      final success = await settingsVm.importAppData(() async {
+        final file = await FilePicker.pickFile(
+          type: FileType.custom,
+          allowedExtensions: const ['json'],
+        );
+        return file?.readAsBytes();
+      });
+      if (!context.mounted) return;
+      if (success) {
+        messenger.showSnackBar(SnackBar(content: Text(strings.importComplete)));
+        _switchPage(_HomeScreenState._serverPage);
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(strings.importFailed(e))));
+    }
   }
 }

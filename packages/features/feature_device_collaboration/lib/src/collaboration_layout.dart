@@ -42,7 +42,7 @@ final class CollaborationLayout {
   static const List<int> pollingRatePresets = [125, 250, 500, 1000];
 
   /// Default mouse polling rate (in Hz).
-  static const int defaultPollingRateHz = 500;
+  static const int defaultPollingRateHz = 1000;
 
   /// Default shortcut mapping, clipboard sync, mouse polling, and edge mapping.
   static const CollaborationOptions defaultOptions = (
@@ -98,6 +98,28 @@ final class CollaborationLayout {
       edgeMapping: edgeMapping ?? this.edgeMapping,
     ),
   );
+
+  /// Apply the latest saved fields without discarding independent edits.
+  CollaborationLayout mergePeerSettings(
+    CollaborationLayout previous,
+    CollaborationLayout saved,
+  ) {
+    final moved = edge != previous.edge || span != previous.span;
+    // Follow automatic screen changes unless this draft explicitly changed displays.
+    return CollaborationLayout(
+      displayId: displayId == previous.displayId ? saved.displayId : displayId,
+      edge: moved ? edge : saved.edge,
+      span: moved ? span : saved.span,
+      options: options,
+    ).withOptions(
+      pollingRateHz: pollingRateHz == previous.pollingRateHz
+          ? saved.pollingRateHz
+          : pollingRateHz,
+      edgeMapping: edgeMapping == previous.edgeMapping
+          ? saved.edgeMapping
+          : edgeMapping,
+    );
+  }
 
   /// Converts a drag offset into an edge and a bounded overlap interval.
   CollaborationLayout place(double x, double y) {

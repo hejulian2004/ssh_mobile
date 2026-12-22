@@ -9,6 +9,7 @@ import 'input_sharing_clipboard_desktop.dart';
 import 'input_sharing_clipboard_sync.dart';
 import 'input_sharing_coordinator.dart';
 import 'input_sharing_desktop.dart';
+import 'input_sharing_journal.dart';
 
 final class AppInputSharingEntry implements LanShareInputSharingPort {
   AppInputSharingEntry(AppRuntime runtime, this._navigator)
@@ -18,27 +19,38 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
       backend: AppInputSharingDesktop(runtime),
       clipboardSync: InputSharingClipboardSync(port: _clipboardDesktop),
     );
+    final receiver = runtime.lanReceiverCoordinator;
+    _controller.sendLayout = receiver.sendInputLayout;
+    receiver.onInputLayout = _controller.receiveLayout;
     _clipboardDesktop.onTrayToggleSharing = (choose) async {
       final result = await _controller.toggleSaved(chooseBluetooth: choose);
       return result == CollaborationResult.ok;
     };
-    // Use the app navigator so closing the settings page keeps warnings visible.
-    _controller.onFailure = (failure) {
+    // Coalesce bursts without dismissing notices owned by another feature.
+    _controller.onFailure = (failure) async {
       final context = _navigator.currentContext;
-      if (context == null || !context.mounted) return;
+      if (_warningPending || context == null || !context.mounted) return;
       final strings = AppStrings(runtime.appSettings.language);
-      showInputSharingFailure(context, strings, failure);
+      _warningPending = true;
+      try {
+        await showInputSharingFailure(context, strings, failure);
+      } finally {
+        _warningPending = false;
+      }
     };
-    // Record session disconnects and slot closures in the app log.
-    _controller.onDiagnostic = (message) =>
-        runtime.lanShareModule.coordinator.logger.warning(message);
+    _controller.onDiagnostic = _journal.record;
   }
 
+  final _journal = InputSharingJournal(
+    sample: () =>
+        AppInputSharingDesktop.channel.invokeListMethod<int>('motionStats'),
+  );
   final AppRuntime _runtime;
   final GlobalKey<NavigatorState> _navigator;
   final AppInputSharingClipboardDesktop _clipboardDesktop;
   late final AppInputSharingCoordinator _controller;
   bool _open = false;
+  bool _warningPending = false;
 
   /// Requires a supported desktop and a trusted LAN peer.
   @override
@@ -72,6 +84,7 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
 
   /// Restores the grant before honoring the launch-time connection preference.
   Future<void> restore() async {
+    if (AppInputSharingDesktop.supported) await _journal.prune();
     await _controller.restore();
     if (_runtime.appSettings.inputSharingAutoConnect) {
       await _controller.autoConnectSaved(
@@ -82,26 +95,37 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
 
   /// Shuts down the coordinator when the app releases its sharing entry.
   Future<void> close() async {
+    final receiver = _runtime.lanReceiverCoordinator;
+    if (receiver.onInputLayout == _controller.receiveLayout) {
+      receiver.onInputLayout = null;
+    }
     try {
       await _controller.close();
     } finally {
-      await _clipboardDesktop.close();
+      await Future.wait([_clipboardDesktop.close(), _journal.close()]);
     }
   }
 }
 
-/// Keeps a redacted, actionable warning visible if the window is in the tray.
-void showInputSharingFailure(
+/// Completes on timeout or manual dismissal of this specific notice.
+Future<void> showInputSharingFailure(
   BuildContext context,
   AppStrings strings,
   InputSharingFailure failure,
-) {
+) async {
   final message = switch (failure) {
     InputSharingFailure.connection => strings.inputSharingConnectionLost,
     InputSharingFailure.desktop => strings.inputSharingDesktopLost,
     InputSharingFailure.status => strings.inputSharingStatusLost,
   };
-  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-    SnackBar(content: Text(message), showCloseIcon: true, persist: true),
-  );
+  await ScaffoldMessenger.maybeOf(context)
+      ?.showSnackBar(
+        SnackBar(
+          content: Text(message),
+          showCloseIcon: true,
+          persist: false,
+          duration: const Duration(seconds: 3),
+        ),
+      )
+      .closed;
 }

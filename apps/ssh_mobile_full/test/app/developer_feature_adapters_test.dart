@@ -420,30 +420,34 @@ AppDeveloperDiagnosticsAdapter _adapter({
   app_core.TelemetryClient? telemetry,
 }) {
   return AppDeveloperDiagnosticsAdapter(
-    sshService: ssh ?? _FakeSshService(),
-    ragService: rag ?? _newRagService(),
-    mcpServer: mcp ?? (_FakeMcpController()..running = true),
-    performanceMonitor:
-        performance ?? (_FakeMonitoringService()..isSampling = true),
-    logService: log ?? _FakeLogService(),
-    modules: [
+    sources: (
+      ssh: ssh ?? _FakeSshService(),
+      monitor: performance ?? (_FakeMonitoringService()..isSampling = true),
+      log: log ?? _FakeLogService(),
+    ),
+    modules: () => [
       _FakeAppModule('ai', app_core.ModuleState.active),
       _FakeAppModule('rag', app_core.ModuleState.inactive),
     ],
     networkRuntime: network ?? _FakeNetworkRuntime(),
-    databaseDescriptors: [
-      const developer.DeveloperDatabaseDescriptor(
-        moduleId: 'ai',
-        databaseName: 'ai.db',
-        isOpen: _isOpenTrue,
-      ),
-      const developer.DeveloperDatabaseDescriptor(
-        moduleId: 'rag',
-        databaseName: 'rag.db',
-        isOpen: _isOpenFalse,
-      ),
-    ],
-    telemetryClient: telemetry,
+    diagnostics: (
+      telemetry: telemetry,
+      databases: [
+        const developer.DeveloperDatabaseDescriptor(
+          moduleId: 'ai',
+          databaseName: 'ai.db',
+          isOpen: _isOpenTrue,
+        ),
+        const developer.DeveloperDatabaseDescriptor(
+          moduleId: 'rag',
+          databaseName: 'rag.db',
+          isOpen: _isOpenFalse,
+        ),
+      ],
+    ),
+  )..attachFullMode(
+    rag ?? _newRagService(),
+    mcp ?? (_FakeMcpController()..running = true),
   );
 }
 

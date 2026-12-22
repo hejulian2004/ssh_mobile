@@ -12,6 +12,32 @@
 #include <string>
 #include <vector>
 
+#include "input_sharing_scroll.h"
+
+/// Pump-owned, gesture-only device. No contacts or device survive a handoff.
+class WindowsInputScroll {
+ public:
+  /// Consume a high-resolution pan or leave the sample for legacy wheel injection.
+  bool Pan(int dx, int dy);
+  /// End idle gestures without sleeping or scheduling another timer.
+  void Tick();
+  /// Finish a pan before another input changes its target or meaning.
+  void Finish();
+  /// Drop the device on focus loss, disconnect or desktop shutdown.
+  void Reset();
+
+ private:
+  friend class input_sharing::ScrollGesture;
+  bool Open();
+  bool Frame(int x, int y, uint32_t time, bool contact);
+  input_sharing::ScrollGesture gesture_;
+  HSYNTHETICPOINTERDEVICE device_ = nullptr;
+  decltype(&InjectSyntheticPointerInput) inject_ = nullptr;
+  decltype(&DestroySyntheticPointerDevice) destroy_ = nullptr;
+  bool attempted_ = false;
+  bool reversed_ = false;
+};
+
 struct InputSharingDisplay {
   std::string id;
   std::string label;
@@ -24,6 +50,12 @@ struct InputSharingDisplay {
 std::vector<InputSharingDisplay> InputSharingDisplays();
 std::vector<int32_t> InputSharingNetworks();
 bool IsInputSharingDesktop();
+
+/// Reassert the session's non-activating popup inside the original monitor's work area.
+void ParkInputSharingCursor(HWND window, POINT anchor);
+
+/// Check the system cursor, not just whether our popup is visible.
+bool InputSharingCursorHidden();
 
 struct InputSharingApi {
   using Attach = bool (*)(uint64_t, const int32_t*, size_t);

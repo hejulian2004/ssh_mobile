@@ -132,12 +132,15 @@ class _HomeScreenState extends State<HomeScreen> {
     final isBusy = context.select<SettingsViewModel, bool>(
       (vm) => vm.isImporting || vm.isExporting,
     );
-    final hasConnections = context.select<ConnectionViewModel, bool>(
-      (vm) => vm.connections.isNotEmpty,
-    );
-    final isLoadingConnections = context.select<ConnectionViewModel, bool>(
-      (vm) => vm.isLoading,
-    );
+    // Reading the lazy provider also fetches every saved server.
+    final hasConnections =
+        !lightweightMode &&
+        context.select<ConnectionViewModel, bool>(
+          (vm) => vm.connections.isNotEmpty,
+        );
+    final isLoadingConnections =
+        !lightweightMode &&
+        context.select<ConnectionViewModel, bool>((vm) => vm.isLoading);
 
     final content = NotificationListener<OpenSettingsNotification>(
       onNotification: (notification) {
@@ -444,61 +447,6 @@ class _HomeScreenState extends State<HomeScreen> {
         label: Text(strings.addConnection),
       ),
     );
-  }
-
-  Future<void> _exportAppData(BuildContext context, AppStrings strings) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final settingsVm = context.read<SettingsViewModel>();
-    try {
-      final success = await settingsVm.exportAppData((fileName, bytes) async {
-        // file_picker 13.x 的 saveFile 返回 `Uri?`（取消为 null）；导出回调仍按
-        // 本地路径字符串约定判定成功。
-        final saved = await FilePicker.saveFile(
-          dialogTitle: strings.exportAppData,
-          fileName: fileName,
-          bytes: Uint8List.fromList(bytes),
-        );
-        return saved == null ? null : pickedFileUriToPath(saved);
-      });
-      if (!context.mounted) return;
-      if (success) {
-        messenger.showSnackBar(SnackBar(content: Text(strings.exportComplete)));
-      }
-    } catch (e) {
-      if (!context.mounted) return;
-      messenger.showSnackBar(SnackBar(content: Text(strings.exportFailed(e))));
-    }
-  }
-
-  Future<void> _importAppData(BuildContext context, AppStrings strings) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final confirmed = await AppConfirmDialog.show(
-      context,
-      title: strings.importAppData,
-      content: strings.importAppDataWarning,
-      cancelLabel: strings.cancel,
-      confirmLabel: strings.importAction,
-      isDestructive: false,
-    );
-    if (!confirmed || !context.mounted) return;
-    final settingsVm = context.read<SettingsViewModel>();
-    try {
-      final success = await settingsVm.importAppData(() async {
-        final file = await FilePicker.pickFile(
-          type: FileType.custom,
-          allowedExtensions: const ['json'],
-        );
-        return file?.readAsBytes();
-      });
-      if (!context.mounted) return;
-      if (success) {
-        messenger.showSnackBar(SnackBar(content: Text(strings.importComplete)));
-        _switchPage(_serverPage);
-      }
-    } catch (e) {
-      if (!context.mounted) return;
-      messenger.showSnackBar(SnackBar(content: Text(strings.importFailed(e))));
-    }
   }
 
   Widget _buildLoadingState() {

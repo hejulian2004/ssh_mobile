@@ -139,18 +139,24 @@ final class AppDeveloperDiagnosticsAdapter extends ChangeNotifier
     implements developer.DeveloperDiagnosticsPort {
   /// 创建 diagnostics 适配器。
   AppDeveloperDiagnosticsAdapter({
-    required this.sshService,
-    required this.ragService,
-    required this.mcpServer,
-    required this.performanceMonitor,
-    required this.logService,
-    required Iterable<app_core.AppModule> modules,
+    required ({
+      SshService ssh,
+      monitoring.MonitoringService monitor,
+      AppLogService log,
+    })
+    sources,
     required this.networkRuntime,
-    required Iterable<developer.DeveloperDatabaseDescriptor>
-    databaseDescriptors,
-    this.telemetryClient,
-  }) : modules = List.unmodifiable(modules),
-       databaseDescriptors = List.unmodifiable(databaseDescriptors) {
+    required this.modules,
+    required ({
+      Iterable<developer.DeveloperDatabaseDescriptor> databases,
+      app_core.TelemetryClient? telemetry,
+    })
+    diagnostics,
+  }) : sshService = sources.ssh,
+       performanceMonitor = sources.monitor,
+       logService = sources.log,
+       telemetryClient = diagnostics.telemetry,
+       databaseDescriptors = List.unmodifiable(diagnostics.databases) {
     _subscriptionsAttached = true;
     for (final source in _sources) {
       source.addListener(_onSourceChanged);
@@ -158,11 +164,29 @@ final class AppDeveloperDiagnosticsAdapter extends ChangeNotifier
   }
 
   final SshService sshService;
-  final feature_rag.RagService ragService;
-  final feature_mcp.McpServerController mcpServer;
+  feature_rag.RagService? _rag;
+  feature_mcp.McpServerController? _mcp;
+
+  /// Observe only active services without forcing their databases to open.
+  void attachFullMode(
+    feature_rag.RagService rag,
+    feature_mcp.McpServerController mcp,
+  ) {
+    _rag = rag..addListener(_onSourceChanged);
+    _mcp = mcp..addListener(_onSourceChanged);
+  }
+
+  /// Drop listener references before the owning modules close.
+  void detachFullMode() {
+    _rag?.removeListener(_onSourceChanged);
+    _mcp?.removeListener(_onSourceChanged);
+    _rag = null;
+    _mcp = null;
+  }
+
   final monitoring.MonitoringService performanceMonitor;
   final AppLogService logService;
-  final List<app_core.AppModule> modules;
+  final List<app_core.AppModule> Function() modules;
   final NetworkRuntime networkRuntime;
   final List<developer.DeveloperDatabaseDescriptor> databaseDescriptors;
   final app_core.TelemetryClient? telemetryClient;
@@ -171,8 +195,8 @@ final class AppDeveloperDiagnosticsAdapter extends ChangeNotifier
 
   List<Listenable> get _sources => [
     sshService,
-    ragService,
-    mcpServer,
+    ?_rag,
+    ?_mcp,
     performanceMonitor,
     logService,
   ];
@@ -196,7 +220,7 @@ final class AppDeveloperDiagnosticsAdapter extends ChangeNotifier
     ),
     developer.DeveloperComponentStatus(
       id: developer.DeveloperComponentId.mcpServer,
-      state: mcpServer.running ? 'running' : 'stopped',
+      state: _mcp?.running == true ? 'running' : 'stopped',
     ),
     developer.DeveloperComponentStatus(
       id: developer.DeveloperComponentId.performanceMonitor,
@@ -215,8 +239,8 @@ final class AppDeveloperDiagnosticsAdapter extends ChangeNotifier
   ];
 
   String get _ragState {
-    if (ragService.isLoading) return 'indexing…';
-    if (ragService.isInitialized) return 'index loaded';
+    if (_rag?.isLoading == true) return 'indexing…';
+    if (_rag?.isInitialized == true) return 'index loaded';
     return 'idle';
   }
 
@@ -231,7 +255,7 @@ final class AppDeveloperDiagnosticsAdapter extends ChangeNotifier
       developer.DeveloperDiagnosticsSnapshot(
         capturedAt: DateTime.now(),
         modules: [
-          for (final module in modules)
+          for (final module in modules())
             developer.DeveloperModuleSnapshot(
               id: module.id,
               state: module.state,

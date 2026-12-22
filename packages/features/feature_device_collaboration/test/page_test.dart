@@ -60,8 +60,8 @@ void main() {
     expect(find.text('This computer'), findsWidgets);
     expect(find.text('Windows Desktop'), findsWidgets);
     expect(find.text('Match shortcuts'), findsNothing);
-    expect(find.text('500 Hz'), findsOneWidget);
-    await tester.tap(find.text('1000 Hz'));
+    expect(find.text('1000 Hz'), findsOneWidget);
+    await tester.tap(find.text('500 Hz'));
     await tester.pump();
     await tester.tap(find.text('Allow'));
     await tester.pumpAndSettle();
@@ -69,7 +69,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(port.layout?.shortcuts, CollaborationShortcuts.physical);
-    expect(port.layout?.pollingRateHz, 1000);
+    expect(port.layout?.pollingRateHz, 500);
     expect(find.text('Start'), findsOneWidget);
   });
 
@@ -116,6 +116,101 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Input Monitoring'), findsNothing);
     expect(find.text('Accessibility'), findsNothing);
+  });
+
+  testWidgets(
+    'peer updates refresh a clean editor and preserve unsaved edits',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final port = _Port()
+        ..layout = const CollaborationLayout(
+          displayId: 'display',
+          edge: CollaborationEdge.right,
+        );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CollaborationPage(
+            port: port,
+            peerId: 'peer',
+            peerName: 'Desktop',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      port.layout = port.layout!.place(-1, .25).withOptions(pollingRateHz: 250);
+      port.refresh();
+      await tester.pumpAndSettle();
+
+      /// Read selected state from the visible settings chip.
+      bool selected(String text) => tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, text))
+          .selected;
+      expect(selected('Left'), isTrue);
+      expect(selected('250 Hz'), isTrue);
+      await tester.tap(find.text('1000 Hz'));
+      await tester.pump();
+      port.layout = port.layout!.place(0, 1);
+      port.refresh();
+      await tester.pumpAndSettle();
+      expect(selected('1000 Hz'), isTrue);
+      expect(selected('Below'), isTrue);
+    },
+  );
+
+  testWidgets('dragging and starting keep the default rate through handoff', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final port = _Port()
+      ..layout = const CollaborationLayout(
+        displayId: 'display',
+        edge: CollaborationEdge.right,
+      );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CollaborationPage(
+          port: port,
+          peerId: 'peer',
+          peerName: 'Desktop',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rate = find.widgetWithText(ChoiceChip, '1000 Hz');
+    expect(tester.widget<ChoiceChip>(rate).selected, isTrue);
+    await tester.drag(
+      find.byKey(const ValueKey('arrangement_local_selected')),
+      const Offset(-100, 0),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(port.layout?.edge, CollaborationEdge.left);
+    expect(port.layout?.pollingRateHz, 1000);
+    expect(find.text('Connecting'), findsOneWidget);
+    for (final state in {
+      CollaborationPhase.local: 'Controlling this computer',
+      CollaborationPhase.crossing: 'Switching displays',
+      CollaborationPhase.controlling: 'Controlling the other computer',
+      CollaborationPhase.receiving: 'Receiving input',
+    }.entries) {
+      port.phase = state.key;
+      port.refresh();
+      await tester.pumpAndSettle();
+      expect(find.text(state.value), findsOneWidget);
+      expect(tester.widget<ChoiceChip>(rate).onSelected, isNull);
+    }
+    await tester.tap(find.text('End'));
+    await tester.pumpAndSettle();
+    expect(port.phase, CollaborationPhase.off);
+    expect(tester.widget<ChoiceChip>(rate).selected, isTrue);
+    expect(tester.widget<ChoiceChip>(rate).onSelected, isNotNull);
   });
 
   testWidgets('save button is disabled until settings change', (tester) async {
@@ -209,6 +304,17 @@ void main() {
       closeTo(1080 / 1920, 0.05),
     );
     expect(find.text('Wide'), findsOneWidget);
+    // Both displays remain available when a dock becomes the new target.
+    port.layout = const CollaborationLayout(
+      displayId: 'wide',
+      edge: CollaborationEdge.right,
+    );
+    port.refresh();
+    await tester.pumpAndSettle();
+    final swapped = tester.getSize(
+      find.byKey(const ValueKey('arrangement_local_selected')),
+    );
+    expect(swapped.aspectRatio, closeTo(2560 / 1080, 0.05));
   });
 
   testWidgets('arrangement scales screens by physical mm over pixel resolution', (
@@ -301,9 +407,11 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
   ];
   final permissionRequests = <String>[];
 
-  /// Keeps the fixture idle while settings are edited.
+  CollaborationPhase phase = CollaborationPhase.off;
+
+  /// Reflects session transitions in the settings editor.
   @override
-  CollaborationPhase phaseFor(String peerId) => CollaborationPhase.off;
+  CollaborationPhase phaseFor(String peerId) => phase;
 
   /// Returns the test displays and the last authorized layout.
   @override
@@ -338,11 +446,19 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
   Future<CollaborationResult> start(
     String peerId,
     CollaborationLayout layout,
-  ) async => CollaborationResult.ok;
+  ) async {
+    this.layout = layout;
+    phase = CollaborationPhase.connecting;
+    refresh();
+    return CollaborationResult.ok;
+  }
 
   /// Completes immediately because the fixture has no live connection.
   @override
-  Future<void> stop(String peerId) async {}
+  Future<void> stop(String peerId) async {
+    phase = CollaborationPhase.off;
+    refresh();
+  }
 
   /// Completes without accessing persistent credentials.
   @override

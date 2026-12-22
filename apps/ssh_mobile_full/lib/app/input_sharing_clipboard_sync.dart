@@ -55,6 +55,9 @@ abstract interface class AppInputSharingClipboardPort {
   /// Stream of local regular file paths dragged onto the configured edge.
   Stream<List<String>> get draggedFiles;
 
+  /// Reads the OS change counter without requesting clipboard content.
+  Future<int?> readSequence();
+
   /// Reads the local desktop clipboard snapshot, skipping payload extraction
   /// when [lastSeq] matches the current OS clipboard sequence number.
   Future<ClipboardSnapshot?> readSnapshot({int? lastSeq});
@@ -76,10 +79,11 @@ abstract interface class AppInputSharingClipboardPort {
   /// Sends a lightweight drag offer to [peerId] without transferring file data.
   Future<bool> sendDragOffer(String peerId, List<String> paths);
 
-  /// Presents a native floating drag card for [offer] on supported platforms.
+  /// Starts a native drag at the current pointer without fetching file bodies.
+  /// Silently ignores the offer if the user already released the button.
   Future<void> presentDragOffer(DragOfferEvent offer);
 
-  /// Dismisses any visible floating drag promise card.
+  /// Dismisses a pending handoff and releases its transient native window.
   Future<void> dismissDragOffer();
 
   /// Writes plain [text] to the local clipboard and returns the new sequence.
@@ -211,9 +215,8 @@ final class InputSharingClipboardSync {
   /// the remote computer until the user copies again or crosses screens.
   Future<void> _initializeBaseline(int session) async {
     try {
-      final snap = await _port.readSnapshot();
-      if (_session != session || snap == null) return;
-      _lastSeq ??= snap.seq;
+      final sequence = await _port.readSequence();
+      if (_session == session) _lastSeq ??= sequence;
     } catch (_) {
       // Clipboard access can transiently fail when locked by another process.
     }
@@ -237,8 +240,13 @@ final class InputSharingClipboardSync {
     final session = _session;
     _checking = true;
     try {
+      // A missed baseline must never turn an old clipboard into a new copy.
+      if (!pushIfUnsynced && _lastSeq == null) {
+        await _initializeBaseline(session);
+        return;
+      }
       final snap = await _port.readSnapshot(
-        lastSeq: pushIfUnsynced ? null : _lastSeq,
+        lastSeq: pushIfUnsynced ? _lastSyncedSeq : _lastSeq,
       );
       if (_session != session || snap == null) return;
       await _syncPolledSnapshot(peerId, snap, pushIfUnsynced: pushIfUnsynced);

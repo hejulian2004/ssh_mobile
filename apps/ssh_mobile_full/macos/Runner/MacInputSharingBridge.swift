@@ -12,7 +12,7 @@ final class MacInputSharingBridge: NSObject {
   private var flagsDown: Set<Int32> = []
   private var suppressedKeys: Set<Int32> = []
   private var suppressedButtons: Set<Int32> = []
-  private var localButtons: Set<Int32> = []
+  private var displayChanged = false
   private var displays: [MacInputDisplay] = []
   private var selectedRect: CGRect?
   private var selectedEdge: Int32 = -1
@@ -20,7 +20,8 @@ final class MacInputSharingBridge: NSObject {
   private var networks: [Int32] = []
   private var tap: CFMachPort?
   private var source: CFRunLoopSource?
-  private var timer: Timer?
+  private var timer: MacInputPump?
+  private var action = [Int32](repeating: 0, count: 5)
   private var envTimer: DispatchSourceTimer?
   private let envQueue = DispatchQueue(label: "ssh_mobile.input_sharing.env", qos: .utility)
   private var reparkAt = 0.0
@@ -49,7 +50,7 @@ final class MacInputSharingBridge: NSObject {
       NSWorkspace.sessionDidResignActiveNotification] {
       workspace.addObserver(self, selector: #selector(environmentChanged), name: name, object: nil)
     }
-    NotificationCenter.default.addObserver(self, selector: #selector(environmentChanged),
+    NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
       name: NSApplication.didChangeScreenParametersNotification, object: nil)
     NotificationCenter.default.addObserver(self, selector: #selector(environmentChanged),
       name: NSApplication.willTerminateNotification, object: nil)
@@ -69,16 +70,25 @@ final class MacInputSharingBridge: NSObject {
 
   @objc private func environmentChanged() { stop() }
 
+  /// Ignore redundant notifications. Only a real screen change permits automatic resume.
+  @objc private func screensChanged() {
+    guard owner != 0, MacInputDisplay.list() != displays else { return }
+    let active = (2...7).contains(radio?.status ?? abi?.status(owner) ?? -1)
+    stop()
+    displayChanged = active
+  }
+
   private func handle(_ call: FlutterMethodCall, _ result: FlutterResult) {
     let arguments = call.arguments as? [String: Any] ?? [:]
     switch call.method {
-    case "displays": result(MacInputDisplay.channelDisplays())
+    case "displays": result(MacInputDisplay.channelDisplays(preferred: call.arguments as? String))
     case "permitted": result(MacInputSharingEnvironment.permitted)
     case "missingPermissions": result(MacInputSharingEnvironment.missing())
     case "requestPermission":
       result(MacInputSharingEnvironment.request(call.arguments as? String ?? ""))
     case "attach": result(attach(arguments))
-    case "status": result(Int(radio?.status ?? abi?.status(owner) ?? -1))
+    case "motionStats": result(input?.motionStats())
+    case "status": result(displayChanged ? -3 : Int(radio?.status ?? abi?.status(owner) ?? -1))
     case "enableBluetooth":
       radio?.shutdown()
       radio = nil
@@ -92,12 +102,9 @@ final class MacInputSharingBridge: NSObject {
     case "start":
       radio?.cancelSearch()
       result(owner != 0 && abi?.start(owner) == true)
-    case "end":
-      end()
-      result(nil)
-    case "close":
-      stop()
-      result(nil)
+    case "end": end(); result(nil)
+    case "close": stop(); result(nil)
+    case "clipboardSequence": result(NSPasteboard.general.changeCount)
     case "clipboardSnapshot":
       result(MacClipboardBridge.payload(arguments["lastSeq"] as? Int))
     case "writeClipboardText":
@@ -110,12 +117,8 @@ final class MacInputSharingBridge: NSObject {
     case "openFolder":
       MacClipboardBridge.openFolder(arguments["path"] as? String ?? "")
       result(nil)
-    case "presentDragOffer":
-      presentDragOffer(arguments)
-      result(nil)
-    case "dismissDragOffer":
-      dragPromiseHost?.dismiss()
-      result(nil)
+    case "presentDragOffer": presentDragOffer(arguments); result(nil)
+    case "dismissDragOffer": dragPromiseHost?.dismiss(); result(nil)
     default: result(FlutterMethodNotImplemented)
     }
   }
@@ -184,29 +187,16 @@ final class MacInputSharingBridge: NSObject {
     CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
     CGEvent.tapEnable(tap: tap, enable: true)
     guard CGEvent.tapIsEnabled(tap: tap) else { stop(); return false }
-    let hz = min(max((arguments["pollingRateHz"] as? NSNumber)?.intValue ?? 500, 125), 1000)
-    timer = Timer(timeInterval: 1.0 / Double(hz), repeats: true) { [weak self] _ in self?.pump() }
-    timer?.tolerance = 0
-    if let timer { RunLoop.main.add(timer, forMode: .common) }
-    startEnvWatcher()
+    let hz = (arguments["pollingRateHz"] as? NSNumber)?.intValue ?? 1000
+    timer = MacInputPump(hz: hz) { [weak self] in self?.pump() }
+    displayChanged = false
+    envTimer = MacInputSharingEnvironment.watch(queue: envQueue, networks: networks) { [weak self] valid in
+      // Discard late checks from a replaced lease.
+      guard let self, self.owner == token else { return }
+      if valid { self.screensChanged() } else { self.stop() }
+    }
     showTray()
     return true
-  }
-
-  /// Polls macOS permissions, displays, and networks off the main RunLoop.
-  private func startEnvWatcher() {
-    envTimer?.cancel()
-    let (expectedDisplays, expectedNetworks) = (displays, networks)
-    let watcher = DispatchSource.makeTimerSource(queue: envQueue)
-    watcher.schedule(deadline: .now() + 1.0, repeating: 1.0, leeway: .milliseconds(200))
-    watcher.setEventHandler { [weak self] in
-      if !MacInputSharingEnvironment.permitted || !MacInputSharingEnvironment.usableDesktop
-        || MacInputDisplay.list() != expectedDisplays || MacInputSharingEnvironment.networks() != expectedNetworks {
-        DispatchQueue.main.async { [weak self] in self?.stop() }
-      }
-    }
-    watcher.resume()
-    envTimer = watcher
   }
 
   private func inputEvent(_ type: CGEventType, _ event: CGEvent) -> Bool {
@@ -238,6 +228,7 @@ final class MacInputSharingBridge: NSObject {
       if down && suppress { suppressedKeys.insert(usage) }
       if !down && suppressedKeys.remove(usage) != nil { suppress = true }
     case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+      if previous == 5 { input?.sent.move(at: DispatchTime.now().uptimeNanoseconds) }
       if previous == 7 { input?.unhideCursor() }
       let point = event.location
       if (previous == 4 || previous == 5), let park = remoteParkPoint(),
@@ -276,7 +267,6 @@ final class MacInputSharingBridge: NSObject {
     default:
       let button = Int32(clamping: event.getIntegerValueField(.mouseEventButtonNumber)) + 1
       let down = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type)
-      if down { localButtons.insert(button) } else { localButtons.remove(button) }
       suppress = abi.report(owner, 8, button, down ? 1 : 0, 0, 0)
       if down && suppress { suppressedButtons.insert(button) }
       if !down && suppressedButtons.remove(button) != nil { suppress = true }
@@ -287,19 +277,13 @@ final class MacInputSharingBridge: NSObject {
       anchor = CGEvent(source: nil)?.location
       captureAndPark(remoteParkPoint())
       phase = 4
+      timer?.update(phase: phase, active: true)
     }
     return suppress
   }
 
   private func modifierDown(_ usage: Int32, _ flags: CGEventFlags) -> Bool {
-    let mask: CGEventFlags = switch usage {
-    case 0xe0, 0xe4: .maskControl
-    case 0xe1, 0xe5: .maskShift
-    case 0xe2, 0xe6: .maskAlternate
-    case 0xe3, 0xe7: .maskCommand
-    case 0x39: .maskAlphaShift
-    default: []
-    }
+    let mask = MacInputInjection.modifierMask(usage)
     // The flag describes the pair of modifier keys. Per-key transitions
     // distinguish releasing one side when both sides had been held.
     let down = !mask.isEmpty && flags.contains(mask) && !flagsDown.contains(usage)
@@ -310,6 +294,8 @@ final class MacInputSharingBridge: NSObject {
 
   private func pump() {
     guard let abi, owner != 0, let input else { return }
+    if phase == 6 { input.timing.pump(at: DispatchTime.now().uptimeNanoseconds) }
+    if phase == 5 { input.sent.pump(at: DispatchTime.now().uptimeNanoseconds) }
     radio?.pump()
     let current = abi.status(owner)
     if current == -1 { stop(); return }
@@ -327,17 +313,19 @@ final class MacInputSharingBridge: NSObject {
         }
       }
       if phase == 6 && current != 6 { input.release() }
+      input.timing.endBurst(); input.sent.endBurst()
       phase = current
       updateTrayMenu()
     }
     checkEdgeDrag(abi)
-    drain(abi, input)
+    let injected = drain(abi, input)
+    timer?.update(phase: phase, active: injected || radio?.transmitting == true)
   }
 
   /// Detects file drags touching the shared edge whether driven by the Mac
   /// trackpad/mouse or by an injected remote Windows pointer.
   private func checkEdgeDrag(_ abi: MacInputSharingABI) {
-    guard phase == 3 || phase == 6 || phase == 7,
+    guard dragPromiseHost?.active != true, phase == 3 || phase == 6 || phase == 7,
       (NSEvent.pressedMouseButtons & 1) != 0,
       let point = CGEvent(source: nil)?.location,
       isAtSelectedEdge(point),
@@ -350,23 +338,15 @@ final class MacInputSharingBridge: NSObject {
       down.post(tap: .cghidEventTap)
       up.post(tap: .cghidEventTap)
     }
-    let paths = dragged.paths
-    let currentPhase = phase
-    DispatchQueue.main.async { [weak self] in
-      self?.channel.invokeMethod("dragFilesCrossed", arguments: paths)
-      guard let self, let abi = self.abi, self.owner != 0 else { return }
-      if currentPhase == 3 || currentPhase == 7 {
-        _ = abi.report(self.owner, 13, 0, 0, 0, 0)
-      } else if currentPhase == 6 {
-        _ = abi.report(self.owner, 12, 0, 0, 0, 0)
-      }
-    }
+    // Begin crossing before publishing metadata so a fast release is captured.
+    _ = abi.report(owner, phase == 6 ? 12 : 13, 0, 0, 0, 0)
+    channel.invokeMethod("dragFilesCrossed", arguments: dragged.paths)
   }
 
-  private func drain(_ abi: MacInputSharingABI, _ input: MacInputInjection) {
-    var action = [Int32](repeating: 0, count: 5)
-    for _ in 0..<64 {
-      guard action.withUnsafeMutableBufferPointer({ abi.next(owner, $0.baseAddress) }) else { break }
+  /// Reuse one buffer across idle polls and report bursts to the pump.
+  @discardableResult private func drain(_ abi: MacInputSharingABI, _ input: MacInputInjection) -> Bool {
+    for index in 0..<64 {
+      guard action.withUnsafeMutableBufferPointer({ abi.next(owner, $0.baseAddress) }) else { return index != 0 }
       if action[0] == 7 && phase != 6 {
         let point = CGPoint(x: Int(action[1]), y: Int(action[2]))
         input.anchor(point)
@@ -376,9 +356,11 @@ final class MacInputSharingBridge: NSObject {
         break
       }
     }
+    return true
   }
 
   @objc private func end() {
+    dragPromiseHost?.dismiss()
     guard let abi else { return }
     radio?.end()
     abi.end(owner)
@@ -388,9 +370,9 @@ final class MacInputSharingBridge: NSObject {
   }
 
   private func stop() {
+    displayChanged = false
     radio?.shutdown()
     radio = nil
-    timer?.invalidate()
     timer = nil
     envTimer?.cancel()
     envTimer = nil
@@ -406,7 +388,7 @@ final class MacInputSharingBridge: NSObject {
     (owner, phase, selectedRect, selectedEdge) = (0, 0, nil, -1)
     (input, abi, anchor) = (nil, nil, nil)
     keyUsages.removeAll(); flagsDown.removeAll(); suppressedKeys.removeAll()
-    suppressedButtons.removeAll(); pendingDown.removeAll(); localButtons.removeAll()
+    suppressedButtons.removeAll(); pendingDown.removeAll()
     dragPromiseHost?.dismiss()
     updateTrayMenu()
   }
@@ -474,7 +456,7 @@ final class MacInputSharingBridge: NSObject {
     selectedRect.map { MacInputDisplay.isAtEdge(point, rect: $0, edge: selectedEdge) } ?? false
   }
 
-  /// Displays a floating native `NSFilePromiseProvider` card for an incoming drag offer.
+  /// Hand off the existing press and defer all reads until Finder requests a file.
   private func presentDragOffer(_ arguments: [String: Any]) {
     guard let offerId = arguments["offerId"] as? String, !offerId.isEmpty,
       let rawFiles = arguments["files"] as? [[String: Any]], !rawFiles.isEmpty
@@ -482,19 +464,36 @@ final class MacInputSharingBridge: NSObject {
     let files = MacClipboardBridge.dragFiles(rawFiles)
     guard !files.isEmpty else { return }
     if dragPromiseHost == nil {
-      dragPromiseHost = MacDragPromiseHost(isChinese: isChinese) { [weak self] offerId, index, targetPath, done in
+      dragPromiseHost = MacDragPromiseHost { [weak self] offerId, index, targetPath, done in
         guard let self else { done(false); return }
         let args: [String: Any] = ["offerId": offerId, "fileIndex": index, "targetPath": targetPath]
         self.channel.invokeMethod("fulfillDragPromise", arguments: args) { done(($0 as? Bool) == true) }
       }
     }
-    if phase == 5 && localButtons.contains(1), let abi, owner != 0 {
+    dragPromiseHost?.begin(offerId: offerId, files: files, prepare: prepareDragHold, press: pressDragHold)
+  }
+
+  /// Restore the cursor before positioning the catcher, including a queued peer LEAVE.
+  private func prepareDragHold() -> MacDragHoldMode {
+    guard owner != 0, let abi, let input else { return .none }
+    if abi.status(owner) == 5 && suppressedButtons.contains(1) {
       _ = abi.report(owner, 12, 0, 0, 0, 0)
-      if let input { drain(abi, input); input.capture(false) }
-      suppressedButtons.remove(1)
-      phase = abi.status(owner)
-      tray?.button?.toolTip = statusTitle
     }
-    dragPromiseHost?.present(offerId: offerId, files: files, displayRect: selectedRect, edge: selectedEdge)
+    pump()
+    guard owner != 0 else { return .none }
+    let mode = MacDragHoldPolicy.mode(phase: phase, localLeftHeld: suppressedButtons.contains(1))
+    if mode == .local { input.unhideCursor() }
+    return mode
+  }
+
+  /// Serialize the core decision and synthetic down with the main-thread pump.
+  private func pressDragHold(_ mode: MacDragHoldMode) -> Bool {
+    guard owner != 0, let abi, let input,
+      mode == MacDragHoldPolicy.mode(phase: abi.status(owner), localLeftHeld: suppressedButtons.contains(1)),
+      abi.report(owner, 14, phase, 0, 0, 0) else { return false }
+    if mode == .receiving { return input.action([8, 1, 1, 0, 0]) }
+    guard input.pressHeldPhysicalLeft() else { return false }
+    suppressedButtons.remove(1)
+    return true
   }
 }
