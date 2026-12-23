@@ -119,9 +119,10 @@ Compose requires the Relay storage inputs (`RELAY_DATABASE_URL`,
 characters) before startup; `relay/.env.example` intentionally leaves Relay
 runtime secrets (`RELAY_ENROLLMENT_TOKEN`, `RELAY_CREDENTIAL_KEY`,
 `RELAY_INTERNAL_TOKEN`, `RELAY_REDIS_PASSWORD`) empty, enforced by
-`TestEnvironmentExampleLeavesRuntimeSecretsUnset`. `admin-api` declares both
-`analytics-mysql` and `analytics-redis` (`profiles: ["storage"]`) as required
-dependencies, so `--profile storage` is required when starting the full stack.
+`TestEnvironmentExampleLeavesRuntimeSecretsUnset`. `admin-api` declares
+`analytics-mysql` (`profiles: ["storage"]`) as a required dependency
+(`analytics-redis` is started by the same profile without blocking `admin-api`
+startup), so `--profile storage` is required when starting the full stack.
 Optional Relay runtime variables include `RELAY_SERVER_HEARTBEAT_INTERVAL`
 (default `20s`), `RELAY_SERVER_HEARTBEAT_MISSES` (default `2`),
 `RELAY_TURN_URL`, `RELAY_TURN_SHARED_SECRET`, and `RELAY_TURN_CREDENTIAL_TTL`

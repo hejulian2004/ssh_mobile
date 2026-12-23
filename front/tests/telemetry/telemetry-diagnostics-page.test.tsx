@@ -109,4 +109,17 @@ describe('TelemetryDiagnosticsPage', () => {
       expect.anything(),
     ));
   });
+
+  it('renders the mysql source indicator when source is mysql', async () => {
+    const mysqlResponse = {
+      ...mockDiagnosticsResponse,
+      source: 'mysql',
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(mysqlResponse)));
+
+    renderDiagnosticsPage();
+
+    await waitFor(() => expect(screen.getByText('sftp_transfer_interrupted')).toBeInTheDocument());
+    expect(screen.getByText('MYSQL')).toBeInTheDocument();
+  });
 });
