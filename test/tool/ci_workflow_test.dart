@@ -16,6 +16,9 @@ void main() {
   final onlineWorkflow = File(
     '${root.path}/.github/workflows/online-e2e.yml',
   ).readAsStringSync();
+  final releaseWorkflow = File(
+    '${root.path}/.github/workflows/release.yml',
+  ).readAsStringSync();
   final rustToolchain = File(
     '${root.path}/native/network_core/rust-toolchain.toml',
   ).readAsStringSync();
@@ -23,6 +26,8 @@ void main() {
   final workflowYaml = loadYaml(workflow);
   _expect(workflowYaml is YamlMap, 'Flutter workflow 必须是合法 YAML');
   _expect(loadYaml(onlineWorkflow) is YamlMap, 'Online workflow 必须是合法 YAML');
+  final releaseYaml = loadYaml(releaseWorkflow);
+  _expect(releaseYaml is YamlMap, 'Release workflow 必须是合法 YAML');
 
   final windows = workflow
       .split('  windows-build:')
@@ -37,6 +42,8 @@ void main() {
   _testNativeBuildArtifacts(workflow);
   _testActionsArePinned(workflow, workflowName: 'flutter.yml');
   _testActionsArePinned(onlineWorkflow, workflowName: 'online-e2e.yml');
+  _testActionsArePinned(releaseWorkflow, workflowName: 'release.yml');
+  _verifyReleaseWorkflow(releaseWorkflow, releaseYaml as YamlMap);
   _verifyScriptTrees(root);
   _verifyFullTestScripts(root);
   _testProtocolV2WorkflowChecker();

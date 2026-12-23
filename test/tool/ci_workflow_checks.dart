@@ -572,3 +572,98 @@ void _verifyFullTestScripts(Directory root) {
     'Windows Flutter 分片必须使用独立的配置和构建目录',
   );
 }
+
+/// Verifies security boundaries, triggers, versioning, and packaging in release.yml.
+void _verifyReleaseWorkflow(String workflow, YamlMap yaml) {
+  final triggers = yaml['on'] as YamlMap;
+  final pullRequest = triggers['pull_request'] as YamlMap;
+  _expect(
+    (pullRequest['branches'] as YamlList).contains('main') &&
+        (pullRequest['types'] as YamlList).contains('closed') &&
+        !triggers.containsKey('push') &&
+        triggers.containsKey('workflow_dispatch'),
+    'Release workflow 必须仅在指向 main 的 PR 关闭合并时与手动 workflow_dispatch 触发',
+  );
+  final topPermissions = yaml['permissions'] as YamlMap;
+  _expect(
+    topPermissions.length == 1 && topPermissions['contents'] == 'read',
+    'Release workflow 顶层权限必须最小化为 contents: read',
+  );
+  final concurrency = yaml['concurrency'] as YamlMap;
+  _expect(
+    concurrency['group'] == 'release-main' &&
+        concurrency['cancel-in-progress'] == false,
+    'Release workflow 并发策略必须按 release-main 排队而非中途取消正在发布的版本',
+  );
+  final env = yaml['env'] as YamlMap;
+  _expect(
+    env['RUST_TOOLCHAIN'] == '1.97.1',
+    'Release workflow 的 RUST_TOOLCHAIN 必须与仓库保持一致',
+  );
+
+  final prepare = _jobSection(workflow, 'prepare-release');
+  _expect(
+    prepare.contains('github.event.pull_request.merged == true') &&
+        prepare.contains('github.event.pull_request.merge_commit_sha') &&
+        prepare.contains('fetch-depth: 0') &&
+        prepare.contains('git fetch --tags --force') &&
+        prepare.contains('dart run tool/next_release_version.dart') &&
+        prepare.contains('dart run tool/generate_release_notes.dart'),
+    'prepare-release 必须只在 PR 已合并或手动触发时检出合并提交、计算递增版本号并生成结构化变更日志',
+  );
+
+  final android = _jobSection(workflow, 'build-android');
+  _expect(
+    android.contains('flutter build apk --release --no-pub') &&
+        android.contains('--build-name=') &&
+        android.contains('--build-number=') &&
+        android.contains('SSH_MOBILE_KEYSTORE_FILE') &&
+        android.contains('if: always()'),
+    'build-android 必须注入发布版本号、支持可选 keystore 签名并在 always 步骤清理密钥文件',
+  );
+
+  final windows = _jobSection(workflow, 'build-windows');
+  _expect(
+    windows.contains('choco install unzip') &&
+        windows.contains(
+          'scripts\\powershell\\platform\\build_windows_msi.ps1',
+        ) &&
+        windows.contains('-Version') &&
+        windows.contains('-BuildNumber') &&
+        windows.contains('-windows-x64.msi'),
+    'build-windows 必须调用 build_windows_msi.ps1 产出带版本号的 MSI 安装包',
+  );
+
+  final macos = _jobSection(workflow, 'build-macos');
+  _expect(
+    macos.contains('flutter build macos --release --no-pub') &&
+        macos.contains('--build-name=') &&
+        macos.contains('--build-number=') &&
+        macos.contains('hdiutil create') &&
+        macos.contains('hdiutil verify') &&
+        macos.contains('-macos.dmg'),
+    'build-macos 必须构建带版本号的 Release app 并通过 hdiutil 打包和校验 DMG 镜像',
+  );
+
+  final publish = _jobSection(workflow, 'publish-release');
+  _expect(
+    publish.contains('contents: write') &&
+        publish.contains('-windows-x64.msi') &&
+        publish.contains('-macos.dmg') &&
+        publish.contains('SHA256SUMS.txt') &&
+        publish.contains('gh release create') &&
+        publish.contains('--notes-file') &&
+        publish.contains('--latest'),
+    'publish-release 必须仅在本 job 申请 contents: write、校验 MSI/DMG/APK 与校验和并用结构化发布说明发布 Latest Release',
+  );
+
+  final msiScript = File(
+    '${_findRepositoryRoot().path}/scripts/powershell/platform/build_windows_msi.ps1',
+  ).readAsStringSync();
+  _expect(
+    msiScript.contains(r'[int]$BuildNumber') &&
+        msiScript.contains('--build-name=') &&
+        msiScript.contains('--build-number='),
+    'build_windows_msi.ps1 必须支持传入 BuildNumber 并注入 Flutter Windows Release 构建版本号',
+  );
+}

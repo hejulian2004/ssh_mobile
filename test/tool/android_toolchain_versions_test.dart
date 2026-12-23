@@ -29,7 +29,7 @@ void main() {
       '$project wrapper must match gradle/android-versions.properties',
     );
   }
-  for (final name in ['flutter', 'online-e2e']) {
+  for (final name in ['flutter', 'online-e2e', 'release']) {
     final workflow = File('.github/workflows/$name.yml').readAsStringSync();
     final yaml = loadYaml(workflow) as YamlMap;
     _require(

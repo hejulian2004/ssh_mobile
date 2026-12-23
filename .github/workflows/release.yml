@@ -1,0 +1,422 @@
+name: Release
+
+on:
+  # 仅在指向 main 的 PR 被正式合并后自动发布；关闭未合并的 PR 不会触发构建。
+  pull_request:
+    types:
+      - closed
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional explicit SemVer release version (e.g. 1.2.0 or v1.2.0). Leave empty to auto-increment."
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.3'
+  RUST_TOOLCHAIN: '1.97.1'
+
+concurrency:
+  # 所有指向 main 的发布串行排队，避免连续合并多个 PR 时争抢同一个递增版本号。
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  prepare-release:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      build_number: ${{ steps.version.outputs.build_number }}
+      target_sha: ${{ steps.version.outputs.target_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.merge_commit_sha || github.sha }}
+          fetch-depth: 0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Install workspace dependencies
+        run: dart pub get --enforce-lockfile
+      - name: Resolve next SemVer release version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          TARGET_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.merge_commit_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --tags --force
+          echo "target_sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
+          dart run tool/next_release_version.dart \
+            --pubspec=apps/ssh_mobile_full/pubspec.yaml \
+            --build-number="$BUILD_NUMBER" \
+            --override="$INPUT_VERSION" \
+            --github-output="$GITHUB_OUTPUT"
+      - name: Generate structured Chinese release notes
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+          TARGET_SHA: ${{ steps.version.outputs.target_sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release-notes"
+          dart run tool/generate_release_notes.dart \
+            --tag="$RELEASE_TAG" \
+            --version="$RELEASE_VERSION" \
+            --build-number="$RELEASE_BUILD_NUMBER" \
+            --target-sha="$TARGET_SHA" \
+            --pr-number="$PR_NUMBER" \
+            --pr-title="$PR_TITLE" \
+            --pr-base-sha="$PR_BASE_SHA" \
+            --output="$RUNNER_TEMP/release-notes/release-notes.md"
+          cat "$RUNNER_TEMP/release-notes/release-notes.md"
+      - name: Upload release notes artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes/release-notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  build-android:
+    needs: prepare-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/ssh_mobile_full
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.prepare-release.outputs.target_sha }}
+      - name: Prepare Android runner disk
+        working-directory: .
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/.ghcup /opt/ghc
+          df -h /
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: aarch64-linux-android, x86_64-linux-android, armv7-linux-androideabi
+      - uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c
+        with:
+          workspaces: "native/network_core -> target"
+          shared-key: "android-release-${{ runner.os }}-${{ runner.arch }}"
+          cache-targets: true
+          cache-workspace-crates: true
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Diagnose Rust target toolchain
+        working-directory: native/network_core
+        run: |
+          rustup show active-toolchain
+          rustup target list --installed
+      - name: Install dependencies
+        working-directory: .
+        run: dart pub get --enforce-lockfile
+      - name: Install native Dart package dependencies
+        working-directory: packages/infrastructure/ssh_mobile_network_native
+        run: flutter pub get
+      - name: Install Full App dependencies
+        run: flutter pub get
+      - name: Resolve Flutter Gradle Kotlin dependencies from Maven Central
+        run: |
+          init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$init_dir"
+          cat > "$init_dir/flutter-kotlin.gradle" <<'GRADLE'
+          beforeSettings { settings ->
+              def tools = new File(System.getenv('FLUTTER_ROOT'), 'packages/flutter_tools/gradle')
+              if (settings.settingsDir.canonicalFile == tools.canonicalFile) {
+                  settings.pluginManagement.repositories {
+                      mavenCentral {
+                          content { includeGroup 'org.jetbrains.kotlin' }
+                      }
+                      gradlePluginPortal()
+                  }
+              }
+          }
+          GRADLE
+      - name: Prepare optional Android release signing
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" ]]; then
+            keystore_path="$RUNNER_TEMP/ssh-mobile-release.keystore"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+            chmod 600 "$keystore_path"
+            echo "SSH_MOBILE_KEYSTORE_FILE=$keystore_path" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build Android release APK
+        env:
+          RELEASE_VERSION: ${{ needs.prepare-release.outputs.version }}
+          RELEASE_BUILD_NUMBER: ${{ needs.prepare-release.outputs.build_number }}
+          SSH_MOBILE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SSH_MOBILE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SSH_MOBILE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          flutter build apk --release --no-pub \
+            --build-name="$RELEASE_VERSION" \
+            --build-number="$RELEASE_BUILD_NUMBER" \
+            --split-debug-info=build/symbols \
+            --tree-shake-icons
+      - name: Clean up temporary Android keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ssh-mobile-release.keystore"
+      - name: Stage Android release artifact
+        env:
+          RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
+        run: |
+          set -euo pipefail
+          src=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$src"
+          mkdir -p "$RUNNER_TEMP/release-android"
+          if [[ "$SIGNED" == "true" ]]; then
+            cp "$src" "$RUNNER_TEMP/release-android/ssh-mobile-${RELEASE_TAG}-android.apk"
+          else
+            cp "$src" "$RUNNER_TEMP/release-android/ssh-mobile-${RELEASE_TAG}-android-unsigned.apk"
+          fi
+      - name: Upload Android release artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-android
+          path: ${{ runner.temp }}/release-android/
+          if-no-files-found: error
+          retention-days: 7
+
+  build-windows:
+    needs: prepare-release
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/ssh_mobile_full
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.prepare-release.outputs.target_sha }}
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: x86_64-pc-windows-msvc
+      - uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c
+        with:
+          workspaces: "native/network_core -> target"
+          shared-key: "network-sdk-${{ runner.os }}-${{ runner.arch }}"
+      - name: Ensure unzip is available for Flutter SDK extraction
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip.exe -ErrorAction SilentlyContinue)) {
+            choco install unzip --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          Get-Command unzip.exe -ErrorAction Stop
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Enable Windows desktop
+        run: flutter config --enable-windows-desktop
+      - name: Install dependencies
+        working-directory: .
+        run: dart pub get --enforce-lockfile
+      - name: Install native Dart package dependencies
+        working-directory: packages/infrastructure/ssh_mobile_network_native
+        run: flutter pub get
+      - name: Install Full App dependencies
+        run: flutter pub get
+      - name: Build and package Windows MSI installer
+        working-directory: .
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.prepare-release.outputs.version }}
+          RELEASE_BUILD_NUMBER: ${{ needs.prepare-release.outputs.build_number }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\scripts\powershell\platform\build_windows_msi.ps1 `
+            -Version $env:RELEASE_VERSION `
+            -BuildNumber ([int]$env:RELEASE_BUILD_NUMBER) `
+            -NoPub
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $msiSource = Join-Path (Get-Location) ("build\windows_msi\out\SSH_Mobile_Windows_v{0}_setup.msi" -f $env:RELEASE_VERSION)
+          if (-not (Test-Path -LiteralPath $msiSource -PathType Leaf)) {
+            throw "Missing Windows MSI installer: $msiSource"
+          }
+          $outDir = Join-Path $env:RUNNER_TEMP 'release-windows'
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          Copy-Item -LiteralPath $msiSource -Destination (Join-Path $outDir "ssh-mobile-$env:RELEASE_TAG-windows-x64.msi") -Force
+      - name: Upload Windows release artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-windows
+          path: ${{ runner.temp }}/release-windows/
+          if-no-files-found: error
+          retention-days: 7
+
+  build-macos:
+    needs: prepare-release
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/ssh_mobile_full
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.prepare-release.outputs.target_sha }}
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c
+        with:
+          workspaces: "native/network_core -> target"
+          shared-key: "network-sdk-${{ runner.os }}-${{ runner.arch }}"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Diagnose Rust target toolchain
+        working-directory: native/network_core
+        run: |
+          rustup show active-toolchain
+          rustup target list --installed
+      - name: Enable macOS desktop
+        run: flutter config --enable-macos-desktop
+      - name: Install dependencies
+        working-directory: .
+        run: dart pub get --enforce-lockfile
+      - name: Install native Dart package dependencies
+        working-directory: packages/infrastructure/ssh_mobile_network_native
+        run: flutter pub get
+      - name: Install Full App dependencies
+        run: flutter pub get
+      - name: Build macOS release app
+        env:
+          RELEASE_VERSION: ${{ needs.prepare-release.outputs.version }}
+          RELEASE_BUILD_NUMBER: ${{ needs.prepare-release.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          flutter build macos --release --no-pub \
+            --build-name="$RELEASE_VERSION" \
+            --build-number="$RELEASE_BUILD_NUMBER"
+      - name: Package macOS DMG installer
+        env:
+          RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          app_path=build/macos/Build/Products/Release/ssh_mobile.app
+          test -d "$app_path"
+          stage_dir="$RUNNER_TEMP/dmg-stage"
+          rm -rf "$stage_dir"
+          mkdir -p "$stage_dir" "$RUNNER_TEMP/release-macos"
+          ditto "$app_path" "$stage_dir/ssh_mobile.app"
+          ln -s /Applications "$stage_dir/Applications"
+          dmg_path="$RUNNER_TEMP/release-macos/ssh-mobile-${RELEASE_TAG}-macos.dmg"
+          hdiutil create \
+            -volname "SSH Mobile ${RELEASE_TAG}" \
+            -srcfolder "$stage_dir" \
+            -ov \
+            -format UDZO \
+            "$dmg_path"
+          hdiutil verify "$dmg_path"
+      - name: Upload macOS release artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-macos
+          path: ${{ runner.temp }}/release-macos/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-release:
+    needs:
+      - prepare-release
+      - build-android
+      - build-windows
+      - build-macos
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.prepare-release.outputs.target_sha }}
+          fetch-depth: 0
+      - name: Download platform release artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+      - name: Verify artifacts and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.prepare-release.outputs.version }}
+          RELEASE_BUILD_NUMBER: ${{ needs.prepare-release.outputs.build_number }}
+          TARGET_SHA: ${{ needs.prepare-release.outputs.target_sha }}
+        run: |
+          set -euo pipefail
+          git fetch --tags --force
+          if git rev-parse -q --verify "refs/tags/${RELEASE_TAG}" >/dev/null; then
+            echo "Release tag ${RELEASE_TAG} already exists; refusing to overwrite." >&2
+            exit 1
+          fi
+
+          cd release-assets
+          test -s release-notes.md
+          mv release-notes.md "$RUNNER_TEMP/final-release-notes.md"
+
+          test -s "ssh-mobile-${RELEASE_TAG}-windows-x64.msi"
+          test -s "ssh-mobile-${RELEASE_TAG}-macos.dmg"
+          if [[ -s "ssh-mobile-${RELEASE_TAG}-android.apk" ]]; then
+            android_note="Android：已使用正式发布密钥签名（\`ssh-mobile-${RELEASE_TAG}-android.apk\`），可直接安装并支持后续版本覆盖升级。"
+          elif [[ -s "ssh-mobile-${RELEASE_TAG}-android-unsigned.apk" ]]; then
+            android_note="Android：当前为未签名构建（\`ssh-mobile-${RELEASE_TAG}-android-unsigned.apk\`）；请在仓库 Secrets 配置 \`ANDROID_KEYSTORE_*\` 后发布正式签名包。"
+          else
+            echo "Missing Android release APK artifact." >&2
+            exit 1
+          fi
+
+          LC_ALL=C ls -1 ssh-mobile-"${RELEASE_TAG}"-* | sort | xargs sha256sum > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+          printf '%s\n' "- ${android_note}" >> "$RUNNER_TEMP/final-release-notes.md"
+          cat "$RUNNER_TEMP/final-release-notes.md"
+
+          gh release create "$RELEASE_TAG" \
+            ssh-mobile-"${RELEASE_TAG}"-* \
+            SHA256SUMS.txt \
+            --target "$TARGET_SHA" \
+            --title "SSH Mobile ${RELEASE_TAG}" \
+            --latest \
+            --notes-file "$RUNNER_TEMP/final-release-notes.md"

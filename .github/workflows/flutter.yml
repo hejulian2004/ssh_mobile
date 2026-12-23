@@ -824,6 +824,9 @@ jobs:
       - name: Test CI workflow contract
         if: matrix.shard_index == 0
         run: dart run test/tool/ci_workflow_test.dart
+      - name: Test release tools
+        if: matrix.shard_index == 0
+        run: dart test test/tool/next_release_version_test.dart test/tool/generate_release_notes_test.dart
       - name: Verify Android toolchain version pins
         if: matrix.shard_index == 0
         run: dart run test/tool/android_toolchain_versions_test.dart
