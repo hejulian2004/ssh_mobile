@@ -38,63 +38,6 @@ int64_t Integer(const EncodableValue* value) {
   return -1;
 }
 
-int PrivateClass(uint32_t ip) {
-  const int first = static_cast<int>((ip >> 24) & 0xFF);
-  const int second = static_cast<int>((ip >> 16) & 0xFF);
-  if (first == 0 || first == 127 || first >= 224) return 0;
-  if (first == 169 && second == 254) return 0;
-  if (first == 10) return 1000;
-  if (first == 172) return (second >= 16 && second <= 31) ? 1001 : (second < 16 ? 1002 : 1003);
-  if (first == 192 && second == 168) return 1004;
-  return first;
-}
-
-// One aligned unicast prefix. Invalid or mixed address classes fail the attach.
-std::optional<std::pair<int32_t, int32_t>> ParseAllowedPrefix(const std::string& raw) {
-  std::string text = raw;
-  while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.erase(text.begin());
-  while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) text.pop_back();
-  const auto slash = text.find('/');
-  if (slash == std::string::npos || text.find('/', slash + 1) != std::string::npos) return std::nullopt;
-  const auto address = text.substr(0, slash);
-  const auto prefix_text = text.substr(slash + 1);
-  if (prefix_text.empty() || prefix_text.size() > 2) return std::nullopt;
-  if (prefix_text.size() > 1 && prefix_text[0] == '0') return std::nullopt;
-  int prefix = 0;
-  for (const char ch : prefix_text) {
-    if (ch < '0' || ch > '9') return std::nullopt;
-    prefix = prefix * 10 + (ch - '0');
-  }
-  if (prefix < 8 || prefix > 32) return std::nullopt;
-  uint32_t ip = 0;
-  int octets = 0;
-  std::string part;
-  for (size_t i = 0; i <= address.size(); ++i) {
-    if (i == address.size() || address[i] == '.') {
-      if (octets == 4 || part.empty() || part.size() > 3) return std::nullopt;
-      if (part.size() > 1 && part[0] == '0') return std::nullopt;
-      int octet = 0;
-      for (const char ch : part) {
-        if (ch < '0' || ch > '9') return std::nullopt;
-        octet = octet * 10 + (ch - '0');
-      }
-      if (octet > 255) return std::nullopt;
-      ip = (ip << 8) | static_cast<uint32_t>(octet);
-      ++octets;
-      part.clear();
-    } else {
-      part.push_back(address[i]);
-    }
-  }
-  if (octets != 4) return std::nullopt;
-  const uint32_t mask = prefix == 32 ? 0xFFFFFFFFu : (0xFFFFFFFFu << (32 - prefix));
-  if ((ip & ~mask) != 0) return std::nullopt;
-  const uint32_t last = ip | ~mask;
-  const int klass = PrivateClass(ip);
-  if (klass == 0 || klass != PrivateClass(last)) return std::nullopt;
-  return std::make_pair(static_cast<int32_t>(ip), prefix);
-}
-
 // Count word followed by network/prefix pairs. Missing or invalid text fails closed.
 std::optional<std::vector<int32_t>> AllowedNetworkWords(const EncodableMap& args) {
   const auto* value = Value(args, "allowedNetworks");
@@ -105,7 +48,7 @@ std::optional<std::vector<int32_t>> AllowedNetworkWords(const EncodableMap& args
   for (const auto& item : *list) {
     const auto* text = std::get_if<std::string>(&item);
     if (!text) return std::nullopt;
-    const auto pair = ParseAllowedPrefix(*text);
+    const auto pair = ParseInputSharingAllowedPrefix(*text);
     if (!pair) return std::nullopt;
     words.push_back(pair->first);
     words.push_back(pair->second);
@@ -230,6 +173,14 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
       result->Success();
     } else if (method == "clipboardSequence") {
       result->Success(EncodableValue(static_cast<int64_t>(GetClipboardSequenceNumber())));
+    } else if (method == "setKeepAliveState") {
+      if (const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr) {
+        if (const auto* reconnecting = Value(*args, "reconnecting")) {
+          if (const auto* flag = std::get_if<bool>(reconnecting)) keep_alive_reconnecting_ = *flag;
+        }
+      }
+      UpdateTray();
+      result->Success();
     } else if (method == "clipboardSnapshot") {
       std::optional<int64_t> last_seq;
       if (const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr) {
@@ -383,12 +334,24 @@ bool InputSharingChannel::HandleMessage(UINT message, WPARAM wparam, LPARAM lpar
     GetCursorPos(&point);
     const int status = session_ ? session_->Status() : -1;
     const bool active = status >= 3 && status <= 7;
+    const bool reconnecting = !active && (status == 2 || keep_alive_reconnecting_);
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, 1, chinese_ ? L"打开 SSH Mobile" : L"Open SSH Mobile");
-    AppendMenuW(menu, MF_STRING, 2, active
-        ? (chinese_ ? L"关闭键鼠共享" : L"Stop Keyboard & Mouse Sharing")
-        : (chinese_ ? L"开启键鼠共享" : L"Start Keyboard & Mouse Sharing"));
-    if (session_ && session_->CanPairBluetooth() && !pairing_) {
+    if (active) {
+      AppendMenuW(menu, MF_STRING, 2,
+          chinese_ ? L"关闭键鼠共享" : L"Stop Keyboard & Mouse Sharing");
+    } else if (reconnecting) {
+      AppendMenuW(menu, MF_STRING | MF_GRAYED, 0,
+          chinese_ ? L"正在自动重连…" : L"Reconnecting automatically…");
+      AppendMenuW(menu, MF_STRING, 5,
+          chinese_ ? L"立即重试连接" : L"Retry Now");
+      AppendMenuW(menu, MF_STRING, 6,
+          chinese_ ? L"停止自动重连" : L"Stop Auto-Reconnect");
+    } else {
+      AppendMenuW(menu, MF_STRING, 2,
+          chinese_ ? L"开启键鼠共享" : L"Start Keyboard & Mouse Sharing");
+    }
+    if (!active && session_ && session_->CanPairBluetooth() && !pairing_) {
       AppendMenuW(menu, MF_STRING, 4, chinese_ ? L"蓝牙配对并连接" : L"Pair and connect via Bluetooth");
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -403,25 +366,26 @@ bool InputSharingChannel::HandleMessage(UINT message, WPARAM wparam, LPARAM lpar
       ShowWindow(window_, SW_SHOW);
       ShowWindow(window_, SW_RESTORE);
       SetForegroundWindow(window_);
+    } else if (choice == 5) {
+      channel_.InvokeMethod("trayRetrySharing", nullptr);
+    } else if (choice == 6 || (choice == 2 && active)) {
+      if (drag_promise_) drag_promise_->Dismiss();
+      if (session_) session_->End();
+      channel_.InvokeMethod("trayStopSharing", nullptr);
     } else if (choice == 2 || choice == 4) {
-      if (choice == 2 && active && session_) {
-        drag_promise_->Dismiss();
-        session_->End();
-      } else {
-        channel_.InvokeMethod(
-            "trayToggleSharing", std::make_unique<EncodableValue>(choice == 4),
-            std::make_unique<flutter::MethodResultFunctions<EncodableValue>>(
-                [this](const EncodableValue* value) {
-                  const bool ok = value && std::holds_alternative<bool>(*value) && std::get<bool>(*value);
-                  if (!ok) {
-                    hidden_ = false;
-                    ShowWindow(window_, SW_SHOW);
-                    ShowWindow(window_, SW_RESTORE);
-                    SetForegroundWindow(window_);
-                  }
-                },
-                nullptr, nullptr));
-      }
+      channel_.InvokeMethod(
+          "trayToggleSharing", std::make_unique<EncodableValue>(choice == 4),
+          std::make_unique<flutter::MethodResultFunctions<EncodableValue>>(
+              [this](const EncodableValue* value) {
+                const bool ok = value && std::holds_alternative<bool>(*value) && std::get<bool>(*value);
+                if (!ok) {
+                  hidden_ = false;
+                  ShowWindow(window_, SW_SHOW);
+                  ShowWindow(window_, SW_RESTORE);
+                  SetForegroundWindow(window_);
+                }
+              },
+              nullptr, nullptr));
     } else if (choice == 3) {
       hidden_ = false;
       Release(false);
@@ -441,16 +405,22 @@ void InputSharingChannel::UpdateTray() {
     const bool allow_edge_drop = phase == 3 || phase == 6 || phase == 7;
     edge_drop_->UpdateVisibility(allow_edge_drop && !drag_promise_->Active());
   }
-  if (tray_ && phase == phase_) return;
+  if (tray_ && phase == phase_ && tray_reconnecting_ == keep_alive_reconnecting_) return;
   phase_ = phase;
+  tray_reconnecting_ = keep_alive_reconnecting_;
   auto tray = Tray(window_);
   tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
   tray.uCallbackMessage = kTrayMessage;
   tray.hIcon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON));
   if (!tray.hIcon) tray.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+  const bool active = phase >= 3 && phase <= 7;
+  const bool reconnecting = !active && (phase == 2 || keep_alive_reconnecting_);
   const wchar_t* label = session_
       ? (chinese_ ? L"SSH Mobile 键鼠共享" : L"SSH Mobile Keyboard & Mouse")
       : L"SSH Mobile";
+  if (reconnecting) {
+    label = chinese_ ? L"正在自动重连键鼠共享…" : L"Reconnecting keyboard & mouse…";
+  }
   if (phase == 5) label = chinese_ ? L"键鼠正在控制另一台电脑" : L"Controlling the other computer";
   if (phase == 6) label = chinese_ ? L"本机正在接收共享键鼠" : L"Receiving shared keyboard and mouse";
   wcsncpy_s(tray.szTip, label, _TRUNCATE);

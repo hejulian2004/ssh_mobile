@@ -480,12 +480,12 @@ mixin _AppFeatureSettingsStrings on _AppLanguageStrings {
       ? 'Keep only keyboard/mouse sharing and LAN pairing, hiding Servers, SFTP, AI, and Admin.'
       : '仅保留键鼠共享与局域网设备配对等必要功能，隐藏服务器、SFTP、AI 与运维页。';
 
-  /// Localized startup input-sharing auto-connect label.
+  /// Localized input-sharing background keep-alive label.
   String get inputSharingAutoConnect =>
-      _en ? 'Auto-connect keyboard & mouse sharing' : '启动时自动连接键鼠共享';
+      _en ? 'Keep keyboard & mouse sharing connected' : '自动保持键鼠共享连接';
 
-  /// Localized startup input-sharing auto-connect hint.
+  /// Localized input-sharing background keep-alive hint.
   String get inputSharingAutoConnectHint => _en
-      ? 'Automatically connect to the last shared device in the background on launch.'
-      : '打开程序后在后台自动连接上一个已连接过的键鼠共享设备。';
+      ? 'Automatically connect in the background and retry after disconnects, sleep, or network changes.'
+      : '在后台自动连接已授权设备，并在断链、休眠唤醒或切网后自动重试恢复。';
 }

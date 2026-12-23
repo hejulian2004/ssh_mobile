@@ -22,6 +22,17 @@ use super::{ConnectedRoute, DirectRouteAttempt, CANDIDATE_STAGGER};
 /// 剩余预算跑 generic（TCP/WebSocket）候选。避免 QUIC 候选被黑洞/超时耗尽整个 Direct
 /// 窗口时，仅 TCP/WS 可达的 peer 被饿死而错误回退 Relay。
 const QUIC_LEAD_BUDGET: Duration = Duration::from_millis(2500);
+/// Simultaneous-dial collision recovery parameters: when both peers dial over
+/// QUIC at the same instant, both initial attempts fail authentication quickly
+/// and roll back their `Claimed` slots. The lower `device_id` briefly yields
+/// on `path_change_notified`, while the higher `device_id` performs one fast
+/// QUIC retry after a short settle so the pair converges over QUIC before TCP
+/// fallback.
+const SIMULTANEOUS_DIAL_FAST_FAILURE_WINDOW: Duration = Duration::from_millis(500);
+const SIMULTANEOUS_DIAL_MIN_RETRY_BUDGET: Duration = Duration::from_millis(500);
+const SIMULTANEOUS_DIAL_YIELD_WINDOW: Duration = Duration::from_millis(250);
+const SIMULTANEOUS_DIAL_RETRY_MIN_SETTLE: Duration = Duration::from_millis(30);
+const SIMULTANEOUS_DIAL_RETRY_MAX_SETTLE: Duration = Duration::from_millis(120);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct CandidateAttemptKey {
@@ -217,6 +228,7 @@ pub(crate) async fn connect_direct_or_generic(
         allow_websocket,
         candidate_updates,
     } = attempt;
+    let quic_retry_candidates = candidates.clone();
     let generic_candidates = candidates.clone();
     let started = Instant::now();
     // QUIC race 领先预算（不改变 DIRECT_CONNECT_WINDOW 的语义：它仍是整个 Direct 阶段
@@ -224,16 +236,17 @@ pub(crate) async fn connect_direct_or_generic(
     let quic_budget = connect_window.min(QUIC_LEAD_BUDGET);
 
     // 1) QUIC 候选并行竞争（子预算内）。
-    let quic_deadline = Instant::now() + quic_budget;
+    let quic_started = Instant::now();
+    let quic_deadline = quic_started + quic_budget;
     let quic_result = tokio::time::timeout(
         quic_budget,
         connect_direct_candidates_with_crypto(
-            endpoint,
+            endpoint.clone(),
             candidates,
             Arc::clone(&identity),
             expected_peer_public_key,
             peer_id.clone(),
-            attempt_id,
+            attempt_id.clone(),
             quic_deadline,
             session_binding.clone(),
             Arc::clone(&state),
@@ -243,7 +256,8 @@ pub(crate) async fn connect_direct_or_generic(
         ),
     )
     .await;
-    let quic_fallback_error = match quic_result {
+    let quic_elapsed = quic_started.elapsed();
+    let mut quic_fallback_error = match quic_result {
         Ok(Ok((connection, crypto, admission))) => {
             return Ok(ConnectedRoute::Quic {
                 connection,
@@ -260,8 +274,92 @@ pub(crate) async fn connect_direct_or_generic(
         ),
     };
 
-    // 2) QUIC 未胜出：用窗口剩余预算跑 generic（TCP/WS）候选。
+    if state
+        .has_ready_direct_path_for_capability(&peer_id, required_capabilities)
+        .await
+    {
+        return Err(quic_fallback_error);
+    }
+
     let direct_deadline = started + connect_window;
+    let remaining = direct_deadline.saturating_duration_since(Instant::now());
+    if quic_fallback_error.code == NetworkErrorCode::AuthenticationFailed as i32
+        && quic_elapsed < SIMULTANEOUS_DIAL_FAST_FAILURE_WINDOW
+        && remaining > SIMULTANEOUS_DIAL_MIN_RETRY_BUDGET
+        && !quic_retry_candidates.is_empty()
+    {
+        if identity.device_id.as_str() < peer_id.as_str() {
+            if wait_for_inbound_direct_path(
+                &state,
+                &peer_id,
+                required_capabilities,
+                Instant::now() + remaining.min(SIMULTANEOUS_DIAL_YIELD_WINDOW),
+            )
+            .await
+            {
+                return Err(quic_fallback_error);
+            }
+        } else if identity.device_id.as_str() > peer_id.as_str() {
+            if settle_for_simultaneous_quic_retry(
+                &state,
+                &peer_id,
+                session_id,
+                required_capabilities,
+                direct_deadline,
+            )
+            .await
+            {
+                return Err(quic_fallback_error);
+            }
+            let retry_remaining = direct_deadline.saturating_duration_since(Instant::now());
+            if retry_remaining > SIMULTANEOUS_DIAL_MIN_RETRY_BUDGET
+                && state
+                    .path_admission_can_retry(&peer_id, Some(session_id))
+                    .await
+            {
+                let retry_budget = retry_remaining.min(QUIC_LEAD_BUDGET / 2);
+                let retry_deadline = Instant::now() + retry_budget;
+                let retry_result = tokio::time::timeout(
+                    retry_budget,
+                    connect_direct_candidates_with_crypto(
+                        endpoint,
+                        quic_retry_candidates,
+                        Arc::clone(&identity),
+                        expected_peer_public_key,
+                        peer_id.clone(),
+                        attempt_id,
+                        retry_deadline,
+                        session_binding.clone(),
+                        Arc::clone(&state),
+                        Some(session_id),
+                        required_capabilities,
+                        candidate_updates.clone(),
+                    ),
+                )
+                .await;
+                match retry_result {
+                    Ok(Ok((connection, crypto, admission))) => {
+                        return Ok(ConnectedRoute::Quic {
+                            connection,
+                            crypto,
+                            admission,
+                        });
+                    }
+                    Ok(Err(error)) => quic_fallback_error = error,
+                    Err(_) => {}
+                }
+            }
+        }
+    }
+
+    if state
+        .has_ready_direct_path_for_capability(&peer_id, required_capabilities)
+        .await
+    {
+        return Err(quic_fallback_error);
+    }
+
+    // 2) QUIC 未胜出：用窗口剩余预算跑 generic（TCP/WS）候选。
     let remaining = direct_deadline.saturating_duration_since(Instant::now());
     let generic_result = tokio::time::timeout(
         remaining,
@@ -289,6 +387,76 @@ pub(crate) async fn connect_direct_or_generic(
             "connect",
             &peer_id,
         )),
+    }
+}
+
+async fn wait_for_inbound_direct_path(
+    state: &RuntimeState,
+    peer_id: &str,
+    required_capabilities: u8,
+    deadline: Instant,
+) -> bool {
+    loop {
+        if state
+            .has_ready_direct_path_for_capability(peer_id, required_capabilities)
+            .await
+        {
+            return true;
+        }
+        let wait = deadline.saturating_duration_since(Instant::now());
+        if wait.is_zero() {
+            return false;
+        }
+        let changed = state.path_change_notified();
+        tokio::pin!(changed);
+        if state
+            .has_ready_direct_path_for_capability(peer_id, required_capabilities)
+            .await
+        {
+            return true;
+        }
+        let _ = tokio::time::timeout(wait, changed).await;
+    }
+}
+
+async fn settle_for_simultaneous_quic_retry(
+    state: &RuntimeState,
+    peer_id: &str,
+    session_id: SessionId,
+    required_capabilities: u8,
+    direct_deadline: Instant,
+) -> bool {
+    let now = Instant::now();
+    let settle_min = (now + SIMULTANEOUS_DIAL_RETRY_MIN_SETTLE).min(direct_deadline);
+    let settle_max = (now + SIMULTANEOUS_DIAL_RETRY_MAX_SETTLE).min(direct_deadline);
+    loop {
+        if state
+            .has_ready_direct_path_for_capability(peer_id, required_capabilities)
+            .await
+        {
+            return true;
+        }
+        let can_retry = state
+            .path_admission_can_retry(peer_id, Some(session_id))
+            .await;
+        let now = Instant::now();
+        if (can_retry && now >= settle_min) || now >= settle_max {
+            return false;
+        }
+        let wait_until = if can_retry { settle_min } else { settle_max };
+        let changed = state.path_change_notified();
+        tokio::pin!(changed);
+        if state
+            .has_ready_direct_path_for_capability(peer_id, required_capabilities)
+            .await
+        {
+            return true;
+        }
+        let _ = tokio::time::timeout(
+            wait_until.saturating_duration_since(Instant::now()),
+            changed,
+        )
+        .await;
     }
 }
 

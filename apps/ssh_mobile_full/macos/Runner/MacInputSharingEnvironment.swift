@@ -26,6 +26,63 @@ enum MacInputSharingEnvironment {
     default: return isChinese ? "SSH Mobile 键鼠共享" : "SSH Mobile Keyboard & Mouse"
     }
   }
+
+  /// Localized tooltip including background reconnect state.
+  static func trayToolTip(_ phase: Int32, reconnecting: Bool, chinese isChinese: Bool) -> String {
+    if reconnecting && !(phase >= 3 && phase <= 7) {
+      return isChinese ? "正在自动重连键鼠共享…" : "Reconnecting keyboard & mouse…"
+    }
+    return statusTitle(phase, chinese: isChinese)
+  }
+
+  /// Localized tray menu labels kept outside the bridge to keep file size bounded.
+  static func trayLabel(_ key: String, chinese isChinese: Bool) -> String {
+    switch key {
+    case "open": return isChinese ? "打开 SSH Mobile" : "Open SSH Mobile"
+    case "stop": return isChinese ? "关闭键鼠共享" : "Stop Keyboard & Mouse Sharing"
+    case "start": return isChinese ? "开启键鼠共享" : "Start Keyboard & Mouse Sharing"
+    case "reconnecting": return isChinese ? "正在自动重连…" : "Reconnecting automatically…"
+    case "retry": return isChinese ? "立即重试连接" : "Retry Now"
+    case "stopReconnect": return isChinese ? "停止自动重连" : "Stop Auto-Reconnect"
+    case "pairBt": return isChinese ? "蓝牙配对并连接" : "Pair and connect via Bluetooth"
+    default: return isChinese ? "退出 SSH Mobile" : "Quit SSH Mobile"
+    }
+  }
+  /// Builds the localized macOS status-bar menu from current sharing flags.
+  static func buildTrayMenu(
+    target: AnyObject,
+    selectors: [String: Selector],
+    flags: (active: Bool, reconnecting: Bool, canPair: Bool, chinese: Bool)
+  ) -> NSMenu {
+    let menu = NSMenu()
+    func add(_ key: String, _ selKey: String, keyEquiv: String = "", tag: Int = 0) {
+      guard let sel = selectors[selKey] else { return }
+      let item = menu.addItem(
+        withTitle: trayLabel(key, chinese: flags.chinese),
+        action: sel,
+        keyEquivalent: keyEquiv
+      )
+      item.target = target
+      item.tag = tag
+    }
+    add("open", "open")
+    if flags.active {
+      add("stop", "stop")
+    } else if flags.reconnecting {
+      let status = NSMenuItem(title: trayLabel("reconnecting", chinese: flags.chinese), action: nil, keyEquivalent: "")
+      status.isEnabled = false
+      menu.addItem(status)
+      add("retry", "retry")
+      add("stopReconnect", "stop")
+    } else {
+      add("start", "toggle")
+    }
+    if !flags.active && flags.canPair { add("pairBt", "toggle", tag: 1) }
+    menu.addItem(.separator())
+    add("quit", "quit", keyEquiv: "q")
+    return menu
+  }
+
   /// Live Accessibility check; `CGPreflightPostEventAccess()` can stay cached
   /// until restart on some macOS releases whereas `AXIsProcessTrusted()` updates
   /// as soon as the user toggles Accessibility in System Settings.

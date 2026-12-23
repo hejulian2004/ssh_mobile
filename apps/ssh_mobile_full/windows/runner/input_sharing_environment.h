@@ -9,7 +9,9 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "input_sharing_scroll.h"
@@ -49,6 +51,8 @@ struct InputSharingDisplay {
 
 std::vector<InputSharingDisplay> InputSharingDisplays();
 std::vector<int32_t> InputSharingNetworks();
+std::optional<std::pair<int32_t, int32_t>> ParseInputSharingAllowedPrefix(
+    const std::string& raw);
 bool IsInputSharingDesktop();
 
 /// Reassert the session's non-activating popup inside the original monitor's work area.

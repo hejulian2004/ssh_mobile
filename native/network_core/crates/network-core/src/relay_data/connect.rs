@@ -274,12 +274,33 @@ pub(crate) async fn cleanup_relay_state(state: &RuntimeState, peer: Option<&str>
             responders.clear();
         }
     }
-    {
+    let removed_confirmers = {
         let mut confirmers = state.relay.crypto_confirmers.lock().await;
         if let Some(prefix) = &crypto_prefix {
-            confirmers.retain(|key, _| !key.starts_with(prefix.as_str()));
+            let matching_keys: Vec<String> = confirmers
+                .keys()
+                .filter(|key| key.starts_with(prefix.as_str()))
+                .cloned()
+                .collect();
+            matching_keys
+                .into_iter()
+                .filter_map(|key| confirmers.remove(&key).map(|confirmer| (key, confirmer)))
+                .collect::<Vec<_>>()
         } else {
-            confirmers.clear();
+            confirmers.drain().collect::<Vec<_>>()
+        }
+    };
+    for (key, confirmer) in removed_confirmers {
+        if let Some((peer_id, session_token)) = key.split_once('/') {
+            let admission = confirmer.admission();
+            state
+                .rollback_claimed_session(
+                    peer_id,
+                    admission.session_id,
+                    session_token,
+                    admission.claimed_reserved,
+                )
+                .await;
         }
     }
     if let Some(peer) = peer {

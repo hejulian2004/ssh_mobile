@@ -135,7 +135,7 @@ sync_windows_repo() {
 # Stops any running ssh_mobile.exe on Windows and clears stale native_assets
 # hook outputs so Rust changes are always rebuilt into network_ffi.dll.
 stop_windows_app() {
-  ssh "${WIN_HOST}" "powershell -NoProfile -Command \"Get-Process -Name ssh_mobile -ErrorAction SilentlyContinue | Stop-Process -Force; Remove-Item -Recurse -Force '${WIN_REPO}\\.dart_tool\\hooks_runner\\ssh_mobile_network_native' -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force '${WIN_REPO}\\.dart_tool\\hooks_runner\\shared\\ssh_mobile_network_native' -ErrorAction SilentlyContinue; Remove-Item -Force '${WIN_REPO}\\apps\\ssh_mobile_full\\build\\windows\\x64\\runner\\Debug\\network_ffi.dll' -ErrorAction SilentlyContinue; exit 0\""
+  ssh "${WIN_HOST}" "powershell -NoProfile -Command \"Get-Process -Name ssh_mobile -ErrorAction SilentlyContinue | Stop-Process -Force; Remove-Item -Recurse -Force '${WIN_REPO}\\.dart_tool\\hooks_runner\\ssh_mobile_network_native' -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force '${WIN_REPO}\\.dart_tool\\hooks_runner\\shared\\ssh_mobile_network_native' -ErrorAction SilentlyContinue; Remove-Item -Force '${WIN_REPO}\\apps\\ssh_mobile_full\\build\\windows\\x64\\runner\\Debug\\network_ffi.dll' -ErrorAction SilentlyContinue; Remove-Item -Force '${WIN_REPO}\\apps\\ssh_mobile_full\\build\\windows\\x64\\runner\\Release\\network_ffi.dll' -ErrorAction SilentlyContinue; exit 0\""
 }
 
 # Builds macOS and Windows desktop apps in parallel and waits for both results.

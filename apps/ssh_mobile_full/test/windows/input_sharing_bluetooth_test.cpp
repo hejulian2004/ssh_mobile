@@ -23,6 +23,32 @@ static bool Collect(uint64_t owner, uint64_t serial, const uint8_t* input, size_
   return true;
 }
 
+static int32_t ReadStopFrame(uint64_t owner, uint64_t serial, uint8_t* output, size_t capacity) {
+  assert(owner == 1 && serial == 2 && capacity >= 3);
+  static bool sent = false;
+  if (sent) return 0;
+  sent = true;
+  output[0] = 9;
+  output[1] = 8;
+  output[2] = 7;
+  return 3;
+}
+
+static bool RejectWrite(uint64_t owner, uint64_t serial, const uint8_t*, size_t count) {
+  assert(owner == 1 && serial == 2 && count > 0);
+  return false;
+}
+
+static int32_t StatusReady(uint64_t owner) {
+  assert(owner == 1);
+  return 1;
+}
+
+static int32_t StatusDisconnected(uint64_t owner) {
+  assert(owner == 1);
+  return -2;
+}
+
 // No physical radio, desktop input or authenticated production peer is needed.
 int main() {
   // A successful picker must still contain a single authenticated computer.
@@ -74,6 +100,25 @@ int main() {
     Sleep(1);
   }
   assert(received == std::vector<uint8_t>({0, 1, 42}));
+  // Case A: Peer STOP (write_radio returns false, status == 1) must still drain
+  // queued TX before RX and return true.
+  const char incoming_heartbeat[3]{1, 2, 3};
+  assert(send(peer, incoming_heartbeat, 3, 0) == 3);
+  InputSharingApi stop_api{};
+  stop_api.read_radio = ReadStopFrame;
+  stop_api.write_radio = RejectWrite;
+  stop_api.status = StatusReady;
+  RadioBuffer stop_pump;
+  assert(stop_pump.Pump(link, stop_api, 1, 2));
+  assert(recv(peer, output, 3, MSG_WAITALL) == 3 &&
+         output[0] == 9 && output[1] == 8 && output[2] == 7);
+  // Case B: Genuine write failure with null or disconnected status returns false.
+  assert(send(peer, incoming_heartbeat, 3, 0) == 3);
+  stop_api.status = nullptr;
+  assert(!stop_pump.Pump(link, stop_api, 1, 2));
+  assert(send(peer, incoming_heartbeat, 3, 0) == 3);
+  stop_api.status = StatusDisconnected;
+  assert(!stop_pump.Pump(link, stop_api, 1, 2));
   pump.offset = 0;
   pump.size = 1;
   pump.since = GetTickCount64() - 121;

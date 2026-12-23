@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crate::connection::{prepare_generic_route, GenericConnection, RouteTopology};
 use crate::events::protocol_error_with_peer;
 use crate::generic_auth::authenticate_initiator_with_policy;
-use crate::runtime::RuntimeState;
+use crate::runtime::{RuntimeState, SessionClaimGuard};
 use crate::session::SessionId;
 
 use super::direct_quic::admit_single_winner;
@@ -43,6 +43,8 @@ impl OutboundGenericConnector {
     ) -> Result<AuthenticatedGenericRoute, ProtocolError> {
         let timeout_peer_id = peer_id.clone();
         let label = dial.label();
+        let claim_guard = SessionClaimGuard::new(Arc::clone(&state));
+        let claim_recorder = claim_guard.recorder();
         let result = tokio::time::timeout(GENERIC_ROUTE_CONNECT_TIMEOUT, async move {
             let mut connection = match dial {
                 GenericDial::Tcp => GenericConnection::connect_tcp(
@@ -93,6 +95,7 @@ impl OutboundGenericConnector {
                 e2ee_policy,
                 move |authenticated_peer_id, remote_session_binding| {
                     let resolver_state = Arc::clone(&resolver_state);
+                    let claim_recorder = claim_recorder.clone();
                     let resolver_peer_id = resolver_peer_id.clone();
                     let remote_session_binding = remote_session_binding.to_string();
                     let authenticated_peer_id = authenticated_peer_id.to_string();
@@ -108,6 +111,11 @@ impl OutboundGenericConnector {
                         )
                         .await
                         .map_err(|_| crate::crypto_handshake::CryptoHandshakeError::Failed)?;
+                        claim_recorder.record(
+                            &resolver_peer_id,
+                            &admission,
+                            &remote_session_binding,
+                        );
                         Ok((admission.session_id.wire_key(), admission))
                     }
                 },
@@ -121,37 +129,17 @@ impl OutboundGenericConnector {
                     &peer_id,
                 )
             })?;
-            let scope = match Self::supervise_generic_route(
+            let scope = Self::supervise_generic_route(
                 Arc::clone(&state),
                 &peer_id,
                 admission.session_id,
                 prepare_generic_route(connection),
             )
-            .await
-            {
-                Ok(scope) => scope,
-                Err(error) => {
-                    state
-                        .release_claimed_session(
-                            &peer_id,
-                            admission.session_id,
-                            &crypto.remote_session_binding,
-                        )
-                        .await;
-                    return Err(error);
-                }
-            };
+            .await?;
             if state.connection_sessions.current_session_id(&peer_id).await
                 != Some(admission.session_id)
             {
                 scope.close().await;
-                state
-                    .release_claimed_session(
-                        &peer_id,
-                        admission.session_id,
-                        &crypto.remote_session_binding,
-                    )
-                    .await;
                 return Err(protocol_error_with_peer(
                     NetworkErrorCode::NoRoute,
                     format!("{label} candidate Session was replaced before route publication"),
@@ -168,13 +156,23 @@ impl OutboundGenericConnector {
         })
         .await;
         match result {
-            Ok(result) => result,
-            Err(_) => Err(protocol_error_with_peer(
-                NetworkErrorCode::Timeout,
-                format!("{label} route connection timed out"),
-                "connect",
-                &timeout_peer_id,
-            )),
+            Ok(Ok(route)) => {
+                claim_guard.disarm();
+                Ok(route)
+            }
+            Ok(Err(error)) => {
+                claim_guard.rollback().await;
+                Err(error)
+            }
+            Err(_) => {
+                claim_guard.rollback().await;
+                Err(protocol_error_with_peer(
+                    NetworkErrorCode::Timeout,
+                    format!("{label} route connection timed out"),
+                    "connect",
+                    &timeout_peer_id,
+                ))
+            }
         }
     }
 

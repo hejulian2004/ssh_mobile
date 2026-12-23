@@ -163,6 +163,9 @@ final class LanReceiverCoordinator extends ChangeNotifier {
       StreamController<LanCollaborationTransferProgress>.broadcast();
   final StreamController<LanDragOfferEvent> _incomingDragOfferController =
       StreamController<LanDragOfferEvent>.broadcast();
+  final StreamController<String> _inputSharingPeerDiscoveredController =
+      StreamController<String>.broadcast();
+  final Map<String, String> _observedInputSharingEndpoints = {};
   final Map<String, LanDragOfferEvent> _receivedDragOffers = {};
 
   bool _initialized = false;
@@ -174,7 +177,6 @@ final class LanReceiverCoordinator extends ChangeNotifier {
   LanShareViewModel? _viewModel;
   Future<LanShareViewModel>? _viewModelFuture;
 
-  /// 接收器资源是否已完成初始化。
   /// Signals changes to remembered pairings without exposing identity secrets.
   Stream<void> get inputSharingTrustChanges =>
       peerTrustStore.changes.map((_) {});

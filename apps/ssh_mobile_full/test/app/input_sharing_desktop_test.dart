@@ -129,6 +129,16 @@ void main() {
     await desktop.save(null);
     expect(await desktop.load(), isNull);
     expect(desktop.pairingChanges.isBroadcast, isTrue);
+    expect(desktop.peerDiscoveries.isBroadcast, isTrue);
+    await desktop.probeDiscovery();
+    final trayCalls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      trayCalls.add(call);
+      return null;
+    });
+    await desktop.setKeepAliveState(active: true, reconnecting: true);
+    expect(trayCalls.single.method, 'setKeepAliveState');
+    expect(trayCalls.single.arguments, {'active': true, 'reconnecting': true});
   });
 
   test(

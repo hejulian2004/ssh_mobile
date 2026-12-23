@@ -69,7 +69,12 @@ class _CollaborationPageState extends State<CollaborationPage>
         phase == _lastPhase ||
         phase == CollaborationPhase.off ||
         _lastPhase == CollaborationPhase.off;
+    final recovered =
+        _sessionActive(phase) && _result != CollaborationResult.ok;
     _lastPhase = phase;
+    if (recovered && mounted) {
+      setState(() => _result = CollaborationResult.ok);
+    }
     if (changed && !_busy && mounted) {
       _reload();
     }
@@ -189,6 +194,7 @@ class _CollaborationPageState extends State<CollaborationPage>
   /// Builds the permission, display and session controls from current settings.
   Widget _content(CollaborationSettings settings) {
     final phase = widget.port.phaseFor(widget.peerId);
+    final reconnecting = widget.port.reconnectingFor(widget.peerId);
     final layout = _draft;
     final active = _sessionActive(phase);
     final localName = label('本机', 'This computer');
@@ -222,40 +228,8 @@ class _CollaborationPageState extends State<CollaborationPage>
                 label: label('已配对设备', 'Paired device'),
                 name: widget.peerName,
               ),
-              detail: active ? _phase(phase) : null,
-              action: active
-                  ? FilledButton.tonalIcon(
-                      onPressed: _busy ? null : () => _endSession(),
-                      icon: const Icon(Icons.stop_rounded),
-                      label: Text(label('结束', 'End')),
-                    )
-                  : Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
-                      children: [
-                        _startButton(settings, layout),
-                        _allowButton(settings, layout),
-                        if (widget.port.bluetoothEnabled && settings.authorized)
-                          OutlinedButton.icon(
-                            onPressed:
-                                _busy || !settings.permitted || layout == null
-                                ? null
-                                : () => _run(
-                                    () => widget.port.pairAndStart(
-                                      widget.peerId,
-                                      layout,
-                                    ),
-                                  ),
-                            icon: const Icon(Icons.bluetooth_searching),
-                            label: Text(
-                              label(
-                                '蓝牙配对并连接',
-                                'Pair and connect via Bluetooth',
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+              detail: _roleDetail(phase, active, reconnecting),
+              action: _roleAction(settings, layout, active, reconnecting),
             ),
             const SizedBox(height: 18),
             CollaborationSettingsCard(
@@ -284,6 +258,81 @@ class _CollaborationPageState extends State<CollaborationPage>
           ],
         ),
       ),
+    );
+  }
+
+  /// Builds the status line displayed inside the role card.
+  String? _roleDetail(
+    CollaborationPhase phase,
+    bool active,
+    bool reconnecting,
+  ) {
+    if (active) {
+      return phase == CollaborationPhase.connecting && reconnecting
+          ? label('正在自动重连…', 'Reconnecting automatically…')
+          : _phase(phase);
+    }
+    if (reconnecting) {
+      return label('正在后台自动重连…', 'Reconnecting in the background…');
+    }
+    return null;
+  }
+
+  /// Builds the primary role card actions for active, reconnecting, and idle states.
+  Widget _roleAction(
+    CollaborationSettings settings,
+    CollaborationLayout? layout,
+    bool active,
+    bool reconnecting,
+  ) {
+    if (active) {
+      return FilledButton.tonalIcon(
+        onPressed: _busy ? null : _endSession,
+        icon: const Icon(Icons.stop_rounded),
+        label: Text(label('结束', 'End')),
+      );
+    }
+    return Wrap(
+      spacing: 10,
+      runSpacing: 8,
+      children: [
+        if (reconnecting) ...[
+          _retryButton(settings, layout),
+          FilledButton.tonalIcon(
+            onPressed: _busy ? null : _endSession,
+            icon: const Icon(Icons.stop_rounded),
+            label: Text(label('停止重连', 'Stop reconnecting')),
+          ),
+        ] else
+          _startButton(settings, layout),
+        _allowButton(settings, layout),
+        if (widget.port.bluetoothEnabled && settings.authorized)
+          OutlinedButton.icon(
+            onPressed: _busy || !settings.permitted || layout == null
+                ? null
+                : () => _run(
+                    () => widget.port.pairAndStart(widget.peerId, layout),
+                  ),
+            icon: const Icon(Icons.bluetooth_searching),
+            label: Text(label('蓝牙配对并连接', 'Pair and connect via Bluetooth')),
+          ),
+      ],
+    );
+  }
+
+  /// Triggers an immediate reconnect attempt while keep-alive is backing off.
+  Widget _retryButton(
+    CollaborationSettings settings,
+    CollaborationLayout? layout,
+  ) {
+    final ready =
+        !_busy && settings.permitted && settings.authorized && layout != null;
+    return FilledButton.icon(
+      onPressed: ready
+          ? () => _run(() => widget.port.start(widget.peerId, layout))
+          : null,
+      icon: const Icon(Icons.refresh_rounded),
+      label: Text(label('立即重试', 'Retry now')),
     );
   }
 

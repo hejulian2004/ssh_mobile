@@ -12,9 +12,12 @@ import 'input_sharing_desktop.dart';
 import 'input_sharing_journal.dart';
 
 final class AppInputSharingEntry implements LanShareInputSharingPort {
+  /// Creates the app-owned sharing entry bound to [runtime] and [_navigator].
   AppInputSharingEntry(AppRuntime runtime, this._navigator)
     : _runtime = runtime,
-      _clipboardDesktop = AppInputSharingClipboardDesktop(runtime) {
+      _clipboardDesktop = AppInputSharingClipboardDesktop(runtime),
+      _lastAutoConnect = runtime.appSettings.inputSharingAutoConnect,
+      _lastRoute = runtime.appSettings.inputSharingRoute {
     _controller = AppInputSharingCoordinator(
       backend: AppInputSharingDesktop(runtime),
       clipboardSync: InputSharingClipboardSync(port: _clipboardDesktop),
@@ -26,6 +29,8 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
       final result = await _controller.toggleSaved(chooseBluetooth: choose);
       return result == CollaborationResult.ok;
     };
+    _clipboardDesktop.onTrayStopSharing = _controller.stopSaved;
+    _clipboardDesktop.onTrayRetrySharing = _controller.retrySaved;
     // Coalesce bursts without dismissing notices owned by another feature.
     _controller.onFailure = (failure) async {
       final context = _navigator.currentContext;
@@ -39,6 +44,7 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
       }
     };
     _controller.onDiagnostic = _journal.record;
+    _runtime.appSettings.addListener(_onSettingsChanged);
   }
 
   final _journal = InputSharingJournal(
@@ -49,8 +55,20 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
   final GlobalKey<NavigatorState> _navigator;
   final AppInputSharingClipboardDesktop _clipboardDesktop;
   late final AppInputSharingCoordinator _controller;
+  bool _lastAutoConnect;
+  InputSharingRoute _lastRoute;
   bool _open = false;
   bool _warningPending = false;
+
+  /// Propagates dynamic auto-connect and route priority changes immediately.
+  void _onSettingsChanged() {
+    final autoConnect = _runtime.appSettings.inputSharingAutoConnect;
+    final route = _runtime.appSettings.inputSharingRoute;
+    if (autoConnect == _lastAutoConnect && route == _lastRoute) return;
+    _lastAutoConnect = autoConnect;
+    _lastRoute = route;
+    _controller.onSettingsChanged();
+  }
 
   /// Requires a supported desktop and a trusted LAN peer.
   @override
@@ -82,19 +100,15 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
     }
   }
 
-  /// Restores the grant before honoring the launch-time connection preference.
+  /// Restores the saved grant and lets keep-alive manage background retries.
   Future<void> restore() async {
     if (AppInputSharingDesktop.supported) await _journal.prune();
     await _controller.restore();
-    if (_runtime.appSettings.inputSharingAutoConnect) {
-      await _controller.autoConnectSaved(
-        enabled: () => _runtime.appSettings.inputSharingAutoConnect,
-      );
-    }
   }
 
   /// Shuts down the coordinator when the app releases its sharing entry.
   Future<void> close() async {
+    _runtime.appSettings.removeListener(_onSettingsChanged);
     final receiver = _runtime.lanReceiverCoordinator;
     if (receiver.onInputLayout == _controller.receiveLayout) {
       receiver.onInputLayout = null;

@@ -89,7 +89,12 @@ impl OutboundGenericConnector {
                         if !compatible {
                             route.scope.close().await;
                             state
-                                .release_claimed_session(&peer_id, session_id, &remote_binding)
+                                .rollback_claimed_session(
+                                    &peer_id,
+                                    session_id,
+                                    &remote_binding,
+                                    route.admission.claimed_reserved,
+                                )
                                 .await;
                             last_error = Some(protocol_error_with_peer(
                                 NetworkErrorCode::NoRoute,

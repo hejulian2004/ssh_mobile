@@ -70,7 +70,8 @@ function Stop-WindowsApp {
     $cmd = "Get-Process -Name ssh_mobile -ErrorAction SilentlyContinue | Stop-Process -Force; " +
         "Remove-Item -Recurse -Force '$WinRepo\.dart_tool\hooks_runner\ssh_mobile_network_native' -ErrorAction SilentlyContinue; " +
         "Remove-Item -Recurse -Force '$WinRepo\.dart_tool\hooks_runner\shared\ssh_mobile_network_native' -ErrorAction SilentlyContinue; " +
-        "Remove-Item -Force '$WinRepo\apps\ssh_mobile_full\build\windows\x64\runner\Debug\network_ffi.dll' -ErrorAction SilentlyContinue; exit 0"
+        "Remove-Item -Force '$WinRepo\apps\ssh_mobile_full\build\windows\x64\runner\Debug\network_ffi.dll' -ErrorAction SilentlyContinue; " +
+        "Remove-Item -Force '$WinRepo\apps\ssh_mobile_full\build\windows\x64\runner\Release\network_ffi.dll' -ErrorAction SilentlyContinue; exit 0"
     & ssh $WinHost "powershell -NoProfile -Command `"$cmd`""
 }
 

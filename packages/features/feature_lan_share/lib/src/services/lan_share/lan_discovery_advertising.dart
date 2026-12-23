@@ -388,6 +388,44 @@ extension LanDiscoveryAdvertisingOperations on LanDiscoveryService {
     } catch (_) {}
   }
 
+  /// Sends one lightweight UDP discovery burst (global broadcast, active local
+  /// subnet broadcasts, and remembered cross-subnet unicast peers) without
+  /// running a `/24` sweep or changing [_isScanning].
+  Future<void> probePeersOnce() async {
+    final socket = _udpSocket;
+    if (socket == null || _closing || _closed) return;
+    try {
+      final bytes = utf8.encode(
+        jsonEncode(
+          _udpPingPayload(
+            _advertisedPort ?? LanDiscoveryService.defaultPort,
+            _advertisedNativePort,
+          ),
+        ),
+      );
+      socket.send(
+        bytes,
+        InternetAddress('255.255.255.255'),
+        LanDiscoveryService.udpDiscoveryPort,
+      );
+      final localIps = await LanDiscoveryService.getLocalIpAddresses();
+      if (!identical(_udpSocket, socket) || _closing || _closed) return;
+      for (final ip in localIps) {
+        final subnetBroadcast = _calculateSubnetBroadcast(ip);
+        if (subnetBroadcast != '255.255.255.255') {
+          socket.send(
+            bytes,
+            InternetAddress(subnetBroadcast),
+            LanDiscoveryService.udpDiscoveryPort,
+          );
+        }
+      }
+      _probeKnownPeers(socket, bytes);
+    } catch (_) {
+      // Best-effort probe; callers retry on the next backoff interval.
+    }
+  }
+
   /// Sends a single unicast UDP discovery PING to [ip] when permitted by the
   /// active share allowlist, so a newly resolved cross-subnet peer can also
   /// discover this host and reply with its native port.

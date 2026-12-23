@@ -35,7 +35,10 @@ struct State {
     next: u64,
     link: Option<u64>,
     disconnected: bool,
+    stop_requested: Option<u64>,
+    peer_stopped: bool,
     radio: Option<super::bluetooth::RadioPort>,
+    stopping_radio: Option<(u64, super::bluetooth::RadioPort)>,
     control_port: u16,
 }
 
@@ -241,7 +244,22 @@ impl InputOwner {
 
     /// Poll without blocking the desktop hook. None means the channel is stale.
     pub fn bluetooth_read(&self, serial: u64, buffer: &mut [u8]) -> Option<usize> {
-        self.radio(serial, |port| port.pop(buffer))
+        let mut state = self.state.lock().ok()?;
+        if state.link == Some(serial) {
+            return state.radio.as_mut()?.pop(buffer);
+        }
+        let (_, port) = state
+            .stopping_radio
+            .as_mut()
+            .filter(|(id, _)| *id == serial)?;
+        match (port.pop(buffer), port.is_closed()) {
+            (Some(n), _) if n > 0 => Some(n),
+            (Some(0), false) => Some(0),
+            _ => {
+                state.stopping_radio = None;
+                None
+            }
+        }
     }
 
     /// Restore local control immediately on physical link loss.
@@ -253,35 +271,30 @@ impl InputOwner {
                 .as_ref()
                 .is_some_and(|r| !r.upgrade.committing())
         {
-            state.link = None;
-            state.radio = None;
-            state.disconnected = true;
-            if let Some(focus) = state.focus.as_mut() {
-                focus.reset();
-            }
+            let disconnected = !state.peer_stopped;
+            state.reset_link(disconnected);
         }
     }
 
     pub fn close(&self) {
         let mut state = self.state.lock().expect("input owner");
         state.closed = true;
+        state.stop_requested = None;
+        state.stopping_radio = None;
+        state.reset_link(false);
+        drop(state);
         self.input_ready.notify_waiters();
-        state.link = None;
-        state.radio = None;
-        if let Some(focus) = state.focus.as_mut() {
-            focus.reset();
-        }
     }
 
     pub fn end_session(&self) {
         let mut state = self.state.lock().expect("input owner");
-        state.link = None;
-        state.radio = None;
+        let serial = state.link;
+        state.stop_requested = serial;
+        let radio = state.radio.take();
+        state.stopping_radio = serial.zip(radio);
+        state.reset_link(false);
+        drop(state);
         self.input_ready.notify_one();
-        state.disconnected = false;
-        if let Some(focus) = state.focus.as_mut() {
-            focus.reset();
-        }
     }
 
     pub fn status(&self) -> i32 {
@@ -346,6 +359,9 @@ impl InputOwner {
         state.next = state.next.checked_add(1)?;
         let serial = state.next;
         state.link = Some(serial);
+        state.stop_requested = None;
+        state.peer_stopped = false;
+        state.stopping_radio = None;
         state.disconnected = false;
         Some(Arc::new(Attempt {
             owner: Arc::clone(self),
@@ -381,6 +397,17 @@ impl State {
         self.last_desktop_tick
             .is_some_and(|last| now.saturating_duration_since(last) <= DESKTOP_TIMEOUT)
     }
+
+    /// Clears the active link and resets focus without dropping `stopping_radio`.
+    fn reset_link(&mut self, disconnected: bool) {
+        self.link = None;
+        self.radio = None;
+        self.peer_stopped = false;
+        self.disconnected = disconnected;
+        if let Some(focus) = self.focus.as_mut() {
+            focus.reset();
+        }
+    }
 }
 
 impl Attempt {
@@ -396,6 +423,23 @@ impl Attempt {
 
     pub(super) fn healthy(&self) -> bool {
         self.with_focus(|_, _| ()).is_some()
+    }
+
+    /// Returns true only when this attempt ended via an explicit `end_session`.
+    pub(super) fn stop_requested(&self) -> bool {
+        self.owner
+            .state
+            .lock()
+            .is_ok_and(|state| !state.closed && state.stop_requested == Some(self.serial))
+    }
+
+    /// Records that the peer explicitly stopped this session via a STOP frame.
+    pub(super) fn mark_peer_stopped(&self) {
+        if let Ok(mut state) = self.owner.state.lock() {
+            if state.link == Some(self.serial) {
+                state.peer_stopped = true;
+            }
+        }
     }
 
     pub(super) fn local_platform(&self) -> Option<DesktopOs> {
@@ -444,12 +488,8 @@ impl Drop for Attempt {
     fn drop(&mut self) {
         let mut state = self.owner.state.lock().expect("input owner");
         if state.link == Some(self.serial) {
-            state.link = None;
-            state.radio = None;
-            state.disconnected = true;
-            if let Some(focus) = state.focus.as_mut() {
-                focus.reset();
-            }
+            let disconnected = !state.peer_stopped;
+            state.reset_link(disconnected);
         }
     }
 }

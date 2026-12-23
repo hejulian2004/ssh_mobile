@@ -30,6 +30,12 @@ final class AppInputSharingClipboardDesktop
   /// Returns `false` when no saved peer is available so the runner opens UI.
   Future<bool> Function(bool chooseBluetooth)? onTrayToggleSharing;
 
+  /// Optional callback invoked when the tray stops sharing or auto-reconnect.
+  Future<void> Function()? onTrayStopSharing;
+
+  /// Optional callback invoked when the tray requests an immediate retry.
+  Future<bool> Function()? onTrayRetrySharing;
+
   /// Unregisters callbacks only if this bridge still owns the desktop channel.
   Future<void> close() async {
     if (identical(_active, this)) {
@@ -37,46 +43,61 @@ final class AppInputSharingClipboardDesktop
       _channel.setMethodCallHandler(null);
     }
     onTrayToggleSharing = null;
+    onTrayStopSharing = null;
+    onTrayRetrySharing = null;
     await _dragFilesController.close();
   }
 
   /// Handles native callbacks pushed from the macOS/Windows runner.
   Future<Object?> _handleNativeCallback(MethodCall call) async {
-    if (call.method == 'trayToggleSharing') {
-      return await onTrayToggleSharing?.call(call.arguments == true) ?? false;
+    switch (call.method) {
+      case 'trayToggleSharing':
+        return await onTrayToggleSharing?.call(call.arguments == true) ?? false;
+      case 'trayStopSharing':
+        await onTrayStopSharing?.call();
+        return null;
+      case 'trayRetrySharing':
+        return await onTrayRetrySharing?.call() ?? false;
+      case 'dragFilesCrossed':
+        _handleDragFilesCrossed(call.arguments);
+        return null;
+      case 'fulfillDragPromise':
+        return _handleFulfillDragPromise(call.arguments);
+      default:
+        return null;
     }
-    if (call.method == 'dragFilesCrossed') {
-      final raw = call.arguments;
-      if (raw is! List) return null;
-      final paths = [
-        for (final item in raw)
-          if (item is String && item.isNotEmpty) item,
-      ];
-      if (paths.isNotEmpty && !_dragFilesController.isClosed) {
-        _dragFilesController.add(paths);
-      }
-      return null;
+  }
+
+  /// Forwards non-empty local file paths dragged onto the shared edge.
+  void _handleDragFilesCrossed(Object? raw) {
+    if (raw is! List) return;
+    final paths = [
+      for (final item in raw)
+        if (item is String && item.isNotEmpty) item,
+    ];
+    if (paths.isNotEmpty && !_dragFilesController.isClosed) {
+      _dragFilesController.add(paths);
     }
-    if (call.method == 'fulfillDragPromise') {
-      final raw = call.arguments;
-      if (raw is! Map) return false;
-      final offerId = raw['offerId'];
-      final fileIndex = raw['fileIndex'];
-      final targetPath = raw['targetPath'];
-      if (offerId is! String ||
-          offerId.isEmpty ||
-          fileIndex is! int ||
-          targetPath is! String ||
-          targetPath.isEmpty) {
-        return false;
-      }
-      return _lan.fetchDragOfferFile(
-        offerId: offerId,
-        fileIndex: fileIndex,
-        targetPath: targetPath,
-      );
+  }
+
+  /// Validates native drag promise arguments before fetching the file body.
+  Future<bool> _handleFulfillDragPromise(Object? raw) async {
+    if (raw is! Map) return false;
+    final offerId = raw['offerId'];
+    final fileIndex = raw['fileIndex'];
+    final targetPath = raw['targetPath'];
+    if (offerId is! String ||
+        offerId.isEmpty ||
+        fileIndex is! int ||
+        targetPath is! String ||
+        targetPath.isEmpty) {
+      return false;
     }
-    return null;
+    return _lan.fetchDragOfferFile(
+      offerId: offerId,
+      fileIndex: fileIndex,
+      targetPath: targetPath,
+    );
   }
 
   /// Stream of ephemeral E2E plain-text clipboard sync events from peers.

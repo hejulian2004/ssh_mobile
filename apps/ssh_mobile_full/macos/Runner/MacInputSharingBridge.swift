@@ -34,6 +34,9 @@ final class MacInputSharingBridge: NSObject {
   private var anchor: CGPoint?
   private var pendingDown: Set<Int32> = []
   private var dragPromiseHost: MacDragPromiseHost?
+  private var activity: NSObjectProtocol?
+  private var keepAliveActive = false
+  private var keepAliveReconnecting = false
   private let isChinese: Bool
 
   init(messenger: FlutterBinaryMessenger, window: NSWindow) {
@@ -60,7 +63,8 @@ final class MacInputSharingBridge: NSObject {
   }
 
   deinit {
-    stop()
+    keepAliveActive = false; keepAliveReconnecting = false
+    stop(); syncActivity()
     if let tray { NSStatusBar.system.removeStatusItem(tray) }
     channel.setMethodCallHandler(nil)
     NSWorkspace.shared.notificationCenter.removeObserver(self)
@@ -84,19 +88,14 @@ final class MacInputSharingBridge: NSObject {
     case "displays": result(MacInputDisplay.channelDisplays(preferred: call.arguments as? String))
     case "permitted": result(MacInputSharingEnvironment.permitted)
     case "missingPermissions": result(MacInputSharingEnvironment.missing())
-    case "requestPermission":
-      result(MacInputSharingEnvironment.request(call.arguments as? String ?? ""))
+    case "requestPermission": result(MacInputSharingEnvironment.request(call.arguments as? String ?? ""))
     case "attach": result(attach(arguments))
     case "motionStats": result(input?.motionStats())
     case "status": result(displayChanged ? -3 : Int(radio?.status ?? abi?.status(owner) ?? -1))
     case "enableBluetooth":
-      radio?.shutdown()
-      radio = nil
-      if call.arguments as? Bool == true, let abi, owner != 0 {
-        radio = MacInputBluetooth(owner: owner, abi: abi)
-      }
-      updateTrayMenu()
-      result(radio != nil)
+      radio?.shutdown(); radio = nil
+      if call.arguments as? Bool == true, let abi, owner != 0 { radio = MacInputBluetooth(owner: owner, abi: abi) }
+      updateTrayMenu(); result(radio != nil)
     case "prepareBluetooth": result(radio?.prepare(choose: call.arguments as? Bool == true) ?? "failed")
     case "startBluetooth": result(radio?.start(selected: call.arguments as? Bool == true) ?? false)
     case "start":
@@ -104,6 +103,10 @@ final class MacInputSharingBridge: NSObject {
       result(owner != 0 && abi?.start(owner) == true)
     case "end": end(); result(nil)
     case "close": stop(); result(nil)
+    case "setKeepAliveState":
+      keepAliveActive = arguments["active"] as? Bool == true
+      keepAliveReconnecting = arguments["reconnecting"] as? Bool == true
+      syncActivity(); updateTrayMenu(); result(nil)
     case "clipboardSequence": result(NSPasteboard.general.changeCount)
     case "clipboardSnapshot":
       result(MacClipboardBridge.payload(arguments["lastSeq"] as? Int))
@@ -166,8 +169,7 @@ final class MacInputSharingBridge: NSObject {
       [Int32($0.rect.minX), Int32($0.rect.minY), Int32($0.rect.width), Int32($0.rect.height)]
     } + [Int32(networks.count / 2)] + networks + extras
     guard words.withUnsafeBufferPointer({ native.attach(token, $0.baseAddress, $0.count) }) else {
-      CFMachPortInvalidate(tap)
-      return failAttach("native")
+      CFMachPortInvalidate(tap); return failAttach("native")
     }
     var reverse: [Int32: Int32] = [:]
     for i in stride(from: 0, to: codes.count, by: 2) {
@@ -175,15 +177,9 @@ final class MacInputSharingBridge: NSObject {
       if reverse[codes[i + 1]] == nil { reverse[codes[i + 1]] = codes[i] }
     }
     input = MacInputInjection(nativeKeys: reverse)
-    self.displays = displays
-    selectedRect = displays[selected].rect
-    selectedEdge = edge
-    lastDragSeq = NSPasteboard(name: .drag).changeCount
-    self.networks = networks
-    self.tap = tap
-    self.source = source
-    abi = native
-    owner = token
+    (self.displays, selectedRect, selectedEdge) = (displays, displays[selected].rect, edge)
+    (lastDragSeq, self.networks, self.tap, self.source, abi, owner) = (
+      NSPasteboard(name: .drag).changeCount, networks, tap, source, native, token)
     CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
     CGEvent.tapEnable(tap: tap, enable: true)
     guard CGEvent.tapIsEnabled(tap: tap) else { stop(); return false }
@@ -195,6 +191,7 @@ final class MacInputSharingBridge: NSObject {
       guard let self, self.owner == token else { return }
       if valid { self.screensChanged() } else { self.stop() }
     }
+    syncActivity()
     showTray()
     return true
   }
@@ -362,11 +359,36 @@ final class MacInputSharingBridge: NSObject {
   @objc private func end() {
     dragPromiseHost?.dismiss()
     guard let abi else { return }
-    radio?.end()
     abi.end(owner)
+    radio?.requestEnd()
     if let input { drain(abi, input) }
     input?.capture(false)
     input?.release()
+  }
+
+  /// Releases local input immediately and informs Flutter to pause keep-alive.
+  @objc private func stopFromTray() {
+    end()
+    channel.invokeMethod("trayStopSharing", arguments: nil)
+  }
+
+  /// Requests an immediate background reconnect attempt from the tray.
+  @objc private func retrySharing() {
+    channel.invokeMethod("trayRetrySharing", arguments: nil)
+  }
+
+  /// Holds an App Nap assertion only while attached or keeping a session alive.
+  private func syncActivity() {
+    let needed = owner != 0 || keepAliveActive
+    if needed && activity == nil {
+      activity = ProcessInfo.processInfo.beginActivity(
+        options: .userInitiatedAllowingIdleSystemSleep,
+        reason: "Desktop input sharing background keep-alive"
+      )
+    } else if !needed, let token = activity {
+      ProcessInfo.processInfo.endActivity(token)
+      activity = nil
+    }
   }
 
   private func stop() {
@@ -379,22 +401,21 @@ final class MacInputSharingBridge: NSObject {
     (deltaRemX, deltaRemY, lastRemotePoint) = (0, 0, nil)
     if let tap { CFMachPortInvalidate(tap) }
     if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-    tap = nil
-    source = nil
+    (tap, source) = (nil, nil)
     if owner != 0 { abi?.close(owner) }
     input?.capture(false)
     if let anchor { input?.anchor(anchor) }
     input?.release()
-    (owner, phase, selectedRect, selectedEdge) = (0, 0, nil, -1)
-    (input, abi, anchor) = (nil, nil, nil)
+    (owner, phase, selectedRect, selectedEdge, input, abi, anchor) = (0, 0, nil, -1, nil, nil, nil)
     keyUsages.removeAll(); flagsDown.removeAll(); suppressedKeys.removeAll()
     suppressedButtons.removeAll(); pendingDown.removeAll()
-    dragPromiseHost?.dismiss()
-    updateTrayMenu()
+    dragPromiseHost?.dismiss(); syncActivity(); updateTrayMenu()
   }
 
   /// Describes the currently attached desktop in the menu bar.
-  private var statusTitle: String { MacInputSharingEnvironment.statusTitle(phase, chinese: isChinese) }
+  private var statusTitle: String {
+    MacInputSharingEnvironment.trayToolTip(phase, reconnecting: keepAliveReconnecting, chinese: isChinese)
+  }
 
   private func showTray() {
     if tray == nil {
@@ -408,23 +429,17 @@ final class MacInputSharingBridge: NSObject {
     guard let tray else { return }
     tray.button?.toolTip = statusTitle
     let active = owner != 0 && (phase >= 3 && phase <= 7)
-    let menu = NSMenu()
-    menu.addItem(withTitle: isChinese ? "打开 SSH Mobile" : "Open SSH Mobile",
-      action: #selector(showWindow), keyEquivalent: "").target = self
-    menu.addItem(withTitle: active
-      ? (isChinese ? "关闭键鼠共享" : "Stop Keyboard & Mouse Sharing")
-      : (isChinese ? "开启键鼠共享" : "Start Keyboard & Mouse Sharing"),
-      action: active ? #selector(end) : #selector(toggleSharing(_:)), keyEquivalent: "").target = self
-    if radio != nil && (phase == 1 || phase == -2) {
-      let pair = menu.addItem(withTitle: isChinese ? "蓝牙配对并连接" : "Pair and connect via Bluetooth",
-        action: #selector(toggleSharing(_:)), keyEquivalent: "")
-      pair.target = self
-      pair.tag = 1
-    }
-    menu.addItem(.separator())
-    menu.addItem(withTitle: isChinese ? "退出 SSH Mobile" : "Quit SSH Mobile",
-      action: #selector(quitApp), keyEquivalent: "q").target = self
-    tray.menu = menu
+    let reconnecting = !active && ((owner != 0 && phase == 2) || keepAliveReconnecting)
+    let flags = (active, reconnecting, radio != nil && (phase == 1 || phase == -2), isChinese)
+    tray.menu = MacInputSharingEnvironment.buildTrayMenu(
+      target: self,
+      selectors: [
+        "open": #selector(showWindow), "stop": #selector(stopFromTray),
+        "retry": #selector(retrySharing), "toggle": #selector(toggleSharing(_:)),
+        "quit": #selector(quitApp),
+      ],
+      flags: flags
+    )
   }
 
   /// The explicit picker is also reachable when LAN discovery is isolated.
@@ -433,7 +448,10 @@ final class MacInputSharingBridge: NSObject {
       if (result as? Bool) != true { self?.showWindow() }
     }
   }
-  @objc private func quitApp() { end(); stop(); NSApp.terminate(nil) }
+  @objc private func quitApp() {
+    keepAliveActive = false; keepAliveReconnecting = false
+    stop(); syncActivity(); NSApp.terminate(nil)
+  }
 
   @objc private func showWindow() {
     window?.deminiaturize(nil)

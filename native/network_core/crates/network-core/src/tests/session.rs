@@ -257,3 +257,130 @@ async fn retirement_requires_the_current_identity_and_allows_a_new_connection() 
     let second = register_pending(&manager, "peer-a").await;
     assert_ne!(first, second);
 }
+
+#[tokio::test]
+async fn rollback_claimed_session_restores_reserved_and_removes_fresh_claims() {
+    let manager = ConnectionSessionStore::new();
+
+    // Case 1: claim took over a Reserved session -> rollback restores Reserved.
+    let reserved_id = register_pending(&manager, "peer-reserved").await;
+    let reserved_claim = manager
+        .admit_authenticated_session("peer-reserved", None, "remote-1")
+        .await
+        .expect("claim reserved session");
+    assert_eq!(reserved_claim.session_id, reserved_id);
+    assert!(reserved_claim.claimed_reserved);
+    // Mismatched session id or remote binding must be a no-op.
+    assert!(
+        !manager
+            .rollback_claimed_session("peer-reserved", SessionId::new(), "remote-1", true)
+            .await
+    );
+    assert!(
+        !manager
+            .rollback_claimed_session("peer-reserved", reserved_id, "remote-other", true)
+            .await
+    );
+    assert!(
+        manager
+            .rollback_claimed_session("peer-reserved", reserved_id, "remote-1", true)
+            .await
+    );
+    assert_eq!(
+        manager.current_session_id("peer-reserved").await,
+        Some(reserved_id)
+    );
+    assert_eq!(
+        manager
+            .current_remote_session_binding("peer-reserved")
+            .await,
+        None
+    );
+    // The restored Reserved session can be claimed again with the exact same remote binding.
+    let reclaimed = manager
+        .admit_authenticated_session("peer-reserved", Some(reserved_id), "remote-1")
+        .await
+        .expect("re-claim restored reserved session");
+    assert_eq!(reclaimed.session_id, reserved_id);
+    assert!(reclaimed.claimed_reserved);
+    // Once finalized, rollback must be a no-op.
+    manager
+        .finalize_authenticated_session("peer-reserved", reserved_id, "remote-1")
+        .await
+        .expect("finalize reserved claim");
+    assert!(
+        !manager
+            .rollback_claimed_session("peer-reserved", reserved_id, "remote-1", true)
+            .await
+    );
+
+    // Case 2: claim created a fresh responder session -> rollback removes entry completely.
+    let fresh_claim = manager
+        .admit_authenticated_session("peer-fresh", None, "remote-fresh")
+        .await
+        .expect("fresh responder claim");
+    assert!(!fresh_claim.claimed_reserved);
+    assert!(
+        manager
+            .rollback_claimed_session("peer-fresh", fresh_claim.session_id, "remote-fresh", false)
+            .await
+    );
+    assert_eq!(manager.current_session_id("peer-fresh").await, None);
+    assert_eq!(
+        manager.current_remote_session_binding("peer-fresh").await,
+        None
+    );
+
+    // Case 3: replacement claim -> claimed_reserved is false and rollback removes it cleanly.
+    let replaced_claim = manager
+        .admit_authenticated_session("peer-reserved", Some(reserved_id), "remote-2")
+        .await
+        .expect("peer-restart replacement claim");
+    assert_eq!(
+        replaced_claim.decision,
+        SessionCryptoDecision::ReplaceWithNew
+    );
+    assert!(!replaced_claim.claimed_reserved);
+    assert!(
+        manager
+            .rollback_claimed_session(
+                "peer-reserved",
+                replaced_claim.session_id,
+                "remote-2",
+                false
+            )
+            .await
+    );
+    assert_eq!(manager.current_session_id("peer-reserved").await, None);
+}
+
+#[tokio::test]
+async fn retire_reserved_session_only_removes_unclaimed_reserved_entries() {
+    let manager = ConnectionSessionStore::new();
+
+    // Unclaimed Reserved session is retired cleanly.
+    let reserved = register_pending(&manager, "peer-a").await;
+    assert!(
+        !manager
+            .retire_reserved_session("peer-a", SessionId::new())
+            .await
+    );
+    assert!(manager.retire_reserved_session("peer-a", reserved).await);
+    assert_eq!(manager.current_session_id("peer-a").await, None);
+
+    // Claimed and Authenticated sessions with the same SessionId must never be removed.
+    let claimed_id = register_pending(&manager, "peer-b").await;
+    manager
+        .admit_authenticated_session("peer-b", None, "remote-b")
+        .await
+        .expect("inbound claims reserved session");
+    assert!(!manager.retire_reserved_session("peer-b", claimed_id).await);
+    assert_eq!(manager.current_session_id("peer-b").await, Some(claimed_id));
+
+    manager
+        .finalize_authenticated_session("peer-b", claimed_id, "remote-b")
+        .await
+        .expect("finalize claimed session");
+    assert!(!manager.retire_reserved_session("peer-b", claimed_id).await);
+    assert_eq!(manager.current_session_id("peer-b").await, Some(claimed_id));
+}

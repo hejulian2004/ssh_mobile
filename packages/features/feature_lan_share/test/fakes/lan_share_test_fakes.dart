@@ -461,6 +461,14 @@ final class FakeLanDiscoveryService extends Fake
   @override
   bool get isScanning => false;
 
+  int probeCalls = 0;
+
+  /// Records lightweight discovery probes without opening sockets.
+  @override
+  Future<void> probePeersOnce() async {
+    probeCalls++;
+  }
+
   @override
   bool touchDiscoveredPeer(String deviceId, {DateTime? now}) => false;
 

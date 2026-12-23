@@ -1,6 +1,7 @@
 // Coordinates desktop input grants, native sessions and clipboard lifetime.
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:feature_device_collaboration/feature_device_collaboration.dart';
 import 'package:flutter/foundation.dart';
@@ -9,30 +10,42 @@ import '../services/app_settings.dart' show InputSharingRoute;
 import 'input_sharing_clipboard_sync.dart';
 import 'input_sharing_journal.dart';
 
+part 'input_sharing_keepalive.dart';
 part 'input_sharing_routes.dart';
 part 'input_sharing_layout.dart';
 
 /// Owns one adapter across routes and borrows LAN trust and network services.
 final class AppInputSharingCoordinator extends ChangeNotifier
     implements CollaborationPort {
+  /// Creates a coordinator backed by [backend] and optional [schedule],
+  /// [clipboardSync], and [applyJitter] overrides.
   AppInputSharingCoordinator({
     required AppInputSharingBackend backend,
-    this.pollInterval = const Duration(milliseconds: 200),
-    this.reattachInterval = const Duration(seconds: 2),
+    this.schedule = const InputSharingSchedule(),
     this.clipboardSync,
-  }) : _backend = backend {
+    Duration Function(Duration base)? applyJitter,
+  }) : _backend = backend,
+       _applyJitter = applyJitter ?? _defaultKeepAliveJitter,
+       _lastAutoConnect = backend.autoConnect,
+       _lastPriority = backend.priority {
     _pairings = backend.pairingChanges.listen((_) {
       unawaited(_ignore(_serial(_verifyCurrent)));
     });
+    _peerDiscoveries = backend.peerDiscoveries.listen(_onPeerDiscovered);
   }
 
   final AppInputSharingBackend _backend;
+
+  /// Timing parameters for status polling, hot-plug recovery and backoff.
+  final InputSharingSchedule schedule;
 
   /// Optional ephemeral clipboard synchronizer bound to active sessions.
   final InputSharingClipboardSync? clipboardSync;
 
   /// Optional encrypted LAN delivery. Never runs on the serialized grant queue.
   Future<bool> Function(String, String, Map<String, int>)? sendLayout;
+
+  final Duration Function(Duration base) _applyJitter;
 
   /// Reports an unexpected loss once when leaving an active phase.
   void Function(InputSharingFailure failure)? onFailure;
@@ -49,28 +62,37 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     if (!_closed) notifyListeners();
   }
 
-  /// Interval between native session status polls while attached.
-  final Duration pollInterval;
-
-  /// Interval between automatic re-attach attempts after display hot-plug.
-  final Duration reattachInterval;
   late final StreamSubscription<void> _pairings;
+  late final StreamSubscription<String> _peerDiscoveries;
   Future<void> _tail = Future<void>.value();
   Future<void>? _closing;
   bool _closed = false;
   bool _polling = false;
   bool _recovering = false;
+  bool _reconnecting = false;
+  bool _keepAlivePaused = false;
+  bool _keepAliveDialing = false;
+  bool _lastAutoConnect;
+  InputSharingRoute _lastPriority;
+  bool? _lastTrayActive;
+  bool? _lastTrayReconnecting;
   bool? _fallbackRadio;
   bool? _listening;
+  int _backoffStep = 0;
+  int _keepAliveGeneration = 0;
   Object? _pairingIntent;
   Object? _starting;
   Object? _probe;
+  String? _savedPeerId;
+  Completer<void>? _probeCompleter;
+  DateTime? _lastDiscoveryKick;
 
   _Authorization? _owner;
   ({String peerId, String pairing, Stopwatch age})? _resumeDisplay;
   AppInputSharingSlot? _slot;
   Timer? _timer;
   Timer? _recoveryTimer;
+  Timer? _reconnectTimer;
   CollaborationPhase _phase = CollaborationPhase.off;
 
   /// Queues operations in order while returning errors to the original caller.
@@ -98,6 +120,21 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   CollaborationPhase phaseFor(String peerId) =>
       _owner?.peerId == peerId ? _phase : CollaborationPhase.off;
 
+  /// Reports whether background keep-alive is retrying [peerId].
+  @override
+  bool reconnectingFor(String peerId) => _isReconnectingFor(peerId);
+
+  /// Reports whether the coordinator currently holds an established session.
+  bool get hasConnectedSession => _isConnectedPhase(_phase);
+
+  /// Notifies observers only while the coordinator remains open.
+  void _notifyChanged() {
+    if (!_closed) notifyListeners();
+  }
+
+  /// Re-evaluates keep-alive and listener preferences after settings change.
+  Future<void> onSettingsChanged() => _ignore(_serial(_applySettingsChange));
+
   /// Returns the saved layout only if the current pairing still matches.
   @override
   Future<CollaborationSettings> settings(String peerId) => _serial(() async {
@@ -124,55 +161,25 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   Future<bool> requestPermission(String kind) =>
       _backend.requestPermission(kind);
 
-  /// Revalidates the saved pairing and retries attachment after display changes.
-  Future<void> restore() => _ignore(
-    _serial<void>(() async {
-      final saved = await _saved();
-      if (_closed || saved == null) return;
-      if (await _backend.pairing(saved.peerId, activate: true) !=
-          saved.pairing) {
-        await _invalidate(saved.peerId);
-        return;
-      }
-      if (!await _attachSaved(saved)) {
-        _scheduleRecovery();
-      }
-    }),
-  );
+  /// Revalidates the saved pairing, attaches its adapter and arms keep-alive.
+  Future<void> restore() => _restoreKeepAlive();
 
-  /// Starts or stops input sharing for the saved peer from the desktop tray.
-  Future<CollaborationResult> toggleSaved({
-    bool chooseBluetooth = false,
-  }) async {
-    final owner = _owner ?? await _saved();
-    if (owner == null) return CollaborationResult.unavailable;
-    if (chooseBluetooth) return pairAndStart(owner.peerId, owner.layout);
-    if (_isActivePhase(_phase)) {
-      await stop(owner.peerId);
-      return CollaborationResult.ok;
-    }
-    return start(owner.peerId, owner.layout);
-  }
+  /// Starts, pauses or stops input sharing for the saved peer from the tray.
+  Future<CollaborationResult> toggleSaved({bool chooseBluetooth = false}) =>
+      _toggleSavedKeepAlive(chooseBluetooth: chooseBluetooth);
 
-  /// Retries the saved peer at launch while LAN discovery resolves its route.
-  Future<void> autoConnectSaved({required bool Function() enabled}) async {
-    for (var attempt = 0; attempt < 5; attempt++) {
-      if (_closed || !enabled() || _isActivePhase(_phase)) return;
-      final saved = _owner ?? await _saved();
-      if (saved == null) return;
-      final result = await _requestStart(
-        saved.peerId,
-        saved.layout,
-        _Launch.background,
-      );
-      if (result != CollaborationResult.route) return;
-      await Future<void>.delayed(const Duration(seconds: 2));
-    }
-  }
+  /// Pauses background keep-alive and ends any live session for the saved peer.
+  Future<void> stopSaved() => _stopSavedKeepAlive();
+
+  /// Resumes background keep-alive for the saved peer and retries immediately.
+  Future<bool> retrySaved() => _retrySavedKeepAlive();
 
   /// Returns `true` when [phase] represents an active or connecting session.
   static bool _isActivePhase(CollaborationPhase phase) =>
-      phase == CollaborationPhase.connecting ||
+      phase == CollaborationPhase.connecting || _isConnectedPhase(phase);
+
+  /// Returns `true` when [phase] represents an established peer session.
+  static bool _isConnectedPhase(CollaborationPhase phase) =>
       phase == CollaborationPhase.local ||
       phase == CollaborationPhase.crossing ||
       phase == CollaborationPhase.controlling ||
@@ -190,11 +197,17 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     final pairing = await _backend.pairing(peerId, activate: true);
     if (pairing == null || _closed) return CollaborationResult.trust;
     if (_usesAnotherPeer(peerId)) return CollaborationResult.busy;
+    final wasSame = (await _saved())?.peerId == peerId;
+    if (!wasSame) _keepAlivePaused = true;
+    _savedPeerId = peerId;
     final approval = await _editedGrant(peerId, pairing, layout);
     await _backend.save(approval.encode());
-    return await _attach(approval)
-        ? CollaborationResult.ok
-        : CollaborationResult.unavailable;
+    final attached = await _attach(approval);
+    if (attached && wasSame && _shouldKeepAlive && !_isActivePhase(_phase)) {
+      _resetBackoff();
+      _kickKeepAlive();
+    }
+    return attached ? CollaborationResult.ok : CollaborationResult.unavailable;
   }).then(_publishSaved);
 
   /// Checks trust, display and direct reachability before starting a session.
@@ -202,7 +215,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   Future<CollaborationResult> start(
     String peerId,
     CollaborationLayout layout,
-  ) => _requestStart(peerId, layout, _Launch.manual);
+  ) => _startWithKeepAlive(peerId, layout, _Launch.manual);
 
   /// Only show the system picker after Bluetooth is enabled in settings.
   @override
@@ -213,7 +226,27 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   Future<CollaborationResult> pairAndStart(
     String peerId,
     CollaborationLayout layout,
-  ) => _requestStart(peerId, layout, _Launch.choose);
+  ) => _startWithKeepAlive(peerId, layout, _Launch.choose);
+
+  /// Resumes keep-alive for an explicit start and schedules backoff if offline.
+  Future<CollaborationResult> _startWithKeepAlive(
+    String peerId,
+    CollaborationLayout layout,
+    _Launch launch,
+  ) async {
+    _keepAlivePaused = false;
+    _resetBackoff();
+    _cancelKeepAlive();
+    final result = await _requestStart(peerId, layout, launch);
+    final retryable =
+        result == CollaborationResult.route ||
+        result == CollaborationResult.pairing ||
+        result == CollaborationResult.cancelled;
+    if (retryable && _shouldKeepAlive && !_isActivePhase(_phase)) {
+      _scheduleReconnect();
+    }
+    return result;
+  }
 
   /// Attach only after validating the saved application identity.
   Future<CollaborationResult> _prepareStart(
@@ -254,7 +287,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
       _phase != CollaborationPhase.disconnected;
 
   /// Reuses a matching live slot or releases it before attaching a new one.
-  Future<bool> _attach(_Authorization approval) async {
+  Future<bool> _attach(_Authorization approval, {bool autoKick = false}) async {
     if (_closed) return false;
     final current = _owner;
     if (_slot != null &&
@@ -279,11 +312,17 @@ final class AppInputSharingCoordinator extends ChangeNotifier
       return false;
     }
     _cancelRecovery();
+    _savedPeerId = approval.peerId;
     _owner = approval;
     _slot = slot;
     await _configureListener(slot);
     _setPhase(CollaborationPhase.ready);
-    _timer = Timer.periodic(pollInterval, (_) => _poll());
+    _timer = Timer.periodic(schedule.pollInterval, (_) => _poll());
+    _syncKeepAliveTray();
+    if (autoKick && _shouldKeepAlive) {
+      _resetBackoff();
+      scheduleMicrotask(_kickKeepAlive);
+    }
     return true;
   }
 
@@ -306,19 +345,7 @@ final class AppInputSharingCoordinator extends ChangeNotifier
       final phase = await slot.phase().timeout(const Duration(seconds: 2));
       if (_closed) return;
       if (phase != CollaborationPhase.off) {
-        if (phase == CollaborationPhase.disconnected &&
-            await _tryFallback(slot)) {
-          return;
-        }
-        // A trust change during fallback may already have released this slot.
-        if (slot != _slot || _closed) return;
-        if (phase != CollaborationPhase.connecting) _fallbackRadio = null;
-        if (phase == CollaborationPhase.ready ||
-            phase == CollaborationPhase.disconnected) {
-          await _configureListener(slot);
-        }
-        _setPhase(phase);
-        _pollCandidate(slot, phase);
+        await _applyLivePhase(slot, phase);
         return;
       }
       _record(InputLogEvent.slotClosed);
@@ -327,44 +354,6 @@ final class AppInputSharingCoordinator extends ChangeNotifier
       _record(InputLogEvent.statusFailed);
     }
     await _handleClosedSlot(slot, failure);
-  }
-
-  /// Only a confirmed display change may resume a previously active session.
-  Future<void> _handleClosedSlot(
-    AppInputSharingSlot slot,
-    InputSharingFailure failure,
-  ) async {
-    if (slot != _slot || _closed) return;
-    final active = _isActivePhase(_phase);
-    final switching =
-        failure == InputSharingFailure.desktop && slot.displayChanged;
-    final owner = _owner;
-    if (active && switching && owner != null) {
-      _resumeDisplay = (
-        peerId: owner.peerId,
-        pairing: owner.pairing,
-        age: Stopwatch()..start(),
-      );
-    } else {
-      _resumeDisplay = null;
-    }
-    try {
-      await _release();
-    } catch (_) {
-      _record(InputLogEvent.closeFailed);
-    }
-    if (_closed) return;
-    if (active && !switching) onFailure?.call(failure);
-    // Arm retries before recovery so a transient backend error cannot stop them.
-    _scheduleRecovery();
-    await _recoverSaved();
-  }
-
-  /// Apply a layout deferred while the previous session owned the desktop.
-  void _applyDeferred() {
-    if (_closed || !_deferred || _isActivePhase(_phase)) return;
-    _deferred = false;
-    unawaited(restore());
   }
 
   bool _deferred = false;
@@ -377,12 +366,13 @@ final class AppInputSharingCoordinator extends ChangeNotifier
     _record(InputLogEvent.phase);
     if (!_isActivePhase(phase)) _probe = null;
     if (phase == CollaborationPhase.disconnected) {
-      if (!_closed && _isActivePhase(previous)) {
+      if (!_closed && _isActivePhase(previous) && !_shouldKeepAlive) {
         onFailure?.call(InputSharingFailure.connection);
       }
     }
     _applyDeferred();
     _syncClipboardState();
+    _syncKeepAliveTray();
     if (!_closed) notifyListeners();
   }
 
@@ -410,12 +400,16 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   @override
   Future<void> stop(String peerId) => _serial(() async {
     if (_resumeDisplay?.peerId == peerId) _resumeDisplay = null;
-    if (_owner?.peerId != peerId) return;
+    if (_owner?.peerId != peerId && _savedPeerId != peerId) return;
+    _keepAlivePaused = true;
+    _cancelKeepAlive();
     _fallbackRadio = null;
     _starting = null;
     _pairingIntent = null;
     await _slot?.end();
-    _setPhase(CollaborationPhase.ready);
+    if (_slot != null) _setPhase(CollaborationPhase.ready);
+    _syncKeepAliveTray();
+    if (!_closed) notifyListeners();
   });
 
   /// Serializes removal of the selected peer's authorization.
@@ -424,6 +418,11 @@ final class AppInputSharingCoordinator extends ChangeNotifier
 
   /// Clears the saved grant even if releasing the matching slot fails.
   Future<void> _invalidate(String peerId) async {
+    if (_savedPeerId == peerId || _owner?.peerId == peerId) {
+      _savedPeerId = null;
+      _keepAlivePaused = false;
+      _cancelKeepAlive();
+    }
     _cancelRecovery();
     try {
       if (_owner?.peerId == peerId) await _release();
@@ -451,22 +450,35 @@ final class AppInputSharingCoordinator extends ChangeNotifier
   /// Stops recovery immediately and queues one shutdown after pending work.
   Future<void> close() {
     _closed = true;
+    _cancelKeepAlive();
     _cancelRecovery();
-    return _closing ??= _serial(() async {
+    return _closing ??= _serial(_shutdown);
+  }
+
+  /// Cancels backend subscriptions before releasing owned runtime resources.
+  Future<void> _shutdown() async {
+    try {
+      sendLayout = null;
+      await _pairings.cancel();
+    } finally {
       try {
-        sendLayout = null;
-        await _pairings.cancel();
+        await _peerDiscoveries.cancel();
       } finally {
-        try {
-          await _release();
-        } finally {
-          try {
-            await clipboardSync?.close();
-          } finally {
-            super.dispose();
-          }
-        }
+        await _closeOwnedResources();
       }
-    });
+    }
+  }
+
+  /// Releases the native slot, clipboard bridge, and notifier state in order.
+  Future<void> _closeOwnedResources() async {
+    try {
+      await _release();
+    } finally {
+      try {
+        await clipboardSync?.close();
+      } finally {
+        super.dispose();
+      }
+    }
   }
 }

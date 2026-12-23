@@ -61,6 +61,13 @@ impl ConnectivityAttemptCoordinator {
         if candidates.is_empty() {
             return Ok(false);
         }
+        if self
+            .state
+            .has_ready_direct_path_for_capability(peer_id, capability)
+            .await
+        {
+            return Ok(true);
+        }
 
         let (session_id, owns_session) = match self
             .state
@@ -104,8 +111,18 @@ impl ConnectivityAttemptCoordinator {
                 let admission = match self.attach_direct_route(peer_id, route).await {
                     Ok(admission) => admission,
                     Err(error) => {
+                        if self
+                            .state
+                            .has_ready_direct_path_for_capability(peer_id, capability)
+                            .await
+                        {
+                            self.set_stage(ConnectivityAttemptState::ConnectedDirect);
+                            return Ok(true);
+                        }
                         if owns_session {
-                            self.state.fail_session(peer_id, session_id).await;
+                            self.state
+                                .retire_reserved_session(peer_id, session_id)
+                                .await;
                         }
                         return Err(error);
                     }
@@ -121,15 +138,35 @@ impl ConnectivityAttemptCoordinator {
                 Ok(true)
             }
             Ok(Err(error)) => {
+                if self
+                    .state
+                    .has_ready_direct_path_for_capability(peer_id, capability)
+                    .await
+                {
+                    self.set_stage(ConnectivityAttemptState::ConnectedDirect);
+                    return Ok(true);
+                }
                 if owns_session {
-                    self.state.fail_session(peer_id, session_id).await;
+                    self.state
+                        .retire_reserved_session(peer_id, session_id)
+                        .await;
                 }
                 tracing::debug!(peer_id = %peer_id, error = %error.message, "pure direct Stage A failed");
                 Ok(false)
             }
             Err(_) => {
+                if self
+                    .state
+                    .has_ready_direct_path_for_capability(peer_id, capability)
+                    .await
+                {
+                    self.set_stage(ConnectivityAttemptState::ConnectedDirect);
+                    return Ok(true);
+                }
                 if owns_session {
-                    self.state.fail_session(peer_id, session_id).await;
+                    self.state
+                        .retire_reserved_session(peer_id, session_id)
+                        .await;
                 }
                 tracing::debug!(peer_id = %peer_id, "pure direct Stage A window elapsed");
                 Ok(false)

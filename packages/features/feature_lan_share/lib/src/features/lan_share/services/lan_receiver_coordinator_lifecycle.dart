@@ -357,6 +357,7 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
     _initialized = false;
     _receiverActive = false;
     await _closeEventStreams(attempt);
+    _observedInputSharingEndpoints.clear();
     _receivedDragOffers.clear();
     _disposeNotifier();
     if (firstError != null) {
@@ -375,6 +376,7 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
       _incomingCollaborationMediaController,
       _collaborationProgressController,
       _incomingDragOfferController,
+      _inputSharingPeerDiscoveredController,
     ];
     for (final controller in controllers) {
       if (!controller.isClosed) {
