@@ -2,6 +2,7 @@
 name = "network-relay"
 version = "0.1.0"
 edition = "2021"
+license.workspace = true
 
 [[test]]
 name = "relay_control_client_integration"

@@ -66,8 +66,9 @@ void main() {
   final triggers = (workflowYaml as YamlMap)['on'] as YamlMap;
   final pullRequest = triggers['pull_request'] as YamlMap;
   _expect(
-    (pullRequest['branches'] as YamlList).contains('main'),
-    'CI 必须在发起或更新指向 main 的 PR 时触发',
+    (pullRequest['branches'] as YamlList).contains('main') &&
+        (pullRequest['types'] as YamlList).contains('labeled'),
+    'CI 必须在发起、更新或打标签指向 main 的 PR 时触发',
   );
   _expect(!triggers.containsKey('push'), '合并 PR 后的 push 不应重复触发 CI');
   _expect(
@@ -279,8 +280,10 @@ void main() {
   _expect(
     appUnitTests.contains('--coverage') &&
         appUnitTests.contains('--reporter compact') &&
-        appUnitTests.contains('--concurrency 1'),
-    'app-unit-tests 必须保留 coverage、compact reporter 与串行测试参数',
+        appUnitTests.contains('--concurrency 1') &&
+        appUnitTests.contains('max-parallel: 6') &&
+        appUnitTests.contains('shard_index: [0, 1, 2, 3, 4, 5]'),
+    'app-unit-tests 必须保留 coverage、compact reporter、6 分片并行与单 runner 串行测试参数',
   );
   _expect(
     !appUnitTests.contains('Test native Dart package'),
@@ -344,31 +347,55 @@ void main() {
     );
   }
 
+  final androidUnitTests = _jobSection(workflow, 'android-unit-tests');
+  final unitCentral = androidUnitTests.indexOf('mavenCentral {');
+  _expect(
+    RegExp(
+          r'^    needs: change_scope$',
+          multiLine: true,
+        ).hasMatch(androidUnitTests) &&
+        androidUnitTests.contains(
+          "if: needs.change_scope.outputs.android_unit == 'true'",
+        ) &&
+        androidUnitTests.contains('~/.gradle/caches') &&
+        androidUnitTests.contains('beforeSettings') &&
+        androidUnitTests.contains('packages/flutter_tools/gradle') &&
+        unitCentral >= 0 &&
+        androidUnitTests.contains("includeGroup 'org.jetbrains.kotlin'") &&
+        unitCentral < androidUnitTests.indexOf('gradlePluginPortal()') &&
+        unitCentral <
+            androidUnitTests.indexOf('./gradlew :realtime_media_android'),
+    'android-unit-tests 必须按 android_unit 范围运行、缓存 Gradle 并在 JVM 单测前配置 Maven Central Kotlin 解析',
+  );
+
   final androidBuild = _jobSection(workflow, 'android-build');
   final central = androidBuild.indexOf('mavenCentral {');
   _expect(
-    androidBuild.contains('beforeSettings') &&
+    androidBuild.contains('~/.gradle/caches') &&
+        androidBuild.contains('beforeSettings') &&
         androidBuild.contains('packages/flutter_tools/gradle') &&
         central >= 0 &&
         androidBuild.contains("includeGroup 'org.jetbrains.kotlin'") &&
         central < androidBuild.indexOf('gradlePluginPortal()') &&
-        central < androidBuild.indexOf('./gradlew :realtime_media_android'),
-    'Flutter 插件构建必须先从 Maven Central 解析 Kotlin，再回退到插件门户',
+        central < androidBuild.indexOf('flutter build apk --debug --no-pub'),
+    'android-build 必须缓存 Gradle 并先从 Maven Central 解析 Flutter 插件 Kotlin 依赖',
   );
   _expect(
     !workflow.contains('terminal-smoke-build:') &&
         !workflow.contains('working-directory: apps/ssh_mobile_terminal'),
     '常规工作流的应用打包范围应只包含 Full App',
   );
-  for (final jobName in _buildOnlyJobNames) {
+  for (final entry in _buildOnlyJobScopes.entries) {
+    final jobName = entry.key;
+    final scopeOutput = entry.value;
     final build = _jobSection(workflow, jobName);
     _expect(
       RegExp(r'^    needs: change_scope$', multiLine: true).hasMatch(build) &&
           build.contains(
-            "if: needs.change_scope.outputs.platform_build == 'true'",
+            "if: needs.change_scope.outputs.$scopeOutput == 'true'",
           ) &&
           build.contains('working-directory: apps/ssh_mobile_full'),
-      '$jobName 必须只依赖范围判定，允许四个平台同时打包 Full App',
+      '$jobName 必须只依赖范围判定并绑定独立输出 $scopeOutput，允许按端精准触发 Full App 打包',
     );
   }
   _expect(
@@ -399,9 +426,9 @@ void main() {
   );
   _expect(
     appCoverage.contains('pattern: flutter-coverage-*') &&
-        appCoverage.contains('Expected 4 shard coverage files') &&
+        appCoverage.contains('Expected 6 shard coverage files') &&
         appCoverage.contains('Expected 4 isolated coverage files'),
-    'app-coverage 必须合并四个测试分片和四个隔离覆盖率产物',
+    'app-coverage 必须合并六个测试分片和四个隔离覆盖率产物',
   );
 
   for (final jobName in _buildOnlyJobNames) {
@@ -453,6 +480,27 @@ void _testChangeScopePolicy(String workflow) {
   _expect(
     workflow.contains('git rev-parse "\$CURRENT_SHA^"'),
     'change_scope 缺少无效/全零基线的 HEAD^ fallback',
+  );
+  _expect(
+    workflow.contains('ci:platform-build') &&
+        workflow.contains('android_unit=') &&
+        workflow.contains('android_build=') &&
+        workflow.contains('windows_build=') &&
+        workflow.contains('macos_build=') &&
+        workflow.contains('ios_build='),
+    'change_scope 必须拆分五路平台门禁输出并支持 ci:platform-build 按需全量标签',
+  );
+  final sharedLine = workflow
+      .split('\n')
+      .firstWhere(
+        (line) => line.contains('shared_path_pattern='),
+        orElse: () => '',
+      );
+  _expect(
+    sharedLine.contains(r'\.github/workflows/flutter\.yml$') &&
+        !sharedLine.contains(r'\.github/|') &&
+        !sharedLine.contains('|tool/|'),
+    'shared_path_pattern 必须收窄到核心共享输入，避免 release.yml 与独立工具变更连坐全仓',
   );
 
   // Exercise the event policy itself, rather than only checking YAML tokens.
@@ -524,6 +572,7 @@ const _requiredWorkflowMarkers = <String>[
   'app-unit-tests:',
   'app-isolated-tests:',
   'app-coverage:',
+  'android-unit-tests:',
   'android-build:',
   'windows-build:',
   'macos-build:',
@@ -591,3 +640,10 @@ const _buildOnlyJobNames = <String>[
   'macos-build',
   'ios-build',
 ];
+
+const _buildOnlyJobScopes = <String, String>{
+  'android-build': 'android_build',
+  'windows-build': 'windows_build',
+  'macos-build': 'macos_build',
+  'ios-build': 'ios_build',
+};

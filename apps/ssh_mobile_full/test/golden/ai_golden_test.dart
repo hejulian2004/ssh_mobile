@@ -144,9 +144,9 @@ void main() {
       );
 
       expect(find.byType(ai.LlmChatScreen), findsOneWidget);
-      await expectLater(
+      await expectLinuxGolden(
         find.byType(ai.LlmChatScreen),
-        matchesGoldenFile(rendererGolden('ai_desktop')),
+        linuxGolden('ai_desktop'),
       );
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -165,9 +165,9 @@ void main() {
       );
 
       expect(find.byType(ai.LlmChatScreen), findsOneWidget);
-      await expectLater(
+      await expectLinuxGolden(
         find.byType(ai.LlmChatScreen),
-        matchesGoldenFile(rendererGolden('ai_mobile')),
+        linuxGolden('ai_mobile'),
       );
     } finally {
       debugDefaultTargetPlatformOverride = null;

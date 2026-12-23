@@ -1,4 +1,4 @@
-> Last updated: 2026-12-11
+> Last updated: 2026-12-23
 
 # Release and Portfolio Checklist
 
@@ -11,8 +11,10 @@ legal choice. Never commit signing keys, passwords, API keys, or server data.
 - Direct Dart dependencies use explicit compatible version ranges.
 - The Dart and Flutter SDK floor matches the current lockfile baseline.
 - GitHub Actions pins Flutter and checks formatting, analysis, tests, coverage,
-  Android compilation, Windows compilation, macOS compilation, and an unsigned
-  iOS build.
+  lightweight Android JVM/Widget tests, and per-platform native builds on PRs,
+  with full four-platform builds on scheduled daily runs and automated
+  post-merge `Release` packaging (Windows MSI, macOS DMG, Android APK).
+- Licensed under Apache-2.0 (`LICENSE`, `NOTICE`, and `SECURITY.md`).
 - The native network package exposes a bounded typed Realtime Dart facade over
   the existing command/event FFI ABI; native runtime state and WebRTC handles
   remain owned by Rust, and no Flutter UI/client business code depends on raw
@@ -29,7 +31,8 @@ legal choice. Never commit signing keys, passwords, API keys, or server data.
       these identifiers after publishing creates a different app identity.
 - [ ] Create release signing credentials outside the repository and configure
       the four environment variables below locally or as protected CI secrets.
-- [ ] Choose an open-source or source-available license and add `LICENSE`.
+- [x] Choose an open-source or source-available license and add `LICENSE`
+      (Apache-2.0 in `LICENSE` and `NOTICE`).
 - [ ] Add the publisher name, privacy contact, support URL, and privacy policy.
 - [ ] Confirm whether Web and desktop builds are public deliverables or only
       development/portfolio targets.

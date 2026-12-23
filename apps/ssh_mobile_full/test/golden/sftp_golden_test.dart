@@ -9,6 +9,8 @@ import 'package:app_ui/app_ui.dart';
 import 'package:feature_sftp/feature_sftp.dart';
 import 'package:ssh_core/ssh_core.dart';
 
+import '../test_utils/renderer_golden.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -82,9 +84,9 @@ void main() {
 
       expect(find.byType(SftpScreen), findsOneWidget);
       expect(find.text('notes.md'), findsOneWidget);
-      await expectLater(
+      await expectLinuxGolden(
         find.byType(SftpScreen),
-        matchesGoldenFile('goldens/sftp_desktop.png'),
+        'goldens/sftp_desktop.png',
       );
     } finally {
       debugDefaultTargetPlatformOverride = null;

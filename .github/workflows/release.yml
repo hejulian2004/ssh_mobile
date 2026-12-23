@@ -124,6 +124,15 @@ jobs:
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
+      - name: Cache Gradle packages and wrapper
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('gradle/android-versions.properties', 'apps/ssh_mobile_full/android/**/*.gradle*', 'packages/**/android/**/*.gradle*') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
       - name: Diagnose Rust target toolchain
         working-directory: native/network_core
         run: |

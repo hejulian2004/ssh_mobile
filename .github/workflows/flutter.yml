@@ -2,7 +2,13 @@ name: Flutter
 
 on:
   # 在指向 main 的 PR 上完成合并前校验，合并后的推送不再触发校验。
+  # 包含 labeled 以便为 PR 添加 ci:platform-build 标签时立即按需触发四端全量打包。
   pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
     branches:
       - main
   # 每日全量兜底：scope 门禁判错时，最迟第二天由一次无条件全量 run 覆盖。
@@ -46,7 +52,11 @@ jobs:
       native: ${{ steps.filter.outputs.native }}
       protocol: ${{ steps.filter.outputs.protocol }}
       native_artifact: ${{ steps.filter.outputs.native_artifact }}
-      platform_build: ${{ steps.filter.outputs.platform_build }}
+      android_unit: ${{ steps.filter.outputs.android_unit }}
+      android_build: ${{ steps.filter.outputs.android_build }}
+      windows_build: ${{ steps.filter.outputs.windows_build }}
+      macos_build: ${{ steps.filter.outputs.macos_build }}
+      ios_build: ${{ steps.filter.outputs.ios_build }}
       docs_only: ${{ steps.filter.outputs.docs_only }}
       full_run: ${{ steps.filter.outputs.full_run }}
       base_sha: ${{ steps.filter.outputs.base_sha }}
@@ -62,6 +72,7 @@ jobs:
           CURRENT_SHA: ${{ github.sha }}
           GITHUB_REF: ${{ github.ref }}
           FORCE_FULL: ${{ inputs.force_full }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
           set -euo pipefail
           # 门禁原则：只能"因为不确定而多跑"，绝不能"因为判错而少跑"。
@@ -105,14 +116,16 @@ jobs:
             fi
             return "$status"
           }
-          # 共享输入：CI/脚本/工具/契约/工作区清单变化会波及所有领域，全部命中。
-          shared_path_pattern='^(\.github/|scripts/|tool/|test/tool/|contracts/|pubspec(\.yaml|\.lock)$|melos\.yaml$|analysis_options\.yaml$|dart_test\.yaml$|build\.yaml$)'
-          app_path_pattern='^(apps/ssh_mobile_full/|packages/(core|features|infrastructure)/|native/|protocol/|pubspec(\.yaml|\.lock)$|melos\.yaml$|analysis_options\.yaml$|dart_test\.yaml$|build\.yaml$|tool/|scripts/(bash|powershell)/(ci|coverage)/|\.github/workflows/flutter\.yml$)'
+          # 核心共享输入：主 CI、复用 Action、跨领域 CI/契约/覆盖率/E2E 脚本与工作区
+          # 根配置变更会波及所有领域；独立发布工作流（release.yml）、平台打包脚本与
+          # 根 tool/ 检查脚本由必跑的 architecture-check 覆盖，不再连坐全仓领域。
+          shared_path_pattern='^(\.github/workflows/flutter\.yml$|\.github/actions/|scripts/(bash|powershell)/(ci|contracts|coverage|e2e)/|contracts/|pubspec(\.yaml|\.lock)$|melos\.yaml$|analysis_options\.yaml$|dart_test\.yaml$|build\.yaml$)'
+          app_path_pattern='^(apps/ssh_mobile_full/|packages/(core|features|infrastructure)/|native/|protocol/|pubspec(\.yaml|\.lock)$|melos\.yaml$|analysis_options\.yaml$|dart_test\.yaml$|build\.yaml$|scripts/(bash|powershell)/(ci|coverage)/|\.github/workflows/flutter\.yml$)'
           front_path_pattern='^(front/)'
           relay_path_pattern='^(relay/)'
           native_path_pattern='^(native/|protocol/)'
           protocol_path_pattern='^(protocol/|native/|relay/)'
-          docs_path_pattern='(\.md|\.markdown)$|^(\.agents/|docs/|memory_docs/)'
+          docs_path_pattern='(\.md|\.markdown)$|^(\.agents/|docs/|memory_docs/|LICENSE$|NOTICE$)'
           app=false
           front=false
           relay=false
@@ -142,19 +155,45 @@ jobs:
           if [[ "$app" == true || "$relay" == true || "$native" == true || "$protocol" == true ]]; then
             native_artifact=true
           fi
-          # 四端原生构建（Android/iOS/macOS/Windows）仅在 main 基线、全量兜底
-          # 或原生/平台/构建配置变更时触发；纯 Dart/UI PR 跳过以缩短反馈周期。
-          platform_build_path_pattern='^(apps/ssh_mobile_full/(android|ios|macos|windows)/|packages/infrastructure/(android_server_widgets|nearby_bluetooth|realtime_media|realtime_media_android|realtime_media_windows|ssh_mobile_network_native)/|native/|pubspec(\.yaml|\.lock)$)'
-          platform_build=false
-          if [[ "$full_run" == true || "$GITHUB_REF" == "refs/heads/main" ]]; then
-            platform_build=true
-          elif [[ "$app" == true ]] && scope_hit "$platform_build_path_pattern"; then
-            platform_build=true
+          # 按端精准触发平台构建，避免跨端连坐与 macOS runner 排队；
+          # 完整四端打包在每日定时全量、main 基线、force_full 或 PR 打上
+          # ci:platform-build 标签时全部运行（合并后由 Release 工作流打包三端）。
+          platform_label_hit=false
+          if [[ "$PR_LABELS" == *'"ci:platform-build"'* ]]; then
+            platform_label_hit=true
           fi
-          # 纯文档变更：不命中任何构建/测试输入，可以跳过重型 job。判定异常一律
+          all_platforms=false
+          if [[ "$full_run" == true || "$GITHUB_REF" == "refs/heads/main" || "$platform_label_hit" == true ]]; then
+            all_platforms=true
+          fi
+          android_unit_path_pattern='^(apps/ssh_mobile_full/android/|packages/infrastructure/(android_server_widgets|realtime_media_android)/|gradle/android-versions\.properties$)'
+          windows_build_path_pattern='^(apps/ssh_mobile_full/windows/|packages/infrastructure/realtime_media_windows/|installer/windows/|scripts/powershell/platform/build_windows_msi\.ps1$)'
+          macos_build_path_pattern='^(apps/ssh_mobile_full/macos/)'
+          ios_build_path_pattern='^(apps/ssh_mobile_full/ios/)'
+          android_unit=false
+          android_build=false
+          windows_build=false
+          macos_build=false
+          ios_build=false
+          if [[ "$all_platforms" == true ]] || scope_hit "$android_unit_path_pattern"; then
+            android_unit=true
+          fi
+          if [[ "$all_platforms" == true ]]; then
+            android_build=true
+          fi
+          if [[ "$all_platforms" == true ]] || scope_hit "$windows_build_path_pattern"; then
+            windows_build=true
+          fi
+          if [[ "$all_platforms" == true ]] || scope_hit "$macos_build_path_pattern"; then
+            macos_build=true
+          fi
+          if [[ "$all_platforms" == true ]] || scope_hit "$ios_build_path_pattern"; then
+            ios_build=true
+          fi
+          # 纯文档/协议变更：不命中任何构建/测试输入，可以跳过重型 job。判定异常一律
           # 按"非文档"处理（继续多跑）。
           docs_only=false
-          if [[ "$full_run" != true ]] && [[ -n "$changed_files" ]]; then
+          if [[ "$full_run" != true ]] && [[ "$platform_label_hit" != true ]] && [[ -n "$changed_files" ]]; then
             non_docs_status=0
             printf '%s\n' "$changed_files" | grep -Eqv "$docs_path_pattern" || non_docs_status=$?
             if (( non_docs_status == 1 )); then
@@ -170,7 +209,11 @@ jobs:
             echo "native=$native"
             echo "protocol=$protocol"
             echo "native_artifact=$native_artifact"
-            echo "platform_build=$platform_build"
+            echo "android_unit=$android_unit"
+            echo "android_build=$android_build"
+            echo "windows_build=$windows_build"
+            echo "macos_build=$macos_build"
+            echo "ios_build=$ios_build"
             echo "docs_only=$docs_only"
             echo "full_run=$full_run"
             echo "base_sha=$base_sha"
@@ -190,6 +233,7 @@ jobs:
             echo "- 事件：\`$EVENT_NAME\`"
             echo "- 比较基线：\`${base_sha:-<未解析>}\`"
             echo "- 变更文件数：$(printf '%s\n' "$changed_files" | sed '/^$/d' | wc -l | tr -d ' ')"
+            echo "- 按需全平台标签（\`ci:platform-build\`）：$(scope_markdown platform_label "$platform_label_hit")"
             if [[ "$full_run" == true ]]; then
               echo "- **因未知而强制全量**：$full_reason"
             else
@@ -208,11 +252,15 @@ jobs:
             echo "| relay | $(scope_markdown relay "$relay") | relay-quality、admin-api-contract、telemetry-contract、client-backend-e2e、native-linux-build |"
             echo "| native | $(scope_markdown native "$native") | native-network-quality、protocol-v2-contract、native-linux-build |"
             echo "| protocol | $(scope_markdown protocol "$protocol") | native-network-quality、protocol-v2-contract、admin/telemetry 契约 job |"
-            echo "| platform_build | $(scope_markdown platform_build "$platform_build") | Full App：android-build、windows-build、macos-build、ios-build |"
+            echo "| android_unit | $(scope_markdown android_unit "$android_unit") | android-unit-tests（Gradle 缓存轻量 JVM / Widget 覆盖率 / instrumentation 编译） |"
+            echo "| android_build | $(scope_markdown android_build "$android_build") | android-build（完整 debug + release APK；日常 PR 跳过，由合并后 Release 与每日全量兜底） |"
+            echo "| windows_build | $(scope_markdown windows_build "$windows_build") | windows-build（仅改 windows/、MSI 脚本或全量/标签时触发） |"
+            echo "| macos_build | $(scope_markdown macos_build "$macos_build") | macos-build（仅改 macos/ 或全量/标签时触发） |"
+            echo "| ios_build | $(scope_markdown ios_build "$ios_build") | ios-build（仅改 ios/ 或全量/标签时触发） |"
             echo "| native_artifact | $(scope_markdown native_artifact "$native_artifact") | native-linux-build（所有消费者的超集门禁） |"
             echo
             echo '> scope 判定只是加速手段；任何遗漏、跳过或超时都不是 PASS，'
-            echo '> 由每日全量 run 兜底覆盖。'
+            echo '> 由合并后 Release 工作流与每日全量 run 兜底覆盖。'
             echo
             echo '<details><summary>变更文件（最多 200 条）</summary>'
             echo
@@ -237,7 +285,11 @@ jobs:
           RELAY: ${{ needs.change_scope.outputs.relay }}
           NATIVE: ${{ needs.change_scope.outputs.native }}
           PROTOCOL: ${{ needs.change_scope.outputs.protocol }}
-          PLATFORM_BUILD: ${{ needs.change_scope.outputs.platform_build }}
+          ANDROID_UNIT: ${{ needs.change_scope.outputs.android_unit }}
+          ANDROID_BUILD: ${{ needs.change_scope.outputs.android_build }}
+          WINDOWS_BUILD: ${{ needs.change_scope.outputs.windows_build }}
+          MACOS_BUILD: ${{ needs.change_scope.outputs.macos_build }}
+          IOS_BUILD: ${{ needs.change_scope.outputs.ios_build }}
           DOCS_ONLY: ${{ needs.change_scope.outputs.docs_only }}
           FULL_RUN: ${{ needs.change_scope.outputs.full_run }}
         run: |
@@ -259,7 +311,11 @@ jobs:
             echo "| relay（relay-quality、client-backend-e2e） | $(decision "$RELAY") |"
             echo "| native（native-network-quality） | $(decision "$NATIVE") |"
             echo "| protocol（protocol-v2-contract） | $(decision "$PROTOCOL") |"
-            echo "| platform_build（Full App 平台构建） | $(decision "$PLATFORM_BUILD") |"
+            echo "| android_unit（Android 轻量 JVM/Widget 单测） | $(decision "$ANDROID_UNIT") |"
+            echo "| android_build（Full App 完整 APK 构建） | $(decision "$ANDROID_BUILD") |"
+            echo "| windows_build（Windows 桌面构建） | $(decision "$WINDOWS_BUILD") |"
+            echo "| macos_build（macOS 桌面构建） | $(decision "$MACOS_BUILD") |"
+            echo "| ios_build（iOS 无签名构建） | $(decision "$IOS_BUILD") |"
             echo
             echo "- 始终运行：\`change_scope\`、\`scope_summary\`、\`architecture-check\`（含 CI 契约回归）。"
             if [[ "$FULL_RUN" == 'true' ]]; then
@@ -269,7 +325,7 @@ jobs:
               echo '- **docs-only，已跳过重型 job（每日全量兜底：18:40 UTC = 02:40 Asia/Singapore）**'
               echo '- 文档本身仍由 architecture-check 的 Agent 文档/尺寸/契约检查器覆盖。'
             fi
-            echo '- 遗漏、跳过、超时都不是 PASS：本表只是加速手段，兜底是每日全量 run。'
+            echo '- 遗漏、跳过、超时都不是 PASS：本表只是加速手段，兜底是合并后 Release 与每日全量 run（按需可打 `ci:platform-build` 标签）。'
           } >> "$GITHUB_STEP_SUMMARY"
 
   front-quality:
@@ -1022,9 +1078,9 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 6
       matrix:
-        shard_index: [0, 1, 2, 3]
+        shard_index: [0, 1, 2, 3, 4, 5]
     defaults:
       run:
         working-directory: apps/ssh_mobile_full
@@ -1124,11 +1180,11 @@ jobs:
               printf '%s\t%s\n' "${module_sizes[$module]}" "$module"
             done | LC_ALL=C sort -nr -k1,1 -k2,2 | cut -f2-
           )
-          shard_sizes=(0 0 0 0)
+          shard_sizes=(0 0 0 0 0 0)
           declare -A module_shards=()
           for module in "${sorted_modules[@]}"; do
             target=0
-            for candidate in 1 2 3; do
+            for candidate in 1 2 3 4 5; do
               if ((shard_sizes[candidate] < shard_sizes[target])); then
                 target="$candidate"
               fi
@@ -1336,8 +1392,8 @@ jobs:
       - name: Enforce shard coverage
         run: |
           mapfile -d '' shard_files < <(find "$GITHUB_WORKSPACE/coverage-shards" -type f -name lcov.info -print0 | sort -z)
-          if [ "${#shard_files[@]}" -ne 4 ]; then
-            echo "Expected 4 shard coverage files, found ${#shard_files[@]}."
+          if [ "${#shard_files[@]}" -ne 6 ]; then
+            echo "Expected 6 shard coverage files, found ${#shard_files[@]}."
             exit 1
           fi
 
@@ -1361,45 +1417,29 @@ jobs:
             --source-root=lib \
             "${coverage_args[@]}"
 
-  android-build:
+  android-unit-tests:
     needs: change_scope
-    if: needs.change_scope.outputs.platform_build == 'true'
+    if: needs.change_scope.outputs.android_unit == 'true'
     runs-on: ubuntu-latest
-    # debug APK + 组件测试 + release APK（A-3 体积记录）都在本 job 内串行，
-    # release 构建（R8 + LTO 后的 Rust 产物）实测需要额外几分钟预算。
-    timeout-minutes: 45
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: apps/ssh_mobile_full
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Prepare Android runner disk
-        working-directory: .
-        run: |
-          df -h /
-          # These preinstalled hosted-runner toolchains are unused by this job.
-          sudo rm -rf /usr/share/dotnet /usr/local/.ghcup /opt/ghc
-          df -h /
-      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-          targets: aarch64-linux-android, x86_64-linux-android, armv7-linux-androideabi
-      - uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c
-        with:
-          workspaces: "native/network_core -> target"
-          shared-key: "android-release-${{ runner.os }}-${{ runner.arch }}"
-          # This build-only cache contains release targets, not host test artifacts.
-          cache-targets: true
-          cache-workspace-crates: true
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-      - name: Diagnose Rust target toolchain
-        working-directory: native/network_core
-        run: |
-          rustup show active-toolchain
-          rustup target list --installed
+      - name: Cache Gradle packages and wrapper
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('gradle/android-versions.properties', 'apps/ssh_mobile_full/android/**/*.gradle*', 'packages/**/android/**/*.gradle*') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
       - name: Install dependencies
         working-directory: .
         run: dart pub get --enforce-lockfile
@@ -1443,6 +1483,89 @@ jobs:
             chmod +x ./gradlew
           fi
           ./gradlew :realtime_media_android:testDebugUnitTest --no-daemon --console=plain
+      - name: Test Android widget storage and per-file coverage
+        working-directory: apps/ssh_mobile_full/android
+        run: ./gradlew :android_server_widgets:verifyWidgetCoverage --no-daemon --console=plain
+      - name: Compile Android widget device tests
+        working-directory: apps/ssh_mobile_full/android
+        run: ./gradlew :app:assembleDebugAndroidTest --no-daemon --console=plain
+
+  android-build:
+    needs: change_scope
+    if: needs.change_scope.outputs.android_build == 'true'
+    runs-on: ubuntu-latest
+    # 完整 debug + release APK 构建（A-3 体积记录）；日常 PR 由轻量
+    # android-unit-tests 把关，本 job 在每日定时全量、main 基线或 PR 打上
+    # ci:platform-build 标签时运行（合并后由 Release 工作流正式打包）。
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/ssh_mobile_full
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Prepare Android runner disk
+        working-directory: .
+        run: |
+          df -h /
+          # These preinstalled hosted-runner toolchains are unused by this job.
+          sudo rm -rf /usr/share/dotnet /usr/local/.ghcup /opt/ghc
+          df -h /
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: aarch64-linux-android, x86_64-linux-android, armv7-linux-androideabi
+      - uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c
+        with:
+          workspaces: "native/network_core -> target"
+          shared-key: "android-release-${{ runner.os }}-${{ runner.arch }}"
+          # This build-only cache contains release targets, not host test artifacts.
+          cache-targets: true
+          cache-workspace-crates: true
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Cache Gradle packages and wrapper
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('gradle/android-versions.properties', 'apps/ssh_mobile_full/android/**/*.gradle*', 'packages/**/android/**/*.gradle*') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+      - name: Diagnose Rust target toolchain
+        working-directory: native/network_core
+        run: |
+          rustup show active-toolchain
+          rustup target list --installed
+      - name: Install dependencies
+        working-directory: .
+        run: dart pub get --enforce-lockfile
+      - name: Install native Dart package dependencies
+        working-directory: packages/infrastructure/ssh_mobile_network_native
+        run: flutter pub get
+      - name: Install Full App dependencies
+        run: flutter pub get
+      - name: Resolve Flutter Gradle Kotlin dependencies from Maven Central
+        run: |
+          # Flutter is an included build with its own plugin repositories.
+          # Scope the override to that build and the Kotlin artifacts only.
+          init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$init_dir"
+          cat > "$init_dir/flutter-kotlin.gradle" <<'GRADLE'
+          beforeSettings { settings ->
+              def tools = new File(System.getenv('FLUTTER_ROOT'), 'packages/flutter_tools/gradle')
+              if (settings.settingsDir.canonicalFile == tools.canonicalFile) {
+                  settings.pluginManagement.repositories {
+                      mavenCentral {
+                          content { includeGroup 'org.jetbrains.kotlin' }
+                      }
+                      gradlePluginPortal()
+                  }
+              }
+          }
+          GRADLE
       - name: Build Android debug APK
         run: flutter build apk --debug --no-pub
       # A-3：发布构建体积进 CI。今天 CI 只构建 debug APK，包体增长完全没有可见性。
@@ -1477,16 +1600,10 @@ jobs:
           name: android-release-apk-size
           path: build/size-report/release-apk-size.json
           retention-days: 90
-      - name: Test Android widget storage and per-file coverage
-        working-directory: apps/ssh_mobile_full/android
-        run: ./gradlew :android_server_widgets:verifyWidgetCoverage --no-daemon --console=plain
-      - name: Compile Android widget device tests
-        working-directory: apps/ssh_mobile_full/android
-        run: ./gradlew :app:assembleDebugAndroidTest --no-daemon --console=plain
 
   windows-build:
     needs: change_scope
-    if: needs.change_scope.outputs.platform_build == 'true'
+    if: needs.change_scope.outputs.windows_build == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -1530,7 +1647,7 @@ jobs:
 
   macos-build:
     needs: change_scope
-    if: needs.change_scope.outputs.platform_build == 'true'
+    if: needs.change_scope.outputs.macos_build == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     defaults:
@@ -1568,7 +1685,7 @@ jobs:
 
   ios-build:
     needs: change_scope
-    if: needs.change_scope.outputs.platform_build == 'true'
+    if: needs.change_scope.outputs.ios_build == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     defaults:

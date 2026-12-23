@@ -1,4 +1,4 @@
-> Last updated: 2026-12-11
+> Last updated: 2026-12-23
 
 <p align="center">
   <img src="apps/ssh_mobile_full/assets/app_icon_1024.png" alt="SSH Mobile icon" width="112" />
@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/hejulian2004/ssh_mobile/actions/workflows/flutter.yml"><img src="https://github.com/hejulian2004/ssh_mobile/actions/workflows/flutter.yml/badge.svg" alt="Flutter CI" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache-2.0" /></a>
 </p>
 
 SSH Mobile is a Flutter SSH and SFTP client for Android, iOS, macOS, Windows, and Web.
@@ -55,4 +56,7 @@ Add a server profile in the app to use SSH, SFTP, or monitoring. Configure a mod
 
 ## License
 
-This repository currently has no declared open-source license.
+Licensed under the [Apache License, Version 2.0](LICENSE). Copyright and
+third-party attribution notices (including the vendored MIT-licensed
+`third_party/xterm`) are recorded in [NOTICE](NOTICE). For private security
+vulnerability reports, see [SECURITY.md](SECURITY.md).

@@ -1,4 +1,4 @@
-> Last updated: 2026-11-30
+> Last updated: 2026-12-23
 
 # Client Current State
 
@@ -139,21 +139,14 @@ Service failure may use a working `CLIENT_FLUTTER_BIN` and documented
 not coverage pass. Coverage remains 90%, including the independent-test rule for
 new hand-written production files.
 
-## Windows boundary
+## Windows and Linux/WSL boundary
 
-WSL owns Linux validation. Native Windows is a separate platform check or Client
-coverage fallback when WSL Flutter cannot start, and does not turn a WSL gap into
-a pass. Keep the WSL and native Windows checkouts independent and synchronize
-them only through Git; do not edit the Windows-mounted tree as if it were the
-WSL worktree. Use native PowerShell 7, pinned Flutter 3.47.0/Dart 3.13.0 and Rust
-1.97.1 MSVC, configured by
-[`configure_windows_toolchain.ps1`](../../scripts/powershell/platform/configure_windows_toolchain.ps1)
-with explicit `-FlutterRoot`; keep PATH/TEMP/TMP/Cargo/Rustup/cache/build paths
-isolated. A deliberate WSL interop invocation may call native PowerShell for a
-Windows checkout test, but it must preserve the same checkout/toolchain/cache
-boundary and must not turn shared files into a synchronization mechanism.
-`-PersistUserPath` is the only user-PATH mutation; native coverage clears
-inherited WSL `TMPDIR`.
+Routine development and PRs run on macOS/native Windows plus GitHub Actions
+Ubuntu (which owns Linux/Docker checks and Linux-only Golden baselines); WSL is
+optional. If both WSL and native Windows checkouts exist, sync only via Git and
+keep toolchains, caches, and temp paths isolated. Use native PowerShell 7, the
+pinned SDKs in [`gradle/android-versions.properties`](../../gradle/android-versions.properties),
+and Rust 1.97.1 MSVC via [`configure_windows_toolchain.ps1`](../../scripts/powershell/platform/configure_windows_toolchain.ps1).
 
 Windows MSI uses the same native PowerShell/path boundary and native SDK temp
 directory. `-SuppressIceValidation` is only an explicit host-gap escape hatch;

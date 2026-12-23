@@ -2,6 +2,7 @@
 name = "network-transfer"
 version = "0.1.0"
 edition = "2021"
+license.workspace = true
 
 [dependencies]
 tokio = { version = "1.38", features = ["fs", "io-util", "macros", "rt-multi-thread", "sync"] }
