@@ -13,3 +13,7 @@ members = [
     "crates/network-webrtc",
     "crates/network-ffi",
 ]
+
+[workspace.package]
+license = "Apache-2.0"
+repository = "https://github.com/hejulian2004/ssh_mobile"

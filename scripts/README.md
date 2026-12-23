@@ -1,4 +1,4 @@
-> Last updated: 2026-12-11
+> Last updated: 2026-12-23
 
 # Repository scripts
 
@@ -31,18 +31,21 @@ cohesive; mechanically numbered chunks (`part_01`, `file_01`) and gratuitous
 over-splitting are prohibited. The helpers preserve the same job names,
 arguments, timeout behavior, cleanup, and exit statuses across hosts.
 When to run `bash scripts/bash/ci/full_test.sh` or its native PowerShell
-counterpart is defined by `.agents/skills/ssh-mobile-ci/SKILL.md`.
+counterpart is defined by `.agents/skills/ssh-mobile-ci/SKILL.md` (optional
+manual/troubleshooting full suite; routine PRs rely on host-native focused
+checks plus GitHub Actions).
 
 `--platform-only` and `-PlatformOnly` select the build owned by the current
 CI host plus its Dart, Flutter and Cargo dependency setup. Bash selects
 `android-build` and PowerShell selects `windows-build`. Use
 `--no-bootstrap` or `-NoBootstrap` with dependencies already installed.
 
-The hosted Android build reuses Cargo libraries/dependencies through a dedicated
-build-only release cache, separate from host test artifacts. Cargo validates
-source/toolchain/configuration freshness. Android still builds the full APK ABI set.
-Its ephemeral Linux runner reclaims unused .NET/Haskell toolchains before
-downloads while retaining the Android SDK, Java and Rust toolchains.
+Hosted CI splits Gradle-cached Android JVM/Widget tests (`android-unit-tests`)
+from full APK builds (`android-build`), triggers platform builds per OS
+directory (`ci:platform-build` label or daily run for all four; post-merge
+releases via `.github/workflows/release.yml`), and runs Full App unit tests
+across 6 Ubuntu shards with Linux-only Golden baselines. `android-build` reuses
+Cargo release and Gradle caches and reclaims unused .NET/Haskell toolchains.
 
 `native-linux-build` builds the Linux FFI library once for a commit and uploads
 its Cargo release dependencies and fingerprints. Linux SDK/Feature/App/E2E

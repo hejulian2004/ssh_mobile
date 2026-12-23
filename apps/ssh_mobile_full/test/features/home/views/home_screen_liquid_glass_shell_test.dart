@@ -174,11 +174,11 @@ void main() {
             .where((m) => m.color == spec.pageVeil),
         hasLength(1),
       );
-      // Linux and macOS rasterize glyph edges differently at the same DPR.
-      // Compare each renderer against its own fixtures at the normal tolerance.
-      await expectLater(
+      // Enforce pixel-exact visual baselines on Linux CI only; macOS/Windows
+      // still execute all structural and theme assertions above.
+      await expectLinuxGolden(
         find.byType(LiquidGlassBackdrop),
-        matchesGoldenFile(rendererGolden('glass_${entry.$1}')),
+        linuxGolden('glass_${entry.$1}'),
       );
     });
   }

@@ -1,4 +1,4 @@
-> Last updated: 2026-12-16
+> Last updated: 2026-12-23
 
 # Validation Matrix
 
@@ -56,8 +56,10 @@ frame and type. The experimental not-GCed check stays off. Packages without
 
 ## Repository CI and PR handoff
 
-Host aggregate CI scripts, run from the repository root. When to run them is
-defined by the [CI skill](../../ssh-mobile-ci/SKILL.md).
+Routine PR handoff runs host-native focused checks (plus matching desktop build
+when native/desktop code changes); full Linux/Docker checks run in GitHub
+Actions. Aggregate scripts below are optional manual/troubleshooting tools; see
+the [CI skill](../../ssh-mobile-ci/SKILL.md).
 
 ```bash
 bash scripts/bash/ci/full_test.sh

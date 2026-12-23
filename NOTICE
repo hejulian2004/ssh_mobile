@@ -1,0 +1,15 @@
+SSH Mobile
+Copyright 2026 Julian He and SSH Mobile contributors
+
+This product includes software developed by Julian He and SSH Mobile
+contributors (https://github.com/hejulian2004/ssh_mobile).
+
+Third-Party Components
+----------------------
+
+This repository bundles modified or vendored source code from the following
+third-party project under its original open-source license:
+
+- xterm (`third_party/xterm/`)
+  Copyright (c) 2020 xuty
+  Licensed under the MIT License (see `third_party/xterm/LICENSE`).

@@ -1,4 +1,4 @@
-> Last updated: 2026-12-07
+> Last updated: 2026-12-23
 
 # Repository Bootstrap
 
@@ -79,21 +79,13 @@ Maintained Markdown begins with `Last updated: YYYY-MM-DD` (English) or
 always run `git diff --check`, inspect status/final diff, and report only checks
 actually run with exact gaps.
 
-发起 PR 与本地 aggregate CI 的规则只写在
-[CI skill](.agents/skills/ssh-mobile-ci/SKILL.md)。
-四大领域 coverage 门禁及新手写生产文件的独立测试/90% 文件覆盖率要求仍适用；
-coverage 旧别名保持兼容。Bash/PowerShell 同相对路径脚本须同步参数、环境、
-步骤、超时、清理、退出语义和范围，且按实际主机使用 Linux/WSL Bash 或原生
-Windows PowerShell 7。
+发起 PR 与本地校验规则只写在 [CI skill](.agents/skills/ssh-mobile-ci/SKILL.md)。
+四大领域 90% coverage 门禁与新手写生产文件独立测试规则不变；coverage 旧别名保持
+兼容。Bash/PowerShell 同相对路径脚本须同步参数、步骤、清理与退出语义。
 
-Windows/WSL 双 checkout 是两套独立代码树：WSL 工作树位于 Linux 文件系统，
-Windows 原生 checkout 固定为 `E:\coding\ssh_mobile`。两套代码只通过 Git 的
-提交、推送、拉取或切换分支同步，禁止直接复制文件、共用工作树或把 `/mnt/e`
-当作 WSL 的编辑目录。WSL 与 Windows 的 Flutter/Dart、Rust/MSVC、Android、
-Gradle、Cargo/Pub/SDK 缓存、TEMP/TMP 和构建输出必须分别归属各自主机；默认不
-交叉调用工具链。只有明确执行 Windows 端打包/设备测试时，才允许通过 WSL
-interop 调用原生 Windows PowerShell，并且命令必须指向该 Windows checkout 和
-Windows 工具链，不能把 Windows 产物写回 WSL checkout。
+日常开发与发 PR 仅依赖本机（macOS / 原生 Windows）与 GitHub Actions，WSL 仅作
+可选排错环境。若同时使用 Windows 与 WSL，两者须保持独立 checkout、缓存与临时
+目录，只通过 Git 同步，禁止跨挂载目录编辑或交叉调用工具链。
 
 `CLAUDE.md` 只是指向本文件的薄入口；canonical Skill 只维护在 `.agents/`。
 仅在用户要求或批准计划需要时提交；显式 stage，绝不带入无关工作。

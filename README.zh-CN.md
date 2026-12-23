@@ -1,4 +1,4 @@
-> 最新更新时间：2026-12-11
+> 最新更新时间：2026-12-23
 
 <p align="center">
   <img src="apps/ssh_mobile_full/assets/app_icon_1024.png" alt="SSH Mobile 图标" width="112" />
@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/hejulian2004/ssh_mobile/actions/workflows/flutter.yml"><img src="https://github.com/hejulian2004/ssh_mobile/actions/workflows/flutter.yml/badge.svg" alt="Flutter CI" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache-2.0" /></a>
 </p>
 
 SSH Mobile 是一个基于 Flutter 的 SSH / SFTP 客户端，支持 Android、iOS、macOS、Windows 和 Web。
@@ -55,4 +56,4 @@ flutter run --no-pub -d <device-id>
 
 ## 许可证
 
-本仓库目前未声明开源许可证。
+本项目采用 [Apache License 2.0](LICENSE) 开源许可证；版权与第三方归属声明（含按原 MIT 协议保留的 `third_party/xterm`）见 [NOTICE](NOTICE)。安全漏洞私密披露流程见 [SECURITY.md](SECURITY.md)。

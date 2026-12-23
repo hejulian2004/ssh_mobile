@@ -132,9 +132,9 @@ void main() {
         find.byKey(const ValueKey('terminal-windows-history')),
         findsOneWidget,
       );
-      await expectLater(
+      await expectLinuxGolden(
         find.byType(TerminalWindowsPage),
-        matchesGoldenFile('goldens/terminal_desktop.png'),
+        'goldens/terminal_desktop.png',
       );
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -163,9 +163,9 @@ void main() {
         find.byKey(const ValueKey('terminal-windows-history')),
         findsOneWidget,
       );
-      await expectLater(
+      await expectLinuxGolden(
         find.byType(TerminalWindowsPage),
-        matchesGoldenFile(rendererGolden('terminal_mobile')),
+        linuxGolden('terminal_mobile'),
       );
     } finally {
       debugDefaultTargetPlatformOverride = null;

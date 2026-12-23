@@ -99,9 +99,9 @@ void main() {
 
       expect(find.byType(NavigationRail), findsOneWidget);
       expect(find.byType(AppPageSurface), findsWidgets);
-      await expectLater(
+      await expectLinuxGolden(
         find.byType(HomeScreen),
-        matchesGoldenFile(rendererGolden('home_desktop')),
+        linuxGolden('home_desktop'),
       );
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -121,9 +121,9 @@ void main() {
 
       final homeNav = find.byKey(const ValueKey('home-nav-0'));
       expect(homeNav, findsOneWidget);
-      await expectLater(
+      await expectLinuxGolden(
         find.byType(HomeScreen),
-        matchesGoldenFile(rendererGolden('home_mobile')),
+        linuxGolden('home_mobile'),
       );
     } finally {
       debugDefaultTargetPlatformOverride = null;

@@ -2,6 +2,7 @@
 name = "network-transport"
 version = "0.1.0"
 edition = "2021"
+license.workspace = true
 
 [dependencies]
 futures-util = "0.3"

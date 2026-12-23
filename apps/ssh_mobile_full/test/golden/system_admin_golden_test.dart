@@ -108,9 +108,9 @@ void main() {
             .onPressed,
         isNull,
       );
-      await expectLater(
+      await expectLinuxGolden(
         find.byType(admin.SystemAdminScreen),
-        matchesGoldenFile(rendererGolden('system_admin_desktop')),
+        linuxGolden('system_admin_desktop'),
       );
     } finally {
       debugDefaultTargetPlatformOverride = null;

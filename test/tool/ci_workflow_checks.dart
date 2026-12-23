@@ -3,9 +3,9 @@
 part of 'ci_workflow_test.dart';
 
 void _testWidgetPresentationGates(Directory root, String workflow) {
-  final android = _jobSection(workflow, 'android-build');
+  final androidUnit = _jobSection(workflow, 'android-unit-tests');
   _expect(
-    android.contains(':app:assembleDebugAndroidTest'),
+    androidUnit.contains(':app:assembleDebugAndroidTest'),
     'Android CI must compile the independent Widget instrumentation APK',
   );
   final gradle = File(
@@ -69,7 +69,7 @@ void _testWidgetBridgeGates(Directory root, String workflow) {
   _expect(
     _jobSection(
       workflow,
-      'android-build',
+      'android-unit-tests',
     ).contains(':android_server_widgets:verifyWidgetCoverage'),
     'Android must run the widget JVM persistence and per-file coverage gate',
   );

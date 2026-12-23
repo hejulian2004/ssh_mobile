@@ -11,7 +11,7 @@ PRODUCT_NAME = ssh_mobile
 PRODUCT_BUNDLE_IDENTIFIER = com.example.sshMobile
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 SSH Mobile contributors. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 Julian He and SSH Mobile contributors. Licensed under the Apache License, Version 2.0.
 
 // Optional machine-local developer signing overrides (gitignored).
 #include? "LocalSigning.xcconfig"

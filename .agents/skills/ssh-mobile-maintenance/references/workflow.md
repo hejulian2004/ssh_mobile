@@ -1,4 +1,4 @@
-> Last updated: 2026-08-31
+> Last updated: 2026-12-23
 
 # Maintenance Workflow
 
@@ -58,7 +58,8 @@ Docs/comments/formatting, generated code/FFI bindings, export-only files,
 behavior-free configuration, and pure visual spacing/color/radius/typography do
 not mechanically require TDD; test UI business state at unit/ViewModel level,
 key widget behavior in widgets, critical flows in integration, and visual
-contracts with goldens only when warranted.
+contracts with Linux-only goldens (`expectLinuxGolden`) enforced by Ubuntu CI
+when warranted.
 
 High-risk focus: `native/network_core` (peer/session/path/lease, Direct/Relay,
 recovery, Delivery/Stream/Transfer, E2EE, races); `relay` (HTTP/WebSocket,
@@ -94,21 +95,13 @@ design to Memory. `.agents/` is the canonical Skill source; there is no mirror.
 
 ## 4. PR and CI handoff
 
-PR creation/update follows the Skill's handoff rule: inspect the full worktree,
-run `git diff --check`, formatting, and requested/necessary focused checks; run
-aggregate local CI only when the user explicitly mentions it
-(`scripts/bash/ci/full_test.sh` on Linux/WSL or the PowerShell counterpart on
-native Windows). A GAP, timeout, failure, omission, or unrun check is not PASS.
-After minimum preflight, a requested branch may be committed, pushed, and
-opened (prefer draft) for GitHub Actions' independent parallel jobs. Record the
-changed contract, its regression/characterization evidence, focused gates, and
-any unrun or unprotected edge before handoff. Immediately start a temporary,
-commit-bound background watcher (for example, `gh run watch <run-id>
---exit-status > <temp-log> 2>&1 &`). If it fails, inspect the failed-job logs,
-make the smallest safe fix, run permitted focused/static checks, commit/push,
-and restart the watcher for the new SHA. Continue until the required checks pass
-or a concrete blocker needs user input. Never approve or merge automatically;
-the user decides merging.
+PR creation/update follows the [CI skill](../../ssh-mobile-ci/SKILL.md): run
+`git diff --check`, formatting, complexity, ≥90% coverage, focused checks, and
+matching desktop builds when touched; run optional aggregate scripts only when
+requested. After preflight passes, push, open a Draft PR, and immediately watch
+the exact commit SHA (`gh run watch <run-id> --exit-status`). Fix failures with
+minimal scoped commits until required checks pass. Never auto-approve or
+auto-merge.
 
 ## 5. Report or commit
 
