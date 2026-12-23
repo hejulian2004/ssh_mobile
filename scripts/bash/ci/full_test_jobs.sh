@@ -296,6 +296,7 @@ job_architecture() {
   step 'Test agent documentation checker' dart run test/tool/agent_docs_check_test.dart
   step 'Test runtime diagnostic tools' dart test test/tool/agent_logs_cli_test.dart test/tool/agent_log_store_test.dart test/tool/agent_log_launcher_test.dart test/tool/android_log_collector_test.dart
   step 'Test CI workflow contract' dart run test/tool/ci_workflow_test.dart
+  step 'Test release tools' dart test test/tool/next_release_version_test.dart test/tool/generate_release_notes_test.dart
   step 'Test CI production configuration' dart run test/tool/ci_production_config_test.dart
   step 'Check Dart file sizes and test roots' dart run tool/check_file_sizes.dart
   step 'Test Flutter UI consistency checker' dart run test/tool/ui_consistency_check_test.dart

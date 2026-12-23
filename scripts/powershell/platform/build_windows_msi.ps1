@@ -1,10 +1,12 @@
 [CmdletBinding()]
 param(
   [string]$Version = "1.0.0",
+  [int]$BuildNumber = 1,
   [string]$ProductName = "SSH Mobile",
   [string]$Manufacturer = "SSH Mobile",
   [string]$Flutter = "flutter",
   [string]$TempRoot = $env:SSH_MOBILE_WINDOWS_TEMP,
+  [switch]$NoPub,
   [switch]$SuppressIceValidation
 )
 
@@ -204,9 +206,23 @@ if (!$heat -or !$candle -or !$light -or !$firewallExtension) {
   throw "WiX Toolset v3 tools and WixFirewallExtension.dll were not found. Install WiX manually or check the downloaded package in $wixExtractDir."
 }
 
+if ($BuildNumber -lt 1) {
+  throw "BuildNumber must be at least 1; received $BuildNumber."
+}
+
 Push-Location $appDir
 try {
-  & $Flutter build windows
+  $flutterArgs = @(
+    'build',
+    'windows',
+    '--release',
+    "--build-name=$Version",
+    "--build-number=$BuildNumber"
+  )
+  if ($NoPub) {
+    $flutterArgs += '--no-pub'
+  }
+  & $Flutter @flutterArgs
   if ($LASTEXITCODE -ne 0) {
     throw "flutter build windows failed with exit code $LASTEXITCODE"
   }
