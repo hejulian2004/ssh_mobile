@@ -80,7 +80,7 @@ func (c *overviewFilterConn) QueryContext(_ context.Context, query string, args 
 	c.state.mu.Unlock()
 
 	lower := strings.ToLower(query)
-	if strings.Contains(lower, "count(*)") && !strings.Contains(lower, "group by") && !strings.Contains(lower, "date_format") {
+	if (strings.Contains(lower, "count(*)") || strings.Contains(lower, "count(distinct")) && !strings.Contains(lower, "group by") && !strings.Contains(lower, "date_format") {
 		return &overviewFilterRows{columns: []string{"COUNT(*)"}, data: [][]driver.Value{{int64(0)}}}, nil
 	}
 	if strings.Contains(lower, "select event_name, count(*)") {

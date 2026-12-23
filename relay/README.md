@@ -114,11 +114,14 @@ Compose requires the Relay storage inputs (`RELAY_DATABASE_URL`,
 `MYSQL_PASSWORD`) as well as the six Analytics/Telemetry inputs
 (`TELEMETRY_MYSQL_DSN`, `TELEMETRY_REDIS_URL`, `TELEMETRY_AUTH_SECRET`,
 `ANALYTICS_MYSQL_PASSWORD`, `ANALYTICS_MYSQL_ROOT_PASSWORD`, and
-`ANALYTICS_REDIS_PASSWORD`). In the example files, replace every
+`ANALYTICS_REDIS_PASSWORD`). In root `.env.example`, replace every
 `replace-with-*` placeholder (including `RELAY_REDIS_PASSWORD`, at least 16
-characters) before startup. `admin-api` declares both `analytics-mysql` and
-`analytics-redis` (`profiles: ["storage"]`) as required dependencies, so
-`--profile storage` is required when starting the full stack.
+characters) before startup; `relay/.env.example` intentionally leaves Relay
+runtime secrets (`RELAY_ENROLLMENT_TOKEN`, `RELAY_CREDENTIAL_KEY`,
+`RELAY_INTERNAL_TOKEN`, `RELAY_REDIS_PASSWORD`) empty, enforced by
+`TestEnvironmentExampleLeavesRuntimeSecretsUnset`. `admin-api` declares both
+`analytics-mysql` and `analytics-redis` (`profiles: ["storage"]`) as required
+dependencies, so `--profile storage` is required when starting the full stack.
 Optional Relay runtime variables include `RELAY_SERVER_HEARTBEAT_INTERVAL`
 (default `20s`), `RELAY_SERVER_HEARTBEAT_MISSES` (default `2`),
 `RELAY_TURN_URL`, `RELAY_TURN_SHARED_SECRET`, and `RELAY_TURN_CREDENTIAL_TTL`

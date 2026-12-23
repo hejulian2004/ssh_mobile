@@ -157,9 +157,13 @@ describe('CloudAgentPage', () => {
     expect(await screen.findByText(/当前暂无已注册/)).toBeInTheDocument();
     unmount();
 
-    vi.mocked(cloudAgentApi.listAccounts).mockRejectedValueOnce(new Error('fixture'));
+    // Exhaust the hook's single automatic retry (shouldRetryApiRequest) so the
+    // error state renders before exercising the explicit Retry button.
+    vi.mocked(cloudAgentApi.listAccounts)
+      .mockRejectedValueOnce(new Error('fixture'))
+      .mockRejectedValueOnce(new Error('fixture'));
     renderPage();
-    expect(await screen.findByRole('alert')).toHaveTextContent(/加载云端 Agent 数据失败/);
+    expect(await screen.findByRole('alert', {}, { timeout: 3000 })).toHaveTextContent(/加载云端 Agent 数据失败/);
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
     expect(await screen.findByText('alice@example.com')).toBeInTheDocument();
   });
