@@ -67,7 +67,7 @@ There is no `/v1/connect` route; only the V2 control and relay data routes are s
   `eventsTrend` is Analytics-only and uses UTC hourly buckets for `""`/`1h`/`1d`/`24h`, and UTC daily buckets for
   other ranges (including `7d`/`30d`/`all`). A zero metric denominator means no data, not a 0% or 100% result.
 - `GET /api/admin/v1/telemetry/events` — Filterable telemetry event explorer.
-- `GET /api/admin/v1/telemetry/diagnostics` — Diagnostic feed always queried from authoritative MySQL (returns `"mysql"`; Redis is write-only ingest buffering and health-checked only).
+- `GET /api/admin/v1/telemetry/diagnostics` — Diagnostic feed always queried from authoritative MySQL (returns `"mysql"`; Redis is health-checked only and no longer stores unused diagnostic copies).
 - `GET /api/admin/v1/telemetry/settings` — Read dynamic policy and retention settings.
 - `PUT /api/admin/v1/telemetry/settings` — Update dynamic policy and retention settings.
 
@@ -114,12 +114,18 @@ Compose requires the Relay storage inputs (`RELAY_DATABASE_URL`,
 `MYSQL_PASSWORD`) as well as the six Analytics/Telemetry inputs
 (`TELEMETRY_MYSQL_DSN`, `TELEMETRY_REDIS_URL`, `TELEMETRY_AUTH_SECRET`,
 `ANALYTICS_MYSQL_PASSWORD`, `ANALYTICS_MYSQL_ROOT_PASSWORD`, and
-`ANALYTICS_REDIS_PASSWORD`). In the example files, `RELAY_REDIS_PASSWORD` is
-blank and must be set to at least 16 characters before startup. `admin-api`
-declares `analytics-mysql` (`profiles: ["storage"]`) as a required dependency,
-so `--profile storage` is required when starting the full stack.
-Optional `RELAY_TURN_*` variables are listed in `relay/.env.example`, and Cloud
-Agent variables are documented in `compose.agent.yaml` and
+`ANALYTICS_REDIS_PASSWORD`). In the example files, replace every
+`replace-with-*` placeholder (including `RELAY_REDIS_PASSWORD`, at least 16
+characters) before startup. `admin-api` declares both `analytics-mysql` and
+`analytics-redis` (`profiles: ["storage"]`) as required dependencies, so
+`--profile storage` is required when starting the full stack.
+Optional Relay runtime variables include `RELAY_SERVER_HEARTBEAT_INTERVAL`
+(default `20s`), `RELAY_SERVER_HEARTBEAT_MISSES` (default `2`),
+`RELAY_TURN_URL`, `RELAY_TURN_SHARED_SECRET`, and `RELAY_TURN_CREDENTIAL_TTL`
+(default `5m`). Optional `ADMIN_SESSION_REDIS_URL` enables Redis-backed Admin
+sessions (empty keeps process-memory sessions). Cloud Agent variables
+(`AGENT_*`, `ADMIN_AGENT_GATEWAY_URL`, `ORCHESTRATOR_*`, `SANDBOX_*`) are
+documented in [`compose.agent.yaml`](../compose.agent.yaml) and
 [`apps/agent_sandbox_server/README.md`](../apps/agent_sandbox_server/README.md).
 
 ## Local development diagnostics

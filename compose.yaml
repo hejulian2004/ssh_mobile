@@ -36,6 +36,9 @@ services:
       RELAY_REDIS_PASSWORD: ${RELAY_REDIS_PASSWORD:?set the Relay Redis password}
       RELAY_INSTANCE_ID: ${RELAY_INSTANCE_ID:-}
       RELAY_PRESENCE_TTL: ${RELAY_PRESENCE_TTL:-60s}
+      RELAY_TURN_URL: ${RELAY_TURN_URL:-}
+      RELAY_TURN_SHARED_SECRET: ${RELAY_TURN_SHARED_SECRET:-}
+      RELAY_TURN_CREDENTIAL_TTL: ${RELAY_TURN_CREDENTIAL_TTL:-5m}
     depends_on:
       mysql:
         condition: service_healthy
@@ -61,6 +64,9 @@ services:
       analytics-mysql:
         condition: service_healthy
         required: true
+      analytics-redis:
+        condition: service_healthy
+        required: true
     expose:
       - "${ADMIN_INTERNAL_PORT:-8081}"
     environment:
@@ -70,6 +76,7 @@ services:
       ADMIN_AUTH_KEY: ${ADMIN_AUTH_KEY:?set base64url 32-byte administrator auth key}
       ADMIN_SESSION_TTL: ${ADMIN_SESSION_TTL:-24h}
       ADMIN_MAX_SESSIONS: ${ADMIN_MAX_SESSIONS:-32}
+      ADMIN_SESSION_REDIS_URL: ${ADMIN_SESSION_REDIS_URL:-}
       ADMIN_LOGIN_MAX_ATTEMPTS: ${ADMIN_LOGIN_MAX_ATTEMPTS:-5}
       ADMIN_LOGIN_WINDOW: ${ADMIN_LOGIN_WINDOW:-1m}
       ADMIN_LOGIN_BLOCK: ${ADMIN_LOGIN_BLOCK:-5m}

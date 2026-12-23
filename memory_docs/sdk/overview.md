@@ -1,4 +1,4 @@
-> Last updated: 2026-09-12
+> Last updated: 2026-12-23
 
 # SDK Overview
 
@@ -6,9 +6,12 @@ The SDK domain owns the versioned network contract and native runtime:
 
 - `packages/infrastructure/network_sdk/`: Feature-facing Dart contracts;
 - `packages/infrastructure/network_transport/`: App-scoped runtime facade;
-- `packages/infrastructure/ssh_mobile_network_native/`: Dart FFI/native assets;
+- `packages/infrastructure/ssh_mobile_network_native/`: Dart FFI/native assets
+  (including `lib/src/native_input_sharing.dart` for desktop keyboard & mouse
+  sharing);
 - `native/network_core/`: Rust peer/path ownership, authenticated transports,
-  Delivery/Transfer, crypto, NAT, Relay, WebRTC, and FFI implementation;
+  Delivery/Transfer, crypto, NAT, Relay, WebRTC, `network-transport` crate,
+  `network-core/src/{input_sharing,realtime_media}/`, and FFI implementation;
 - `protocol/`: versioned wire schema.
 
 `ssh_core` remains Client infrastructure. Go Relay is Backend, but wire, route,

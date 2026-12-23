@@ -1,4 +1,4 @@
-最新更新时间：2026-10-29
+最新更新时间：2026-12-23
 
 # 兼容层迁移引用清单
 
@@ -18,7 +18,7 @@ LAN 的 `lan_share_emulator_discovery.dart` 与 `lan_share_emulator_host.dart`
 直接导入以验证边界行为；这些引用不计入旧入口基线，命令行报告会
 将其作为 `approved adapter-test refs` 单独显示。
 
-本清单只统计旧 App import/path compatibility 引用，不表示 LAN Control 或 Native
+本清单只统计旧 App import/path compatibility 引用（新增独立包如 `feature_device_collaboration`、`feature_screen_share`、`ai_agent_core`、`app_ui_liquid_glass`、`nearby_bluetooth`、`android_server_widgets` 不存在旧 App 路径，不计入本表基线），不表示 LAN Control 或 Native
 Network V2 的 wire/pairing/storage 重构已经完成。LAN Share 当前遵循
 `ADR-032-lan-control-v2-breaking-refactor.md` 的 breaking-only 约束：旧 pairing
 schema、`pending_remote` 和 `/api/lan/upload` 的删除由该 ADR 的专项验收负责，不能

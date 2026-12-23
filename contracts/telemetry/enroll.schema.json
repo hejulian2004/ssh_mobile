@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TelemetryEnrollmentContract",
+  "description": "Public request and response schema for POST /api/v1/telemetry/enroll and POST /api/v1/telemetry/enroll/rotate.",
+  "type": "object",
+  "definitions": {
+    "enrollmentRequest": {
+      "type": "object",
+      "required": [
+        "deviceId",
+        "relayCredential",
+        "publicKey",
+        "timestamp",
+        "nonce",
+        "signature"
+      ],
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,128}$",
+          "description": "Enrolled Relay device identifier matching the attested credential."
+        },
+        "relayCredential": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Existing Relay device credential forwarded to /internal/v2/telemetry/attest."
+        },
+        "publicKey": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$",
+          "description": "Unpadded base64url-encoded 32-byte Ed25519 device public key."
+        },
+        "timestamp": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Unix epoch timestamp in seconds within the Relay freshness window (+/- 300s)."
+        },
+        "nonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$",
+          "description": "Unpadded base64url-encoded 32-byte single-use replay-protection nonce."
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{86}$",
+          "description": "Unpadded base64url-encoded 64-byte Ed25519 signature over POST\\n<transcriptPath>\\n<timestamp>\\n<nonce>."
+        }
+      },
+      "additionalProperties": false
+    },
+    "enrollmentResponse": {
+      "type": "object",
+      "required": [
+        "deviceId",
+        "secret"
+      ],
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,128}$",
+          "description": "Device identifier bound to the issued telemetry credential."
+        },
+        "secret": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "One-time lowercase hex 32-byte secret; only its SHA-256 hash is stored server-side."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    { "$ref": "#/definitions/enrollmentRequest" },
+    { "$ref": "#/definitions/enrollmentResponse" }
+  ]
+}

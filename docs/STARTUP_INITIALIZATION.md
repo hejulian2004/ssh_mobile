@@ -1,4 +1,4 @@
-> 最新更新时间：2026-11-28
+> 最新更新时间：2026-12-23
 
 # 应用启动按需初始化架构 (On-demand Startup Initialization Architecture)
 
@@ -192,7 +192,7 @@
 - 生成入口：`scripts/powershell/perf/generate_baseline_profile.ps1` 在设备上多次
   冷启动后，用 `pm dump-profiles`（无需 root，API 33+）导出 ART 热路径规则，写入
   `apps/ssh_mobile_full/android/app/src/main/generate/baselineProfiles/`
-  （AGP 打包输入目录，产出 `assets/dexopt/baseline.prof`）。
+  （脚本运行时产出的 AGP 打包输入目录，默认不入库，用于产出 `assets/dexopt/baseline.prof`）。
 - 已知缺口（2026-11-27）：当前 AGP 产出的二进制 profile 魔数版本为 1.0.0，被
   Android 16（API 37）安装期以 "no valid profile" 拒绝，基线档案尚不生效；
   动态 profile 天花板测量（`cmd package compile -m speed-profile -f <pkg>`）显示

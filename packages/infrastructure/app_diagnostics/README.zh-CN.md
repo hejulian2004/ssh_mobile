@@ -6,7 +6,7 @@
 
 # 本地应用诊断（app_diagnostics）
 
-`app_diagnostics` 是面向 App 组合根与开发工具的基础设施适配器。公共入口为 `package:app_diagnostics/app_diagnostics.dart`。仅依赖 Dart SDK 与 Core 公共日志/脱敏契约；不拥有数据库、网络运行时、Telemetry 上报器、业务状态或 Flutter UI。
+`app_diagnostics` 是面向 App 组合根与开发工具的基础设施适配器。公共入口为 `package:app_diagnostics/app_diagnostics.dart`。仅依赖 Dart SDK 与 `app_core` 公共日志/脱敏契约；不拥有数据库、网络运行时、Telemetry 上报器、业务状态或 Flutter UI。
 
 `DiagnosticFileSink` 实现 Core 的 `LogSink`。`DiagnosticEnvelope` 保留事件时间与可选 trace/event/error 元数据，使用既有 Core 脱敏器过滤文本与属性后输出。`RotatingLogWriter` 同时供 Full App 现有文本日志使用：单文件 5 MiB、保留 3 份轮转、队列上限 2048 条 / 4 MiB、单条上限 64 KiB。失败/丢弃计数可通过健康快照与结构化 sink sidecar 查看。
 

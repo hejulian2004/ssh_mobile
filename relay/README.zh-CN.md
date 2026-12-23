@@ -62,7 +62,7 @@ React + Vite + TypeScript 前端控制台位于 `../front/`，在 Caddy 背后�
 - `POST /api/admin/v1/agent/retention`、`POST /api/admin/v1/agent/accounts/{account}/{policy,stop,destroy}` — 管理云端 Agent 保留策略、出网策略与沙箱生命周期。
 - `GET /api/admin/v1/telemetry/overview` — 埋点监控大盘指标与错误分类分布。`businessOperationSuccessRate` 仅统计 Catalog 中声明的终结业务事件（不限 `recordType`），`coreOperationSuccessRate` 为弃用兼容别名；`eventsTrend` 仅统计 Analytics 记录，空/`1h`/`1d`/`24h` 按 UTC 小时分桶，其余范围（含 `7d`/`30d`/`all`）按 UTC 日分桶。分母为 0 表示无数据，不代表 0% 或 100%。
 - `GET /api/admin/v1/telemetry/events` — 多维过滤埋点事件浏览器。
-- `GET /api/admin/v1/telemetry/diagnostics` — 诊断数据流，当前实现始终从权威 MySQL 读取并返回 `"mysql"`（Redis 仅作写入缓冲与健康探测）。
+- `GET /api/admin/v1/telemetry/diagnostics` — 诊断数据流，当前实现始终从权威 MySQL 读取并返回 `"mysql"`（Redis 仅作健康探测，不再写入无消费方的诊断副本）。
 - `GET /api/admin/v1/telemetry/settings` — 获取当前动态策略与保留策略。
 - `PUT /api/admin/v1/telemetry/settings` — 更新动态上报策略与数据保留配置。
 
@@ -104,7 +104,7 @@ docker compose --env-file .env --profile storage up -d --build
 `RELAY_REDIS_PASSWORD`、`MYSQL_ROOT_PASSWORD`、`MYSQL_PASSWORD`，以及
 `TELEMETRY_MYSQL_DSN`、`TELEMETRY_REDIS_URL`、`TELEMETRY_AUTH_SECRET`、
 `ANALYTICS_MYSQL_PASSWORD`、`ANALYTICS_MYSQL_ROOT_PASSWORD` 和
-`ANALYTICS_REDIS_PASSWORD`。示例文件中 `RELAY_REDIS_PASSWORD` 为空，启动前需手动设置为至少 16 位字符。`compose.yaml` 中 `admin-api` 强依赖位于 `storage` profile 的 `analytics-mysql`，因此启动完整栈必须携带 `--profile storage`。可选的 `RELAY_TURN_*` 变量见 `relay/.env.example`，云端 Agent 环境变量见 `compose.agent.yaml` 与 [`apps/agent_sandbox_server/README.md`](../apps/agent_sandbox_server/README.md)。
+`ANALYTICS_REDIS_PASSWORD`。示例文件中所有 `replace-with-*` 占位符（含至少 16 位字符的 `RELAY_REDIS_PASSWORD`）均需在启动前替换。`compose.yaml` 中 `admin-api` 强依赖位于 `storage` profile 的 `analytics-mysql` 与 `analytics-redis`，因此启动完整栈必须携带 `--profile storage`。可选 Relay 运行变量包括 `RELAY_SERVER_HEARTBEAT_INTERVAL`（默认 `20s`）、`RELAY_SERVER_HEARTBEAT_MISSES`（默认 `2`）、`RELAY_TURN_URL`、`RELAY_TURN_SHARED_SECRET` 与 `RELAY_TURN_CREDENTIAL_TTL`（默认 `5m`）；可选 `ADMIN_SESSION_REDIS_URL` 启用 Redis 管理会话（留空保留进程内会话）。云端 Agent 变量（`AGENT_*`、`ADMIN_AGENT_GATEWAY_URL`、`ORCHESTRATOR_*`、`SANDBOX_*`）见 [`compose.agent.yaml`](../compose.agent.yaml) 与 [`apps/agent_sandbox_server/README.zh-CN.md`](../apps/agent_sandbox_server/README.zh-CN.md)。
 
 ## 本地开发诊断
 

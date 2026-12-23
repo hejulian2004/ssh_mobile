@@ -44,26 +44,8 @@ func (s *Service) IngestBatch(ctx context.Context, envelopes []TelemetryEnvelope
 		return nil, err
 	}
 
-	// Hot cache update for accepted diagnostics
-	settings, err := s.store.GetSettings(ctx)
-	if err != nil {
-		// Cache is best-effort; a settings read failure must not fail ingestion.
-		return results, nil
-	}
-	cacheEnabled := settings == nil || settings.RedisCacheEnabled
-	maxRecords := 1000
-	if settings != nil && settings.RedisMaxRecords > 0 {
-		maxRecords = settings.RedisMaxRecords
-	}
-
-	if cacheEnabled {
-		for i, res := range results {
-			if res.Status == StatusAccepted && envelopes[i].RecordType == RecordTypeDiagnostic {
-				_ = s.redisCache.PushDiagnostic(ctx, envelopes[i], maxRecords)
-			}
-		}
-	}
-
+	// Diagnostics are always read from the authoritative durable store, so
+	// ingest does not mirror accepted diagnostic rows into Redis.
 	return results, nil
 }
 
