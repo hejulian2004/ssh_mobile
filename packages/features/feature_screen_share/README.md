@@ -1,4 +1,8 @@
-最新更新时间：2026-10-23
+> Last updated: 2026-12-23
+
+<p align="center">
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
 # feature_screen_share
 

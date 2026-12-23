@@ -1,4 +1,8 @@
-> Last updated: 2026-12-20
+> Last updated: 2026-12-23
+
+<p align="center">
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
 # SSH Mobile Network Native
 
@@ -156,14 +160,13 @@ cargo test -p network-webrtc --locked -- --ignored relay_only_drivers_exchange_d
 
 ## Package contract
 
-- 职责：提供 Rust `network-ffi` 的 Dart FFI facade、native asset hook 和 Network Protocol V2 绑定。
-- 不负责：Feature 业务、App Shell 生命周期、数据库或第二套 Dart 网络协议实现。
-- Public API：`package:ssh_mobile_network_native/ssh_mobile_network_native.dart`。
-- 依赖：Dart FFI、`code_assets`、`hooks` 和 Rust `native/network_core` 构建产物。
-- 数据库：不拥有数据库，也不持久化配对凭据、Token 或业务历史。
-- 生命周期与资源 Owner：调用方拥有 `NativeNetworkRuntime`；必须先停止 helper
-  isolate，再销毁 Rust handle，并保持 stop/destroy 幂等。
-- 测试命令：`dart analyze`、`dart test`、Cargo format/test/clippy 检查。
+- Responsibility: Dart FFI facade, native asset hook, and Network Protocol V2 bindings for Rust `network-ffi`.
+- Non-goals: Feature business logic, App Shell lifecycle, databases, or a second Dart network protocol implementation.
+- Public API: `package:ssh_mobile_network_native/ssh_mobile_network_native.dart`.
+- Dependencies: Dart FFI, `code_assets`, `hooks`, and Rust `native/network_core` build artifacts.
+- Database: owns no database and persists no pairing credentials, tokens, or business history.
+- Lifecycle and resource owner: callers own `NativeNetworkRuntime`; stop the helper isolate before destroying the Rust handle, keeping stop/destroy idempotent.
+- Test commands: `dart analyze`, `dart test`, and Cargo format/test/clippy checks.
 
 ## Local development diagnostics
 

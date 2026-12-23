@@ -1,5 +1,9 @@
 > Last updated: 2026-12-23
 
+<p align="center">
+  <strong>English</strong> | <a href="./SECURITY.zh-CN.md">简体中文</a>
+</p>
+
 # Security Policy
 
 Security fixes are maintained on `main` and shipped in the latest `v*` release.

@@ -1,4 +1,4 @@
-> Last updated: 2026-10-23
+> Last updated: 2026-12-23
 
 # SSH Mobile Control, Relay, and Admin Backend Services
 
@@ -6,7 +6,7 @@
   <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
-This module contains two standalone Go services for SSH Mobile:
+This module hosts the standalone Go services for SSH Mobile (`cmd/`):
 
 1. **Relay Backend** (`cmd/relay`, `internal/relay`):
    - Handles device bootstrap (V2 only: `POST /v2/devices/enroll`, `POST /v2/devices/refresh`).
@@ -15,13 +15,17 @@ This module contains two standalone Go services for SSH Mobile:
    - Exposes authenticated internal management endpoints (`/internal/v2/*`) protected by `RELAY_INTERNAL_TOKEN`.
 
 2. **Admin Backend** (`cmd/admin`, `internal/admin`):
-   - Handles administrator authentication, memory session storage, and rate limiting.
+   - Handles administrator authentication, session storage (in-memory by default; Redis-backed with SHA-256 token digests and fail-closed `503` behavior when `ADMIN_SESSION_REDIS_URL` is set), and rate limiting.
    - Serves the public Admin REST API (`/api/admin/v1/*`) consumed by the React console in `front/`.
    - Communicates with Relay via `RelayManagementClient` over private HTTP (`/internal/v2/*`).
    - Holds no Relay device database, live-state Redis, or device credential keys.
-      When telemetry is enabled, this process uses the isolated Analytics MySQL
-      store and optional Redis hot cache through `internal/telemetry`; those are
-      not Relay state.
+     When telemetry is enabled, this process uses the isolated Analytics MySQL
+     store and optional Redis ingest buffer through `internal/telemetry`; those
+     are not Relay state.
+
+3. **Cloud Agent Services** (`cmd/agent-gateway`, `internal/agentgw`, `cmd/sandbox-orchestrator`, `internal/sandbox`):
+   - Overlaid via `compose.agent.yaml` and Caddy `/v3/agent/*`. See [`apps/agent_sandbox_server/README.md`](../apps/agent_sandbox_server/README.md) for deployment and environment variables.
+   - `cmd/relay-v2-descriptor-check` is a contract-verification utility, not a deployed service.
 
 The React + Vite + TypeScript administration console is in `../front/` and is served as static assets by the `front` Compose service behind Caddy.
 
@@ -46,6 +50,7 @@ There is no `/v1/connect` route; only the V2 control and relay data routes are s
 - `POST /internal/v2/telemetry/attest` — Attests an existing Relay device proof for Admin telemetry; returns no secret and writes no Analytics state.
 
 ### Admin Public Endpoints (`/api/admin/v1/*`)
+- `GET /healthz` — Admin process liveness probe independent of Relay (returns 204 No Content).
 - `POST /api/admin/v1/auth/login` — Administrator login (sets HttpOnly session cookie).
 - `POST /api/admin/v1/auth/logout` — Administrator logout (clears session).
 - `GET /api/admin/v1/auth/session` — Session authentication check.
@@ -53,14 +58,16 @@ There is no `/v1/connect` route; only the V2 control and relay data routes are s
 - `GET /api/admin/v1/devices` — Device listing and presence.
 - `POST /api/admin/v1/devices/{deviceId}/revoke` — Revoke a device.
 - `GET /api/admin/v1/access/enrollment-token` — View enrollment token.
-- `POST /api/admin/v1/access/enrollment-token/rotate` — Rotate enrollment token.
+- `POST /api/admin/v1/access/enrollment-token/rotate` — Rotate enrollment token (memory mode; returns 409 in `mysql` mode).
+- `GET /api/admin/v1/agent/accounts`, `GET /api/admin/v1/agent/sandboxes`, `GET /api/admin/v1/agent/retention` — Inspect Cloud Agent accounts, sandboxes, and retention policy.
+- `POST /api/admin/v1/agent/retention`, `POST /api/admin/v1/agent/accounts/{account}/{policy,stop,destroy}` — Manage Cloud Agent retention, egress policy, and sandbox lifecycle.
 - `GET /api/admin/v1/telemetry/overview` — Telemetry overview metrics and error distribution.
   `businessOperationSuccessRate` counts Catalog-declared terminal business outcomes
   regardless of `recordType`; `coreOperationSuccessRate` is a deprecated compatibility alias.
-  `eventsTrend` is Analytics-only and uses UTC hourly buckets for `1d`/`24h`, daily buckets for
-  `7d`/`30d`. A zero metric denominator means no data, not a 0% or 100% result.
+  `eventsTrend` is Analytics-only and uses UTC hourly buckets for `""`/`1h`/`1d`/`24h`, and UTC daily buckets for
+  other ranges (including `7d`/`30d`/`all`). A zero metric denominator means no data, not a 0% or 100% result.
 - `GET /api/admin/v1/telemetry/events` — Filterable telemetry event explorer.
-- `GET /api/admin/v1/telemetry/diagnostics` — Near-real-time diagnostic feed from a Redis hot cache with MySQL fallback.
+- `GET /api/admin/v1/telemetry/diagnostics` — Diagnostic feed always queried from authoritative MySQL (returns `"mysql"`; Redis is write-only ingest buffering and health-checked only).
 - `GET /api/admin/v1/telemetry/settings` — Read dynamic policy and retention settings.
 - `PUT /api/admin/v1/telemetry/settings` — Update dynamic policy and retention settings.
 
@@ -69,7 +76,7 @@ There is no `/v1/connect` route; only the V2 control and relay data routes are s
 - `POST /api/v1/telemetry/enroll/rotate` — Explicit credential rotation bound to a fresh Relay proof.
 - `POST /api/v1/telemetry/auth` — Client device authentication and short-lived token issuance.
 - `GET /api/v1/telemetry/policy` — Fetch active dynamic upload policy.
-- `POST /api/v1/telemetry/ingest` — Ingest batch events/diagnostics with HMAC and idempotency.
+- `POST /api/v1/telemetry/ingest` — Ingest batch events/diagnostics authenticated with `Authorization: Bearer <token>` (HMAC-signed token from `/auth`) bound to `X-Device-Id`, with durable idempotent receipts.
 
 Telemetry ingest is bounded for the supported 2C4G deployment: request bodies
 are limited to 1 MiB, batches to 100 records, and at most four database writer
@@ -104,12 +111,19 @@ docker compose --env-file .env --profile storage up -d --build
 
 Compose requires the Relay storage inputs (`RELAY_DATABASE_URL`,
 `RELAY_REDIS_URL`, `RELAY_REDIS_PASSWORD`, `MYSQL_ROOT_PASSWORD`, and
-`MYSQL_PASSWORD`) as well as the six Analytics/Telemetry inputs documented in
-`.env.example`; the example file contains placeholders only.
+`MYSQL_PASSWORD`) as well as the six Analytics/Telemetry inputs
+(`TELEMETRY_MYSQL_DSN`, `TELEMETRY_REDIS_URL`, `TELEMETRY_AUTH_SECRET`,
+`ANALYTICS_MYSQL_PASSWORD`, `ANALYTICS_MYSQL_ROOT_PASSWORD`, and
+`ANALYTICS_REDIS_PASSWORD`). In the example files, `RELAY_REDIS_PASSWORD` is
+blank and must be set to at least 16 characters before startup. `admin-api`
+declares `analytics-mysql` (`profiles: ["storage"]`) as a required dependency,
+so `--profile storage` is required when starting the full stack.
+Optional `RELAY_TURN_*` variables are listed in `relay/.env.example`, and Cloud
+Agent variables are documented in `compose.agent.yaml` and
+[`apps/agent_sandbox_server/README.md`](../apps/agent_sandbox_server/README.md).
 
 ## Local development diagnostics
 
-Runtime output and agent queries follow the [local diagnostic contract](../docs/agent/runtime-diagnostics.md).
-App composition roots inject `app_diagnostics` through public Core logging
-contracts; Feature dependencies remain unchanged. Development tools own launched
-processes and file queries, and are never imported by runtime packages.
+Go backend services emit structured local development diagnostics through
+`internal/diagnostics`, following the [local diagnostic contract](../docs/agent/runtime-diagnostics.md).
+Development query/process tools stay outside runtime binaries.

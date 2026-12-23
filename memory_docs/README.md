@@ -1,4 +1,8 @@
-> Last updated: 2026-12-07
+> Last updated: 2026-12-23
+
+<p align="center">
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
 # Project Memory
 

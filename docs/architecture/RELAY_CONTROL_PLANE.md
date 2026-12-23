@@ -1,4 +1,4 @@
-> 最新更新时间：2026-10-22
+> 最新更新时间：2026-12-23
 
 # Relay 控制面
 
@@ -15,6 +15,10 @@ Go Relay（`relay/`）负责鉴权、presence、discovery 存储、peer 信令�
 
 - Bootstrap 只有 `POST /v2/devices/enroll` 与 `POST /v2/devices/refresh`
   （`protocol_version=2`）。`/v1/*` bootstrap 已清退。
+- 辅助接口包含 `POST /v2/turn/credentials`（颁发短期 coturn 凭据）与受
+  `RELAY_INTERNAL_TOKEN` 保护的 `POST /internal/v2/telemetry/attest`（为 Admin
+  Telemetry 核验既有设备证明）。云端 Agent 网关（`cmd/agent-gateway`，`/v3/agent/*`）
+  为独立进程与边界，不读取 Relay 存储或解密 Relay 流量。
 - 控制面与数据面物理分离：`/v2/control` 与
   `/v2/relay/{reservation_id}`。控制连接不承载文件块或 Delivery payload。
 - 部署是单 Relay Control + 单 Relay Data 实例。`RELAY_STORAGE_MODE=mysql`
