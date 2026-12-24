@@ -1,4 +1,4 @@
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 # Client Architecture
 
@@ -29,8 +29,9 @@ Additional current boundaries:
 
 - `packages/core/app_ui_liquid_glass/` provides an optional theme/surface skin
   without introducing Feature dependencies.
-- `packages/core/ai_agent_core/` owns the pure-Dart agent loop shared between
-  `feature_ai` and `apps/agent_sandbox_server/` (Cloud Agent,
+- `packages/core/ai_agent_core/` owns the pure-Dart agent loop (zero `app_core`
+  dependency) shared between `feature_ai` and `cloud_agent/agent_sandbox_server/`
+  via read-only `ai_agent_core_vendor/` (Cloud Agent,
   [ADR-038](../../docs/adr/ADR-038-cloud-agent-execution.md)).
 - `packages/features/feature_device_collaboration/` owns collaboration layout,
   shortcut mode, and authorization UI; App-level `lib/app/input_sharing_*.dart`

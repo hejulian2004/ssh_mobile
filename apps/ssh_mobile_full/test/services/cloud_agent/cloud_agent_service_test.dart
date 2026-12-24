@@ -24,14 +24,18 @@ void main() {
       expect(await service.readAccessToken(), 'token-123');
 
       final request = AgentRunRequest(
-        runId: 'run-1',
-        chatId: 'chat-1',
-        target: AgentExecutionTarget.cloud,
-        model: 'gpt-5',
-        userRequest: 'hello',
-        messagesJson: const [
-          {'role': 'user', 'content': 'hello'},
-        ],
+        identity: const AgentRunIdentity(
+          runId: 'run-1',
+          chatId: 'chat-1',
+          target: AgentExecutionTarget.cloud,
+          model: 'gpt-5',
+        ),
+        prompt: AgentRunPrompt(
+          userRequest: 'hello',
+          messagesJson: const [
+            {'role': 'user', 'content': 'hello'},
+          ],
+        ),
       );
 
       await expectLater(

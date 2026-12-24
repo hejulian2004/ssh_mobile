@@ -129,41 +129,72 @@ final class AgentApprovalDecision {
       kind == AgentApprovalDecisionKind.approveSession;
 }
 
-/// Immutable request contract for starting a local or cloud Agent run.
+/// Identifying metadata for a single local or cloud Agent run.
 @immutable
-final class AgentRunRequest {
+final class AgentRunIdentity {
+  /// Unique identifier generated for this run.
   final String runId;
-  final String chatId;
-  final AgentExecutionTarget target;
-  final String model;
-  final String userRequest;
-  final List<Map<String, dynamic>> messagesJson;
-  final Set<String>? allowedTools;
-  final Set<String> selectedConnectionIds;
-  final Map<String, AgentTargetSnapshot> targetSnapshots;
-  final List<String> memorySources;
-  final bool planMode;
-  final bool hasApprovedPlan;
-  final bool forceContextCompression;
-  final AgentLanguage language;
 
-  AgentRunRequest({
+  /// Chat conversation identifier owning the run.
+  final String chatId;
+
+  /// Execution target (`local` or `cloud`).
+  final AgentExecutionTarget target;
+
+  /// Model identifier selected for the run.
+  final String model;
+
+  /// Creates an immutable identity descriptor for an Agent run.
+  const AgentRunIdentity({
     required this.runId,
     required this.chatId,
     required this.target,
     required this.model,
+  });
+}
+
+/// Prompt content, conversation history, and language hint for an Agent run.
+@immutable
+final class AgentRunPrompt {
+  /// Latest user prompt text.
+  final String userRequest;
+
+  /// Unmodifiable JSON-serialized message history.
+  final List<Map<String, dynamic>> messagesJson;
+
+  /// Language hint for system prompts and status text.
+  final AgentLanguage language;
+
+  /// Creates an immutable prompt bundle with an unmodifiable history list.
+  AgentRunPrompt({
     required this.userRequest,
     required List<Map<String, dynamic>> messagesJson,
+    this.language = AgentLanguage.zh,
+  }) : messagesJson = List<Map<String, dynamic>>.unmodifiable(messagesJson);
+}
+
+/// Tool, target connection, snapshot, and memory scope authorized for a run.
+@immutable
+final class AgentRunScope {
+  /// Optional allowlist of tool names; `null` leaves policy unrestricted.
+  final Set<String>? allowedTools;
+
+  /// Connection identifiers selected by the user.
+  final Set<String> selectedConnectionIds;
+
+  /// Immutable non-secret metadata snapshots keyed by connection ID.
+  final Map<String, AgentTargetSnapshot> targetSnapshots;
+
+  /// Memory source identifiers included in context assembly.
+  final List<String> memorySources;
+
+  /// Creates an immutable authorization scope with unmodifiable collections.
+  AgentRunScope({
     Set<String>? allowedTools,
     Set<String> selectedConnectionIds = const {},
     Map<String, AgentTargetSnapshot> targetSnapshots = const {},
     List<String> memorySources = const [],
-    this.planMode = false,
-    this.hasApprovedPlan = false,
-    this.forceContextCompression = false,
-    this.language = AgentLanguage.zh,
-  }) : messagesJson = List<Map<String, dynamic>>.unmodifiable(messagesJson),
-       allowedTools = allowedTools == null
+  }) : allowedTools = allowedTools == null
            ? null
            : Set<String>.unmodifiable(allowedTools),
        selectedConnectionIds = Set<String>.unmodifiable(selectedConnectionIds),
@@ -171,6 +202,92 @@ final class AgentRunRequest {
          targetSnapshots,
        ),
        memorySources = List<String>.unmodifiable(memorySources);
+}
+
+/// Execution mode flags controlling planning and context compression behavior.
+@immutable
+final class AgentRunOptions {
+  /// Whether the run should operate in planning mode.
+  final bool planMode;
+
+  /// Whether an approved plan already exists for this run.
+  final bool hasApprovedPlan;
+
+  /// Whether context compression must run before the provider call.
+  final bool forceContextCompression;
+
+  /// Creates execution mode flags for an Agent run.
+  const AgentRunOptions({
+    this.planMode = false,
+    this.hasApprovedPlan = false,
+    this.forceContextCompression = false,
+  });
+}
+
+/// Immutable request contract for starting a local or cloud Agent run.
+@immutable
+final class AgentRunRequest {
+  /// Run identifiers and target model metadata.
+  final AgentRunIdentity identity;
+
+  /// User request, conversation history, and language hint.
+  final AgentRunPrompt prompt;
+
+  /// Authorized tool, connection, snapshot, and memory scope.
+  final AgentRunScope scope;
+
+  /// Execution flags for planning and compression.
+  final AgentRunOptions options;
+
+  /// Creates an immutable Agent run request grouped into cohesive value objects.
+  AgentRunRequest({
+    required this.identity,
+    required this.prompt,
+    AgentRunScope? scope,
+    this.options = const AgentRunOptions(),
+  }) : scope = scope ?? AgentRunScope();
+
+  /// Unique identifier generated for this run.
+  String get runId => identity.runId;
+
+  /// Chat conversation identifier owning the run.
+  String get chatId => identity.chatId;
+
+  /// Execution target (`local` or `cloud`).
+  AgentExecutionTarget get target => identity.target;
+
+  /// Model identifier selected for the run.
+  String get model => identity.model;
+
+  /// Latest user prompt text.
+  String get userRequest => prompt.userRequest;
+
+  /// Unmodifiable JSON-serialized message history.
+  List<Map<String, dynamic>> get messagesJson => prompt.messagesJson;
+
+  /// Language hint for system prompts and status text.
+  AgentLanguage get language => prompt.language;
+
+  /// Optional allowlist of tool names.
+  Set<String>? get allowedTools => scope.allowedTools;
+
+  /// Connection identifiers selected by the user.
+  Set<String> get selectedConnectionIds => scope.selectedConnectionIds;
+
+  /// Immutable non-secret metadata snapshots keyed by connection ID.
+  Map<String, AgentTargetSnapshot> get targetSnapshots => scope.targetSnapshots;
+
+  /// Memory source identifiers included in context assembly.
+  List<String> get memorySources => scope.memorySources;
+
+  /// Whether the run should operate in planning mode.
+  bool get planMode => options.planMode;
+
+  /// Whether an approved plan already exists for this run.
+  bool get hasApprovedPlan => options.hasApprovedPlan;
+
+  /// Whether context compression must run before the provider call.
+  bool get forceContextCompression => options.forceContextCompression;
 }
 
 /// Cancellation and interactive control channel for a single Agent run.

@@ -183,13 +183,17 @@ void main() {
         CloudAgentRunStartParams params(AgentExecutionTarget target) =>
             CloudAgentRunStartParams(
               request: AgentRunRequest(
-                runId: 'run',
-                chatId: 'chat',
-                target: target,
-                model: 'model',
-                userRequest: 'hello',
-                messagesJson: const [],
-                allowedTools: {'allowed'},
+                identity: AgentRunIdentity(
+                  runId: 'run',
+                  chatId: 'chat',
+                  target: target,
+                  model: 'model',
+                ),
+                prompt: AgentRunPrompt(
+                  userRequest: 'hello',
+                  messagesJson: const [],
+                ),
+                scope: AgentRunScope(allowedTools: {'allowed'}),
               ),
               providerBaseUrl: 'https://example.test',
               apiFormat: LlmApiFormat.openAiChatCompletions,

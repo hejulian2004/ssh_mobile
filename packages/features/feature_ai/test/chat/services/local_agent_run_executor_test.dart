@@ -32,16 +32,22 @@ AiChatRecord _dummyChat(String chatId) => AiChatRecord(
   messages: const [],
 );
 
-AgentRunRequest _sampleRequest() => AgentRunRequest(
-  runId: 'run-local-1',
-  chatId: 'chat-1',
-  target: AgentExecutionTarget.local,
-  model: 'gpt-test',
-  userRequest: 'hello',
-  messagesJson: const [
-    {'role': 'user', 'content': 'hello'},
-  ],
-);
+AgentRunRequest _sampleRequest({AgentLanguage language = AgentLanguage.zh}) =>
+    AgentRunRequest(
+      identity: const AgentRunIdentity(
+        runId: 'run-local-1',
+        chatId: 'chat-1',
+        target: AgentExecutionTarget.local,
+        model: 'gpt-test',
+      ),
+      prompt: AgentRunPrompt(
+        userRequest: 'hello',
+        messagesJson: const [
+          {'role': 'user', 'content': 'hello'},
+        ],
+        language: language,
+      ),
+    );
 
 void main() {
   test(

@@ -1,4 +1,4 @@
-> Last updated: 2026-12-11
+> Last updated: 2026-12-24
 
 # Static checks
 
@@ -118,9 +118,12 @@ or longer production file uses the file-size checker; Agent knowledge uses the
 agent-doc checker; telemetry contracts or producers use the two telemetry
 checkers; Flutter widget code uses the UI checker and its report.
 
-## Rust
+## Rust (`native/network_core` submodule)
 
-Run from `native/network_core`. This is the `native-network-quality` job.
+Run from `native/network_core`. Full Rust checks, `cargo audit`, and 90%
+coverage run in `hejulian2004/ssh_mobile_network_core` CI; in `ssh_mobile`,
+`native-network-quality` checks submodule parity, ABI exports, and
+`protocol_vendor/relay_v2`.
 
 ```bash
 cargo fmt --all -- --check
@@ -134,9 +137,11 @@ same directory. The scan command is `cargo audit`, without `--locked`. CI
 installs it with `cargo install cargo-audit --locked --version 0.22.2` and
 requires that version. Do not substitute another version. Pass is exit 0.
 
-## Relay
+## Relay (`relay` submodule)
 
-Run from `relay`. This is the `relay-quality` job.
+Run from `relay`. Full Go checks, `-race`, `govulncheck`, and 90% coverage run
+in `hejulian2004/ssh_mobile_relay` CI; in `ssh_mobile`, `relay-quality` checks
+submodule parity and vendor mirrors.
 
 ```bash
 go fmt ./...
@@ -149,10 +154,12 @@ Format passes when `git diff --exit-code` exits 0. Vet and govulncheck pass on
 exit 0. Keep the govulncheck module at `v1.6.0`. The same job runs
 `go test -race ./...`; that is the race test, not a linter.
 
-## Front
+## Front (`front` submodule)
 
 Run from `front`. Install with `npm ci` before the checks when `node_modules`
-is missing. This is the `front-quality` job.
+is missing. Full Front checks, `npm audit`, and 90% coverage run in
+`hejulian2004/ssh_mobile_front` CI; in `ssh_mobile`, `front-quality` checks
+submodule parity and `contracts_vendor/telemetry`.
 
 ```bash
 npm audit --audit-level=high
@@ -164,3 +171,20 @@ npm run lint
 Each passes on exit 0. `npm audit` fails on high or critical advisories.
 `typecheck` is `tsc -b --pretty false`. `typecheck:tests` is
 `tsc -p tsconfig.tests.json --pretty false`. `lint` is `eslint .`.
+
+## Cloud Agent (`cloud_agent` submodule)
+
+Run from `cloud_agent`. Full Go `mysql:8.4` `agent_control` `-race`, 90%
+coverage, `govulncheck`, Dart sandbox checks, and 3-image Docker smokes run in
+`hejulian2004/ssh_mobile_cloud_agent` CI; in `ssh_mobile`,
+`cloud-agent-quality` checks submodule parity and
+`check_cloud_agent_vendor.sh`.
+
+```bash
+test -z "$(gofmt -l .)"
+go vet ./...
+go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
+bash scripts/run_dart_sandbox_checks.sh
+```
+
+Each passes on exit 0.

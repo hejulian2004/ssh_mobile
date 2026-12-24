@@ -1,4 +1,4 @@
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 # Validation Matrix
 
@@ -115,7 +115,7 @@ and review generated platform assets. Edit generator inputs, never only output.
 
 ## Domain commands
 
-Rust (`native/network_core/`):
+Rust (`native/network_core/` submodule; full CI runs in `ssh_mobile_network_core`):
 
 ```bash
 cargo fmt --all -- --check
@@ -124,11 +124,19 @@ cargo test --workspace --locked
 ```
 
 Protocol, FFI, Session, Delivery, crypto, route, Relay, or WebRTC changes also
-run affected Dart checks and exact contract/ADR review. Relay (`relay/`) uses
-`gofmt`, `go test ./...`, `go vet ./...`; Front (`front/`) uses only manifest-
-provided `npm ci`, `npm run typecheck`, `npm run lint`, `npm run test:run`, and
-`npm run build` as applicable. API/schema changes validate both producer and
-consumer.
+run affected Dart checks and exact contract/ADR review. Relay (`relay/`
+submodule; full CI runs in `ssh_mobile_relay`) uses `gofmt`, `go test ./...`,
+`go vet ./...`; Front (`front/` submodule; full CI runs in `ssh_mobile_front`)
+uses only manifest-provided `npm ci`, `npm run typecheck`, `npm run lint`,
+`npm run test:run`, and `npm run build` as applicable. Cloud Agent
+(`cloud_agent/` submodule; full CI runs in `ssh_mobile_cloud_agent`) uses
+`gofmt`, `go vet ./...`, `go test -count=1 ./...`,
+`bash scripts/run_dart_sandbox_checks.sh`, and
+`python3 scripts/test_release_scripts.py -v`. From `ssh_mobile`, verify read-only
+mirrors with `check_network_core_protocol_vendor.{sh,ps1}`,
+`check_relay_vendor.{sh,ps1}`, `check_front_contracts_vendor.{sh,ps1}`, and
+`check_cloud_agent_vendor.{sh,ps1}`. API/schema changes validate both producer
+and consumer.
 
 ## Agent documentation and coverage gates
 
@@ -154,7 +162,10 @@ bash scripts/bash/coverage/sdk_coverage.sh
 
 Native Windows uses matching `scripts\powershell\coverage\` files. Each gate
 enforces 90% for its documented scope; `coverage_test.sh`/`.ps1` remain client
-aliases. Scope, Docker services, and the WSL Flutter workaround are in
+aliases. Note that `front`, `backend`, and Rust 90% coverage gates now run in
+their respective submodule repositories (`sdk_coverage.{sh,ps1}` defaults to
+Dart-only locally; pass `SDK_INCLUDE_RUST_COVERAGE=1` / `-IncludeRust` to
+include Rust). Scope, Docker services, and the WSL Flutter workaround are in
 [`docs/COVERAGE_POLICY.md`](../../../../docs/COVERAGE_POLICY.md). The Windows
 MSI/client coverage procedure is summarized in
 [`client/current-state.md`](../../../../memory_docs/client/current-state.md): use
