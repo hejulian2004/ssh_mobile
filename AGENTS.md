@@ -1,4 +1,4 @@
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 # Repository Bootstrap
 
@@ -25,8 +25,9 @@ are in [Skill & Memory Maintenance](docs/agent/skill-memory-maintenance.md).
 
 - Client: `apps/`, `packages/core/`, `packages/features/`,
   `packages/infrastructure/ssh_core/`.
-- SDK: `native/network_core/`, `protocol/`, `network_sdk`, `network_transport`,
-  `ssh_mobile_network_native`.
+- SDK: `native/network_core/` (Git submodule pointing to
+  `hejulian2004/ssh_mobile_network_core`), `protocol/`, `network_sdk`,
+  `network_transport`, `ssh_mobile_network_native`.
 - Backend: `relay/`; Front: `front/`; `docs/`, `tool/`, `scripts/`, `.github/`,
   and platform/installer paths follow the owner of the behavior they verify.
 

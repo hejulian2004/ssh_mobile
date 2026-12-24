@@ -1,10 +1,12 @@
-> Last updated: 2026-12-20
+> Last updated: 2026-12-24
 
 # SSH Mobile Network Native
 
-This Dart FFI package builds and bundles the repository's Rust
-`network-ffi` crate. It exposes a managed `NativeNetworkRuntime` that sends
-versioned Protobuf commands and streams raw Protobuf events back to Dart.
+This Dart FFI package builds and bundles the `network-ffi` crate from the
+`native/network_core` Git submodule (`hejulian2004/ssh_mobile_network_core`,
+unified C header `include/ssh_net_sdk.h`). It exposes a managed
+`NativeNetworkRuntime` that sends versioned Protobuf commands and streams raw
+Protobuf events back to Dart.
 
 `NativeNetworkProtocol.startRealtimeSessionCommand(screenVideo: true)` sets
 local Network V2 field 3 to request H.264 screen-track negotiation before Offer.

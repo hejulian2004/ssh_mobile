@@ -1,0 +1,3 @@
+[submodule "native/network_core"]
+	path = native/network_core
+	url = https://github.com/hejulian2004/ssh_mobile_network_core.git

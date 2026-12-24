@@ -3,7 +3,7 @@ name: ssh-mobile-ci
 description: SSH Mobile CI and PR gate. When the user says 发起 PR or asks to open a PR, run host-native focused checks, coverage, and affected desktop build (no mandatory WSL aggregate CI), open a Draft PR, and watch GitHub Actions. Also use for CI traps, format gates, and PR watcher failures.
 ---
 
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 # SSH Mobile CI & PR Gatekeeper
 
@@ -43,7 +43,10 @@ first.
 - **Zero-diff formatting**:
   - Dart: `dart format --output=none --set-exit-if-changed lib test`
   - Go (`relay/`): `gofmt -l .` must be empty
-  - Rust (`native/network_core/`): `cargo fmt --all -- --check`
+  - Rust (`native/network_core/` submodule): runs `fmt`, `clippy`, `audit`,
+    coturn TURN tests, 90% public-crate coverage, and `cbindgen` ABI checks in
+    `ssh_mobile_network_core` CI; `ssh_mobile` CI verifies submodule parity and
+    `protocol_vendor/relay_v2` drift via `check_network_core_protocol_vendor.sh`.
   - Front (`front/`): `npm run typecheck`, `typecheck:tests`, `lint`, `test:run`
   - Git: `git diff --check`
 - **Protocol (`protocol/`)**: `buf lint` (`PACKAGE_DIRECTORY_MATCH`,

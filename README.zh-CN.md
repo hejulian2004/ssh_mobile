@@ -1,4 +1,4 @@
-> 最新更新时间：2026-12-23
+> 最新更新时间：2026-12-24
 
 <p align="center">
   <img src="apps/ssh_mobile_full/assets/app_icon_1024.png" alt="SSH Mobile 图标" width="112" />
@@ -36,13 +36,17 @@ SSH Mobile 是一个基于 Flutter 的 SSH / SFTP 客户端，支持 Android、i
 按 [Flutter 和 Android 工具链配置](gradle/android-versions.properties)以及 [Rust 工具链配置](native/network_core/rust-toolchain.toml)安装对应版本，并准备目标平台的构建工具。
 
 ```bash
-git clone https://github.com/hejulian2004/ssh_mobile.git
+git clone --recursive https://github.com/hejulian2004/ssh_mobile.git
 cd ssh_mobile
+# 若已克隆但未拉取子模块，可执行：
+# git submodule update --init --recursive
 dart pub get --enforce-lockfile
 cd apps/ssh_mobile_full
 flutter devices
 flutter run --no-pub -d <device-id>
 ```
+
+可选：执行一次 `git config --global submodule.recurse true`，之后 `git pull` 与切换分支会自动将 `native/network_core` 同步到主仓库锁定的提交。
 
 在应用内添加服务器配置即可使用 SSH、SFTP 和监控。使用 AI 功能时需配置模型服务。
 

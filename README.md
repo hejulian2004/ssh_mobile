@@ -1,4 +1,4 @@
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 <p align="center">
   <img src="apps/ssh_mobile_full/assets/app_icon_1024.png" alt="SSH Mobile icon" width="112" />
@@ -36,13 +36,19 @@ For long-running shell sessions, use tmux on the remote server so work can conti
 Install the versions pinned in the [Flutter and Android toolchain file](gradle/android-versions.properties) and [Rust toolchain file](native/network_core/rust-toolchain.toml), along with the target platform's build tools.
 
 ```bash
-git clone https://github.com/hejulian2004/ssh_mobile.git
+git clone --recursive https://github.com/hejulian2004/ssh_mobile.git
 cd ssh_mobile
+# If already cloned without --recursive:
+# git submodule update --init --recursive
 dart pub get --enforce-lockfile
 cd apps/ssh_mobile_full
 flutter devices
 flutter run --no-pub -d <device-id>
 ```
+
+Optional: run `git config --global submodule.recurse true` once so `git pull`
+and branch switches keep the `native/network_core` submodule synced to the
+commit pinned by this repository.
 
 Add a server profile in the app to use SSH, SFTP, or monitoring. Configure a model provider to use AI features.
 

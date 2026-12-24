@@ -304,7 +304,13 @@ void main() {
   );
   _expect(
     coverageScripts['bash SDK coverage']!.contains(
-          'SDK coverage gate passed at Dart %s%% and Rust %s%% (minimum %s%%).',
+          'Dart SDK coverage gate passed at %s%% (minimum %s%%).',
+        ) &&
+        coverageScripts['bash SDK coverage']!.contains(
+          'SDK coverage gate passed (Dart %s%% plus Rust, minimum %s%%).',
+        ) &&
+        coverageScripts['PowerShell SDK coverage']!.contains(
+          'Dart SDK coverage passed: {0:N2}% (minimum {1}%).',
         ) &&
         coverageScripts['PowerShell SDK coverage']!.contains(
           'SDK coverage passed: Dart {0:N2}%, Rust {1:N2}% (minimum {2}%).',
@@ -544,19 +550,32 @@ void main() {
     }
   }
 
-  // cargo-audit exceptions stay reviewed, and the config must stay inside the
-  // step's working directory, or an ignore list would silently widen the gate.
+  // cargo-audit exceptions stay reviewed inside the standalone SDK repo, while
+  // the superproject verifies submodule checkout and protocol_vendor parity.
   final auditConfig = File(
     '${root.path}/native/network_core/.cargo/audit.toml',
   ).readAsStringSync();
+  final sdkWorkflowFile = File(
+    '${root.path}/native/network_core/.github/workflows/ci.yml',
+  );
   final rustJob = workflow.substring(
     workflow.indexOf('native-network-quality:'),
+    workflow.indexOf('native-linux-build:'),
   );
   _expect(
-    rustJob.contains('working-directory: native/network_core') &&
-        rustJob.contains('cargo audit'),
-    'cargo audit must run inside native/network_core so .cargo/audit.toml is used.',
+    rustJob.contains('submodules: recursive') &&
+        rustJob.contains(
+          'bash scripts/bash/contracts/check_network_core_protocol_vendor.sh',
+        ),
+    'native-network-quality must check out the submodule and verify protocol_vendor parity.',
   );
+  if (sdkWorkflowFile.existsSync()) {
+    final sdkWorkflow = sdkWorkflowFile.readAsStringSync();
+    _expect(
+      sdkWorkflow.contains('cargo audit'),
+      'Standalone SDK CI must run cargo audit so .cargo/audit.toml is enforced.',
+    );
+  }
   _expect(
     auditConfig.contains('[advisories]'),
     'native/network_core/.cargo/audit.toml must declare the advisories section.',

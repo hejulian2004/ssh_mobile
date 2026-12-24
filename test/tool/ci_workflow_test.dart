@@ -143,11 +143,28 @@ void main() {
 
   final nativeNetworkQuality = _jobSection(workflow, 'native-network-quality');
   _expect(
-    nativeNetworkQuality.contains('cargo audit') &&
-        !nativeNetworkQuality.contains('cargo audit --locked') &&
-        nativeNetworkQuality.contains('cargo-audit --locked --version 0.22.2'),
-    'native-network-quality 必须运行固定版本扫描器的 Rust 依赖漏洞门禁',
+    nativeNetworkQuality.contains('submodules: recursive') &&
+        nativeNetworkQuality.contains(
+          'native/network_core/include/ssh_net_sdk.h',
+        ) &&
+        nativeNetworkQuality.contains('native/network_core/abi/exports.txt') &&
+        nativeNetworkQuality.contains(
+          'bash scripts/bash/contracts/check_network_core_protocol_vendor.sh',
+        ),
+    'native-network-quality 必须拉取 submodule、校验统一头文件/符号清单与 protocol_vendor 一致性',
   );
+  final sdkCiWorkflow = File(
+    '${root.path}/native/network_core/.github/workflows/ci.yml',
+  );
+  if (sdkCiWorkflow.existsSync()) {
+    final sdkCi = sdkCiWorkflow.readAsStringSync();
+    _expect(
+      sdkCi.contains('cargo audit') &&
+          !sdkCi.contains('cargo audit --locked') &&
+          sdkCi.contains('cargo-audit --locked --version 0.22.2'),
+      '独立 SDK 仓库 CI 必须运行固定版本扫描器的 Rust 依赖漏洞门禁',
+    );
+  }
   _expect(
     telemetryContract.contains(
       'bash scripts/bash/contracts/telemetry_contract.sh',
