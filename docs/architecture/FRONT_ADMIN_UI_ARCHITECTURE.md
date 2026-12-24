@@ -1,4 +1,4 @@
-> Last updated: 2026-08-31
+> Last updated: 2026-12-23
 
 # Front Web Admin Panel & UI Architecture
 
@@ -59,7 +59,7 @@ API Adapters
 1. **Schemas (`src/schemas/`)**: Source of truth for API payload contracts. Every incoming response is validated with Zod before consumption by hooks or views.
 2. **API Adapters (`src/api/`)**: Pure async functions that invoke the typed HTTP request client (`src/api/client.ts`) using canonical routes (`src/api/routes.ts`) and Zod schemas. Handles query string serialization, request cancellation (`AbortSignal`), status code checking, and error payload extraction.
 3. **Query Hooks (`src/hooks/`)**: Wraps TanStack Query (`useQuery`, `useMutation`). Centralizes query cache keys (`src/api/query-keys.ts`), cache garbage collection times (`gcTime`), staleness thresholds (`staleTime`), and retry policies (`shouldRetryApiRequest`).
-4. **Shared UI Primitives (`src/components/`)**: Generic, feature-agnostic UI building blocks (`Button`, `Badge`, `PageHeader`, `MetricTile`, `Pagination`, `CodeBlock`, `ConfirmDialog`, `Toast`). Never depends on feature components or schema contracts.
+4. **Shared UI Primitives (`src/components/`)**: Generic, feature-agnostic UI building blocks (`Button`, `Badge`, `PageHeader`, `MetricTile`, `Pagination`, `CodeBlock` in `ui.tsx`; `ConfirmDialog` in `confirm-dialog.tsx`; `ToastProvider`/`useToast` in `toast.tsx`). Never depends on feature components or schema contracts.
 5. **Feature Components (`src/features/<feature>/components/`)**: Reusable presentation components specific to a domain feature (e.g. `TelemetryFilterPanel`, `TelemetryRecordCard`, `TelemetryTrendList`). Depends on shared UI primitives and schema types; never initiates direct HTTP requests.
 6. **Feature Pages (`src/features/<feature>/`)**: Top-level page route components that assemble feature components and shared primitives, binding them to query hooks and local state.
 7. **Layout (`src/layout/`)**: Application shell, persistent navigation sidebar, mobile drawer, topbar breadcrumb, and administrator session controls.
@@ -103,7 +103,7 @@ The SSH Mobile Web Admin Console follows a disciplined control plane design syst
 ### 5.1 Foundations
 
 - **Typography**:
-  - Primary UI: `IBM Plex Sans`, `-apple-system`, `BlinkMacSystemFont`, `Segoe UI`, `sans-serif`.
+  - Primary UI: `'IBM Plex Sans', 'Segoe UI', sans-serif` (`--font-ui` in `src/style-tokens.css`).
   - Technical / Monospace: `IBM Plex Mono`, `Cascadia Mono`, `monospace`.
   - Usage Rule: Monospace is strictly reserved for technical identifiers (`deviceId`, `traceId`, `eventId`, `sessionId`), network addresses (`IP:Port`), protocol versions, tokens, metric numbers, JSON payloads, and stack traces. Standard prose and labels remain in proportional sans-serif.
 - **Color Palette & Semantics**:
@@ -161,7 +161,7 @@ Form inputs must never borrow button styles. Form controls use dedicated CSS cla
 
 ## 6. Styling policy
 
-1. **Static Presentation Belongs in CSS**: All static styling (layout, grid structure, padding, margins, borders, radii, typography, hover transitions, and media queries) must be defined in `src/styles.css` using semantic class names.
+1. **Static Presentation Belongs in CSS**: Semantic CSS custom properties (palette, typography, radii, shadows) live in `src/style-tokens.css`. All static styling (layout, grid structure, padding, margins, borders, radii, typography, hover transitions, and media queries) belongs in `src/styles.css` using semantic class names.
 2. **Dynamic Runtime Data Rule**: Inline `style={{ ... }}` attributes are permitted only for truly dynamic runtime data (such as calculated percentage widths for trend bars) or dynamic CSS custom property overrides.
 3. **Design System First**: Prefer existing CSS custom properties and the established spacing/radius scale. Do not introduce arbitrary page-specific colors, radii, shadows, or spacing values when an existing Design System value/pattern already exists.
 

@@ -59,7 +59,9 @@ func NewMySQLStoreFromDSN(dsn string, catalog *Catalog) (*MySQLStore, error) {
 	return store, nil
 }
 
-func (s *MySQLStore) QueryEvents(ctx context.Context, filter QueryFilter) ([]TelemetryEnvelope, int, error) {
+// buildEventWhere translates QueryFilter into a parameterized SQL WHERE clause
+// shared by event exploration and overview aggregation queries.
+func buildEventWhere(filter QueryFilter) (string, []any) {
 	var whereClauses []string
 	var args []any
 
@@ -112,10 +114,14 @@ func (s *MySQLStore) QueryEvents(ctx context.Context, filter QueryFilter) ([]Tel
 		args = append(args, filter.EndTime)
 	}
 
-	whereSQL := ""
-	if len(whereClauses) > 0 {
-		whereSQL = " WHERE " + strings.Join(whereClauses, " AND ")
+	if len(whereClauses) == 0 {
+		return "", nil
 	}
+	return " WHERE " + strings.Join(whereClauses, " AND "), args
+}
+
+func (s *MySQLStore) QueryEvents(ctx context.Context, filter QueryFilter) ([]TelemetryEnvelope, int, error) {
+	whereSQL, args := buildEventWhere(filter)
 
 	// Count total
 	var total int

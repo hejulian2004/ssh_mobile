@@ -1,4 +1,8 @@
-最新更新时间：2026-08-25
+> 最新更新时间：2026-12-23
+
+<p align="center">
+  <a href="./README.md">English</a> | <strong>简体中文</strong>
+</p>
 
 # Network v2 合同测试
 

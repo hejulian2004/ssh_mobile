@@ -1,16 +1,22 @@
-> Last updated: 2026-08-31
+> Last updated: 2026-12-23
 
 # Backend Current State
 
 Root Compose deploys independent Relay (`cmd/relay`, `internal/relay`) and Admin
-(`cmd/admin`, `internal/admin`) services. Relay exposes V2 enrollment/refresh,
-protobuf `/v2/control`, reservation-scoped opaque `/v2/relay/{reservation_id}`,
-and `RELAY_INTERNAL_TOKEN`-protected `/internal/v2/*`; legacy `/v1/*` bootstrap
-is retired (404).
-Admin exposes `/api/admin/v1/*` for login, sessions, overview, devices, revoke,
-enrollment-token rotation, and telemetry; its memory session store is
-single-replica, and Analytics MySQL-backed telemetry queries use isolated
-`telemetry.Store` with Redis only as a best-effort diagnostics cache.
+(`cmd/admin`, `internal/admin`) services; `compose.agent.yaml` optionally adds
+Cloud Agent services (`cmd/agent-gateway`, `internal/agentgw`, paired with
+compute-node `cmd/sandbox-orchestrator`, `internal/sandbox`). Relay exposes V2
+enrollment/refresh, `POST /v2/turn/credentials`, protobuf `/v2/control`,
+reservation-scoped opaque `/v2/relay/{reservation_id}`, and
+`RELAY_INTERNAL_TOKEN`-protected `/internal/v2/*` (including
+`POST /internal/v2/telemetry/attest`); legacy `/v1/*` bootstrap is retired (404).
+Admin exposes `GET /healthz` and `/api/admin/v1/*` for login, sessions,
+overview, devices, revoke, enrollment-token rotation, Cloud Agent management
+(`/api/admin/v1/agent/*`), and telemetry; its session store defaults to
+in-memory (single-replica) and switches to SHA-256-hashed Redis storage when
+`ADMIN_SESSION_REDIS_URL` is configured (fail-closed `503` on error, never
+attached to `relay_state`). Analytics MySQL-backed telemetry queries use isolated
+`telemetry.Store` with Redis used only as a write-side buffer and health ping.
 
 Device durable state is behind `Storage`: `memory` is process-local and clears on
 restart; `mysql` persists enrollment/revocation and requires `RedisURL` for
@@ -39,8 +45,11 @@ endpoints live in an independent one-shot Relay Data registry.
   credential. Expiry buckets drain at most eight unrelated expired buckets per
   consume; active proof windows survive enroll/revoke and empty historical
   buckets converge without a whole-cache scan ([ADR-031](../../docs/adr/ADR-031-relay-refresh-proof-freshness.md)).
-- Admin uses a separate versioned API and HttpOnly cookie session. Memory uses
-  process-local Cache; MySQL composition uses Redis. Relay accepts
+- Admin uses a separate versioned API and HttpOnly cookie session. Admin
+  sessions use process-local memory (`newMemorySessionStore`) by default, or
+  Redis (`redisSessionStore`, SHA-256 token digests in `admin:session:index`,
+  atomic `MaxSessions` cap, fail-closed `503` on outage or invalid URL) when
+  `ADMIN_SESSION_REDIS_URL` is set. Relay accepts
   `X-Relay-Client-Addr` only from an immediate peer in
   `RELAY_TRUSTED_PROXY_CIDRS`; Admin's forwarded client-IP and
   `X-Forwarded-Proto` headers use its own `ADMIN_TRUSTED_PROXY_CIDRS`.
@@ -119,20 +128,25 @@ endpoints live in an independent one-shot Relay Data registry.
 
 Telemetry is a separate logical boundary inside Admin, decoupled from Relay:
 
-- Public endpoints are `POST /api/v1/telemetry/auth`,
+- Public endpoints are `POST /api/v1/telemetry/enroll`,
+  `POST /api/v1/telemetry/enroll/rotate`, `POST /api/v1/telemetry/auth`,
   `POST /api/v1/telemetry/ingest`, and `GET /api/v1/telemetry/policy`; Admin
   endpoints are `/api/admin/v1/telemetry/*` for overview, event explorer,
   diagnostics feed, and policy/retention settings.
 - Device auth signs `telemetry:auth:<deviceId>:<expEpoch>` with the
   `sha256Hex(secret)`-derived HMAC-SHA256 key, allows ±120s skew, and issues a
-  two-hour token `<exp>.<hmac(tokenKey, "telemetry:auth:<deviceId>:<exp>")>`.
+  two-hour token: enrolled credentials (`generation > 0`) receive a 3-part token
+  `<exp>.<generation>.<hmac(tokenKey, "telemetry:token:<deviceId>:<generation>:<exp>")>`,
+  while legacy `generation <= 0` receives a 2-part token
+  `<exp>.<hmac(tokenKey, "telemetry:auth:<deviceId>:<exp>")>`.
   Device IDs match `^[A-Za-z0-9._-]{1,128}$` (Relay identity and MySQL VARCHAR
   bound); ingest binds `X-Device-Id` to token HMAC.
-- Missing/short (`<16`) `TELEMETRY_AUTH_SECRET` makes public auth/ingest return
-  503. Persistence failure never switches to memory; client pending records stay
-  retryable. Accepted records atomically insert `telemetry_events` (diagnostics
-  use `record_type=diagnostic`) and permanent `telemetry_ingest_receipts`;
-  duplicate `event_id` returns `already_seen` without changing raw rows.
+- Missing/short (`<16`) `TELEMETRY_AUTH_SECRET` makes public
+  enroll/rotate/auth/ingest return 503. Persistence failure never switches to
+  memory; client pending records stay retryable. Accepted records atomically
+  insert `telemetry_events` (diagnostics use `record_type=diagnostic`) and
+  permanent `telemetry_ingest_receipts`; duplicate `event_id` returns
+  `already_seen` without changing raw rows.
 - Before persistence: body ≤1 MiB, batch ≤100, writer semaphore non-blocking
   4 slots (configurable only 4–8), and bounded per-device token buckets with TTL
   cleanup. Saturation/bursts return 429 with bounded `Retry-After`; body/batch
@@ -140,9 +154,10 @@ Telemetry is a separate logical boundary inside Admin, decoupled from Relay:
   multi-row event/receipt inserts, unique raw-event ID index, and bounded race
   retry. Memory/MySQL preserve partial rejected/duplicate/accepted ACKs alike.
 - Scheduled retention purges by trusted server `received_at` with time/row bounds
-  while preserving receipts. Redis is a bounded best-effort recent-diagnostics cache;
-  filtered/unavailable queries fall back to MySQL. It is not an ingest queue or
-  authoritative metrics source.
+  while preserving receipts. `QueryDiagnostics` always reads authoritative MySQL
+  and returns `"mysql"`; `PushDiagnostic` still writes to Redis and Redis ping
+  feeds `pipelineHealth.redisCacheStatus`, but `GetRecentDiagnostics` currently
+  has no production caller.
 
 Endpoint/environment/deployment details remain in the [Relay README](../../relay/README.md).
 Route/crypto references: [Relay control-plane architecture](../../docs/architecture/RELAY_CONTROL_PLANE.md),

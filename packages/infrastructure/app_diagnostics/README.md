@@ -1,10 +1,14 @@
-> Last updated: 2026-10-23
+> Last updated: 2026-12-23
+
+<p align="center">
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
 # Local application diagnostics
 
 `app_diagnostics` is an Infrastructure adapter for App composition roots and
 development tools. Its public entry point is `package:app_diagnostics/app_diagnostics.dart`.
-It depends only on Dart SDK and public Core logging/redaction contracts. It owns
+It depends only on Dart SDK and public `app_core` logging/redaction contracts. It owns
 no database, network runtime, telemetry uploader, business state or Flutter UI.
 
 `DiagnosticFileSink` implements Core `LogSink`. `DiagnosticEnvelope` preserves

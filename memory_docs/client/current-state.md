@@ -10,10 +10,17 @@ data-protection key. It does not construct a `NetworkFacade`: the production
 `SessionClient` remains `NativeNetworkService` in `apps/ssh_mobile_full/`.
 Native file transfer and the relay data plane therefore stay on the Full App.
 `apps/ssh_mobile_terminal/` validates the minimal Terminal-only dependency crop.
-Owners are Core (app/UI/Telemetry/Connection), Features (Connection, Terminal,
-SFTP, Monitoring, System Administration, LAN Share, Screen Share, Playbook, RAG,
-MCP, AI, WebView, Developer), App-scoped SSH infrastructure, and the realtime
-media adapters. Legacy Full App paths
+Owners are Core (app/UI/Liquid Glass/AI Agent core/Telemetry/Connection),
+Features (Connection, Terminal, SFTP, Monitoring, System Administration, LAN
+Share, Screen Share, Device Collaboration, Playbook, RAG, MCP, AI, WebView,
+Developer), App-scoped SSH infrastructure, `nearby_bluetooth`,
+`android_server_widgets`, `app_diagnostics`, `app_notifications`, and the
+realtime media adapters. `apps/agent_sandbox_server/` is the standalone pure
+Dart AOT Cloud Agent host ([ADR-038](../../docs/adr/ADR-038-cloud-agent-execution.md)).
+Full App also owns platform-specific App slices: desktop keyboard & mouse
+sharing (`lib/app/input_sharing_*.dart`, 9 files, paired with
+`feature_device_collaboration`), `macos_finder_*.dart` (Finder integration), and
+`apple_documents_*.dart` (Apple document access). Legacy Full App paths
 remain only for consumers listed in the [compatibility inventory](../../docs/architecture/COMPATIBILITY_MIGRATION_INVENTORY.md);
 new code belongs in the owning package.
 

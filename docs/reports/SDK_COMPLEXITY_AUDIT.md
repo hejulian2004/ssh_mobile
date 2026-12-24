@@ -1,6 +1,8 @@
-> Last updated: 2026-08-21
+> Last updated: 2026-12-23
 
 # SDK Complexity Audit
+
+> Historical snapshot: preserves PR49 audit paths (some `.rs` files are now `<name>/mod.rs` directories); current code is authoritative.
 
 Status: PASS — App, Runtime lifecycle, and Relay/Transfer domain and
 production-function extractions landed

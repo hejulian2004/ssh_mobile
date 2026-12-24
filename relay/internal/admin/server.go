@@ -118,6 +118,13 @@ func newServer(config Config, client RelayManagementClient, telemetryService *te
 	telemetryWorker := telemetry.NewRetentionWorker(telemetryService, 1*time.Hour).WithLogger(logger)
 	telemetryWorker.Start()
 
+	var sessionStore SessionStore
+	if strings.TrimSpace(config.SessionRedisURL) != "" {
+		sessionStore = newRedisSessionStoreFromURL(config.SessionRedisURL, config.MaxSessions, logger)
+	} else {
+		sessionStore = newMemorySessionStore(config.MaxSessions)
+	}
+
 	return &Server{
 		config: config,
 		admin: adminAuthState{
@@ -126,7 +133,7 @@ func newServer(config Config, client RelayManagementClient, telemetryService *te
 			configured:    adminConfigured,
 			loginAttempts: make(map[string]adminLoginAttempt),
 		},
-		sessionStore:        newMemorySessionStore(config.MaxSessions),
+		sessionStore:        sessionStore,
 		relayClient:         client,
 		telemetryService:    telemetryService,
 		telemetryConfigured: telemetryConfigured,

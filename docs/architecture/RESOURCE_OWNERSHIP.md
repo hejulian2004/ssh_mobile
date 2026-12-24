@@ -1,4 +1,4 @@
-最新更新时间：2026-12-14
+最新更新时间：2026-12-23
 
 # 资源 Owner 审计
 
@@ -81,6 +81,10 @@
 | LAN Native Peer Registry | `LanShareModule` → `LanReceiverCoordinator` | App Module/borrowed Facade | restore/register trusted peers and detach endpoint/event subscriptions; only explicit unpair calls `NetworkFacade.removePeer` |
 | RAG cache | `RagModule` → `RagService` | App Module | `dispose` cache store and service |
 | AI chat runtime | Route Provider → `AiChatRuntimeFactory` | Route | cancel streams and `dispose` controllers |
+| Desktop keyboard & mouse sharing (`feature_device_collaboration` + `input_sharing_*`) | Full App `input_sharing_coordinator.dart` / `input_sharing_desktop.dart` / `input_sharing_clipboard_*.dart` / `input_sharing_keepalive.dart` | App/session & Route | Feature holds layout/auth UI only with no input/key persistence; App stops input hooks, clipboard sync, keepalive, and native channel before `NetworkRuntime` disposal; authorization stays in App secure storage |
+| Cloud Agent sandbox host (`apps/agent_sandbox_server/`) | Per-user gVisor Sandbox container | Sandbox process | `agent_sandbox_server` owns active run loops, append-only `runs/<runId>.log` files, and in-memory BYOK keys (never persisted); container shutdown/destroy is driven by `sandbox-orchestrator` |
+| Liquid glass theme skin (`packages/core/app_ui_liquid_glass/`) | Stateless theme/surface adapter | None | No database, runtime, or native handle owned; renders pure transforms behind `AppSurfaceStyle` |
+| macOS Finder & Apple document pages (`macos_finder_*.dart`, `apple_documents_*.dart`) | Full App route/service scope | Route/App | Release only local subscriptions, watchers, or temporary file handles scoped to the page/service; never close App-owned SSH or network runtimes |
 | ViewModel | owning Route Provider/Scope | Route | Provider/Scope `dispose` |
 | Route Controller | owning Widget State/ViewModel | Route/Widget | State `dispose` |
 | Timer | owning Module/Service/ViewModel | Owner scope | `cancel` before owner release |

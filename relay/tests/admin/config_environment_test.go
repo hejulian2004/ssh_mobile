@@ -14,7 +14,7 @@ func clearAdminEnvironment(t *testing.T) {
 	t.Helper()
 	for _, name := range []string{
 		"ADMIN_ADDR", "ADMIN_USER", "ADMIN_PASSWORD", "ADMIN_AUTH_KEY", "ADMIN_RELAY_URL",
-		"ADMIN_RELAY_INTERNAL_TOKEN", "ADMIN_SESSION_TTL", "ADMIN_MAX_SESSIONS",
+		"ADMIN_RELAY_INTERNAL_TOKEN", "ADMIN_SESSION_TTL", "ADMIN_MAX_SESSIONS", "ADMIN_SESSION_REDIS_URL",
 		"ADMIN_LOGIN_MAX_ATTEMPTS", "ADMIN_LOGIN_WINDOW", "ADMIN_LOGIN_BLOCK", "ADMIN_MAX_LOGIN_ENTRIES",
 		"ADMIN_TRUSTED_PROXY_CIDRS", "ADMIN_HTTP_READ_TIMEOUT", "ADMIN_HTTP_WRITE_TIMEOUT",
 		"ADMIN_HTTP_IDLE_TIMEOUT", "ADMIN_HTTP_MAX_HEADER_BYTES", "TELEMETRY_MYSQL_DSN",
@@ -56,7 +56,7 @@ func TestConfigFromEnvironmentUsesSafeDefaults(t *testing.T) {
 	if config.HTTPReadTimeout != 15*time.Second || config.HTTPWriteTimeout != 15*time.Second || config.HTTPIdleTimeout != time.Minute || config.HTTPMaxHeaderBytes != 16*1024 {
 		t.Fatalf("unexpected HTTP defaults: read=%v write=%v idle=%v headers=%d", config.HTTPReadTimeout, config.HTTPWriteTimeout, config.HTTPIdleTimeout, config.HTTPMaxHeaderBytes)
 	}
-	if config.TrustedProxyCIDRs != nil || config.TelemetryMySQLDSN != "" || config.TelemetryRedisURL != "" || config.TelemetryAuthSecret != "" {
+	if config.TrustedProxyCIDRs != nil || config.SessionRedisURL != "" || config.TelemetryMySQLDSN != "" || config.TelemetryRedisURL != "" || config.TelemetryAuthSecret != "" {
 		t.Fatalf("unexpected optional defaults: %+v", config)
 	}
 }
@@ -68,6 +68,7 @@ func TestConfigFromEnvironmentReadsCustomLimitsAndProxyAddresses(t *testing.T) {
 		"ADMIN_RELAY_URL":                        "https://relay.example.test/base",
 		"ADMIN_SESSION_TTL":                      "2h",
 		"ADMIN_MAX_SESSIONS":                     "7",
+		"ADMIN_SESSION_REDIS_URL":                "  redis://admin-redis:6379/1  ",
 		"ADMIN_LOGIN_MAX_ATTEMPTS":               "8",
 		"ADMIN_LOGIN_WINDOW":                     "90s",
 		"ADMIN_LOGIN_BLOCK":                      "3m",
@@ -96,7 +97,7 @@ func TestConfigFromEnvironmentReadsCustomLimitsAndProxyAddresses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ConfigFromEnvironment failed: %v", err)
 	}
-	if config.Address != "127.0.0.1:18081" || config.RelayURL != "https://relay.example.test/base" || config.SessionTTL != 2*time.Hour || config.MaxSessions != 7 {
+	if config.Address != "127.0.0.1:18081" || config.RelayURL != "https://relay.example.test/base" || config.SessionTTL != 2*time.Hour || config.MaxSessions != 7 || config.SessionRedisURL != "redis://admin-redis:6379/1" {
 		t.Fatalf("custom admin values not retained: %+v", config)
 	}
 	if len(config.TrustedProxyCIDRs) != 3 || config.TrustedProxyCIDRs[1].String() != "192.0.2.7/32" {

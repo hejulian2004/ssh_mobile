@@ -9,7 +9,8 @@ import (
 )
 
 var (
-	errSessionCapacity = errors.New("admin session store at capacity")
+	errSessionCapacity         = errors.New("admin session store at capacity")
+	errSessionStoreUnavailable = errors.New("admin session store unavailable")
 )
 
 // SessionStore manages active administrator session tokens.
@@ -22,4 +23,28 @@ type SessionStore interface {
 	Delete(ctx context.Context, token string) error
 	// Close releases any resources held by the session store.
 	Close() error
+}
+
+// unavailableSessionStore fails every session operation closed so a misconfigured
+// Redis session store never silently degrades to process-local memory.
+type unavailableSessionStore struct{}
+
+// Create rejects session creation when the configured store could not initialize.
+func (unavailableSessionStore) Create(context.Context, string, time.Duration) error {
+	return errSessionStoreUnavailable
+}
+
+// Exists rejects session verification when the configured store could not initialize.
+func (unavailableSessionStore) Exists(context.Context, string) (bool, error) {
+	return false, errSessionStoreUnavailable
+}
+
+// Delete reports unavailability when the configured store could not initialize.
+func (unavailableSessionStore) Delete(context.Context, string) error {
+	return errSessionStoreUnavailable
+}
+
+// Close is a no-op because no backend resources were acquired.
+func (unavailableSessionStore) Close() error {
+	return nil
 }

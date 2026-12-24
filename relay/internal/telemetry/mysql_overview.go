@@ -39,29 +39,13 @@ func latencyEventsSQL(catalog *Catalog) (string, []any) {
 	), names
 }
 
-// overviewTimeWhere builds the shared received_at time filter for overview
-// aggregation queries.
+// overviewTimeWhere builds the shared parameterized WHERE clause for overview
+// aggregation queries. RecordType is cleared so each overview metric applies
+// its own analytics/diagnostic partition consistently with MemoryStore.
 func overviewTimeWhere(filter QueryFilter) (string, []any) {
 	filter = normalizeOverviewFilter(filter, time.Now().UTC())
-	var whereClauses []string
-	var args []any
-
-	if !filter.StartTime.IsZero() {
-		whereClauses = append(whereClauses, "received_at >= ?")
-		args = append(args, filter.StartTime)
-	}
-	if !filter.EndTime.IsZero() {
-		whereClauses = append(whereClauses, "received_at <= ?")
-		args = append(args, filter.EndTime)
-	}
-	if filter.ReleaseChannel != "" {
-		whereClauses = append(whereClauses, "release_channel = ?")
-		args = append(args, filter.ReleaseChannel)
-	}
-	if len(whereClauses) == 0 {
-		return "", nil
-	}
-	return " WHERE " + strings.Join(whereClauses, " AND "), args
+	filter.RecordType = ""
+	return buildEventWhere(filter)
 }
 
 // combineOverviewWhere attaches a condition to the base time filter producing a

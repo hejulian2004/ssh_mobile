@@ -1,6 +1,8 @@
+// Behavior tests for the layered CloudAgentPage including ConfirmDialog flows.
+
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cloudAgentApi } from '../../api/cloud-agent';
 import { ToastProvider } from '../../components/toast';
 import { CloudAgentPage } from './cloud-agent-page';
@@ -23,6 +25,7 @@ vi.mock('../../api/cloud-agent', async () => {
   };
 });
 
+/** Renders CloudAgentPage inside isolated React Query and Toast providers. */
 function renderPage() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -38,9 +41,7 @@ function renderPage() {
 
 describe('CloudAgentPage', () => {
   beforeEach(() => {
-    vi.restoreAllMocks();
     vi.clearAllMocks();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     vi.mocked(cloudAgentApi.listAccounts).mockResolvedValue({
       accounts: [
         {
@@ -75,12 +76,14 @@ describe('CloudAgentPage', () => {
     vi.mocked(cloudAgentApi.updatePolicy).mockResolvedValue({ updated: true });
   });
 
-  it('cancels permanent volume deletion before dispatch', async () => {
-    vi.mocked(window.confirm).mockReturnValue(false);
+  it('cancels permanent volume deletion via ConfirmDialog before dispatch', async () => {
     renderPage();
     await screen.findByText('alice@example.com');
     fireEvent.click(screen.getByRole('button', { name: '销毁卷' }));
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('acct-1'));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('acct-1');
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(cloudAgentApi.destroySandbox).not.toHaveBeenCalled();
   });
 
@@ -101,23 +104,33 @@ describe('CloudAgentPage', () => {
     renderPage();
     await screen.findByText('alice@example.com');
 
-    for (const [action, error] of [
-      ['切换为 whitelist', '更新账号策略失败。'],
-      ['强制停止', '停止 Sandbox 失败。'],
-      ['销毁卷', '销毁 Sandbox 失败。'],
-      ['保存删除策略', '保存自动删除策略失败。'],
-    ]) {
-      fireEvent.click(screen.getByRole('button', { name: action }));
-      expect(await screen.findByText(error)).toBeInTheDocument();
-    }
+    fireEvent.click(screen.getByRole('button', { name: '切换为 whitelist' }));
+    expect(await screen.findByText('更新账号策略失败。')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '强制停止' }));
+    expect(await screen.findByText('停止 Sandbox 失败。')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '销毁卷' }));
+    fireEvent.click(await screen.findByRole('button', { name: '确认销毁卷' }));
+    expect(await screen.findByText('销毁 Sandbox 失败。')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '保存删除策略' }));
+    expect(await screen.findByText('保存自动删除策略失败。')).toBeInTheDocument();
     expect(screen.getByText('alice@example.com')).toBeInTheDocument();
   });
 
   it('renders an account without a sandbox and supports switching from whitelist', async () => {
-    vi.mocked(cloudAgentApi.listAccounts).mockResolvedValueOnce({ accounts: [{
-      account_id: 'fixture-account', email: 'fixture@example.test', max_active_runs: 1,
-      egress_mode: 'whitelist', created_at: '2026-12-03T00:00:00Z',
-    }] });
+    vi.mocked(cloudAgentApi.listAccounts).mockResolvedValueOnce({
+      accounts: [
+        {
+          account_id: 'fixture-account',
+          email: 'fixture@example.test',
+          max_active_runs: 1,
+          egress_mode: 'whitelist',
+          created_at: '2026-12-03T00:00:00Z',
+        },
+      ],
+    });
     vi.mocked(cloudAgentApi.listSandboxes).mockResolvedValueOnce({ sandboxes: [] });
     vi.mocked(cloudAgentApi.getRetention).mockResolvedValueOnce({ auto_delete_after_days: 7 });
     vi.mocked(cloudAgentApi.updateRetention).mockResolvedValueOnce({ auto_delete_after_days: 0 });
@@ -127,26 +140,35 @@ describe('CloudAgentPage', () => {
     expect(screen.getByText('stopped')).toBeInTheDocument();
     expect(await screen.findByText(/闲置 7 天后自动删除/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /切换为\s*blacklist/ }));
-    await waitFor(() => expect(cloudAgentApi.updatePolicy).toHaveBeenCalledWith(
-      'fixture-account', { max_active_runs: 1, egress_mode: 'blacklist' },
-    ));
+    await waitFor(() =>
+      expect(cloudAgentApi.updatePolicy).toHaveBeenCalledWith('fixture-account', {
+        max_active_runs: 1,
+        egress_mode: 'blacklist',
+      }),
+    );
     fireEvent.change(screen.getByLabelText(/自动删除天数/), { target: { value: '0' } });
     fireEvent.click(screen.getByRole('button', { name: '保存删除策略' }));
     expect(await screen.findByText('已设为默认不自动删除 Sandbox。')).toBeInTheDocument();
   });
 
-  it('distinguishes an empty account list from a failed read', async () => {
+  it('distinguishes an empty account list from a failed read and supports retry', async () => {
     vi.mocked(cloudAgentApi.listAccounts).mockResolvedValueOnce({ accounts: [] });
     const { unmount } = renderPage();
     expect(await screen.findByText(/当前暂无已注册/)).toBeInTheDocument();
     unmount();
 
-    vi.mocked(cloudAgentApi.listAccounts).mockRejectedValueOnce(new Error('fixture'));
+    // Exhaust the hook's single automatic retry (shouldRetryApiRequest) so the
+    // error state renders before exercising the explicit Retry button.
+    vi.mocked(cloudAgentApi.listAccounts)
+      .mockRejectedValueOnce(new Error('fixture'))
+      .mockRejectedValueOnce(new Error('fixture'));
     renderPage();
-    expect(await screen.findByRole('alert')).toHaveTextContent(/加载云端 Agent 数据失败/);
+    expect(await screen.findByRole('alert', {}, { timeout: 3000 })).toHaveTextContent(/加载云端 Agent 数据失败/);
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    expect(await screen.findByText('alice@example.com')).toBeInTheDocument();
   });
 
-  it('renders accounts and sandboxes and triggers stop, destroy, and egress toggle', async () => {
+  it('renders accounts and sandboxes and triggers stop, confirmed destroy, and egress toggle', async () => {
     renderPage();
 
     expect(await screen.findByText('alice@example.com')).toBeInTheDocument();
@@ -175,6 +197,7 @@ describe('CloudAgentPage', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: '销毁卷' }));
+    fireEvent.click(await screen.findByRole('button', { name: '确认销毁卷' }));
     await waitFor(() => {
       expect(cloudAgentApi.destroySandbox).toHaveBeenCalledWith('acct-1', true);
     });

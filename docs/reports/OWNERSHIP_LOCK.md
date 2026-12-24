@@ -1,6 +1,8 @@
-> Last updated: 2026-08-21
+> Last updated: 2026-12-23
 
 # PR49 File Ownership Lock
+
+> Historical snapshot: preserves PR49 lock paths (including former flat `.rs` files and scripts); current ownership follows source code and `ARCHITECTURE_DEPENDENCY_GRAPH.md`.
 
 The Coordinator owns this lock and must claim a disjoint file set before each
 modification. Claims are released after the focused validation and diff review.

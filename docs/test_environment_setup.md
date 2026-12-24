@@ -1,3 +1,5 @@
+> Last updated: 2026-12-23
+
 # Test Environment Setup & Verification Matrix (Step 0.4)
 
 ## Target Platform & Environment Profiles

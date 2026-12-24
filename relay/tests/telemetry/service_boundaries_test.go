@@ -100,9 +100,13 @@ type serviceBoundaryCache struct {
 	recentErr error
 	closeErr  error
 	lastLimit int
+	pushCount int
 }
 
 func (c *serviceBoundaryCache) PushDiagnostic(context.Context, TelemetryEnvelope, int) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.pushCount++
 	return nil
 }
 
@@ -396,6 +400,14 @@ func TestServiceQueriesRetentionAndCloseBoundaries(t *testing.T) {
 	cache.mu.Lock()
 	if cache.lastLimit != 0 {
 		t.Fatalf("diagnostics query unexpectedly read Redis with limit %d", cache.lastLimit)
+	}
+	cache.mu.Unlock()
+	if _, err := service.IngestBatch(context.Background(), []TelemetryEnvelope{testEnvelope("no-redis-mirror", "service-query-device")}); err != nil {
+		t.Fatalf("IngestBatch returned error: %v", err)
+	}
+	cache.mu.Lock()
+	if cache.pushCount != 0 {
+		t.Fatalf("IngestBatch unexpectedly pushed %d diagnostic records to Redis", cache.pushCount)
 	}
 	cache.mu.Unlock()
 

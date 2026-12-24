@@ -118,7 +118,12 @@ func (s *Server) adminSessionHandler(w http.ResponseWriter, r *http.Request) {
 	authenticated := false
 	username := ""
 	if cookie, err := r.Cookie(sessionCookieName); err == nil && cookie.Value != "" {
-		if exists, _ := s.sessionStore.Exists(r.Context(), cookie.Value); exists {
+		exists, err := s.sessionStore.Exists(r.Context(), cookie.Value)
+		if err != nil {
+			writeAdminError(w, http.StatusServiceUnavailable, adminErrorInternal, "Failed to verify administrator session.")
+			return
+		}
+		if exists {
 			authenticated = true
 			username = s.admin.user
 		}

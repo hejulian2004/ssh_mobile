@@ -6,10 +6,13 @@ The SDK domain owns the versioned network contract and native runtime:
 
 - `packages/infrastructure/network_sdk/`: Feature-facing Dart contracts;
 - `packages/infrastructure/network_transport/`: App-scoped runtime facade;
-- `packages/infrastructure/ssh_mobile_network_native/`: Dart FFI/native assets;
+- `packages/infrastructure/ssh_mobile_network_native/`: Dart FFI/native assets
+  (including `lib/src/native_input_sharing.dart` for desktop keyboard & mouse
+  sharing);
 - `native/network_core/`: Git submodule (`hejulian2004/ssh_mobile_network_core`)
   owning Rust peer/path ownership, authenticated transports, Delivery/Transfer,
-  crypto, NAT, Relay, WebRTC, `input_sharing`, `realtime_media`, unified C ABI
+  crypto, NAT, Relay, WebRTC, `network-transport` crate,
+  `network-core/src/{input_sharing,realtime_media}/`, unified C ABI
   (`include/ssh_net_sdk.h`), and vendored `protocol_vendor/relay_v2/`;
 - `protocol/`: versioned wire schema.
 

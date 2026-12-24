@@ -1,4 +1,4 @@
-最新更新时间：2026-10-22
+最新更新时间：2026-12-23
 
 # Network Fault Matrix
 
@@ -67,7 +67,7 @@ Linux 容器测试替代。
 ## Docker Relay 故障运行约定
 
 从 WSL/Linux 仓库根目录运行统一入口。脚本默认创建隔离的 Compose 项目、临时网络
-子网和临时 `.env`，并在退出时清理容器、卷和目录；它不会写 `relay/.env`：
+子网和临时 `.env`，并在退出时清理容器、卷和目录；它不会写本地部署文件 `relay/.env`（由 `relay/.env.example` 复制生成）：
 
 ```sh
 bash scripts/bash/e2e/client_backend_e2e.sh smoke

@@ -1,6 +1,8 @@
-> Last updated: 2026-08-23
+> Last updated: 2026-12-23
 
 # Network V2 Coordinator Review
+
+> Historical snapshot: preserves PR48 closure paths and evidence as recorded; current scripts and layout live in `scripts/` and source code.
 
 This is the canonical coordinator review for the PR48 local closure. The
 review classifies the read-only audit snapshots and records current evidence.

@@ -1,19 +1,29 @@
-> Last updated: 2026-08-30
+> Last updated: 2026-12-23
 
 # Backend Overview
 
-`relay/` contains two independent Go services deployed by root Compose:
+`relay/` hosts the standalone Go backend services deployed by root Compose
+(`compose.yaml` and optional `compose.agent.yaml`):
 
 - Relay (`cmd/relay`, `internal/relay`): V2 enrollment/refresh, `/v2/control`,
-  `/v2/relay/*`, device lifecycle/credentials/presence, durable MySQL/Redis
-  state, and authenticated `/internal/v2/*` management.
-- Admin (`cmd/admin`, `internal/admin`): administrator auth/session/rate limit
-  and `/api/admin/v1/*`; calls Relay through `RelayManagementClient` over
+  `/v2/relay/*`, `POST /v2/turn/credentials`, device lifecycle/credentials/presence,
+  durable MySQL/Redis state, and authenticated `/internal/v2/*` management.
+- Admin (`cmd/admin`, `internal/admin`): administrator auth, optional Redis
+  session store via `ADMIN_SESSION_REDIS_URL` (default single-replica
+  in-memory; fail-closed when configured), rate limit, `/healthz`,
+  `/api/admin/v1/*` (including Cloud Agent management routes under
+  `/api/admin/v1/agent/*`); calls Relay through `RelayManagementClient` over
   `/internal/v2/*` and does not own Relay device/live-state DB or signing keys.
 - Telemetry (`internal/telemetry`) is a logical module inside Admin, not a third
-  service. It owns device auth/ingestion/policy (`/api/v1/telemetry/*`), admin
-  overview/events/diagnostics/settings (`/api/admin/v1/telemetry/*`), isolated
-  Analytics MySQL, optional Redis hot cache, and permanent ingest receipts.
+  service. It owns device enrollment/auth/ingestion/policy (`/api/v1/telemetry/*`),
+  admin overview/events/diagnostics/settings (`/api/admin/v1/telemetry/*`),
+  isolated Analytics MySQL (authoritative for diagnostics reads), optional Redis
+  write-side ingest buffer/health ping, and permanent ingest receipts.
+- Cloud Agent services (`cmd/agent-gateway`, `internal/agentgw`,
+  `cmd/sandbox-orchestrator`, `internal/sandbox`): overlaid via
+  `compose.agent.yaml` and Caddy `/v3/agent/*`. `cmd/relay-v2-descriptor-check`
+  is a contract-verification utility. Local Go diagnostics use
+  `internal/diagnostics`.
 
 Canonical operations/API: [Relay README](../../relay/README.md),
 [Compose](../../compose.yaml), [Caddy](../../Caddyfile), [current state](current-state.md),

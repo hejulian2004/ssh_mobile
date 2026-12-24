@@ -1,4 +1,4 @@
-> Last updated: 2026-10-22
+> Last updated: 2026-12-23
 
 # PR49 Dependency Architecture Graph
 
@@ -27,6 +27,11 @@ network_sdk
 The graph is intentionally App-mediated at the native boundary: the current
 workspace has no direct `network_sdk -> ssh_mobile_network_native` dependency.
 This keeps the SDK portable and lets the App Shell own the native runtime.
+Additional workspace packages outside the core network chain include
+`app_ui_liquid_glass` (skin over `app_ui`), `ai_agent_core` (pure-Dart agent
+core shared by `feature_ai` and `apps/agent_sandbox_server`),
+`feature_device_collaboration` (depending only on `app_ui`),
+`nearby_bluetooth`, and `android_server_widgets`.
 
 Within `network_sdk`, the public barrel exports the stable contracts. The V2
 library parts group command ownership into Connection, Identity, Transfer,
@@ -48,11 +53,16 @@ network-ffi ───────────────> network-core
      └──────────────────────> network-protocol
 
 network-relay-proto ───────> prost (standalone relay codec package)
+network-transport ─────────> workspace transport crate (11 crates total in native/network_core/crates/)
 
 network-core internal domain ports
 RuntimeState ──> RelayDomainState + TransferDomainState
 RuntimeState ──> RelayTransferPort ──> Relay transfer adapter
 RuntimeState ──> TransferRelayPort ──> Transfer recovery adapter
+
+Additional current network-core modules:
+  input_sharing/   (desktop keyboard & mouse sharing channels)
+  realtime_media/  (opaque screen-media lifecycle bridge)
 
 Relay production ownership
   relay.rs ──> relay_control/

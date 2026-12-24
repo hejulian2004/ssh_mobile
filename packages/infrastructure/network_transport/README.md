@@ -1,49 +1,31 @@
-最新更新时间：2026-12-20
+> Last updated: 2026-12-23
+
+<p align="center">
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
 # network_transport
 
-`network_transport` 是 App Scope 唯一网络运行时的稳定 Facade。它包装
-`ssh_mobile_network_native` 提供的原生运行时，不在 Dart 层复制 TCP、UDP、QUIC
-或 WebRTC 协议实现。
+`network_transport` is the stable facade for the sole App Scope network runtime, wrapping the native runtime supplied by `ssh_mobile_network_native` without duplicating TCP, UDP, QUIC, or WebRTC implementations in Dart.
 
-Realtime gateway 的 `start(screenVideo: true)` 明确请求在 Offer 前配置原生
-H.264 屏幕视频轨道；默认值保持普通 Realtime 会话的媒体中立行为。此标志不授权
-采集，屏幕共享仍须通过独立邀请、接受与原生 generation 门禁。
-`NetworkRealtimeApplicationGateway` 只发送当前代际的不透明应用字节，不承载视频帧。
+Realtime gateway's `start(screenVideo: true)` explicitly requests negotiating a native H.264 screen video track before Offer; the default keeps ordinary Realtime sessions media-neutral. This flag does not authorize capture — screen sharing still requires explicit invite, accept, and native generation gates. `NetworkRealtimeApplicationGateway` sends only current-generation opaque application bytes and carries no video frames.
 
-桌面键鼠共享租约只在当前授权有效时提供临时局域网候选。应用使用固定证书校验
-HTTPS 能力后归还同一候选票据，网络运行时负责直连及输入交接。关闭租约后不能再提交票据。
+Desktop input-sharing leases expose a temporary LAN candidate only while current authorization remains valid. After pinning and verifying HTTPS capabilities, the app returns the same candidate ticket, and the native runtime handles direct connection and input handover. Closed leases reject further tickets.
 
-## 边界
+## Boundaries
 
-- `NetworkRuntime` 由 AppRuntime 创建和释放，Feature 只能通过依赖注入使用；
-- Capability 初始化按需进行，支持并发共享、失败重试和 dispose 后拒绝使用；
-  `NetworkCapability.runtime` 只表示 native command-worker handle 存在，与
-  QUIC、WSS Relay 和 Realtime 等具体 transport capability 分离；
-- Wave 1 中唯一的数据面配置仍走现有 `ConfigureRuntime`，该入口会无条件初始化
-  直接 QUIC/TCP 基础设施；真正的 QUIC-free WSS-only 数据面路径推迟到后续协议
-  能力切换（Wave 2），当前并不存在。`runtime` 就绪并不代表 WSS 数据面已独立配置；
-- `NetworkRuntime.diagnostics` 只报告 Facade 自己拥有的 ready Capability、native
-  handle 和已登记连接；当前具体协议连接仍由各协议 Service Owner 管理，因此
-  `activeConnections` 在尚未登记连接时为零；
-- 原生 handle 的 `create -> start -> stop -> destroy` 由底层 adapter 明确拥有；
-- `NetworkRuntime.diagnostics.boundLocalPort` 只读投影 native 实际绑定端口，供
-  App Shell 将独立的可靠传输端点适配给 LAN Share；Feature 不直接读取 native
-  handle，也不据此取得 Runtime 所有权；
-- `TransportEndpoint`、`TransportConnection` 和 metrics 是供上层模块使用的稳定
-  基础合约；具体 LAN、SSH、SFTP 业务协议不归本包所有；
-- `NetworkCommandGateway` 是连接 App Scope Runtime 与现有 Network Protocol V2 命令/事件服务的
-  非拥有型桥接；它可以被 App Shell adapter 借用，但不会复制或关闭 native handle；
-  `openCommandGateway()` 只要求 `runtime` capability，不会隐式启用 QUIC；
-- `openRealtimeGateway()` 返回同一 Runtime-owned native handle 上的非拥有型 typed
-  Realtime gateway；start/stop 返回带 `commandId` 和 queue status 的
-  `NativeCommandTicket`，App Shell 负责关联 `NativeCommandResultEvent` 和映射状态，
-  Feature 不得直接消费该 gateway。其 media endpoint create/release 还必须接收
-  native-authoritative generation，并只返回 opaque endpoint/status。
-- LAN Share 通过公共合约消费注入的 Runtime/Gateway；配对、传输和 Feature
-  生命周期仍由 `feature_lan_share` 拥有，本 Facade 不复制其业务协议。
+- `NetworkRuntime` is created and released by `AppRuntime`; Features consume it solely via dependency injection;
+- Capabilities initialize on demand with concurrent sharing, failure retry, and post-dispose rejection; `NetworkCapability.runtime` indicates only that the native command-worker handle exists, separate from concrete transport capabilities (QUIC, WSS Relay, Realtime);
+- In Wave 1, the sole data-plane setup remains `ConfigureRuntime`, which unconditionally initializes QUIC/TCP infrastructure; QUIC-free WSS-only paths are deferred to Wave 2;
+- `NetworkRuntime.diagnostics` reports only ready capabilities, native handle, and registered connections owned by the facade itself (`activeConnections` reads zero while protocol owners manage concrete connections);
+- The underlying adapter owns `create -> start -> stop -> destroy` of the native handle;
+- `NetworkRuntime.diagnostics.boundLocalPort` projects the native bound port read-only so App Shell can adapt the reliable transport endpoint for LAN Share without exposing native handles or ownership to Features;
+- `TransportEndpoint`, `TransportConnection`, and metrics serve as stable upper-layer contracts; concrete LAN, SSH, and SFTP protocols stay outside this package;
+- `NetworkCommandGateway` is a non-owning bridge to Network Protocol V2 commands/events (borrowing without duplicating/closing the native handle); `openCommandGateway()` requires only `runtime` capability without implicitly enabling QUIC;
+- `openRealtimeGateway()` returns a non-owning typed Realtime gateway over the same Runtime-owned native handle; `start`/`stop` return `NativeCommandTicket` (`commandId` + queue status), with App Shell correlating `NativeCommandResultEvent` and mapping state (Features never consume this gateway directly). Media endpoint create/release requires native-authoritative generation and returns only opaque endpoint/status;
+- LAN Share consumes the injected Runtime/Gateway via public contracts while retaining pairing, transfer, and Feature lifecycle in `feature_lan_share`.
 
-## 验证
+## Validation
 
 ```bash
 flutter pub get
@@ -53,24 +35,15 @@ flutter test --no-pub
 
 ## Package contract
 
-- 职责：提供 App Scope 网络 Facade、Capability 初始化、native handle 适配和传输契约。
-- 不负责：具体 LAN/SSH/SFTP 业务协议、Feature 连接 Owner 或第二套 native 实现。
-- Public API：`package:network_transport/network_transport.dart`，包括
-  `NetworkRuntime`、`NetworkCommandGateway`、`NetworkRealtimeGateway`、
-  `NativeCommandTicket` 和传输契约。
-- 依赖：`app_core` 和 `ssh_mobile_network_native`。
-- 数据库：不拥有数据库。
-- 生命周期与资源 Owner：AppRuntime 拥有 `NetworkRuntime`；Runtime/adapter 负责
-  native handle 的 `create/start/stop/destroy`，Feature 只能使用注入的 Capability。
-  Gateway 及其事件订阅由借用方释放，但借用方不得停止或销毁 Runtime/native handle；
-  Realtime session 必须在 Runtime dispose 前停止；App Shell adapter 还必须清理
-  pending command tickets、取消结果超时和释放事件订阅。
-- 测试命令：`flutter analyze --no-pub`、`flutter test --no-pub`；native hook 变更时
-  还需运行对应 Rust toolchain 检查。
+- Responsibility: App Scope network facade, capability initialization, native handle adaptation, and transport contracts.
+- Non-goals: concrete LAN/SSH/SFTP protocols, Feature connection owners, or a second native implementation.
+- Public API: `package:network_transport/network_transport.dart`, including `NetworkRuntime`, `NetworkCommandGateway`, `NetworkRealtimeGateway`, `NativeCommandTicket`, and transport contracts.
+- Dependencies: `app_core` and `ssh_mobile_network_native`.
+- Database: owns no database.
+- Lifecycle and resource owner: `AppRuntime` owns `NetworkRuntime`; Runtime/adapter own `create/start/stop/destroy` of the native handle; Features consume injected capabilities only. Borrowers release their gateway and event subscriptions without stopping/destroying Runtime/native handles. Realtime sessions stop before Runtime dispose; App Shell adapters clear pending command tickets, cancel result timeouts, and release event subscriptions.
+- Test commands: `flutter analyze --no-pub`, `flutter test --no-pub`; native hook changes additionally require matching Rust toolchain checks.
 
 ## Local development diagnostics
 
 Runtime output and agent queries follow the [local diagnostic contract](../../../docs/agent/runtime-diagnostics.md).
-App composition roots inject `app_diagnostics` through public Core logging
-contracts; Feature dependencies remain unchanged. Development tools own launched
-processes and file queries, and are never imported by runtime packages.
+App composition roots inject `app_diagnostics` through public Core logging contracts; Feature dependencies remain unchanged. Development tools own launched processes and file queries, and are never imported by runtime packages.

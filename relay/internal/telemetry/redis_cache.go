@@ -29,7 +29,8 @@ func NewRedisClientCache(client *redis.Client) *RedisClientCache {
 	return &RedisClientCache{client: client}
 }
 
-// NewRedisClientCacheFromURL parses a Redis URL and verifies connectivity.
+// NewRedisClientCacheFromURL parses a Redis URL and builds a client without
+// performing a network connectivity probe.
 func NewRedisClientCacheFromURL(redisURL, password string) (*RedisClientCache, error) {
 	opt, err := redis.ParseURL(redisURL)
 	if err != nil {

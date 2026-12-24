@@ -1,4 +1,4 @@
-最新更新时间：2026-12-03
+最新更新时间：2026-12-23
 
 # 云端 Agent 架构设计（Cloud Agent Architecture）
 
@@ -36,20 +36,20 @@ flowchart LR
   end
 
   CR <-->|"WSS /v3/agent/ws (cloud_agent.v1)"| GW
-  GW <-->|"mTLS"| ORCH
+  GW <-->|"私有 HTTPS 代理 + 令牌（目标加固：mTLS）"| ORCH
   GW <-->|"内部 WS 转发"| SB
   EGRESS -->|"BYOK HTTPS"| LLM["LLM Providers"]
 ```
 
 ## 2. 模块与所有权边界
 
-| 组件 | 路径（规划） | 职责 | 禁止事项 |
+| 组件 | 路径（当前实现） | 职责 | 禁止事项 |
 | --- | --- | --- | --- |
 | 纯 Dart Agent 核心 | `packages/core/ai_agent_core/` | LLM providers、tool loop、预算、安全审计、脱敏、计划校验、`AgentRunExecutor` 契约 | 零 Flutter 依赖；不依赖 `ssh_core`、`connection_core`、`feature_playbook` |
 | 客户端 AI Feature | `packages/features/feature_ai/` | UI、ViewModel、`ai.db` 加密存储、`LocalAgentRunExecutor`、`CloudAgentRunExecutor`、`ClientToolBridge` | 不绕过 `AiToolService` 可见性/审批/脱敏门禁 |
-| Sandbox Agent Server | `apps/agent_sandbox_server/` | Dart AOT 服务、run 宿主、`runs/<runId>.log` 追记回放、Sandbox 工具、`ClientToolProxy` | 严禁落盘/打印 BYOK API Key；严禁越出 `/workspace` |
+| Sandbox Agent Server | `apps/agent_sandbox_server/` | Dart AOT 服务、run 宿主、`runs/<runId>.log` 追记回放、当前开放 workspace 目录列表及客户端 SSH/SFTP 文本读写代理（shell、workspace 文件读写与 web fetch 仍对模型关闭） | 严禁落盘/打印 BYOK API Key；严禁越出 `/workspace` |
 | 控制面网关 | `relay/cmd/agent-gateway/`、`relay/internal/agentgw/` | 账号认证、设备绑定、配额、WSS 路由与背压、`agent_control` schema | 不读 Relay DB；不解密 Relay 流量；不存对话明文与 Key |
-| 沙箱编排器 | `relay/cmd/sandbox-orchestrator/`、`relay/internal/sandbox/` | `SandboxDriver` 接口、gVisor 容器/卷生命周期、空闲停机与过期清理 | 不直接暴露公网；仅接受来自 `agent-gateway` 的 mTLS 请求 |
+| 沙箱编排器 | `relay/cmd/sandbox-orchestrator/`、`relay/internal/sandbox/` | `SandboxDriver` 接口、gVisor 容器/卷生命周期、空闲停机与过期清理（当前容器索引与保留策略驻留进程内存） | 不直接暴露公网；当前默认监听 `127.0.0.1:8092` 并校验 `ORCHESTRATOR_INTERNAL_TOKEN`，依赖部署侧私有 HTTPS 代理（mTLS 为目标加固） |
 | 管理台扩展 | `front/src/features/cloud-agent/` | 账号/Sandbox 列表、强停/销毁、配额与出网模式切换 | 不承担认证策略或协议实现 |
 
 ## 3. 威胁模型与缓解措施
@@ -71,7 +71,7 @@ flowchart LR
   - 空闲 Sandbox（仅 Dart AOT `agent_sandbox_server` 常驻）预计 40–80MiB 内存；活跃执行期按超卖比 2–3x 估算，单台 4C8G 节点约承载 8–12 个并发活跃 Sandbox。具体实测数据将在阶段 2 前的 Linux gVisor 原型验证后回填。
 - **回收策略**（管理员可配置）：
   - 空闲 15 分钟无活跃 run → 停止容器，保留工作区卷。
-  - **自动删除默认关闭**（`auto_delete_after_days = 0`，永不自动删除）；管理员可通过管理台 `/cloud-agent` 或 `/internal/agent/v1/retention` 配置自动删除天数（`> 0` 时定期清理超期未活跃 Sandbox 与卷）。
+  - **自动删除默认关闭**（`auto_delete_after_days = 0`，永不自动删除）；管理员可通过管理台 `/cloud-agent` 或 `/internal/agent/v1/retention` 配置自动删除天数（`> 0` 时定期清理超期未活跃 Sandbox 与卷）。当前 `orchestrator` 的容器索引与 `autoDeleteAfterDays` 均驻留内存，重启后自动删除会重置为关闭；变更既有容器的出网模式需在计算节点重建容器隔离网络（见 [`agent_sandbox_server/README.zh-CN.md`](../../apps/agent_sandbox_server/README.zh-CN.md)）。
 
 ## 5. 运维 Runbook 要点（预留）
 

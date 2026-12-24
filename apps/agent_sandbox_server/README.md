@@ -1,49 +1,35 @@
-最新更新时间：2026-12-12
+> Last updated: 2026-12-23
+
+<p align="center">
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
 # agent_sandbox_server
 
-运行在每用户独立 gVisor（`runsc`）Sandbox 容器内的纯 Dart AOT 服务，负责宿主云端 AI Agent 运行循环、工作区工具执行、事件日志追记/回放以及客户端回调代理。遵循 [ADR-038](../../docs/adr/ADR-038-cloud-agent-execution.md)。
+Pure Dart AOT service running inside a per-user gVisor (`runsc`) Sandbox container, hosting the Cloud Agent execution loop, workspace tool execution, append-only/replayable event logs, and client callback proxying. Follows [ADR-038](../../docs/adr/ADR-038-cloud-agent-execution.md).
 
-## 集成测试部署
+## Integration Test Deployment
 
-以下步骤只适用于隔离的测试环境。使用独立的计算节点和数据库，避免让网关或
-Relay 进程访问 Docker socket。所有密钥、DSN 和令牌从部署环境的密钥管理服务注入。
+The steps below apply only to isolated test environments. Use a dedicated compute node and database, and avoid granting the gateway or Relay processes access to the Docker socket. Inject all keys, DSNs, and tokens from your deployment secret manager.
 
-1. 计算节点准备 Linux Docker、gVisor `runsc` 和独立出网网络
-   `SANDBOX_EGRESS_NETWORK`。网络侧需要限制容器互访、内网和元数据访问，
-   存储侧需要设置卷配额。驱动本身不创建防火墙或存储配额。
-2. 从仓库根构建镜像，使用 `docker build -f apps/agent_sandbox_server/docker/Dockerfile -t ssh-mobile/agent-sandbox:latest .`。
-   从 `relay` 目录构建 `go build ./cmd/sandbox-orchestrator`。为编排进程设置
-   `SANDBOX_PROVIDER_BASE_URL`（HTTPS 模型 API 基址）和
-   `ORCHESTRATOR_INTERNAL_TOKEN`。编排服务默认监听 `127.0.0.1:8092`，
-   由私有 HTTPS 代理转发 `/internal/sandboxes` 及其子路径，支持 WebSocket 升级。
-3. 网关使用独立 MySQL 数据库 `agent_control`。预先创建数据库并配置受限账号，
-   将 DSN 写入 `AGENT_MYSQL_DSN`。配置独立的 `AGENT_TOKEN_SECRET`、
-   `AGENT_INTERNAL_TOKEN`，以及编排服务的 `ORCHESTRATOR_URL` 和
-   `ORCHESTRATOR_INTERNAL_TOKEN`。网关启动时建表，失败即退出。
-4. 在已有 Compose 环境叠加 `docker compose -f compose.yaml -f compose.agent.yaml up -d`。
-   Caddy 将 `/v3/agent/*` 转到网关。管理台经 Admin 会话和同源检查访问管理 API。
-   [完整客户端](../ssh_mobile_full/README.md) 使用对应公网 HTTPS 源。
-5. 用测试账号验证注册、设备绑定、流式响应、取消和断线回放。切回本地后确认没有
-   新的云端请求。使用第二个账号验证工作卷和运行 ID 隔离。
+1. Prepare Linux Docker, gVisor `runsc`, and an isolated egress network `SANDBOX_EGRESS_NETWORK` on the compute node. Restrict container-to-container, private-network, and metadata access at the network layer, and configure volume quotas at the storage layer. The driver does not create firewalls or storage quotas itself.
+2. Build the image from the repository root with `docker build -f apps/agent_sandbox_server/docker/Dockerfile -t ssh-mobile/agent-sandbox:latest .`. From `relay`, build `go build ./cmd/sandbox-orchestrator`. Set `SANDBOX_PROVIDER_BASE_URL` (HTTPS model API base URL) and `ORCHESTRATOR_INTERNAL_TOKEN` for the orchestrator. It listens on `127.0.0.1:8092` by default; place a private HTTPS proxy in front of `/internal/sandboxes` and its subpaths with WebSocket upgrade support.
+3. Configure a dedicated MySQL database `agent_control` for the gateway with a restricted account and pass the DSN in `AGENT_MYSQL_DSN`. Configure independent `AGENT_TOKEN_SECRET`, `AGENT_INTERNAL_TOKEN`, `ORCHESTRATOR_URL`, and `ORCHESTRATOR_INTERNAL_TOKEN`. The gateway creates tables on startup and exits on failure.
+4. Overlay `docker compose -f compose.yaml -f compose.agent.yaml up -d` onto an existing Compose stack. Caddy proxies `/v3/agent/*` to the gateway. The admin console accesses management APIs behind the Admin session and same-origin checks. The [Full App](../ssh_mobile_full/README.md) uses the corresponding public HTTPS origin.
+5. Verify registration, device binding, streaming output, cancellation, and disconnect replay with a test account. Switch back to local mode and confirm no further cloud requests are sent. Use a second account to verify workspace volume and run-ID isolation.
 
-## 当前运行范围
+## Current Runtime Scope
 
-- 支持 OpenAI Chat Completions 流式文本和最多八次顺序工具调用。
-  模型仅可使用已启用的工作区目录列表和客户端 SSH 命令、SFTP 文本读写。
-  Shell、工作区文件读写和 Web 抓取仍未向模型开放。
-- 事件以递增序号追加至工作卷。API Key 只用于内存请求。
-  尚未执行的待补 Key 任务可恢复。执行中重启且没有安全检查点的任务会明确失败，
-  避免重复执行有副作用的工具。
-- 控制面保留策略与容器索引目前在编排进程内存中，重启后默认关闭自动删除。
-  调整已有容器的出网模式后需要在计算节点重新配置隔离策略和容器。
-  生产发布前仍需验证实际网络隔离、卷配额、数据库、运行恢复和负载。
+- Supports OpenAI Chat Completions streaming text and up to eight sequential tool calls. Models may invoke only enabled workspace directory listing plus client-side SSH commands and SFTP text read/write. Shell, workspace file read/write, and web fetch remain closed to models.
+- Events append with monotonically increasing sequence numbers to the workspace volume. API keys remain in memory only. Pending runs waiting for a key can recover; runs interrupted mid-execution without a safe checkpoint fail explicitly to prevent replaying side-effecting tools.
+- Control-plane retention policy and the container index currently live in orchestrator memory; automatic deletion defaults to off after restart. Changing an existing container's egress mode requires reconfiguring network isolation and recreating the container on the compute node.
+- Before production rollout, verify actual network isolation, volume quotas, database durability, run recovery, and load capacity.
 
 ## Public API
 
-`package:agent_sandbox_server/agent_sandbox_server.dart` 与可执行入口 `bin/server.dart`。
+`package:agent_sandbox_server/agent_sandbox_server.dart` and executable entry point `bin/server.dart`.
 
-## 验证
+## Validation
 
 ```text
 dart format --output=none --set-exit-if-changed bin lib test

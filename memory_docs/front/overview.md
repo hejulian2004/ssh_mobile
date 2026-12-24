@@ -1,4 +1,4 @@
-> Last updated: 2026-08-31
+> Last updated: 2026-12-23
 
 # Front Overview
 
@@ -25,14 +25,15 @@ behavior (Relay and SDK own those).
 - **Devices (`/devices`)**: Device registry catalog, presence badges, public endpoint inspection, and revocation confirmation dialog. Polled every 15 seconds.
 - **Access (`/access`)**: Ephemeral Enrollment Token view (short-lived 30s cache, masked by default) and token rotation.
 - **Telemetry Suite**:
-  - **Overview Dashboard (`/telemetry`)**: Ingestion pipeline health, core business/session success rates, latency percentiles, delivery delay, and UTC hourly/daily trend bars.
+  - **Overview Dashboard (`/telemetry`)**: 5-second polling ingestion pipeline health, core business/session success rates, latency percentiles, delivery delay, and UTC hourly/daily trend bars.
   - **Event Explorer (`/telemetry/events`)**: Multi-tier filterable event stream with expandable technical metadata, error stack traces, and JSON property viewers.
-  - **Diagnostic Stream (`/telemetry/diagnostics`)**: 5-second polling diagnostic feed with Redis hot cache / MySQL authoritative fallback indicators.
+  - **Diagnostic Stream (`/telemetry/diagnostics`)**: 5-second polling diagnostic feed; the backend currently always queries authoritative MySQL (`"mysql"`).
   - **Policy & Retention Settings (`/telemetry/settings`)**: Dynamic client upload thresholds, special trigger toggles, and server-side retention cleanup lifecycle parameters.
+- **Cloud Agent (`/cloud-agent`)**: Account/sandbox catalog (15-second polling), egress policy toggles, stop/destroy controls, and retention configuration.
 
 ## Canonical Documents & Validation
 
 - Complete design and architecture: [`docs/architecture/FRONT_ADMIN_UI_ARCHITECTURE.md`](../../docs/architecture/FRONT_ADMIN_UI_ARCHITECTURE.md)
 - Workspace agent constraints: [`front/AGENTS.md`](../../front/AGENTS.md)
 - Local workspace contract: [`front/README.md`](../../front/README.md)
-- Front checks: `npm run typecheck`, `npm run typecheck:tests`, `npm run lint`, `npm run test:run`, `npm run build`.
+- Front checks: `npm run typecheck`, `npm run typecheck:tests`, `npm run lint`, `npm run test:run`, `npm run test:coverage`, `npm run build`.

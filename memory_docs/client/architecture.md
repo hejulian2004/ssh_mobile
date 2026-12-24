@@ -1,4 +1,4 @@
-> Last updated: 2026-10-28
+> Last updated: 2026-12-23
 
 # Client Architecture
 
@@ -25,6 +25,21 @@ Full App. The Full App composition root is unchanged.
 Both composition roots initialize it. `feature_lan_share` publishes body-free
 events and does not depend on the adapter.
 
+Additional current boundaries:
+
+- `packages/core/app_ui_liquid_glass/` provides an optional theme/surface skin
+  without introducing Feature dependencies.
+- `packages/core/ai_agent_core/` owns the pure-Dart agent loop shared between
+  `feature_ai` and `apps/agent_sandbox_server/` (Cloud Agent,
+  [ADR-038](../../docs/adr/ADR-038-cloud-agent-execution.md)).
+- `packages/features/feature_device_collaboration/` owns collaboration layout,
+  shortcut mode, and authorization UI; App-level `lib/app/input_sharing_*.dart`
+  owns session coordination, desktop capture/injection, clipboard sync, and
+  authorization storage.
+- `nearby_bluetooth` and `android_server_widgets` own foreground BLE discovery
+  and Android monitoring widgets respectively; `macos_finder_*.dart` and
+  `apple_documents_*.dart` live in Full App shell.
+
 Stable boundaries:
 
 - Core owns cross-Feature contracts and shared UI/data foundations; Features own
@@ -50,7 +65,10 @@ per remote peer and uses the public Feature comparator; it owns no resource.
 `AppScreenShareSessionLease` owns only one SDK Realtime session's stop,
 terminal wait, and exact release. `AppScreenShareMediaCoordinator` owns the
 route-scoped endpoint, capture/encoder, decoder, and opaque surface/Texture
-lease. Navigator success transfers the session lease to the route; route
-teardown stops media before session cleanup for senders, and stops receive
-ingress/session before releasing receiver presentation. The global incoming
-host uses LAN's receive trust capability, never the TrustStore directly.
+lease. Full App splits this slice across 18 `lib/app/screen_share_*.dart`
+files, with `AppScreenShareSessions` and `AppScreenShareOperation` owning
+operation lifetime independently of presentation attach/detach. Navigator
+success transfers the session lease to the route; route teardown stops media
+before session cleanup for senders, and stops receive ingress/session before
+releasing receiver presentation. The global incoming host uses LAN's receive
+trust capability, never the TrustStore directly.

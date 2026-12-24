@@ -1,12 +1,15 @@
-> 最新更新时间：2026-10-22
+> 最新更新时间：2026-12-23
 > 状态：单实例 Phase 0–4 已实施；跨实例数据面仍 deferred
 > 适用对象：Go Relay 控制面（`relay/`）后端
 
 > **当前实现边界**：`RELAY_STORAGE_MODE=mysql` 使用 MySQL 持久化 enrollment /
-> revocation，并强制配置 Redis 承载 presence、discovery、防重放 nonce、管理员会话、
+> revocation，并强制配置 Redis 承载 presence、discovery、防重放 nonce、
 > reservation 与共享事件。Redis 在该模式下是安全依赖，启动或鉴权/状态操作失败时
-> fail closed，不回退到进程内防重放状态。数据面仍是单 Relay Control + 单 Relay Data
-> 实例；权威当前状态见
+> fail closed，不回退到进程内防重放状态。**Admin 会话默认为进程内内存存储**
+> （`newMemorySessionStore`，单副本）；配置独立的 `ADMIN_SESSION_REDIS_URL` 时
+> 切换为 Redis（`admin:session:index` ZSET，仅存 SHA-256 摘要，失败 fail-closed
+> 返回 `503`，不连接 Relay 的 `relay_state` 网络）。数据面仍是单 Relay Control +
+> 单 Relay Data 实例；权威当前状态见
 > [`memory_docs/backend/current-state.md`](../../memory_docs/backend/current-state.md)。
 >
 > **2026-08-15 修订（对齐 transport-network v2）**：本计划原文按「多实例」设计
@@ -32,7 +35,7 @@ Go Relay 控制面已引入 MySQL（持久化 source of truth）与 Redis（短�
 
 **核心不变量**：
 - MySQL 是 enrollment 与吊销的**唯一持久化 source of truth**。
-- Redis 只承载**短期、可重建、高频**状态（在线 presence、防重放 nonce、admin 会话、传输会话元数据），全部带 TTL。
+- Redis 只承载**短期、可重建、高频**状态（在线 presence、防重放 nonce、传输会话元数据），全部带 TTL；Admin 会话当前仍保存在单副本进程内存中。
 - MySQL/Redis 运行依赖或安全状态不可用时 **fail closed**；不得回退到
   会重新打开 replay window 的进程内 nonce 状态。
 - 存储模式在进程启动时显式选择；Compose 默认注入 `mysql`，本地 memory 必须显式
@@ -44,7 +47,7 @@ Go Relay 控制面已引入 MySQL（持久化 source of truth）与 Redis（短�
 
 | # | 决策 | 结论 |
 |---|------|------|
-| Q1 | 会话范围 | 客户端↔Relay 鉴权 + 连接状态；SSH 隧道状态留在 native SDK 内存态；Admin 会话本轮一并覆盖 |
+| Q1 | 会话范围 | 客户端↔Relay 鉴权 + 连接状态；SSH 隧道状态留在 native SDK 内存态；Admin 会话支持可选 `ADMIN_SESSION_REDIS_URL` 接入 Redis（未配置时使用单副本内存） |
 | Q2 | 部署拓扑 | 第一阶段**单实例**部署；Redis 承载共享 live state（其键结构支持跨实例 presence/discovery 同步） |
 | Q3 | 持久化边界 | MySQL = enrollment/吊销唯一持久化准；Redis = 短期可重建态，全 TTL；审计表未进入当前交付 |
 | Q4 | 一致性 | **cache-aside 失效式**：先写 MySQL → 删/失效 Redis key → TTL 兜底 |
@@ -67,17 +70,19 @@ Go Relay 控制面已引入 MySQL（持久化 source of truth）与 Redis（短�
   连接则拒绝启动；运行中的 nonce、鉴权、presence、discovery、reservation 或管理
   会话操作失败时拒绝对应请求，不回退到会重新打开 replay window 的进程内状态。
 - **MySQL 故障**：鉴权是裁决路径 → **fail-closed**（无法裁决即拒绝），加告警与熔断；不把 MySQL 当缓存层弱化其权威地位。
-- **凭据安全**：`CredentialKey` 与 DB/Redis 口令经 env/密钥管理注入，**不得入库、日志、文档**（遵循仓库 CLAUDE.md 规则）。审计表不存凭据明文。
+- **凭据安全**：`CredentialKey` 与 DB/Redis 口令经 env/密钥管理注入，**不得入库、日志、文档**（遵循仓库 AGENTS.md 规则）；审计表尚未进入当前交付，后续引入时亦不得存凭据明文。
 
 ---
 
 ## 3. 配置与部署
 
 - 当前 env：`RELAY_DATABASE_URL`（MySQL DSN）、`RELAY_REDIS_URL`、
+  `RELAY_REDIS_PASSWORD`（`mysql` 模式必需，≥16 字符）、
   `RELAY_STORAGE_MODE`（Go 进程默认 `memory`；bundled Compose 默认注入
   `mysql`）。完整配置归属 `relay/.env.example` 与 `relay/README.md`。
 - 根 `compose.yaml`：Relay 默认启用 `mysql`、`redis` 服务 + 数据卷与健康依赖；
-  `storage` profile 仅额外启用 Analytics 服务；Caddy 拓扑保持。
+  `analytics-mysql`/`analytics-redis` 位于 `storage` profile，因 `admin-api` 强依赖
+  `analytics-mysql`，启动完整栈需携带 `--profile storage`；Caddy 拓扑保持。
 - **第一阶段部署为单 Relay Control + 单 Relay Data 实例**：单实例共享同一 `CredentialKey`（env）；presence 路由与 Pub/Sub 事件在同一实例内闭环。多实例部署（`Global Control Routing` 与 `Relay Data Node Selection`）未完整实现前不支持，也不在 compose 中提供 LB 实例亲和路由。
 - 密钥/口令走环境注入或密钥管理，不进 compose 明文（生产用 secret 文件/外部注入）。
 
@@ -88,8 +93,10 @@ Go Relay 控制面已引入 MySQL（持久化 source of truth）与 Redis（短�
 1. **Phase 0 — 已完成**：`Storage`/`Cache` 接口与默认 `memory` 实现（供显式本地测试）。
 2. **Phase 1 — 已完成**：MySQL 持久化 enrollment/revocation；bundled Compose 默认
    启用 MySQL/Redis，不提供隐式进程内状态迁移。
-3. **Phase 2 — 已完成当前范围**：Redis 承载 presence、discovery、nonce、admin
-   session、reservation 与共享事件；活跃 Relay Data pair 仍由单实例内存 owner 持有。
+3. **Phase 2 — 已完成当前范围**：Redis 承载 presence、discovery、nonce、
+   reservation 与共享事件；Admin 会话通过可选 `ADMIN_SESSION_REDIS_URL` 支持
+   Redis（默认仍为进程内 `newMemorySessionStore`）；活跃 Relay Data pair 仍由
+   单实例内存 owner 持有。
 4. **Phase 3 — 已完成**：设备鉴权收敛到统一入口，README 与 Backend Memory 记录
    两种存储模式的重启语义。
 5. **Phase 4 — 已完成单实例范围**：MySQL/Redis 状态面在**单 Relay Control + 单

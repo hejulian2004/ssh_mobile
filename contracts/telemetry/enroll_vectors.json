@@ -1,0 +1,28 @@
+{
+  "method": "POST",
+  "signatureAlgorithm": "ed25519",
+  "encoding": "base64url-unpadded",
+  "transcriptPattern": "POST\\n<transcriptPath>\\n<timestamp>\\n<nonce>",
+  "vectors": [
+    {
+      "seedHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "deviceId": "device-alpha",
+      "transcriptPath": "/api/v1/telemetry/enroll",
+      "publicKey": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+      "timestamp": 1756300000,
+      "nonce": "ERERERERERERERERERERERERERERERERERERERERERE",
+      "transcript": "POST\n/api/v1/telemetry/enroll\n1756300000\nERERERERERERERERERERERERERERERERERERERERERE",
+      "signature": "o6-sQ7ooTLAxxnz6ys2JrBei2vZxDOnQaLiE71R-bDnIZeM3u_rvyiDWjDm0OfMf4aVGzEFikv_Kmh4e6rN0Ag"
+    },
+    {
+      "seedHex": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+      "deviceId": "device-beta",
+      "transcriptPath": "/api/v1/telemetry/enroll/rotate",
+      "publicKey": "_1dXXcevi_xNCDfMHOIBe2hqiBRdxVealY40Yv6akI4",
+      "timestamp": 1756400000,
+      "nonce": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI",
+      "transcript": "POST\n/api/v1/telemetry/enroll/rotate\n1756400000\nIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI",
+      "signature": "itM_I4civlDdZTs4TbZywEWcVKoH14LGaxl-ZbMC-_5Alk_7yAXseLCb2ULYykU3E-6P3FJOwoFPmNTLWyDJDQ"
+    }
+  ]
+}

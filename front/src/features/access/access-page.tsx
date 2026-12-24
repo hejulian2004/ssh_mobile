@@ -1,108 +1,30 @@
 import { accessCopy } from './access-copy';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Check, Copy, Eye, EyeOff, KeyRound, RotateCcw, ShieldCheck } from 'lucide-react';
-import { accessApi } from '../../api/access';
-import { ApiRequestError, isAbortError, shouldRetryApiRequest } from '../../api/errors';
-import { queryKeys } from '../../api/query-keys';
+import { ApiRequestError, isAbortError } from '../../api/errors';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { useToast } from '../../components/toast';
 import { Badge, Button, ErrorState, InlineNotice, PageHeader } from '../../components/ui';
+import { useAccessToken } from '../../hooks/use-access';
 import { copyToClipboard } from '../../utils/format';
 
-const TOKEN_CACHE_TTL_MS = 30_000;
-
+/** Displays on-demand access enrollment token controls and rotation confirmation. */
 export function AccessPage() {
-  const [revealed, setRevealed] = useState(false);
-  const [tokenRequested, setTokenRequested] = useState(false);
   const [showRotateDialog, setShowRotateDialog] = useState(false);
-  const queryClient = useQueryClient();
   const toast = useToast();
-  const tokenQuery = useQuery({
-    queryKey: queryKeys.token,
-    queryFn: ({ signal }) => accessApi.token(signal),
-    enabled: false,
-    staleTime: TOKEN_CACHE_TTL_MS,
-    gcTime: TOKEN_CACHE_TTL_MS,
-    retry: shouldRetryApiRequest,
-  });
-  const tokenRequestRef = useRef<Promise<string> | null>(null);
-  const rotateAbortRef = useRef<AbortController | null>(null);
-  const mountedRef = useRef(true);
-
-  const resetTokenQuery = useCallback(() => {
-    void queryClient.resetQueries({ queryKey: queryKeys.token, exact: true });
-  }, [queryClient]);
-
-  const clearTokenCache = useCallback(() => {
-    resetTokenQuery();
-    setTokenRequested(false);
-    setRevealed(false);
-  }, [resetTokenQuery]);
-
-  useEffect(() => {
-    if (!tokenQuery.data) return undefined;
-    const timeoutId = window.setTimeout(clearTokenCache, TOKEN_CACHE_TTL_MS);
-    return () => window.clearTimeout(timeoutId);
-  }, [clearTokenCache, tokenQuery.data]);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      rotateAbortRef.current?.abort();
-      tokenRequestRef.current = null;
-      resetTokenQuery();
-    };
-  }, [resetTokenQuery]);
-
-  const ensureToken = async () => {
-    const cachedToken = tokenQuery.data?.enrollment_token;
-    if (cachedToken) return cachedToken;
-
-    setTokenRequested(true);
-    const pendingRequest = tokenRequestRef.current;
-    if (pendingRequest) return pendingRequest;
-
-    const requestPromise = tokenQuery.refetch()
-      .then((result) => {
-        if (!mountedRef.current) throw new DOMException('Access page inactive', 'AbortError');
-        if (result.data?.enrollment_token) return result.data.enrollment_token;
-        throw result.error instanceof Error ? result.error : new Error(accessCopy.readFailed);
-      })
-      .finally(() => {
-        if (tokenRequestRef.current === requestPromise) {
-          tokenRequestRef.current = null;
-        }
-      });
-    tokenRequestRef.current = requestPromise;
-    return requestPromise;
-  };
-
-  const rotateMutation = useMutation({
-    gcTime: 0,
-    mutationFn: async () => {
-      rotateAbortRef.current?.abort();
-      tokenRequestRef.current = null;
-      clearTokenCache();
-      const controller = new AbortController();
-      rotateAbortRef.current = controller;
-      const result = await accessApi.rotateToken(controller.signal);
-      if (!mountedRef.current) return false;
-      queryClient.setQueryData(queryKeys.token, result);
-      return true;
-    },
-    onSuccess: (tokenApplied) => {
-      if (!mountedRef.current || !tokenApplied) return;
-      setRevealed(true);
-      setShowRotateDialog(false);
-      toast.push(accessCopy.rotationSucceeded, 'success');
-    },
-    onError: (error) => {
-      if (!mountedRef.current || isAbortError(error)) return;
-      toast.push(error instanceof ApiRequestError ? error.message : accessCopy.rotationFailed, 'error');
-    },
-  });
+  const {
+    token,
+    tokenRequested,
+    revealed,
+    setRevealed,
+    isError,
+    error,
+    isFetching,
+    isRotating,
+    ensureToken,
+    rotateToken,
+    isMounted,
+  } = useAccessToken();
 
   const handleReveal = async () => {
     if (revealed) {
@@ -110,8 +32,8 @@ export function AccessPage() {
       return;
     }
     try {
-      await ensureToken();
-      if (mountedRef.current) setRevealed(true);
+      await ensureToken(accessCopy.readFailed);
+      if (isMounted()) setRevealed(true);
     } catch {
       // The query error is rendered below without exposing the token or error details.
     }
@@ -119,31 +41,42 @@ export function AccessPage() {
 
   const handleCopy = async () => {
     try {
-      const token = await ensureToken();
-      if (!mountedRef.current) return;
-      await copyToClipboard(token);
-      if (!mountedRef.current) return;
+      const value = await ensureToken(accessCopy.readFailed);
+      if (!isMounted()) return;
+      await copyToClipboard(value);
+      if (!isMounted()) return;
       toast.push(accessCopy.copySucceeded, 'success');
-    } catch (error) {
-      if (!mountedRef.current || isAbortError(error)) return;
-      toast.push(error instanceof Error ? error.message : accessCopy.copyFailed, 'error');
+    } catch (err) {
+      if (!isMounted() || isAbortError(err)) return;
+      toast.push(err instanceof Error ? err.message : accessCopy.copyFailed, 'error');
     }
   };
 
-  if (tokenRequested && tokenQuery.isError && !tokenQuery.data) {
+  const handleRotateConfirm = () => {
+    rotateToken({
+      onSuccess: () => {
+        setShowRotateDialog(false);
+        toast.push(accessCopy.rotationSucceeded, 'success');
+      },
+      onError: (err) => {
+        toast.push(err instanceof ApiRequestError ? err.message : accessCopy.rotationFailed, 'error');
+      },
+    });
+  };
+
+  if (tokenRequested && isError && !token) {
     return (
       <div className="page page--narrow">
         <PageHeader eyebrow={accessCopy.eyebrow} title={accessCopy.heading} description={accessCopy.errorDescription} />
         <ErrorState
-          description={tokenQuery.error instanceof ApiRequestError ? tokenQuery.error.message : accessCopy.readFailed}
-          onRetry={() => void ensureToken()}
+          description={error instanceof ApiRequestError ? error.message : accessCopy.readFailed}
+          onRetry={() => void ensureToken(accessCopy.readFailed)}
         />
       </div>
     );
   }
 
-  const token = tokenQuery.data?.enrollment_token;
-  const tokenLoading = tokenQuery.isFetching && !token;
+  const tokenLoading = isFetching && !token;
 
   return (
     <div className="page">
@@ -207,9 +140,9 @@ export function AccessPage() {
           description={accessCopy.confirmDescription}
           confirmLabel={accessCopy.confirmAction}
           tone="primary"
-          loading={rotateMutation.isPending}
+          loading={isRotating}
           onCancel={() => setShowRotateDialog(false)}
-          onConfirm={() => rotateMutation.mutate()}
+          onConfirm={handleRotateConfirm}
         />
       ) : null}
     </div>
