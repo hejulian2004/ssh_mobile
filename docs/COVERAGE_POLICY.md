@@ -102,8 +102,8 @@ error mapping remains covered by Flutter tests.
 
 | Gate | Scope | Threshold |
 | --- | --- | --- |
-| `front_coverage.sh` | React/Vite `front/src`, with generated/test/bootstrap files excluded | Vitest statements, lines, functions, and branches: 90% each |
-| `backend_coverage.sh` | Hand-written Go Relay and Admin code; generated protobuf/catalog and process-only `cmd/{relay,admin}/main.go` excluded | Go line coverage: 90%; hand-written `internal/telemetry` has its own 90% gate |
+| `front_coverage.sh` | React/Vite `front/src`, with generated/test/bootstrap files excluded (runs in `ssh_mobile_front` CI; kept locally for manual verification) | Vitest statements, lines, functions, and branches: 90% each |
+| `backend_coverage.sh` | Hand-written Go Relay and Admin code; generated protobuf/catalog and process-only `cmd/{relay,admin}/main.go` excluded (runs in `ssh_mobile_relay` CI via `scripts/check_backend_coverage.sh`; kept locally for manual verification) | Go line coverage: 90%; hand-written `internal/telemetry` has its own 90% gate |
 | `client_coverage.sh` | App-owned Network Protocol V2 boundary in `apps/ssh_mobile_full/lib/services/network/`, exercised by its codec, transfer, realtime, and runtime tests | Dart line coverage: 90% |
 | `sdk_coverage.sh` | Dart `network_sdk`, `network_transport`, `realtime_media`, and `ssh_mobile_network_native` public libraries (Rust 90% public-crate coverage runs in `ssh_mobile_network_core` CI via `scripts/check_rust_coverage.sh`; opt in locally with `SDK_INCLUDE_RUST_COVERAGE=1` / `-IncludeRust`) | Each Dart package and the Rust public-crate aggregate: 90% lines |
 

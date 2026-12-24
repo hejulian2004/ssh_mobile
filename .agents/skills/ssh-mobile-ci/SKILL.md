@@ -42,12 +42,17 @@ first.
     `.agents/skills/`. Run `dart run tool/check_agent_docs.dart`.
 - **Zero-diff formatting**:
   - Dart: `dart format --output=none --set-exit-if-changed lib test`
-  - Go (`relay/`): `gofmt -l .` must be empty
+  - Go (`relay/` submodule): `gofmt`/`vet`/`-race`/90% coverage/`govulncheck`/
+    Docker builds run in `ssh_mobile_relay` CI; `ssh_mobile` verifies
+    `contracts_vendor` & `protocol_vendor` parity via `check_relay_vendor.sh`.
   - Rust (`native/network_core/` submodule): runs `fmt`, `clippy`, `audit`,
     coturn TURN tests, 90% public-crate coverage, and `cbindgen` ABI checks in
     `ssh_mobile_network_core` CI; `ssh_mobile` CI verifies submodule parity and
     `protocol_vendor/relay_v2` drift via `check_network_core_protocol_vendor.sh`.
-  - Front (`front/`): `npm run typecheck`, `typecheck:tests`, `lint`, `test:run`
+  - Front (`front/` submodule): `typecheck`, `typecheck:tests`, `lint`, `npm audit`,
+    90% Vitest coverage, and Docker build run in `ssh_mobile_front` CI;
+    `ssh_mobile` verifies `contracts_vendor/telemetry` parity via
+    `check_front_contracts_vendor.sh`.
   - Git: `git diff --check`
 - **Protocol (`protocol/`)**: `buf lint` (`PACKAGE_DIRECTORY_MATCH`,
   `ENUM_ZERO_VALUE_SUFFIX`).

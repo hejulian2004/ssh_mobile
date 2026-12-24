@@ -60,8 +60,8 @@ flutter run --no-pub -d <device-id>
 ```
 
 Optional: run `git config --global submodule.recurse true` once so `git pull`
-and branch switches keep the `native/network_core` submodule synced to the
-commit pinned by this repository.
+and branch switches keep the `native/network_core`, `front`, and `relay`
+submodules synced to the commits pinned by this repository.
 
 Add a server profile in the app to use SSH, SFTP, or monitoring. Configure a model provider to use AI features. For desktop keyboard & mouse sharing, pair and trust two Windows/macOS computers on the sharing page first.
 

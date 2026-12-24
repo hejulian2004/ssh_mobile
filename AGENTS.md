@@ -28,7 +28,9 @@ are in [Skill & Memory Maintenance](docs/agent/skill-memory-maintenance.md).
 - SDK: `native/network_core/` (Git submodule pointing to
   `hejulian2004/ssh_mobile_network_core`), `protocol/`, `network_sdk`,
   `network_transport`, `ssh_mobile_network_native`.
-- Backend: `relay/`; Front: `front/`; `docs/`, `tool/`, `scripts/`, `.github/`,
+- Backend: `relay/` (Git submodule pointing to
+  `hejulian2004/ssh_mobile_relay`); Front: `front/` (Git submodule pointing to
+  `hejulian2004/ssh_mobile_front`); `docs/`, `tool/`, `scripts/`, `.github/`,
   and platform/installer paths follow the owner of the behavior they verify.
 
 Each App/Package Workspace Member keeps a `README.md` and `AGENTS.md`: README

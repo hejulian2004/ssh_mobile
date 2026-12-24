@@ -1,9 +1,12 @@
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 # Backend Overview
 
-`relay/` hosts the standalone Go backend services deployed by root Compose
-(`compose.yaml` and optional `compose.agent.yaml`):
+`relay/` is a Git submodule (`hejulian2004/ssh_mobile_relay`) hosting the
+standalone Go backend services deployed by root Compose
+(`compose.yaml` and optional `compose.agent.yaml`; Go `-race` tests, 90%
+coverage, and Docker builds run in that repository, while `ssh_mobile` verifies
+vendor parity and cross-repo contracts/E2E):
 
 - Relay (`cmd/relay`, `internal/relay`): V2 enrollment/refresh, `/v2/control`,
   `/v2/relay/*`, `POST /v2/turn/credentials`, device lifecycle/credentials/presence,

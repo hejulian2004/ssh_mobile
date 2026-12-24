@@ -1,3 +1,9 @@
 [submodule "native/network_core"]
 	path = native/network_core
 	url = https://github.com/hejulian2004/ssh_mobile_network_core.git
+[submodule "front"]
+	path = front
+	url = https://github.com/hejulian2004/ssh_mobile_front.git
+[submodule "relay"]
+	path = relay
+	url = https://github.com/hejulian2004/ssh_mobile_relay.git

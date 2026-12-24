@@ -332,54 +332,21 @@ jobs:
     needs: change_scope
     if: needs.change_scope.outputs.front == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # 静态检查与构建只在 shard 0 执行一次；vitest 用例按 --shard 二分。
-    # 两个 shard 是独立 runner，不共享任何可写目录，无文件锁冲突。
-    strategy:
-      fail-fast: false
-      matrix:
-        shard_index: [0, 1]
-        # Actions 表达式没有算术运算符（`shard_index + 1` 会让整个工作流在校验阶段
-        # 失败、连 job 都不创建），所以 1-based 的 vitest shard 参数由 include 显式给出。
-        include:
-          - shard_index: 0
-            shard: 1/2
-          - shard_index: 1
-            shard: 2/2
+    timeout-minutes: 10
     defaults:
       run:
-        working-directory: front
+        working-directory: .
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: front/package-lock.json
-      - name: Install front dependencies
-        run: npm ci
-      - name: Scan front dependencies
-        if: matrix.shard_index == 0
-        run: npm audit --audit-level=high
-      - name: Typecheck front
-        if: matrix.shard_index == 0
-        run: npm run typecheck
-      - name: Typecheck front tests
-        if: matrix.shard_index == 0
-        run: npm run typecheck:tests
-      - name: Lint front
-        if: matrix.shard_index == 0
-        run: npm run lint
-      - name: Test front
-        run: npm run test:run -- --shard=${{ matrix.shard }}
-      - name: Build front container
-        if: matrix.shard_index == 0
-        # 生产构建只在 front/Dockerfile 的 build 阶段跑一次：job 内不再重复
-        # `npm run build`（typecheck / typecheck:tests / lint / test 仍是独立门禁，
-        # 构建失败会让本步骤变红；本地聚合 CI 只在 Docker 不可用时直接构建）。
-        env:
-          DOCKER_BUILDKIT: '1'
-        run: docker build -t ssh-mobile-relay-front:test .
+          submodules: recursive
+      - name: Verify front submodule checkout
+        run: |
+          set -euo pipefail
+          test -f front/package.json
+          git diff --exit-code -- front
+      - name: Check front contracts_vendor parity
+        run: bash scripts/bash/contracts/check_front_contracts_vendor.sh
 
   admin-api-contract:
     needs: change_scope
@@ -388,6 +355,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: recursive
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
           go-version: ${{ env.GO_VERSION }}
@@ -413,6 +382,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: recursive
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
           go-version: ${{ env.GO_VERSION }}
@@ -599,111 +570,21 @@ jobs:
     needs: change_scope
     if: needs.change_scope.outputs.relay == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    # 两个 shard 在各自 runner 上跑互不相交的 Go 包；MySQL/Redis 服务容器
-    # 随 job 独立创建，互不共享端口与卷，无文件锁冲突。
-    strategy:
-      fail-fast: false
-      matrix:
-        shard_index: [0, 1]
+    timeout-minutes: 10
     defaults:
       run:
-        working-directory: relay
-    env:
-      # Without these the MySQL/Redis integration tests and the multi-instance
-      # tests silently t.Skip; the services below make them actually run.
-      # go-sql-driver handles MySQL 8's default caching_sha2_password auth (RSA
-      # exchange) automatically, so the DSN needs no extra auth parameter.
-      RELAY_TEST_MYSQL_DSN: "relay:relay@tcp(127.0.0.1:3306)/relay?parseTime=true&loc=UTC"
-      RELAY_TEST_REDIS_URL: "redis://127.0.0.1:6379/0"
-      # Telemetry integration tests must exercise the durable Analytics store;
-      # these are separate service instances and never fall back to t.Skip.
-      TELEMETRY_TEST_MYSQL_DSN: "telemetry:telemetry@tcp(127.0.0.1:3307)/telemetry?parseTime=true&loc=UTC"
-      TELEMETRY_MYSQL_DSN: "telemetry:telemetry@tcp(127.0.0.1:3307)/telemetry?parseTime=true&loc=UTC"
-      TELEMETRY_TEST_REDIS_URL: "redis://127.0.0.1:6380/0"
-      TELEMETRY_REDIS_URL: "redis://127.0.0.1:6380/0"
-    services:
-      # Mirrors compose.yaml storage profile (mysql:8.4@sha256:b3b90af2a6552ae30c266fdb7d5dd55f3afb72404bb78d37fe8a23eb857fd3fb, redis:7-alpine@sha256:ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf).
-      mysql:
-        image: mysql:8.4@sha256:b3b90af2a6552ae30c266fdb7d5dd55f3afb72404bb78d37fe8a23eb857fd3fb
-        env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: relay
-          MYSQL_USER: relay
-          MYSQL_PASSWORD: relay
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -urelay -prelay"
-          --health-interval=10s --health-timeout=5s --health-retries=15
-      redis:
-        image: redis:7-alpine@sha256:ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd="redis-cli ping"
-          --health-interval=10s --health-timeout=5s --health-retries=10
-      analytics-mysql:
-        image: mysql:8.4@sha256:b3b90af2a6552ae30c266fdb7d5dd55f3afb72404bb78d37fe8a23eb857fd3fb
-        env:
-          MYSQL_ROOT_PASSWORD: analytics-root-ci
-          MYSQL_DATABASE: telemetry
-          MYSQL_USER: telemetry
-          MYSQL_PASSWORD: telemetry
-        ports:
-          - 3307:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -utelemetry -ptelemetry"
-          --health-interval=10s --health-timeout=5s --health-retries=15
-      analytics-redis:
-        image: redis:7-alpine@sha256:ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf
-        ports:
-          - 6380:6379
-        options: >-
-          --health-cmd="redis-cli ping"
-          --health-interval=10s --health-timeout=5s --health-retries=10
+        working-directory: .
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
-          go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: relay/go.sum
-      - name: Check Go formatting
-        if: matrix.shard_index == 0
+          submodules: recursive
+      - name: Verify relay submodule checkout
         run: |
-          go fmt ./...
-          git diff --exit-code -- .
-      - name: Test relay (race detector)
-        run: |
-          # 同一批包此前被跑两遍：普通一遍、`-race` 一遍。竞态覆盖是必需门禁，
-          # 普通那遍只是把同一套用例再执行一次（断言完全相同），因此合并为只跑
-          # `-race`：总耗时从「1x + 2x」降到「2x」，覆盖不减一条。
-          # 包列表按 shard 取奇/偶下标，两个 shard 互不相交。
-          mapfile -t all_packages < <(go list ./...)
-          packages=()
-          index=0
-          for package in "${all_packages[@]}"; do
-            if (( index % 2 == ${{ matrix.shard_index }} )); then
-              packages+=("$package")
-            fi
-            index=$((index + 1))
-          done
-          go test -race "${packages[@]}"
-      - name: Vet relay
-        if: matrix.shard_index == 0
-        run: go vet ./...
-      # govulncheck 每次都要重新拉取漏洞库；缓存只按版本号与依赖摘要变化。
-      # 缓存未命中只是慢，扫描本身照跑，绝不因为缓存状态跳过。
-      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
-        if: matrix.shard_index == 0
-        with:
-          path: ~/.cache/govulncheck
-          key: govulncheck-v1.6.0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('relay/go.sum') }}
-          restore-keys: |
-            govulncheck-v1.6.0-${{ runner.os }}-${{ runner.arch }}-
-      - name: Scan relay vulnerabilities
-        if: matrix.shard_index == 0
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
+          set -euo pipefail
+          test -f relay/go.mod
+          git diff --exit-code -- relay
+      - name: Check relay vendor parity
+        run: bash scripts/bash/contracts/check_relay_vendor.sh
 
   protocol-v2-contract:
     needs: change_scope

@@ -254,10 +254,19 @@ void main() {
     packageJson.contains('"typecheck:tests"'),
     'Front package scripts must expose the test TypeScript gate.',
   );
+  final frontCiWorkflow = File('${root.path}/front/.github/workflows/ci.yml');
   _expect(
-    workflow.contains('npm run typecheck:tests'),
-    'front-quality must run the Front test TypeScript gate.',
+    workflow.contains(
+      'bash scripts/bash/contracts/check_front_contracts_vendor.sh',
+    ),
+    'front-quality must verify front contracts_vendor parity.',
   );
+  if (frontCiWorkflow.existsSync()) {
+    _expect(
+      frontCiWorkflow.readAsStringSync().contains('npm run typecheck:tests'),
+      'Standalone front CI must run the Front test TypeScript gate.',
+    );
+  }
 
   _expect(
     frontViteConfig.contains('lines: 90') &&
@@ -390,18 +399,26 @@ void main() {
         powerShellAppCoverage.contains('FULL_TEST_COVERAGE_BASE_REF'),
     'Bash and PowerShell Full App coverage must enforce the new-source inventory.',
   );
-  for (final marker in const [
-    'analytics-mysql:',
-    'analytics-redis:',
-    'TELEMETRY_TEST_MYSQL_DSN:',
-    'TELEMETRY_TEST_REDIS_URL:',
-    'TELEMETRY_MYSQL_DSN:',
-    'TELEMETRY_REDIS_URL:',
-  ]) {
-    _expect(
-      workflow.contains(marker),
-      'relay-quality must provision Analytics dependencies and test URLs: $marker',
-    );
+  _expect(
+    workflow.contains('bash scripts/bash/contracts/check_relay_vendor.sh'),
+    'relay-quality must verify relay vendor parity.',
+  );
+  final relayCiWorkflow = File('${root.path}/relay/.github/workflows/ci.yml');
+  if (relayCiWorkflow.existsSync()) {
+    final relayCi = relayCiWorkflow.readAsStringSync();
+    for (final marker in const [
+      'analytics-mysql:',
+      'analytics-redis:',
+      'TELEMETRY_TEST_MYSQL_DSN:',
+      'TELEMETRY_TEST_REDIS_URL:',
+      'TELEMETRY_MYSQL_DSN:',
+      'TELEMETRY_REDIS_URL:',
+    ]) {
+      _expect(
+        relayCi.contains(marker),
+        'Standalone relay CI must provision Analytics dependencies and test URLs: $marker',
+      );
+    }
   }
 
   for (final coverage in [backendCoverage, backendCoveragePowerShell]) {

@@ -59,7 +59,7 @@ flutter devices
 flutter run --no-pub -d <device-id>
 ```
 
-可选：执行一次 `git config --global submodule.recurse true`，之后 `git pull` 与切换分支会自动将 `native/network_core` 同步到主仓库锁定的提交。
+可选：执行一次 `git config --global submodule.recurse true`，之后 `git pull` 与切换分支会自动将 `native/network_core`、`front` 和 `relay` 子模块同步到主仓库锁定的提交。
 
 在应用内添加服务器配置即可使用 SSH、SFTP 和监控；使用 AI 功能时需配置模型服务；使用桌面键鼠共享时需先在两台 Windows/macOS 电脑间完成配对与授权。
 
