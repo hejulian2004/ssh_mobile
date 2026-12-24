@@ -1,4 +1,4 @@
-> Last updated: 2026-10-28
+> Last updated: 2026-12-24
 
 # SDK Current State
 
@@ -99,9 +99,10 @@ coverage gate is independent:
 bash scripts/bash/coverage/sdk_coverage.sh
 ```
 
-Public Dart packages and the public Rust SDK aggregate require 90% line
-coverage; internal `network-core`/Relay coverage remains in ordinary workspace
-checks. Cross-owner parity uses:
+Public Dart packages require 90% line coverage via `sdk_coverage.sh`
+(`SDK_INCLUDE_RUST_COVERAGE=1` opts in locally); the public Rust SDK 90%
+aggregate runs in `ssh_mobile_network_core` CI (`scripts/check_rust_coverage.sh`).
+Internal `network-core`/Relay coverage remains in ordinary workspace checks. Cross-owner parity uses:
 
 ```bash
 bash scripts/bash/contracts/network_v2_acceptance.sh strict

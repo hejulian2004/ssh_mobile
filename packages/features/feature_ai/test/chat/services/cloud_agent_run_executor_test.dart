@@ -85,14 +85,18 @@ class _FakeToolService implements AiToolService {
 }
 
 AgentRunRequest _cloudRequest() => AgentRunRequest(
-  runId: 'run-cloud-1',
-  chatId: 'chat-1',
-  target: AgentExecutionTarget.cloud,
-  model: 'gpt-5',
-  userRequest: 'check server',
-  messagesJson: const [
-    {'role': 'user', 'content': 'check server'},
-  ],
+  identity: const AgentRunIdentity(
+    runId: 'run-cloud-1',
+    chatId: 'chat-1',
+    target: AgentExecutionTarget.cloud,
+    model: 'gpt-5',
+  ),
+  prompt: AgentRunPrompt(
+    userRequest: 'check server',
+    messagesJson: const [
+      {'role': 'user', 'content': 'check server'},
+    ],
+  ),
 );
 
 void main() {

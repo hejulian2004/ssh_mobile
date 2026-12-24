@@ -1,4 +1,4 @@
-最新更新时间：2026-12-23
+最新更新时间：2026-12-24
 
 # 云端 Agent 架构设计（Cloud Agent Architecture）
 
@@ -71,7 +71,7 @@ flowchart LR
   - 空闲 Sandbox（仅 Dart AOT `agent_sandbox_server` 常驻）预计 40–80MiB 内存；活跃执行期按超卖比 2–3x 估算，单台 4C8G 节点约承载 8–12 个并发活跃 Sandbox。具体实测数据将在阶段 2 前的 Linux gVisor 原型验证后回填。
 - **回收策略**（管理员可配置）：
   - 空闲 15 分钟无活跃 run → 停止容器，保留工作区卷。
-  - **自动删除默认关闭**（`auto_delete_after_days = 0`，永不自动删除）；管理员可通过管理台 `/cloud-agent` 或 `/internal/agent/v1/retention` 配置自动删除天数（`> 0` 时定期清理超期未活跃 Sandbox 与卷）。当前 `orchestrator` 的容器索引与 `autoDeleteAfterDays` 均驻留内存，重启后自动删除会重置为关闭；变更既有容器的出网模式需在计算节点重建容器隔离网络（见 [`agent_sandbox_server/README.zh-CN.md`](../../apps/agent_sandbox_server/README.zh-CN.md)）。
+  - **自动删除默认关闭**（`auto_delete_after_days = 0`，永不自动删除）；管理员可通过管理台 `/cloud-agent` 或 `/internal/agent/v1/retention` 配置自动删除天数（`> 0` 时定期清理超期未活跃 Sandbox 与卷）。当前 `orchestrator` 的容器索引与 `autoDeleteAfterDays` 均驻留内存，重启后自动删除会重置为关闭；变更既有容器的出网模式需在计算节点重建容器隔离网络（见 [`cloud_agent/agent_sandbox_server/README.zh-CN.md`](../../cloud_agent/agent_sandbox_server/README.zh-CN.md)）。
 
 ## 5. 运维 Runbook 要点（预留）
 

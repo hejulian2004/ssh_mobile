@@ -1,4 +1,4 @@
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 <p align="center">
   <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
@@ -48,7 +48,7 @@ The server list supports local search by name, host, port, username, and group, 
 
 ## Cloud Agent (Integration Testing)
 
-Under AI chat *Model Settings → Cloud Agent*, save a trusted HTTPS gateway origin such as `https://agent.example.com` (ports allowed; no paths, credentials, queries, or fragments). The origin lives in local SharedPreferences and auth tokens live in secure storage isolated per HTTPS origin. Changing gateways requires re-confirming the sharing scope. Clearing and saving disables the gateway; existing cloud sessions can switch back to local manually. Build flag `--dart-define=AGENT_GATEWAY_URL=...` provides a default only when no user setting exists. Model settings use OpenAI Chat Completions and must match the compute node configuration. Tap **Local** in the composer to sign in/register and confirm sharing scope, and switch back to local after a run finishes. The App owns device identity, account tokens, and WebSocket lifecycle; closing the page disconnects only the cloud subscription. See [Sandbox server guide](../agent_sandbox_server/README.md) for deployment and limits.
+Under AI chat *Model Settings → Cloud Agent*, save a trusted HTTPS gateway origin such as `https://agent.example.com` (ports allowed; no paths, credentials, queries, or fragments). The origin lives in local SharedPreferences and auth tokens live in secure storage isolated per HTTPS origin. Changing gateways requires re-confirming the sharing scope. Clearing and saving disables the gateway; existing cloud sessions can switch back to local manually. Build flag `--dart-define=AGENT_GATEWAY_URL=...` provides a default only when no user setting exists. Model settings use OpenAI Chat Completions and must match the compute node configuration. Tap **Local** in the composer to sign in/register and confirm sharing scope, and switch back to local after a run finishes. The App owns device identity, account tokens, and WebSocket lifecycle; closing the page disconnects only the cloud subscription. See [Cloud Agent guide](../../cloud_agent/README.md) for deployment and limits.
 
 ## Liquid Glass and Appearance
 

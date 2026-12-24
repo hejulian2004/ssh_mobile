@@ -1,4 +1,4 @@
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 <p align="center">
   <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
@@ -21,7 +21,7 @@ Pure Dart AI Agent core package shared between the Flutter client (`packages/fea
 
 ## Responsibilities
 
-- Owns shared local/cloud Agent execution contracts: `AgentExecutionTarget`, `AgentRunState`, `AgentTargetSnapshot`, `AgentRunRequest`, `AgentRunControl`, `AgentRunEvent`, and `AgentRunExecutor`.
+- Owns shared local/cloud Agent execution contracts: `AgentLanguage`, `AgentExecutionTarget`, `AgentRunState`, `AgentTargetSnapshot`, `AgentRunRequest`, `AgentRunControl`, `AgentRunEvent`, and `AgentRunExecutor`.
 - Owns pure-Dart LLM runtime and provider abstractions: `LlmCancellationToken`, `LlmTokenUsage`, `LlmApiFormat`, `LlmUrlUtils`, `LlmProviderAdapter`, `LlmProviderRequest`, `LlmProviderResult`, and `encodeBoundedJsonRequest`.
 - Owns model profile configuration (`AgentModelProfile`) and the unified redaction policy (`ToolSecretPolicy`).
 
@@ -35,7 +35,7 @@ Single public entry point: `package:ai_agent_core/ai_agent_core.dart`. Callers m
 
 ## Dependencies and Lifecycle
 
-- Pure Dart dependencies only: `app_core`, `http`, `meta`, and `uuid`. **Must never depend on Flutter, Drift, `ssh_core`, `connection_core`, or any Feature package.**
+- Pure Dart dependencies only: `fixnum`, `http`, `meta`, `protobuf`, and `uuid`. **Must never depend on Flutter, `app_core`, Drift, `ssh_core`, `connection_core`, or any Feature package.**
 - Stateless value objects and interfaces; cancellation tokens and execution streams are owned by callers (Route Scope or Sandbox Run Host).
 
 ## Validation

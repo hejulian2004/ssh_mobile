@@ -254,10 +254,19 @@ void main() {
     packageJson.contains('"typecheck:tests"'),
     'Front package scripts must expose the test TypeScript gate.',
   );
+  final frontCiWorkflow = File('${root.path}/front/.github/workflows/ci.yml');
   _expect(
-    workflow.contains('npm run typecheck:tests'),
-    'front-quality must run the Front test TypeScript gate.',
+    workflow.contains(
+      'bash scripts/bash/contracts/check_front_contracts_vendor.sh',
+    ),
+    'front-quality must verify front contracts_vendor parity.',
   );
+  if (frontCiWorkflow.existsSync()) {
+    _expect(
+      frontCiWorkflow.readAsStringSync().contains('npm run typecheck:tests'),
+      'Standalone front CI must run the Front test TypeScript gate.',
+    );
+  }
 
   _expect(
     frontViteConfig.contains('lines: 90') &&
@@ -304,7 +313,13 @@ void main() {
   );
   _expect(
     coverageScripts['bash SDK coverage']!.contains(
-          'SDK coverage gate passed at Dart %s%% and Rust %s%% (minimum %s%%).',
+          'Dart SDK coverage gate passed at %s%% (minimum %s%%).',
+        ) &&
+        coverageScripts['bash SDK coverage']!.contains(
+          'SDK coverage gate passed (Dart %s%% plus Rust, minimum %s%%).',
+        ) &&
+        coverageScripts['PowerShell SDK coverage']!.contains(
+          'Dart SDK coverage passed: {0:N2}% (minimum {1}%).',
         ) &&
         coverageScripts['PowerShell SDK coverage']!.contains(
           'SDK coverage passed: Dart {0:N2}%, Rust {1:N2}% (minimum {2}%).',
@@ -384,18 +399,26 @@ void main() {
         powerShellAppCoverage.contains('FULL_TEST_COVERAGE_BASE_REF'),
     'Bash and PowerShell Full App coverage must enforce the new-source inventory.',
   );
-  for (final marker in const [
-    'analytics-mysql:',
-    'analytics-redis:',
-    'TELEMETRY_TEST_MYSQL_DSN:',
-    'TELEMETRY_TEST_REDIS_URL:',
-    'TELEMETRY_MYSQL_DSN:',
-    'TELEMETRY_REDIS_URL:',
-  ]) {
-    _expect(
-      workflow.contains(marker),
-      'relay-quality must provision Analytics dependencies and test URLs: $marker',
-    );
+  _expect(
+    workflow.contains('bash scripts/bash/contracts/check_relay_vendor.sh'),
+    'relay-quality must verify relay vendor parity.',
+  );
+  final relayCiWorkflow = File('${root.path}/relay/.github/workflows/ci.yml');
+  if (relayCiWorkflow.existsSync()) {
+    final relayCi = relayCiWorkflow.readAsStringSync();
+    for (final marker in const [
+      'analytics-mysql:',
+      'analytics-redis:',
+      'TELEMETRY_TEST_MYSQL_DSN:',
+      'TELEMETRY_TEST_REDIS_URL:',
+      'TELEMETRY_MYSQL_DSN:',
+      'TELEMETRY_REDIS_URL:',
+    ]) {
+      _expect(
+        relayCi.contains(marker),
+        'Standalone relay CI must provision Analytics dependencies and test URLs: $marker',
+      );
+    }
   }
 
   for (final coverage in [backendCoverage, backendCoveragePowerShell]) {
@@ -544,19 +567,32 @@ void main() {
     }
   }
 
-  // cargo-audit exceptions stay reviewed, and the config must stay inside the
-  // step's working directory, or an ignore list would silently widen the gate.
+  // cargo-audit exceptions stay reviewed inside the standalone SDK repo, while
+  // the superproject verifies submodule checkout and protocol_vendor parity.
   final auditConfig = File(
     '${root.path}/native/network_core/.cargo/audit.toml',
   ).readAsStringSync();
+  final sdkWorkflowFile = File(
+    '${root.path}/native/network_core/.github/workflows/ci.yml',
+  );
   final rustJob = workflow.substring(
     workflow.indexOf('native-network-quality:'),
+    workflow.indexOf('native-linux-build:'),
   );
   _expect(
-    rustJob.contains('working-directory: native/network_core') &&
-        rustJob.contains('cargo audit'),
-    'cargo audit must run inside native/network_core so .cargo/audit.toml is used.',
+    rustJob.contains('submodules: recursive') &&
+        rustJob.contains(
+          'bash scripts/bash/contracts/check_network_core_protocol_vendor.sh',
+        ),
+    'native-network-quality must check out the submodule and verify protocol_vendor parity.',
   );
+  if (sdkWorkflowFile.existsSync()) {
+    final sdkWorkflow = sdkWorkflowFile.readAsStringSync();
+    _expect(
+      sdkWorkflow.contains('cargo audit'),
+      'Standalone SDK CI must run cargo audit so .cargo/audit.toml is enforced.',
+    );
+  }
   _expect(
     auditConfig.contains('[advisories]'),
     'native/network_core/.cargo/audit.toml must declare the advisories section.',

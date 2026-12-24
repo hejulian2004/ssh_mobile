@@ -1,4 +1,4 @@
-> 最新更新时间：2026-12-23
+> 最新更新时间：2026-12-24
 
 <p align="center">
   <a href="./README.md">English</a> | <strong>简体中文</strong>
@@ -6,7 +6,7 @@
 
 # SSH Mobile Network Native
 
-本 Dart FFI 包构建并打包仓库的 Rust `network-ffi` crate，暴露托管的 `NativeNetworkRuntime`，用于发送带版本的 Protobuf 命令并将原始 Protobuf 事件流回传至 Dart。
+本 Dart FFI 包构建并打包来自 `native/network_core` Git submodule（`hejulian2004/ssh_mobile_network_core`，统一 C 头文件 `include/ssh_net_sdk.h`）的 Rust `network-ffi` crate，暴露托管的 `NativeNetworkRuntime`，用于发送带版本的 Protobuf 命令并将原始 Protobuf 事件流回传至 Dart。
 
 `NativeNetworkProtocol.startRealtimeSessionCommand(screenVideo: true)` 会设置本地 Network V2 字段 3，以在 Offer 前请求 H.264 屏幕轨道协商；默认省略该字段并保持普通 Realtime 命令字节不变，此标志不会绕过显式屏幕共享同意门禁。
 

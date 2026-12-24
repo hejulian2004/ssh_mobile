@@ -1,12 +1,13 @@
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 # AI Feature Memory
 
 `packages/features/feature_ai/` owns AI chat, Agent/Skills, LLM providers,
 tool orchestration, and `ai.db`. The pure-Dart agent loop, provider abstractions,
 budgeting, safety audit, redaction, and `AgentRunExecutor` contract live in
-`packages/core/ai_agent_core/`, shared with the Cloud Agent sandbox host
-`apps/agent_sandbox_server/` ([ADR-038](../../../docs/adr/ADR-038-cloud-agent-execution.md)).
+`packages/core/ai_agent_core/` (pure Dart, zero `app_core` dependency), shared
+with `cloud_agent/agent_sandbox_server/` via read-only `ai_agent_core_vendor/`
+([ADR-038](../../../docs/adr/ADR-038-cloud-agent-execution.md)).
 `AiModule` lazily owns the database, repositories, provider/runtime, and tool
 registry; Route Scope owns ViewModels, streams, timers, and controllers. App
 Shell injects settings, logging, protection, SSH/SFTP, monitoring, Playbook,

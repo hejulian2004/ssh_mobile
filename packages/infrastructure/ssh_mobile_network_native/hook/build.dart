@@ -22,7 +22,10 @@ void main(List<String> args) async {
     );
 
     if (!rustWorkspaceDir.existsSync()) {
-      throw StateError('Rust workspace not found at ${rustWorkspaceDir.path}');
+      throw StateError(
+        'Rust workspace not found at ${rustWorkspaceDir.path}. '
+        'If this is a fresh clone, run: git submodule update --init --recursive',
+      );
     }
 
     String cargoTargetTriple;
@@ -234,8 +237,11 @@ void main(List<String> args) async {
       if (entity is! File || entity.path.contains(targetSegment)) continue;
       final name = entity.uri.pathSegments.last;
       if (name.endsWith('.rs') ||
+          name.endsWith('.proto') ||
+          name.endsWith('.h') ||
           name == 'Cargo.toml' ||
           name == 'Cargo.lock' ||
+          name == 'cbindgen.toml' ||
           name == 'rust-toolchain.toml') {
         output.dependencies.add(entity.uri);
       }

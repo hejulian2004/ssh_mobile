@@ -1,9 +1,12 @@
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 # Front Overview
 
-`front/` is the standalone React/Vite/TypeScript administration console for the
-SSH Mobile control plane, Relay, and Telemetry suite. It owns browser
+`front/` is a Git submodule (`hejulian2004/ssh_mobile_front`) hosting the
+standalone React/Vite/TypeScript administration console for the
+SSH Mobile control plane, Relay, and Telemetry suite (CI and 90% Vitest coverage
+run in that repository; `ssh_mobile` verifies `contracts_vendor/telemetry/`
+parity and `admin-api-contract`). It owns browser
 presentation, operator interactions, client routing, and client-side API integration—not
 authentication policy, enrollment, Relay sessions, wire protocols, or SDK
 behavior (Relay and SDK own those).

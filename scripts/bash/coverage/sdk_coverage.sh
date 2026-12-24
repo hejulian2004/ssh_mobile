@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 
-# Collect the SDK coverage gate independently from the daily regression gate.
-# Dart package coverage covers the public Dart/native facades. Rust coverage
-# covers the public native SDK crates; network-core and the Relay implementation
-# remain internal engines and are reported separately by the Rust workspace gate.
+# Collect the Dart SDK coverage gate independently from the daily regression gate.
+# Rust public-crate coverage moved to the standalone ssh_mobile_network_core CI
+# (scripts/check_rust_coverage.sh); set SDK_INCLUDE_RUST_COVERAGE=1 to opt in
+# locally.
 
 set -euo pipefail
 
@@ -13,17 +13,7 @@ MINIMUM="${SDK_COVERAGE_MINIMUM:-90}"
 DART_TIMEOUT="${SDK_DART_COVERAGE_TIMEOUT:-10m}"
 RUN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ssh-mobile-sdk-coverage.XXXXXX")"
 KEEP_ARTIFACTS="${SDK_KEEP_COVERAGE_ARTIFACTS:-0}"
-RUST_SDK_PACKAGES=(
-  network-ffi
-  network-identity
-  network-nat
-  network-protocol
-  network-quic
-  network-relay-proto
-  network-transfer
-  network-transport
-  network-webrtc
-)
+INCLUDE_RUST="${SDK_INCLUDE_RUST_COVERAGE:-0}"
 
 cleanup() {
   if [[ "$KEEP_ARTIFACTS" == '1' ]]; then
@@ -38,12 +28,20 @@ if ! [[ "$MINIMUM" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
   echo "SDK_COVERAGE_MINIMUM must be numeric: $MINIMUM" >&2
   exit 64
 fi
-for command_name in dart cargo cargo-llvm-cov timeout; do
+for command_name in dart timeout; do
   if ! command -v "$command_name" >/dev/null 2>&1; then
     echo "$command_name is required for SDK coverage." >&2
     exit 69
   fi
 done
+if [[ "$INCLUDE_RUST" == "1" ]]; then
+  for command_name in cargo cargo-llvm-cov; do
+    if ! command -v "$command_name" >/dev/null 2>&1; then
+      echo "$command_name is required when SDK_INCLUDE_RUST_COVERAGE=1." >&2
+      exit 69
+    fi
+  done
+fi
 
 run_dart_package() {
   local package_name="$1"
@@ -181,63 +179,19 @@ dart_total_percent="$(awk -v hit="$dart_total_hit" -v found="$dart_total_found" 
 printf 'Dart SDK aggregate line coverage: %s/%s %s%%\n' \
   "$dart_total_hit" "$dart_total_found" "$dart_total_percent"
 
-rust_profile="$RUN_DIR/rust-sdk.lcov"
-printf '\n[Rust SDK] public native crates\n'
-printf 'Scope: network-core implementation is excluded; public crates are network-ffi, network-identity, network-nat, network-protocol, network-quic, network-relay-proto, network-transfer, network-transport, network-webrtc.\n'
-rust_package_args=()
-for package_name in "${RUST_SDK_PACKAGES[@]}"; do
-  rust_package_args+=(--package "$package_name")
-done
-if ! (
-  cd "$ROOT_DIR/native/network_core" || exit 1
-  cargo llvm-cov "${rust_package_args[@]}" --locked --all-features --no-fail-fast \
-    --lcov --output-path "$rust_profile"
-); then
-  echo 'Rust SDK tests or coverage collection failed.' >&2
-  exit 1
+if [[ "$INCLUDE_RUST" == "1" ]]; then
+  rust_script="$ROOT_DIR/native/network_core/scripts/check_rust_coverage.sh"
+  if [[ -f "$rust_script" ]]; then
+    RUST_SDK_COVERAGE_MINIMUM="$MINIMUM" \
+      RUST_SDK_KEEP_COVERAGE_ARTIFACTS="$KEEP_ARTIFACTS" \
+      bash "$rust_script"
+  else
+    echo "Missing $rust_script; initialize the native/network_core submodule." >&2
+    exit 66
+  fi
+  printf 'SDK coverage gate passed (Dart %s%% plus Rust, minimum %s%%).\n' \
+    "$dart_total_percent" "$MINIMUM"
+else
+  printf 'Dart SDK coverage gate passed at %s%% (minimum %s%%). Rust 90%% gate runs in ssh_mobile_network_core CI (set SDK_INCLUDE_RUST_COVERAGE=1 locally).\n' \
+    "$dart_total_percent" "$MINIMUM"
 fi
-
-rust_coverage="$(awk -v minimum="$MINIMUM" '
-  function selected(path, crate) {
-    return path ~ ("/crates/" crate "/") &&
-      crate != "network-core" && crate != "network-relay" &&
-      path !~ /(^|\/)target\// && path !~ /(^|\/)build\.rs$/
-  }
-  /^SF:/ {
-    source = substr($0, 4)
-    crate = source
-    sub(/^.*\/crates\//, "", crate)
-    sub(/\/.*$/, "", crate)
-    scoped = selected(source, crate)
-    found = 0
-    hit = 0
-  }
-  /^LF:/ { if (scoped) found += substr($0, 4) }
-  /^LH:/ { if (scoped) hit += substr($0, 4) }
-  /^end_of_record/ {
-    if (scoped) { total_found += found; total_hit += hit }
-    scoped = 0
-  }
-  END {
-    if (total_found == 0) exit 65
-    printf "%d/%d %.2f%%", total_hit, total_found, 100 * total_hit / total_found
-  }
-' "$rust_profile")" || {
-  echo 'Unable to calculate Rust SDK coverage.' >&2
-  exit 65
-}
-printf 'Rust SDK line coverage: %s\n' "$rust_coverage"
-rust_percent="${rust_coverage##* }"
-rust_percent="${rust_percent%\%}"
-if ! awk -v value="$rust_percent" -v minimum="$MINIMUM" 'BEGIN { exit !(value + 0 >= minimum + 0) }'; then
-  echo "Rust SDK coverage is below ${MINIMUM}%. Add meaningful protocol, failure, and state-transition tests." >&2
-  awk '
-    /^SF:/ { source = substr($0, 4); scoped = (source ~ /\/crates\/(network-ffi|network-identity|network-nat|network-protocol|network-quic|network-relay-proto|network-transfer|network-transport|network-webrtc)\//); misses = "" }
-    /^DA:/ { if (scoped) { split(substr($0, 4), fields, ","); if ((fields[2] + 0) == 0) misses = misses (misses == "" ? "" : ", ") fields[1] } }
-    /^end_of_record/ { if (scoped && misses != "") print "Uncovered " source ": " misses; scoped = 0 }
-  ' "$rust_profile"
-  exit 1
-fi
-
-printf 'SDK coverage gate passed at Dart %s%% and Rust %s%% (minimum %s%%).\n' \
-  "$dart_total_percent" "$rust_percent" "$MINIMUM"

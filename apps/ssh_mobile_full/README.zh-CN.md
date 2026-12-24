@@ -1,4 +1,4 @@
-> 最新更新时间：2026-12-23
+> 最新更新时间：2026-12-24
 
 <p align="center">
   <a href="./README.md">English</a> | <strong>简体中文</strong>
@@ -91,7 +91,7 @@ SSH 或传输。连接后重新开启两端的蓝牙发现。应用创建的热�
 模型设置使用 OpenAI Chat Completions，服务地址必须与计算节点配置一致。
 聊天输入区点击「本地」后登录或注册并确认共享范围。可随时在任务结束后切回本地。
 App 持有设备身份、账号令牌和 WebSocket 生命周期，关闭页面仅断开云端订阅。
-部署与限制见 [Sandbox 服务说明](../agent_sandbox_server/README.zh-CN.md)。
+部署与限制见 [Cloud Agent 服务说明](../../cloud_agent/README.zh-CN.md)。
 
 ## 液态玻璃与外观
 

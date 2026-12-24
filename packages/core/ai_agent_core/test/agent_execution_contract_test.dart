@@ -1,5 +1,4 @@
 import 'package:ai_agent_core/ai_agent_core.dart';
-import 'package:app_core/app_core.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -59,27 +58,47 @@ void main() {
       expect(const AgentApprovalDecision.deny('blocked').isApproved, isFalse);
 
       final request = AgentRunRequest(
-        runId: 'run-1',
-        chatId: 'chat-1',
-        target: AgentExecutionTarget.cloud,
-        model: 'gpt-5',
-        userRequest: 'check uptime',
-        messagesJson: [
-          {'role': 'user', 'content': 'check uptime'},
-        ],
-        allowedTools: {'sandbox.shell'},
-        selectedConnectionIds: {'conn-1'},
-        targetSnapshots: const {
-          'conn-1': AgentTargetSnapshot(
-            connectionId: 'conn-1',
-            displayName: 'Prod',
-          ),
-        },
-        memorySources: const ['mem-1'],
-        language: AppLanguage.en,
+        identity: const AgentRunIdentity(
+          runId: 'run-1',
+          chatId: 'chat-1',
+          target: AgentExecutionTarget.cloud,
+          model: 'gpt-5',
+        ),
+        prompt: AgentRunPrompt(
+          userRequest: 'check uptime',
+          messagesJson: [
+            {'role': 'user', 'content': 'check uptime'},
+          ],
+          language: AgentLanguage.en,
+        ),
+        scope: AgentRunScope(
+          allowedTools: {'sandbox.shell'},
+          selectedConnectionIds: {'conn-1'},
+          targetSnapshots: const {
+            'conn-1': AgentTargetSnapshot(
+              connectionId: 'conn-1',
+              displayName: 'Prod',
+            ),
+          },
+          memorySources: const ['mem-1'],
+        ),
+        options: const AgentRunOptions(
+          planMode: true,
+          hasApprovedPlan: true,
+          forceContextCompression: true,
+        ),
       );
 
+      expect(request.runId, 'run-1');
+      expect(request.chatId, 'chat-1');
       expect(request.target, AgentExecutionTarget.cloud);
+      expect(request.model, 'gpt-5');
+      expect(request.userRequest, 'check uptime');
+      expect(request.language, AgentLanguage.en);
+      expect(request.targetSnapshots['conn-1']?.displayName, 'Prod');
+      expect(request.planMode, isTrue);
+      expect(request.hasApprovedPlan, isTrue);
+      expect(request.forceContextCompression, isTrue);
       expect(() => request.messagesJson.add({}), throwsUnsupportedError);
       expect(() => request.allowedTools!.add('x'), throwsUnsupportedError);
       expect(

@@ -1,4 +1,4 @@
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 # Client Current State
 
@@ -15,8 +15,9 @@ Features (Connection, Terminal, SFTP, Monitoring, System Administration, LAN
 Share, Screen Share, Device Collaboration, Playbook, RAG, MCP, AI, WebView,
 Developer), App-scoped SSH infrastructure, `nearby_bluetooth`,
 `android_server_widgets`, `app_diagnostics`, `app_notifications`, and the
-realtime media adapters. `apps/agent_sandbox_server/` is the standalone pure
-Dart AOT Cloud Agent host ([ADR-038](../../docs/adr/ADR-038-cloud-agent-execution.md)).
+realtime media adapters. The standalone pure Dart AOT Cloud Agent host lives
+in `cloud_agent/agent_sandbox_server/` inside the `hejulian2004/ssh_mobile_cloud_agent`
+submodule ([ADR-038](../../docs/adr/ADR-038-cloud-agent-execution.md)).
 Full App also owns platform-specific App slices: desktop keyboard & mouse
 sharing (`lib/app/input_sharing_*.dart`, 9 files, paired with
 `feature_device_collaboration`), `macos_finder_*.dart` (Finder integration), and

@@ -1,4 +1,4 @@
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 # Maintenance Workflow
 
@@ -82,7 +82,7 @@ UTF-8.
 ## 3. Validate and synchronize
 
 Format touched languages, run focused checks first, then the owning package
-analyze/test commands and only the architecture/workspace/native/backend/front/
+analyze/test commands and only the architecture/workspace/native/backend/cloud_agent/front/
 platform gates reached by the change. Agent-doc changes use the documentation
 checks in [Validation](validation.md); every change ends with `git diff --check`
 and complete status/diff review. Never call an unrun check PASS.

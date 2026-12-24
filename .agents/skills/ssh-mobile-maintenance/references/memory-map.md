@@ -1,4 +1,4 @@
-> Last updated: 2026-12-03
+> Last updated: 2026-12-24
 
 # Memory Map
 
@@ -37,7 +37,7 @@ regression/performance work.
 | `apps/ssh_mobile_full/**`, `apps/ssh_mobile_ssh/**`, `apps/ssh_mobile_network/**`, `apps/ssh_mobile_terminal/**`, `packages/core/**`, `packages/features/**` | Client default + nearest App/Feature contract |
 | `packages/infrastructure/ssh_core/**` | Client default; architecture for Manager/Pool/Lease/public-contract changes |
 | App Shell/startup/navigation/settings/logging/backup/platform | Client; [startup design](../../../../docs/STARTUP_INITIALIZATION.md) when startup changes |
-| AI/Agent/Skills/LLM/tools/App AI adapters | [AI Memory](../../../../memory_docs/client/features/ai.md) + AI contract + `packages/core/ai_agent_core/` (shared pure-Dart core); Cloud Agent execution adds [ADR-038](../../../../docs/adr/ADR-038-cloud-agent-execution.md), [Cloud Agent Architecture](../../../../docs/architecture/CLOUD_AGENT_ARCHITECTURE.md), and [Cloud Agent V1 Contract](../../../../protocol/CLOUD_AGENT_V1_CONTRACT.md) |
+| AI/Agent/Skills/LLM/tools/App AI adapters | [AI Memory](../../../../memory_docs/client/features/ai.md) + AI contract + `packages/core/ai_agent_core/` (shared pure-Dart core); Cloud Agent execution adds `cloud_agent/` ([README](../../../../cloud_agent/README.md), [AGENTS](../../../../cloud_agent/AGENTS.md)), [ADR-038](../../../../docs/adr/ADR-038-cloud-agent-execution.md), [Cloud Agent Architecture](../../../../docs/architecture/CLOUD_AGENT_ARCHITECTURE.md), and [Cloud Agent V1 Contract](../../../../protocol/CLOUD_AGENT_V1_CONTRACT.md) |
 | SFTP UI/service/preview/cache/history/App adapters | [SFTP Memory](../../../../memory_docs/client/features/sftp.md) + SFTP contract |
 | LAN discovery/pairing/share/Receiver/Web Share/App adapters | [LAN Share Memory](../../../../memory_docs/client/features/lan-share.md) + LAN contract |
 | MCP server/policy/approval/console/activity/App adapters | [MCP Memory](../../../../memory_docs/client/features/mcp.md) + MCP contract |
@@ -70,14 +70,29 @@ WebRTC/native command-event work also reads [Transport and Routing](../../../../
 Each Dart SDK package still requires its nearest README/AGENTS; Rust currently
 has no nested contract, so use root rules, SDK Memory, code/tests, and exact ADR.
 
-## Backend and Front
+## Backend, Cloud Agent, and Front
+
+`native/network_core/`, `relay/`, `cloud_agent/`, and `front/` are independent
+Git submodules (`hejulian2004/ssh_mobile_{network_core,relay,cloud_agent,front}`);
+their internal CI, coverage, and container builds run inside their own
+repositories while `ssh_mobile` verifies submodule parity, vendor mirrors, and
+cross-repo contracts.
 
 - `relay/**` → [Backend overview](../../../../memory_docs/backend/overview.md),
   [current state](../../../../memory_docs/backend/current-state.md), and
   [Relay README](../../../../relay/README.md). Enrollment/auth/admin/hub/
   WebSocket lifecycle/Compose/Caddy are Backend. Wire/proofs/opaque data,
   Session route, or Client enrollment also add SDK; an admin response consumed by
-  React also adds Front.
+  React also adds Front; `/api/admin/v1/agent/*` proxy changes also add Cloud Agent.
+- `cloud_agent/**` → [Cloud Agent README](../../../../cloud_agent/README.md),
+  [Cloud Agent AGENTS](../../../../cloud_agent/AGENTS.md),
+  [ADR-038](../../../../docs/adr/ADR-038-cloud-agent-execution.md),
+  [Cloud Agent Architecture](../../../../docs/architecture/CLOUD_AGENT_ARCHITECTURE.md),
+  and [Cloud Agent V1 Contract](../../../../protocol/CLOUD_AGENT_V1_CONTRACT.md).
+  Changes touching `packages/core/ai_agent_core/` or
+  `protocol/proto/cloud_agent/v1/cloud_agent.proto` must keep
+  `cloud_agent/{ai_agent_core_vendor,protocol_vendor/cloud_agent}` synced via
+  `check_cloud_agent_vendor.{sh,ps1} --sync` / `-Sync`.
 - `front/**` → [Front overview](../../../../memory_docs/front/overview.md),
   [Front README](../../../../front/README.md), and nearest `AGENTS.md`. Add
   [Front UI Architecture](../../../../docs/architecture/FRONT_ADMIN_UI_ARCHITECTURE.md)

@@ -1,4 +1,4 @@
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 <p align="center">
   <img src="apps/ssh_mobile_full/assets/app_icon_1024.png" alt="SSH Mobile icon" width="112" />
@@ -49,13 +49,19 @@ See [Full App keyboard & mouse sharing](apps/ssh_mobile_full/README.md#desktop-k
 Install the versions pinned in the [Flutter and Android toolchain file](gradle/android-versions.properties) and [Rust toolchain file](native/network_core/rust-toolchain.toml), along with the target platform's build tools.
 
 ```bash
-git clone https://github.com/hejulian2004/ssh_mobile.git
+git clone --recursive https://github.com/hejulian2004/ssh_mobile.git
 cd ssh_mobile
+# If already cloned without --recursive:
+# git submodule update --init --recursive
 dart pub get --enforce-lockfile
 cd apps/ssh_mobile_full
 flutter devices
 flutter run --no-pub -d <device-id>
 ```
+
+Optional: run `git config --global submodule.recurse true` once so `git pull`
+and branch switches keep the `native/network_core`, `front`, `relay`, and
+`cloud_agent` submodules synced to the commits pinned by this repository.
 
 Add a server profile in the app to use SSH, SFTP, or monitoring. Configure a model provider to use AI features. For desktop keyboard & mouse sharing, pair and trust two Windows/macOS computers on the sharing page first.
 
@@ -63,7 +69,7 @@ Add a server profile in the app to use SSH, SFTP, or monitoring. Configure a mod
 
 - [Full App](apps/ssh_mobile_full/README.md), [Device collaboration](packages/features/feature_device_collaboration/README.md), and [build scripts](scripts/README.md)
 - [Android toolchain and plugin versions](docs/ANDROID_TOOLCHAIN_VERSIONS.md)
-- [Relay deployment](relay/README.md), [admin console](front/README.md), and [Cloud Agent sandbox](apps/agent_sandbox_server/README.md)
+- [Relay deployment](relay/README.md), [admin console](front/README.md), and [Cloud Agent](cloud_agent/README.md)
 - [Module architecture](docs/architecture/MODULE_DEPENDENCY.md), [screen sharing](docs/architecture/WEBRTC_SCREEN_SHARING_ARCHITECTURE.md), and [Cloud Agent architecture](docs/architecture/CLOUD_AGENT_ARCHITECTURE.md)
 - [Coverage policy](docs/COVERAGE_POLICY.md) and [release checklist](docs/RELEASE_CHECKLIST.md)
 

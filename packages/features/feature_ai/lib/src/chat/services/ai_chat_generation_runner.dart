@@ -192,13 +192,17 @@ class AiChatGenerationRunner {
         ),
       );
       final request = core.AgentRunRequest(
-        runId: id,
-        chatId: identity.chatId,
-        target: core.AgentExecutionTarget.cloud,
-        model: identity.model,
-        userRequest: identity.userRequest,
-        messagesJson: identity.initialChat.cloudHistory,
-        allowedTools: allowed,
+        identity: core.AgentRunIdentity(
+          runId: id,
+          chatId: identity.chatId,
+          target: core.AgentExecutionTarget.cloud,
+          model: identity.model,
+        ),
+        prompt: core.AgentRunPrompt(
+          userRequest: identity.userRequest,
+          messagesJson: identity.initialChat.cloudHistory,
+        ),
+        scope: core.AgentRunScope(allowedTools: allowed),
       );
       final control = core.AgentRunControl(
         cancellationToken: input.delivery.cancellationToken,

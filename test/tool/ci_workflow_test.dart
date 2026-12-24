@@ -137,17 +137,72 @@ void main() {
 
   final frontQuality = _jobSection(workflow, 'front-quality');
   _expect(
-    frontQuality.contains('npm audit --audit-level=high'),
-    'front-quality 必须运行高危级别 Node 依赖漏洞门禁',
+    frontQuality.contains('submodules: recursive') &&
+        frontQuality.contains(
+          'bash scripts/bash/contracts/check_front_contracts_vendor.sh',
+        ),
+    'front-quality 必须拉取 submodule 并校验 contracts_vendor 一致性',
   );
+  final frontCiWorkflow = File('${root.path}/front/.github/workflows/ci.yml');
+  if (frontCiWorkflow.existsSync()) {
+    _expect(
+      frontCiWorkflow.readAsStringSync().contains(
+        'npm audit --audit-level=high',
+      ),
+      '独立 front 仓库 CI 必须运行高危级别 Node 依赖漏洞门禁',
+    );
+  }
+  final relayQuality = _jobSection(workflow, 'relay-quality');
+  _expect(
+    relayQuality.contains('submodules: recursive') &&
+        relayQuality.contains(
+          'bash scripts/bash/contracts/check_relay_vendor.sh',
+        ),
+    'relay-quality 必须拉取 submodule 并校验 contracts_vendor/protocol_vendor 一致性',
+  );
+  final cloudAgentQuality = _jobSection(workflow, 'cloud-agent-quality');
+  _expect(
+    cloudAgentQuality.contains('submodules: recursive') &&
+        cloudAgentQuality.contains(
+          'bash scripts/bash/contracts/check_cloud_agent_vendor.sh',
+        ),
+    'cloud-agent-quality 必须拉取 submodule 并校验 ai_agent_core_vendor/protocol_vendor 一致性',
+  );
+  for (final jobName in const [
+    'workspace-core-quality',
+    'app-coverage',
+    'android-unit-tests',
+  ]) {
+    _expect(
+      _jobSection(workflow, jobName).contains('submodules: recursive'),
+      '$jobName 必须拉取 submodule 以访问 native/network_core',
+    );
+  }
 
   final nativeNetworkQuality = _jobSection(workflow, 'native-network-quality');
   _expect(
-    nativeNetworkQuality.contains('cargo audit') &&
-        !nativeNetworkQuality.contains('cargo audit --locked') &&
-        nativeNetworkQuality.contains('cargo-audit --locked --version 0.22.2'),
-    'native-network-quality 必须运行固定版本扫描器的 Rust 依赖漏洞门禁',
+    nativeNetworkQuality.contains('submodules: recursive') &&
+        nativeNetworkQuality.contains(
+          'native/network_core/include/ssh_net_sdk.h',
+        ) &&
+        nativeNetworkQuality.contains('native/network_core/abi/exports.txt') &&
+        nativeNetworkQuality.contains(
+          'bash scripts/bash/contracts/check_network_core_protocol_vendor.sh',
+        ),
+    'native-network-quality 必须拉取 submodule、校验统一头文件/符号清单与 protocol_vendor 一致性',
   );
+  final sdkCiWorkflow = File(
+    '${root.path}/native/network_core/.github/workflows/ci.yml',
+  );
+  if (sdkCiWorkflow.existsSync()) {
+    final sdkCi = sdkCiWorkflow.readAsStringSync();
+    _expect(
+      sdkCi.contains('cargo audit') &&
+          !sdkCi.contains('cargo audit --locked') &&
+          sdkCi.contains('cargo-audit --locked --version 0.22.2'),
+      '独立 SDK 仓库 CI 必须运行固定版本扫描器的 Rust 依赖漏洞门禁',
+    );
+  }
   _expect(
     telemetryContract.contains(
       'bash scripts/bash/contracts/telemetry_contract.sh',
@@ -297,9 +352,7 @@ void main() {
   // 全量测试 job 必须按 shard matrix 拆成并行分片；每个分片在独立 runner 上
   // 只写自己包/服务容器的路径，彼此没有共享可写目录，避免文件锁冲突。
   for (final shardJob in const <String, String>{
-    'front-quality': 'shard_index: [0, 1]',
     'sdk-dart-quality': 'shard_index: [0, 1]',
-    'relay-quality': 'shard_index: [0, 1]',
     'architecture-check': 'shard_index: [0, 1]',
     'workspace-core-quality': 'shard_index: [0, 1]',
   }.entries) {
@@ -454,7 +507,7 @@ void main() {
     r'^\s+- ((?:apps|packages)/[^\s]+)$',
     multiLine: true,
   ).allMatches(pubspec).map((match) => match.group(1)!).toList();
-  _expect(workspaceMembers.length == 35, 'Workspace Member 数量发生漂移');
+  _expect(workspaceMembers.length == 34, 'Workspace Member 数量发生漂移');
   for (final member in workspaceMembers) {
     _expect(
       Directory('${root.path}/$member').existsSync(),

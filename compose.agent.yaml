@@ -2,7 +2,7 @@
 services:
   agent-gateway:
     build:
-      context: ./relay
+      context: ./cloud_agent
       dockerfile: Dockerfile.agent-gateway
     restart: unless-stopped
     environment:

@@ -1,11 +1,14 @@
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 # Backend Current State
 
 Root Compose deploys independent Relay (`cmd/relay`, `internal/relay`) and Admin
-(`cmd/admin`, `internal/admin`) services; `compose.agent.yaml` optionally adds
-Cloud Agent services (`cmd/agent-gateway`, `internal/agentgw`, paired with
-compute-node `cmd/sandbox-orchestrator`, `internal/sandbox`). Relay exposes V2
+(`cmd/admin`, `internal/admin`) services from the `relay/` submodule;
+`compose.agent.yaml` and `deploy/compute-node/compose.yaml` optionally add
+Cloud Agent services (`agent-gateway` and `sandbox-orchestrator`) from the
+`cloud_agent/` submodule (`hejulian2004/ssh_mobile_cloud_agent`). Admin keeps
+only the `internal/admin/agent.go` HTTP reverse proxy to
+`ADMIN_AGENT_GATEWAY_URL`. Relay exposes V2
 enrollment/refresh, `POST /v2/turn/credentials`, protobuf `/v2/control`,
 reservation-scoped opaque `/v2/relay/{reservation_id}`, and
 `RELAY_INTERNAL_TOKEN`-protected `/internal/v2/*` (including

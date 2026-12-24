@@ -3,7 +3,7 @@ name: ssh-mobile-ci
 description: SSH Mobile CI and PR gate. When the user says 发起 PR or asks to open a PR, run host-native focused checks, coverage, and affected desktop build (no mandatory WSL aggregate CI), open a Draft PR, and watch GitHub Actions. Also use for CI traps, format gates, and PR watcher failures.
 ---
 
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 # SSH Mobile CI & PR Gatekeeper
 
@@ -42,9 +42,22 @@ first.
     `.agents/skills/`. Run `dart run tool/check_agent_docs.dart`.
 - **Zero-diff formatting**:
   - Dart: `dart format --output=none --set-exit-if-changed lib test`
-  - Go (`relay/`): `gofmt -l .` must be empty
-  - Rust (`native/network_core/`): `cargo fmt --all -- --check`
-  - Front (`front/`): `npm run typecheck`, `typecheck:tests`, `lint`, `test:run`
+  - Go (`relay/` submodule): `gofmt`/`vet`/`-race`/90% coverage/`govulncheck`/
+    Docker builds run in `ssh_mobile_relay` CI; `ssh_mobile` verifies
+    `contracts_vendor` & `protocol_vendor` parity via `check_relay_vendor.sh`.
+  - Cloud Agent (`cloud_agent/` submodule): Go `mysql:8.4` `agent_control`
+    `-race`/90% coverage/`govulncheck`, Dart `agent_sandbox_server`, and
+    3-image Docker smoke builds run in `ssh_mobile_cloud_agent` CI;
+    `ssh_mobile` verifies `ai_agent_core_vendor` & `protocol_vendor` parity via
+    `check_cloud_agent_vendor.sh`.
+  - Rust (`native/network_core/` submodule): runs `fmt`, `clippy`, `audit`,
+    coturn TURN tests, 90% public-crate coverage, and `cbindgen` ABI checks in
+    `ssh_mobile_network_core` CI; `ssh_mobile` CI verifies submodule parity and
+    `protocol_vendor/relay_v2` drift via `check_network_core_protocol_vendor.sh`.
+  - Front (`front/` submodule): `typecheck`, `typecheck:tests`, `lint`, `npm audit`,
+    90% Vitest coverage, and Docker build run in `ssh_mobile_front` CI;
+    `ssh_mobile` verifies `contracts_vendor/telemetry` parity via
+    `check_front_contracts_vendor.sh`.
   - Git: `git diff --check`
 - **Protocol (`protocol/`)**: `buf lint` (`PACKAGE_DIRECTORY_MATCH`,
   `ENUM_ZERO_VALUE_SUFFIX`).

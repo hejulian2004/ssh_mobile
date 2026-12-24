@@ -1,4 +1,4 @@
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 # Client Overview
 
@@ -8,8 +8,9 @@ infrastructure:
 - `apps/ssh_mobile_full/`: complete product and composition root (including
   App-level slices `input_sharing_*`, `screen_share_*`, `macos_finder_*`, and
   `apple_documents_*`);
-- `apps/agent_sandbox_server/`: pure Dart AOT Cloud Agent sandbox host
-  ([ADR-038](../../docs/adr/ADR-038-cloud-agent-execution.md));
+- `cloud_agent/` (Git submodule `hejulian2004/ssh_mobile_cloud_agent`):
+  Cloud Agent gateway, orchestrator, and pure Dart AOT sandbox host
+  `agent_sandbox_server/` ([ADR-038](../../docs/adr/ADR-038-cloud-agent-execution.md));
 - `apps/ssh_mobile_ssh/`: direct TCP SSH slice with connection editing and
   terminal sessions, and no network runtime;
 - `apps/ssh_mobile_network/`: Network Transfer page composed from
