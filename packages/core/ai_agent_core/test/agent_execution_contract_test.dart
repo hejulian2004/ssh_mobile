@@ -1,5 +1,4 @@
 import 'package:ai_agent_core/ai_agent_core.dart';
-import 'package:app_core/app_core.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -76,7 +75,7 @@ void main() {
           ),
         },
         memorySources: const ['mem-1'],
-        language: AppLanguage.en,
+        language: AgentLanguage.en,
       );
 
       expect(request.target, AgentExecutionTarget.cloud);

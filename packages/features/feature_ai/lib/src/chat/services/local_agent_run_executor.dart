@@ -9,6 +9,12 @@ import 'ai_chat_generation_runner.dart';
 /// Adapts the existing local [AiChatGenerationRunner] to the shared
 /// [AgentRunExecutor] contract so local and cloud runs share one event stream.
 final class LocalAgentRunExecutor implements AgentRunExecutor {
+  /// Maps pure-Dart [AgentLanguage] from `ai_agent_core` into client [AppLanguage].
+  static AppLanguage _toAppLanguage(AgentLanguage language) =>
+      switch (language) {
+        AgentLanguage.zh => AppLanguage.zh,
+        AgentLanguage.en => AppLanguage.en,
+      };
   final AiChatGenerationRunner _runner;
   final AiChatRecord Function(String chatId) _resolveInitialChat;
   final Map<String, ConnectionTargetBinding> Function(
@@ -85,7 +91,7 @@ final class LocalAgentRunExecutor implements AgentRunExecutor {
             transport: AiChatGenerationTransport(
               requestMessagesJson: request.messagesJson,
               connectionTargets: connectionTargets,
-              language: request.language,
+              language: _toAppLanguage(request.language),
               runtimeConnectionSnapshot: _runtimeConnectionSnapshot,
             ),
             delivery: AiChatGenerationDelivery(

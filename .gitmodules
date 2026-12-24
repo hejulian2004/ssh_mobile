@@ -7,3 +7,6 @@
 [submodule "relay"]
 	path = relay
 	url = https://github.com/hejulian2004/ssh_mobile_relay.git
+[submodule "cloud_agent"]
+	path = cloud_agent
+	url = https://github.com/hejulian2004/ssh_mobile_cloud_agent.git

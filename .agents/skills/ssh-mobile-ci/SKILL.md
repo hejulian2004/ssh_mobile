@@ -45,6 +45,11 @@ first.
   - Go (`relay/` submodule): `gofmt`/`vet`/`-race`/90% coverage/`govulncheck`/
     Docker builds run in `ssh_mobile_relay` CI; `ssh_mobile` verifies
     `contracts_vendor` & `protocol_vendor` parity via `check_relay_vendor.sh`.
+  - Cloud Agent (`cloud_agent/` submodule): Go `mysql:8.4` `agent_control`
+    `-race`/90% coverage/`govulncheck`, Dart `agent_sandbox_server`, and
+    3-image Docker smoke builds run in `ssh_mobile_cloud_agent` CI;
+    `ssh_mobile` verifies `ai_agent_core_vendor` & `protocol_vendor` parity via
+    `check_cloud_agent_vendor.sh`.
   - Rust (`native/network_core/` submodule): runs `fmt`, `clippy`, `audit`,
     coturn TURN tests, 90% public-crate coverage, and `cbindgen` ABI checks in
     `ssh_mobile_network_core` CI; `ssh_mobile` CI verifies submodule parity and

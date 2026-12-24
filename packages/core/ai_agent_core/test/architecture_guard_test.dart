@@ -6,6 +6,7 @@ void main() {
   test('ai_agent_core stays pure Dart without Flutter or feature imports', () {
     final forbiddenImports = [
       'package:flutter/',
+      'package:app_core/',
       'package:ssh_core/',
       'package:connection_core/',
       'package:feature_',

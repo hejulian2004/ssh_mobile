@@ -160,6 +160,24 @@ void main() {
         ),
     'relay-quality 必须拉取 submodule 并校验 contracts_vendor/protocol_vendor 一致性',
   );
+  final cloudAgentQuality = _jobSection(workflow, 'cloud-agent-quality');
+  _expect(
+    cloudAgentQuality.contains('submodules: recursive') &&
+        cloudAgentQuality.contains(
+          'bash scripts/bash/contracts/check_cloud_agent_vendor.sh',
+        ),
+    'cloud-agent-quality 必须拉取 submodule 并校验 ai_agent_core_vendor/protocol_vendor 一致性',
+  );
+  for (final jobName in const [
+    'workspace-core-quality',
+    'app-coverage',
+    'android-unit-tests',
+  ]) {
+    _expect(
+      _jobSection(workflow, jobName).contains('submodules: recursive'),
+      '$jobName 必须拉取 submodule 以访问 native/network_core',
+    );
+  }
 
   final nativeNetworkQuality = _jobSection(workflow, 'native-network-quality');
   _expect(
@@ -489,7 +507,7 @@ void main() {
     r'^\s+- ((?:apps|packages)/[^\s]+)$',
     multiLine: true,
   ).allMatches(pubspec).map((match) => match.group(1)!).toList();
-  _expect(workspaceMembers.length == 35, 'Workspace Member 数量发生漂移');
+  _expect(workspaceMembers.length == 34, 'Workspace Member 数量发生漂移');
   for (final member in workspaceMembers) {
     _expect(
       Directory('${root.path}/$member').existsSync(),

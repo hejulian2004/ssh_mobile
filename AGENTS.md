@@ -30,8 +30,10 @@ are in [Skill & Memory Maintenance](docs/agent/skill-memory-maintenance.md).
   `network_transport`, `ssh_mobile_network_native`.
 - Backend: `relay/` (Git submodule pointing to
   `hejulian2004/ssh_mobile_relay`); Front: `front/` (Git submodule pointing to
-  `hejulian2004/ssh_mobile_front`); `docs/`, `tool/`, `scripts/`, `.github/`,
-  and platform/installer paths follow the owner of the behavior they verify.
+  `hejulian2004/ssh_mobile_front`); Cloud Agent: `cloud_agent/` (Git submodule
+  pointing to `hejulian2004/ssh_mobile_cloud_agent`); `docs/`, `tool/`,
+  `scripts/`, `.github/`, and platform/installer paths follow the owner of the
+  behavior they verify.
 
 Each App/Package Workspace Member keeps a `README.md` and `AGENTS.md`: README
 owns responsibility, public API, dependencies, storage, lifecycle owner, and

@@ -49,6 +49,7 @@ jobs:
       app: ${{ steps.filter.outputs.app }}
       front: ${{ steps.filter.outputs.front }}
       relay: ${{ steps.filter.outputs.relay }}
+      cloud_agent: ${{ steps.filter.outputs.cloud_agent }}
       native: ${{ steps.filter.outputs.native }}
       protocol: ${{ steps.filter.outputs.protocol }}
       native_artifact: ${{ steps.filter.outputs.native_artifact }}
@@ -123,12 +124,14 @@ jobs:
           app_path_pattern='^(apps/ssh_mobile_full/|packages/(core|features|infrastructure)/|native/|protocol/|pubspec(\.yaml|\.lock)$|melos\.yaml$|analysis_options\.yaml$|dart_test\.yaml$|build\.yaml$|scripts/(bash|powershell)/(ci|coverage)/|\.github/workflows/flutter\.yml$)'
           front_path_pattern='^(front/)'
           relay_path_pattern='^(relay/)'
+          cloud_agent_path_pattern='^(cloud_agent/|packages/core/ai_agent_core/|protocol/proto/cloud_agent/)'
           native_path_pattern='^(native/|protocol/)'
           protocol_path_pattern='^(protocol/|native/|relay/)'
           docs_path_pattern='(\.md|\.markdown)$|^(\.agents/|docs/|memory_docs/|LICENSE$|NOTICE$)'
           app=false
           front=false
           relay=false
+          cloud_agent=false
           native=false
           protocol=false
           if scope_hit "$shared_path_pattern"; then
@@ -139,12 +142,14 @@ jobs:
           if [[ "$shared_hit" == true ]] || scope_hit "$app_path_pattern"; then app=true; fi
           if [[ "$shared_hit" == true ]] || scope_hit "$front_path_pattern"; then front=true; fi
           if [[ "$shared_hit" == true ]] || scope_hit "$relay_path_pattern"; then relay=true; fi
+          if [[ "$shared_hit" == true ]] || scope_hit "$cloud_agent_path_pattern"; then cloud_agent=true; fi
           if [[ "$shared_hit" == true ]] || scope_hit "$native_path_pattern"; then native=true; fi
           if [[ "$shared_hit" == true ]] || scope_hit "$protocol_path_pattern"; then protocol=true; fi
           if [[ "$full_run" == true ]]; then
             app=true
             front=true
             relay=true
+            cloud_agent=true
             native=true
             protocol=true
           fi
@@ -206,6 +211,7 @@ jobs:
             echo "app=$app"
             echo "front=$front"
             echo "relay=$relay"
+            echo "cloud_agent=$cloud_agent"
             echo "native=$native"
             echo "protocol=$protocol"
             echo "native_artifact=$native_artifact"
@@ -250,6 +256,7 @@ jobs:
             echo "| app | $(scope_markdown app "$app") | app-static-quality、app-unit-tests、app-isolated-tests、app-coverage、workspace-core-quality、workspace-features-quality、sdk-dart-quality、lan-network-v2-targeted、client-backend-e2e |"
             echo "| front | $(scope_markdown front "$front") | front-quality、admin-api-contract、telemetry-contract |"
             echo "| relay | $(scope_markdown relay "$relay") | relay-quality、admin-api-contract、telemetry-contract、client-backend-e2e、native-linux-build |"
+            echo "| cloud_agent | $(scope_markdown cloud_agent "$cloud_agent") | cloud-agent-quality |"
             echo "| native | $(scope_markdown native "$native") | native-network-quality、protocol-v2-contract、native-linux-build |"
             echo "| protocol | $(scope_markdown protocol "$protocol") | native-network-quality、protocol-v2-contract、admin/telemetry 契约 job |"
             echo "| android_unit | $(scope_markdown android_unit "$android_unit") | android-unit-tests（Gradle 缓存轻量 JVM / Widget 覆盖率 / instrumentation 编译） |"
@@ -586,6 +593,26 @@ jobs:
       - name: Check relay vendor parity
         run: bash scripts/bash/contracts/check_relay_vendor.sh
 
+  cloud-agent-quality:
+    needs: change_scope
+    if: needs.change_scope.outputs.cloud_agent == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: recursive
+      - name: Verify cloud_agent submodule checkout
+        run: |
+          set -euo pipefail
+          test -f cloud_agent/go.mod
+          git diff --exit-code -- cloud_agent
+      - name: Check cloud_agent vendor parity
+        run: bash scripts/bash/contracts/check_cloud_agent_vendor.sh
+
   protocol-v2-contract:
     needs: change_scope
     if: >-
@@ -799,6 +826,8 @@ jobs:
         working-directory: .
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: recursive
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -1240,6 +1269,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          submodules: recursive
           fetch-depth: 0
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
@@ -1290,6 +1320,8 @@ jobs:
         working-directory: apps/ssh_mobile_full
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: recursive
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}

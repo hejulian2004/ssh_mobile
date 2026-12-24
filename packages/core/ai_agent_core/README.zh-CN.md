@@ -1,4 +1,4 @@
-> 最新更新时间：2026-12-23
+> 最新更新时间：2026-12-24
 
 <p align="center">
   <a href="./README.md">English</a> | <strong>简体中文</strong>
@@ -24,7 +24,7 @@ protoc -I protocol/proto/cloud_agent/v1 \
 
 ## 职责
 
-- 持有本地与云端共享的 Agent 执行契约：`AgentExecutionTarget`、`AgentRunState`、`AgentTargetSnapshot`、`AgentRunRequest`、`AgentRunControl`、`AgentRunEvent`、`AgentRunExecutor`。
+- 持有本地与云端共享的 Agent 执行契约：`AgentLanguage`、`AgentExecutionTarget`、`AgentRunState`、`AgentTargetSnapshot`、`AgentRunRequest`、`AgentRunControl`、`AgentRunEvent`、`AgentRunExecutor`。
 - 持有纯 Dart LLM 运行时与 Provider 抽象：`LlmCancellationToken`、`LlmTokenUsage`、`LlmApiFormat`、`LlmUrlUtils`、`LlmProviderAdapter`、`LlmProviderRequest`、`LlmProviderResult`、`encodeBoundedJsonRequest`。
 - 持有模型路由配置 `AgentModelProfile` 与统一安全脱敏策略 `ToolSecretPolicy`。
 
@@ -38,7 +38,7 @@ protoc -I protocol/proto/cloud_agent/v1 \
 
 ## 依赖与生命周期
 
-- 仅依赖纯 Dart 包：`app_core`、`http`、`meta`、`uuid`；**严禁依赖 Flutter、Drift、`ssh_core`、`connection_core` 或任何 Feature 包**。
+- 仅依赖纯 Dart 包：`fixnum`、`http`、`meta`、`protobuf`、`uuid`；**严禁依赖 Flutter、`app_core`、Drift、`ssh_core`、`connection_core` 或任何 Feature 包**。
 - 无状态值对象与接口；取消令牌与执行流生命周期由调用方（Route Scope 或 Sandbox Run Host）持有。
 
 ## 验证

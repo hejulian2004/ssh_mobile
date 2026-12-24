@@ -11,6 +11,7 @@ export 'package:ai_agent_core/ai_agent_core.dart'
         AgentApprovalDecision,
         AgentApprovalDecisionKind,
         AgentExecutionTarget,
+        AgentLanguage,
         AgentRunCompletedEvent,
         AgentRunControl,
         AgentRunEvent,

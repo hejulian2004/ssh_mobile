@@ -60,8 +60,8 @@ flutter run --no-pub -d <device-id>
 ```
 
 Optional: run `git config --global submodule.recurse true` once so `git pull`
-and branch switches keep the `native/network_core`, `front`, and `relay`
-submodules synced to the commits pinned by this repository.
+and branch switches keep the `native/network_core`, `front`, `relay`, and
+`cloud_agent` submodules synced to the commits pinned by this repository.
 
 Add a server profile in the app to use SSH, SFTP, or monitoring. Configure a model provider to use AI features. For desktop keyboard & mouse sharing, pair and trust two Windows/macOS computers on the sharing page first.
 
@@ -69,7 +69,7 @@ Add a server profile in the app to use SSH, SFTP, or monitoring. Configure a mod
 
 - [Full App](apps/ssh_mobile_full/README.md), [Device collaboration](packages/features/feature_device_collaboration/README.md), and [build scripts](scripts/README.md)
 - [Android toolchain and plugin versions](docs/ANDROID_TOOLCHAIN_VERSIONS.md)
-- [Relay deployment](relay/README.md), [admin console](front/README.md), and [Cloud Agent sandbox](apps/agent_sandbox_server/README.md)
+- [Relay deployment](relay/README.md), [admin console](front/README.md), and [Cloud Agent](cloud_agent/README.md)
 - [Module architecture](docs/architecture/MODULE_DEPENDENCY.md), [screen sharing](docs/architecture/WEBRTC_SCREEN_SHARING_ARCHITECTURE.md), and [Cloud Agent architecture](docs/architecture/CLOUD_AGENT_ARCHITECTURE.md)
 - [Coverage policy](docs/COVERAGE_POLICY.md) and [release checklist](docs/RELEASE_CHECKLIST.md)
 

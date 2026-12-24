@@ -1070,6 +1070,8 @@ const _ignoredDirectoryNames = <String>{
   'coverage',
   'node_modules',
   'third_party',
+  // Read-only mirror of packages/core/ai_agent_core, audited at its canonical path.
+  'ai_agent_core_vendor',
 };
 
 final class _RequiredReference {

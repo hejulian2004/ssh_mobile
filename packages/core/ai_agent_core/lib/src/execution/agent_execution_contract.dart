@@ -1,7 +1,15 @@
-import 'package:app_core/app_core.dart';
 import 'package:meta/meta.dart';
 
 import '../llm/llm_runtime_types.dart';
+
+/// Language hint carried by pure-Dart Agent contracts without depending on `app_core`.
+enum AgentLanguage {
+  /// Simplified Chinese prompt and status language.
+  zh,
+
+  /// English prompt and status language.
+  en,
+}
 
 /// Where an AI Agent run is executed.
 enum AgentExecutionTarget {
@@ -137,7 +145,7 @@ final class AgentRunRequest {
   final bool planMode;
   final bool hasApprovedPlan;
   final bool forceContextCompression;
-  final AppLanguage language;
+  final AgentLanguage language;
 
   AgentRunRequest({
     required this.runId,
@@ -153,7 +161,7 @@ final class AgentRunRequest {
     this.planMode = false,
     this.hasApprovedPlan = false,
     this.forceContextCompression = false,
-    this.language = AppLanguage.zh,
+    this.language = AgentLanguage.zh,
   }) : messagesJson = List<Map<String, dynamic>>.unmodifiable(messagesJson),
        allowedTools = allowedTools == null
            ? null

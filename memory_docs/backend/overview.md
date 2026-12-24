@@ -22,11 +22,14 @@ vendor parity and cross-repo contracts/E2E):
   admin overview/events/diagnostics/settings (`/api/admin/v1/telemetry/*`),
   isolated Analytics MySQL (authoritative for diagnostics reads), optional Redis
   write-side ingest buffer/health ping, and permanent ingest receipts.
-- Cloud Agent services (`cmd/agent-gateway`, `internal/agentgw`,
-  `cmd/sandbox-orchestrator`, `internal/sandbox`): overlaid via
-  `compose.agent.yaml` and Caddy `/v3/agent/*`. `cmd/relay-v2-descriptor-check`
-  is a contract-verification utility. Local Go diagnostics use
-  `internal/diagnostics`.
+- Cloud Agent services: extracted to the `cloud_agent/` Git submodule
+  (`hejulian2004/ssh_mobile_cloud_agent`: `cmd/agent-gateway`,
+  `cmd/sandbox-orchestrator`, `internal/agentgw`, `internal/sandbox`, and
+  `agent_sandbox_server/`), overlaid via `compose.agent.yaml`,
+  `deploy/compute-node/compose.yaml`, and Caddy `/v3/agent/*`. Admin keeps only
+  the `internal/admin/agent.go` HTTP reverse proxy (`ADMIN_AGENT_GATEWAY_URL`).
+  `cmd/relay-v2-descriptor-check` is a contract-verification utility. Local Go
+  diagnostics use `internal/diagnostics`.
 
 Canonical operations/API: [Relay README](../../relay/README.md),
 [Compose](../../compose.yaml), [Caddy](../../Caddyfile), [current state](current-state.md),
