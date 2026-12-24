@@ -15,6 +15,7 @@ const _validation =
 const _maintenanceDocument = 'docs/agent/skill-memory-maintenance.md';
 const _migrationAudit = 'docs/agent/skill-memory-refactor-audit.md';
 const _memoryReadme = 'memory_docs/README.md';
+const _memoryReadmeZh = 'memory_docs/README.zh-CN.md';
 
 const _requiredFiles = <String>{
   'AGENTS.md',
@@ -270,7 +271,7 @@ final class AgentDocAuditor {
 
     for (final path in _index.files) {
       if (!path.startsWith('memory_docs/')) continue;
-      if (path == _memoryReadme) continue;
+      if (path == _memoryReadme || path == _memoryReadmeZh) continue;
       final segments = path.split('/');
       var valid = false;
       if (segments.length == 3 && allowedMemoryDomains.contains(segments[1])) {
@@ -413,7 +414,8 @@ final class AgentDocAuditor {
         index++;
       }
       final marker = index < lines.length ? lines[index].trim() : '';
-      final prefix = path.startsWith('docs/agent/')
+      final prefix =
+          path.startsWith('docs/agent/') || path.endsWith('.zh-CN.md')
           ? '最新更新时间：'
           : 'Last updated:';
       final match = RegExp(

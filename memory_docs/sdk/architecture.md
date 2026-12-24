@@ -1,4 +1,4 @@
-> Last updated: 2026-09-12
+> Last updated: 2026-12-23
 
 # SDK Architecture
 
@@ -25,14 +25,17 @@ Ownership and boundaries:
 - `network_transport` owns the App-scoped native facade and lends bounded
   gateways. Diagnostics may project a confirmed bound port but never transfer a
   handle/listener/socket. The native package owns helper-isolate and explicit
-  `start → stop → destroy`; its static facade delegates encoding, envelope/event
+  `start → stop → destroy` (plus `native_input_sharing.dart` for desktop
+  keyboard & mouse sharing); its static facade delegates encoding, envelope/event
   mapping, typed domain mapping, and bounded FFI validation to stateless owners.
-- Rust owns `PeerSupervisor`, `PeerPathManager` Direct/Relay carriers,
+- Rust (`native/network_core/crates/`, 11 crates including `network-transport`)
+  owns `PeerSupervisor`, `PeerPathManager` Direct/Relay carriers,
   transport-scoped ConnectionSession security, Delivery/Transfer, full-epoch
   connectivity attempts/candidate races, streams, crypto, transfer, Realtime,
-  and supervised tasks. Relay is an authenticated opaque forwarder, not a
-  ConnectionSession or crypto owner. Business code borrows `PathLease`; the
-  `ConnectionSessionStore` is admission/security only.
+  `input_sharing/`, `realtime_media/`, and supervised tasks. Relay is an
+  authenticated opaque forwarder, not a ConnectionSession or crypto owner.
+  Business code borrows `PathLease`; the `ConnectionSessionStore` is
+  admission/security only.
 - Connectivity execution owns bounded Stage A→B→C effects; candidate cache/
   ranking is separate from authoritative Resolve/Relay eligibility, so a
   configured endpoint cannot bypass status, E2EE, capability, or budget.

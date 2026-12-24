@@ -47,6 +47,7 @@ type Config struct {
 	AuthKey             []byte
 	SessionTTL          time.Duration
 	MaxSessions         int
+	SessionRedisURL     string
 	LoginMaxAttempts    int
 	LoginWindow         time.Duration
 	LoginBlockDuration  time.Duration
@@ -134,6 +135,7 @@ func ConfigFromEnvironment() (Config, error) {
 		AuthKey:             authKey,
 		SessionTTL:          readDuration("ADMIN_SESSION_TTL", defaultSessionTTL),
 		MaxSessions:         readInt("ADMIN_MAX_SESSIONS", defaultMaxSessions),
+		SessionRedisURL:     strings.TrimSpace(os.Getenv("ADMIN_SESSION_REDIS_URL")),
 		LoginMaxAttempts:    readInt("ADMIN_LOGIN_MAX_ATTEMPTS", defaultLoginMaxAttempts),
 		LoginWindow:         readDuration("ADMIN_LOGIN_WINDOW", defaultLoginWindow),
 		LoginBlockDuration:  readDuration("ADMIN_LOGIN_BLOCK", defaultLoginBlockDuration),

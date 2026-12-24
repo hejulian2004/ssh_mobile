@@ -1,13 +1,14 @@
-最新更新时间：2026-12-12
+> Last updated: 2026-12-23
+
+<p align="center">
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
 # ai_agent_core
 
 ## Cloud Agent V1
 
-公共入口导出 `CloudAgentFrameCodec` 和帧类型。网络使用长度前缀和
-[Protobuf 定义](../../../protocol/proto/cloud_agent/v1/cloud_agent.proto)。
-服务器帧解码传入 `server: true`，事件日志仍使用 JSON。修改协议输入后，
-在仓库根目录安装好 protoc、protoc-gen-dart 和 protoc-gen-go 并重新生成两端绑定。
+The public entry point exports `CloudAgentFrameCodec` and frame types. The wire format uses length prefixing and the [Protobuf definition](../../../protocol/proto/cloud_agent/v1/cloud_agent.proto). Pass `server: true` when decoding server frames; event logs remain JSON. After editing protocol inputs, install `protoc`, `protoc-gen-dart`, and `protoc-gen-go` at the repository root and regenerate both bindings:
 
 ```sh
 protoc -I protocol/proto/cloud_agent/v1 \
@@ -16,28 +17,28 @@ protoc -I protocol/proto/cloud_agent/v1 \
   protocol/proto/cloud_agent/v1/cloud_agent.proto
 ```
 
-纯 Dart 的 AI Agent 核心包，由 Flutter 客户端（`packages/features/feature_ai`）与云端 Sandbox Server（`apps/agent_sandbox_server`）共享。遵循 [ADR-038](../../../docs/adr/ADR-038-cloud-agent-execution.md)。
+Pure Dart AI Agent core package shared between the Flutter client (`packages/features/feature_ai`) and the Cloud Sandbox Server (`apps/agent_sandbox_server`). Follows [ADR-038](../../../docs/adr/ADR-038-cloud-agent-execution.md).
 
-## 职责
+## Responsibilities
 
-- 持有本地与云端共享的 Agent 执行契约：`AgentExecutionTarget`、`AgentRunState`、`AgentTargetSnapshot`、`AgentRunRequest`、`AgentRunControl`、`AgentRunEvent`、`AgentRunExecutor`。
-- 持有纯 Dart LLM 运行时与 Provider 抽象：`LlmCancellationToken`、`LlmTokenUsage`、`LlmApiFormat`、`LlmUrlUtils`、`LlmProviderAdapter`、`LlmProviderRequest`、`LlmProviderResult`、`encodeBoundedJsonRequest`。
-- 持有模型路由配置 `AgentModelProfile` 与统一安全脱敏策略 `ToolSecretPolicy`。
+- Owns shared local/cloud Agent execution contracts: `AgentExecutionTarget`, `AgentRunState`, `AgentTargetSnapshot`, `AgentRunRequest`, `AgentRunControl`, `AgentRunEvent`, and `AgentRunExecutor`.
+- Owns pure-Dart LLM runtime and provider abstractions: `LlmCancellationToken`, `LlmTokenUsage`, `LlmApiFormat`, `LlmUrlUtils`, `LlmProviderAdapter`, `LlmProviderRequest`, `LlmProviderResult`, and `encodeBoundedJsonRequest`.
+- Owns model profile configuration (`AgentModelProfile`) and the unified redaction policy (`ToolSecretPolicy`).
 
-## 不负责
+## Non-goals
 
-- Flutter UI、Drift 数据库、平台 Secure Storage、SSH/SFTP/设备具体实现或网络传输。
+- Flutter UI, Drift databases, platform secure storage, concrete SSH/SFTP/device implementations, or network transport.
 
 ## Public API
 
-唯一公共入口：`package:ai_agent_core/ai_agent_core.dart`。调用方不得导入 `src/`。
+Single public entry point: `package:ai_agent_core/ai_agent_core.dart`. Callers must never import `src/`.
 
-## 依赖与生命周期
+## Dependencies and Lifecycle
 
-- 仅依赖纯 Dart 包：`app_core`、`http`、`meta`、`uuid`；**严禁依赖 Flutter、Drift、`ssh_core`、`connection_core` 或任何 Feature 包**。
-- 无状态值对象与接口；取消令牌与执行流生命周期由调用方（Route Scope 或 Sandbox Run Host）持有。
+- Pure Dart dependencies only: `app_core`, `http`, `meta`, and `uuid`. **Must never depend on Flutter, Drift, `ssh_core`, `connection_core`, or any Feature package.**
+- Stateless value objects and interfaces; cancellation tokens and execution streams are owned by callers (Route Scope or Sandbox Run Host).
 
-## 验证
+## Validation
 
 ```text
 dart format --output=none --set-exit-if-changed lib test

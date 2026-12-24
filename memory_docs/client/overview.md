@@ -1,20 +1,30 @@
-> Last updated: 2026-10-22
+> Last updated: 2026-12-23
 
 # Client Overview
 
 Client contains the Flutter Apps, Core/Feature packages, and App-scoped SSH
 infrastructure:
 
-- `apps/ssh_mobile_full/`: complete product and composition root;
+- `apps/ssh_mobile_full/`: complete product and composition root (including
+  App-level slices `input_sharing_*`, `screen_share_*`, `macos_finder_*`, and
+  `apple_documents_*`);
+- `apps/agent_sandbox_server/`: pure Dart AOT Cloud Agent sandbox host
+  ([ADR-038](../../docs/adr/ADR-038-cloud-agent-execution.md));
 - `apps/ssh_mobile_ssh/`: direct TCP SSH slice with connection editing and
   terminal sessions, and no network runtime;
 - `apps/ssh_mobile_network/`: Network Transfer page composed from
   `feature_lan_share`, with its own runtime and no SSH features;
 - `apps/ssh_mobile_terminal/`: restricted Terminal-only slice;
-- `packages/core/`: shared contracts/UI, Telemetry runtime
+- `packages/core/`: shared contracts/UI, `app_ui_liquid_glass` visual skin,
+  `ai_agent_core` pure-Dart agent loop, Telemetry runtime
   (`app_core/lib/src/telemetry/`), and Connection ownership;
-- `packages/features/`: Feature implementations, including Developer telemetry;
-- `packages/infrastructure/ssh_core/`: SSH contracts/runtime boundary.
+- `packages/features/`: Feature implementations, including Developer telemetry
+  and `feature_device_collaboration` (desktop keyboard & mouse sharing UI);
+- `packages/infrastructure/ssh_core/`: SSH contracts/runtime boundary;
+- `packages/infrastructure/nearby_bluetooth/` and `android_server_widgets/`:
+  foreground BLE discovery and Android server monitoring widget adapters;
+- `packages/infrastructure/app_diagnostics/` and `app_notifications/`: local
+  diagnostic log sinks and system notification adapters;
 - `packages/infrastructure/realtime_media/`, `realtime_media_android/`, and
   `realtime_media_windows/`: opaque screen-media lifecycle and platform
   adapters. Screen-share business state stays in `feature_screen_share`.

@@ -1,4 +1,4 @@
-最新更新时间：2026-12-15
+最新更新时间：2026-12-23
 
 # 行为边界
 
@@ -32,7 +32,7 @@
 2. **Lease / 订阅借用。** Feature `acquire` 之后只 `release` 自己的 Lease，或取消自己的订阅。
 3. **意图契约。** Feature 经 `network_sdk` 提交连接、传输、Realtime 意图。路径、套接字、SDP/ICE、FFI handle 停在 App 适配器之下，Rust 才执行。
 
-四个组合根各管自己的进程资源：
+四个 Flutter 客户端组合根各管自己的进程资源（`apps/` 下另有独立纯 Dart AOT Sandbox 宿主 `apps/agent_sandbox_server/`，不是 Flutter 客户端组合根，见 [Cloud Agent 架构](CLOUD_AGENT_ARCHITECTURE.md)）：
 
 - `apps/ssh_mobile_full` 拥有唯一生产 `NetworkFacade`、唯一 `SshSessionManager` 和全部 Feature。
 - `apps/ssh_mobile_ssh` 做直连 TCP SSH，不创建 `NetworkRuntime`。
@@ -76,6 +76,9 @@ data → domain 模型
 | 局域网共享 | `app_core`、`app_ui`、`network_sdk` | `network_transport`、native、`ssh_core`、`feature_screen_share` |
 | 屏幕共享 | `app_ui`、`network_sdk` 的会话元数据 | `realtime_media`、native、SDP/ICE、传输门面 |
 | 键鼠共享 | `app_ui` | `network_sdk`、`network_transport`、native、局域网包内部 |
+| Agent 核心（`ai_agent_core`） | 纯 Dart（零 Flutter 依赖） | `ssh_core`、`connection_core`、`feature_playbook`、Flutter UI |
+| 液态玻璃皮肤（`app_ui_liquid_glass`） | `app_ui` | 任何 Feature、网络或存储实现 |
+| 蓝牙发现 / 桌面组件 / 诊断 / 通知基础设施 | `nearby_bluetooth`、`android_server_widgets`、`app_diagnostics`、`app_notifications`（各按其公开 Port 供 App 组合根注入） | 业务 Feature 互相直连、SSH 池或跨包 `/src/` |
 
 组合根是唯一同时看见「业务公共入口」和「该入口相邻实现」的层。`ssh_mobile_full` 和 `ssh_mobile_network` 可以依赖 `network_transport`，并把运行时收成 `LanShareNetworkRuntimePort` 后注入。`feature_lan_share` 的网络边停在 `network_sdk`。native 绑定只属于 `network_transport` 的下一层。
 
@@ -112,6 +115,7 @@ data → domain 模型
 | --- | --- | --- |
 | 启动、首屏、冷启动监听 | `apps/ssh_mobile_full/lib/features/startup/`、`lib/app/app_bootstrap.dart`、[启动设计](../STARTUP_INITIALIZATION.md) | 冷启动监听不初始化密钥和 native handle；第一次网络动作才配置 Runtime |
 | 主页服务器列表、设置面板 | `lib/features/home/`、`lib/features/settings/`、`lib/services/app_settings.dart` | 设置不拥有连接库、SSH 或网络运行时 |
+| macOS Finder / Apple 文档集成 | `apps/ssh_mobile_full/lib/app/macos_finder_*.dart`、`apple_documents_*.dart` | 平台集成不直接持有 SSH/网络运行时，也不扩散进 Feature 包 |
 | 进程生命周期、日志库 | `lib/app/app_runtime.dart`、`lib/services/app_log_*` | `app_logs` 是唯一 App 自有诊断库；业务库归各自 Feature 或 Core |
 | 前台服务 / 后台 SSH isolate | `lib/services/background_service.dart`、`lib/services/ssh/` | UI isolate 管通知、权限、电源锁；后台 isolate 管自己的会话登记。这和 `ssh_core` Pool 是两套对象 |
 

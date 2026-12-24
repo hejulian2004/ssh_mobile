@@ -1,6 +1,6 @@
-# Mobile UI QA
+> 最新更新时间：2026-12-23
 
-> 最新更新时间：2026-10-22
+# Mobile UI QA
 
 This document records the Android visual test matrix used for SSH Mobile. It
 keeps high-density phone checks reproducible without storing machine-local SDK

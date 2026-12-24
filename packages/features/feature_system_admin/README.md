@@ -1,40 +1,29 @@
-最新更新时间：2026-10-29
+> Last updated: 2026-12-23
+
+<p align="center">
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
 # feature_system_admin
 
-System Administration 的 UI、Route ViewModel、管理命令协调和安全确认流程。
+System Administration UI, Route ViewModel, management-command coordination, and safety confirmation flows.
 
-Package 只依赖 `app_core`、`app_ui`、`connection_core`、`ssh_core` 及显式 Port。
-连接目录、SSH 管理会话、监控数据、SFTP 家目录浏览、文案和 Host Key 确认均由
-App Shell 注入；不会创建全局 SSH/Storage，也不会直接引用
-`feature_monitoring` 的实现。
+Depends only on `app_core`, `app_ui`, `connection_core`, `ssh_core`, and explicit ports. Connection catalog, SSH admin sessions, monitoring data, SFTP home-directory browsing, copy, and host-key confirmation are injected by App Shell; never creates global SSH/storage or imports `feature_monitoring` implementations directly.
 
-当前模块不创建独立数据库。`SystemAdminModule` 持有管理服务并在 dispose 时关闭
-当前管理会话和活动命令；`SystemAdminViewModel` 由 Route Scope 持有。
+Creates no standalone database. `SystemAdminModule` owns the admin service and closes active sessions and commands on dispose; `SystemAdminViewModel` is Route-scoped.
 
-`FeatureSystemAdminScreen.monitoringConnectionId` 是可选的只读展示焦点，供 App
-从桌面 Widget 导航到现有监控页时使用。监控页展示该服务器的详情或已移除提示；
-此参数不修改监控选择，不启动监控、管理会话或 SSH。App 路由在传入前重新核对
-当前 Connection 目录，Feature 仍只消费已注入的公开监控 Port。
+`FeatureSystemAdminScreen.monitoringConnectionId` is an optional read-only display focus used when navigating from an Android home-screen widget to the existing monitoring page, showing that server's details or a removed-server notice without altering monitoring selection or starting monitoring, admin sessions, or SSH. App routing re-verifies the ID against the Connection directory beforehand.
 
-管理会话使用 `SshTargetBinding` 不可变目标和 generation 绑定的专用 Lease；目标
-切换、Route dispose、连接迟到或输出超限都会使旧 generation 失效并释放 Lease。
-动态命令只通过 argv 参数传递，密码只写入受限 stdin；stdout/stderr 合计上限为
-2 MiB。重启和关机确认 Token 同时绑定 target/generation，并由按有效期淘汰的
-有界 registry 原子地一次性消费。
+Admin sessions use immutable `SshTargetBinding` targets and generation-bound dedicated leases; target switches, Route dispose, late connects, or output overflow invalidate old generations and release leases. Dynamic commands pass strictly via argv with passwords written only to bounded stdin; combined stdout/stderr caps at 2 MiB. Reboot and shutdown confirmation tokens bind both target and generation and are consumed atomically once from a bounded TTL registry.
 
-旧 `apps/ssh_mobile_full/lib/features/system_admin/` 路径、命令 facade 和旧测试
-已删除；App Shell 仅保留 `system_admin_feature_adapters.dart` 这一 Port 适配边界。
+Legacy `apps/ssh_mobile_full/lib/features/system_admin/`, command facades, and old tests have been deleted, leaving only `system_admin_feature_adapters.dart`.
 
 ## Package contract
 
-- 职责：提供系统管理页面、Route ViewModel、管理命令协调和安全确认。
-- 不负责：监控 Feature 实现、SSH/连接/SFTP 基础设施、数据库或 App 全局资源。
-- Public API：`package:feature_system_admin/feature_system_admin.dart`。
-- 依赖：`app_core`、`app_ui`、`connection_core`、`ssh_core` 和注入的管理 Port。
-- 数据库：不拥有数据库；实时管理快照不得新增 `system_admin.db`。
-- 生命周期与资源 Owner：Route Scope 拥有 `SystemAdminModule` 和 ViewModel；
-  Module 负责管理 Service、活动命令、在途连接收敛和专用 SSH Lease，AppRuntime
-  仅拥有注入的连接、凭据、Host Key 和 SSH 基础设施。
-- 测试命令：`dart format --output=none --set-exit-if-changed lib test`、
-  `flutter analyze --no-pub`、`flutter test --no-pub`。
+- Responsibility: system administration pages, Route ViewModels, management-command coordination, and safety confirmations.
+- Non-goals: monitoring Feature implementation, SSH/connection/SFTP infrastructure, databases, or global App resources.
+- Public API: `package:feature_system_admin/feature_system_admin.dart`.
+- Dependencies: `app_core`, `app_ui`, `connection_core`, `ssh_core`, and injected admin ports.
+- Database: owns no database; live admin snapshots must never introduce `system_admin.db`.
+- Lifecycle and resource owner: Route Scope owns `SystemAdminModule` and ViewModels; Module owns admin service, active commands, in-flight connect draining, and dedicated SSH leases; `AppRuntime` owns injected connection, credential, host-key, and SSH infrastructure.
+- Test commands: `dart format --output=none --set-exit-if-changed lib test`, `flutter analyze --no-pub`, `flutter test --no-pub`.

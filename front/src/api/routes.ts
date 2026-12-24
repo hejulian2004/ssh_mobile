@@ -27,4 +27,15 @@ export const AdminApiRoutes = {
     diagnostics: `${ADMIN_API_PREFIX}/telemetry/diagnostics`,
     settings: `${ADMIN_API_PREFIX}/telemetry/settings`,
   },
+  cloudAgent: {
+    accounts: `${ADMIN_API_PREFIX}/agent/accounts`,
+    sandboxes: `${ADMIN_API_PREFIX}/agent/sandboxes`,
+    retention: `${ADMIN_API_PREFIX}/agent/retention`,
+    stopSandbox: (accountId: string) =>
+      `${ADMIN_API_PREFIX}/agent/accounts/${encodeURIComponent(accountId)}/stop`,
+    destroySandbox: (accountId: string, deleteVolume = false) =>
+      `${ADMIN_API_PREFIX}/agent/accounts/${encodeURIComponent(accountId)}/destroy?delete_volume=${deleteVolume ? 'true' : 'false'}`,
+    updatePolicy: (accountId: string) =>
+      `${ADMIN_API_PREFIX}/agent/accounts/${encodeURIComponent(accountId)}/policy`,
+  },
 } as const;

@@ -1,4 +1,4 @@
-> Last updated: 2026-12-12
+> Last updated: 2026-12-23
 
 # Front Workspace Agent Constraints
 
@@ -79,8 +79,11 @@ API Adapters
   npm run typecheck:tests
   npm run lint
   npm run test:run
+  npm run test:coverage
   npm run build
   ```
+- `npm run test:coverage` enforces 90% lines/functions/branches/statements in
+  `vite.config.ts`.
 - Repo root preflight:
   ```bash
   git diff --check

@@ -1,5 +1,9 @@
 > Last updated: 2026-12-23
 
+<p align="center">
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
+
 # Repository scripts
 
 Agents choose the tree matching the actual host:

@@ -98,7 +98,7 @@ export function TelemetryDiagnosticsPage() {
   const page = data?.page ?? 1;
   const pageSize = data?.pageSize ?? 20;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const source = data?.source ?? 'redis_cache';
+  const source = data?.source ?? 'mysql';
   const usingRedisCache = source === 'redis_cache';
 
   return (

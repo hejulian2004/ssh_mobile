@@ -1,6 +1,8 @@
-最新更新时间：2026-10-22
+> 最新更新时间：2026-12-23
 
 # Transport Network V2 文档与验证审计（历史记录）
+
+> 历史快照：本文保留迁移期间审计数据（如当时 `60/60`）；当前 `protocol/contract_tests/acceptance_matrix.json` 为 71/71 `covered`，以当前契约与源码为准。
 
 > 注（2026-08-27）：Relay Bootstrap 已完成 V2 升级（`POST /v2/devices/enroll`、`POST /v2/devices/refresh`，`protocol_version=2`），且 Backend 已拆分为独立 Relay 与 Admin 两个 Go 服务。历史 Bootstrap V1 边界已完全清退。
 

@@ -1,30 +1,23 @@
-最新更新时间：2026-10-28
+> Last updated: 2026-12-23
+
+<p align="center">
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
 # ssh_mobile_network
 
-网络传输 App 组合 `feature_lan_share` 的网络传输页。页面包含设备列表、传输历史、
-扫码和手动添加、配对、聊天、网页快传、设置，以及传入传输和配对导航宿主。
+The Network Transfer app composes the `feature_lan_share` Network Transfer page, including device list, transfer history, QR scanning and manual entry, pairing, chat, Web Share, settings, and incoming transfer/pairing navigation hosts.
 
-它装配 `app_core`、`app_notifications`、`app_ui`、`feature_lan_share`、
-`network_sdk` 和 `network_transport`。进程仍在运行时，后台局域网事件可以显示
-使用本 App 自己的 Windows 通知身份的脱敏系统通知。完整版 `ssh_mobile_full`
-保持原有组合根，本 App 不复制
-`NativeNetworkService`。因此 `borrowFacade` 返回 null：发现、配对和 LAN 控制面
-可以运行，原生文件传输和 Relay 数据面仍只在完整 App 中可用。屏幕共享保持关闭。
+It wires `app_core`, `app_notifications`, `app_ui`, `feature_lan_share`, `network_sdk`, and `network_transport`. While the process is alive, background LAN events can display redacted system notifications using this app's own Windows notification identity. The Full App `ssh_mobile_full` remains the full composition root, and this app does not duplicate `NativeNetworkService`. Consequently `borrowFacade` returns `null`: discovery, pairing, and the LAN control plane work here, while native file transfers and the Relay data plane remain available only in the Full App. Screen sharing stays disabled.
 
-## 生命周期
+## Lifecycle
 
-- `NetworkTransportAppRuntime` 持有 Logger、`NetworkRuntime`、LAN 设置、身份、
-  数据保护和 Bootstrap 客户端；
-- `LanShareModule` 持有 `lan_share.db`。生产启动启用接收器。本 Shell 把
-  `LanShareNetworkRuntimePort.ensureRuntime` 映射为 `NetworkCapability.runtime`，
-  不从这里启用 QUIC、WebSocket Relay 或 Realtime，也不调用 `NetworkFacade.start`；
-- `NetworkTransportAppState` 是可等待、幂等的 Widget Owner。退出时先卸载页面，
-  再释放 Module、设置、NetworkRuntime 和 Logger。单项失败仍继续，并重新抛出
-  第一个错误；
-- 身份和数据保护使用本 App 自己的 `network_app_*_v1` 安全存储键。
+- `NetworkTransportAppRuntime` owns the logger, `NetworkRuntime`, LAN settings, identity, data protection, and Bootstrap client;
+- `LanShareModule` owns `lan_share.db`. Production startup enables the receiver. This shell maps `LanShareNetworkRuntimePort.ensureRuntime` to `NetworkCapability.runtime` and does not enable QUIC, WebSocket Relay, or Realtime, nor call `NetworkFacade.start`;
+- `NetworkTransportAppState` is an awaitable, idempotent widget owner. On teardown it unmounts the page before releasing the Module, settings, `NetworkRuntime`, and logger. An individual failure does not skip later cleanup and rethrows the first error;
+- Identity and data protection use this app's own `network_app_*_v1` secure storage keys.
 
-## 验证
+## Validation
 
 ```bash
 flutter pub deps
@@ -32,38 +25,28 @@ flutter analyze
 flutter test
 ```
 
-本包依赖树必须包含 `feature_lan_share`、`network_sdk` 和 `network_transport`，
-并且不能包含 `ssh_core`、`feature_terminal`、`feature_connection`、
-`feature_sftp`、`feature_ai`、`feature_screen_share` 或 `dartssh2`。
+The dependency tree must contain `feature_lan_share`, `network_sdk`, and `network_transport`, and must not contain `ssh_core`, `feature_terminal`, `feature_connection`, `feature_sftp`, `feature_ai`, `feature_screen_share`, or `dartssh2`.
 
-## 覆盖率排除
+## Coverage Exclusions
 
-下列入口会打开平台安全存储或平台数据库，widget 测试改走 `open`。
-页面测试在 App 外提供 Feature 已支持的 `LanShareViewModel`，因此不会启动真实
-mDNS/UDP。生产 `create()` 仍启用接收器。本 Shell 把
-`LanShareNetworkRuntimePort.ensureRuntime` 映射为 `NetworkCapability.runtime`。
+The entry points below open platform secure storage or platform databases; widget tests call `open` instead. Page tests supply the Feature-supported `LanShareViewModel` outside the app so no real mDNS/UDP starts. Production `create()` still enables the receiver, mapping `LanShareNetworkRuntimePort.ensureRuntime` to `NetworkCapability.runtime`.
 
-- `lib/main.dart`：委托给 `NetworkAppBootstrap.run`，用 `coverage:ignore` 标记。
-- `lib/app/network_app_bootstrap.dart`：绑定 Flutter 并 `runApp`。
-- `NetworkTransportAppRuntime.create`：创建平台 `NetworkRuntime`、安全存储和
-  平台 `LanShareDatabase`。
-- `FlutterNetworkSecretStore`：只转发到 `FlutterSecureStorage`。
+- `lib/main.dart`: delegates to `NetworkAppBootstrap.run`, marked with `coverage:ignore`.
+- `lib/app/network_app_bootstrap.dart`: binds Flutter and calls `runApp`.
+- `NetworkTransportAppRuntime.create`: creates the platform `NetworkRuntime`, secure storage, and platform `LanShareDatabase`.
+- `FlutterNetworkSecretStore`: forwards directly to `FlutterSecureStorage`.
 
 ## Package contract
 
-- 职责：作为网络传输页的组合根，注入 LAN Port 并展示 `LanShareScreen`。
-- 不负责：SSH、终端、连接配置、SFTP、AI、屏幕共享，以及原生 `SessionClient`。
-- Public API：`NetworkTransportAppRuntime` 及应用入口。
-- 依赖：`app_core`、`app_ui`、`feature_lan_share`、`network_sdk`、
-  `network_transport`、`cryptography`、`flutter_secure_storage`、`provider`。
-- 数据库：`LanShareModule` 拥有 `lan_share.db`。生产打开失败不会退回内存库。
-- 生命周期与资源 Owner：Runtime 拥有网络运行时、设置、身份、数据保护和 Logger。
-  Module 拥有数据库和接收器。Feature 不释放 Runtime。
-- 测试命令：`flutter pub deps`、`flutter analyze`、`flutter test`。
+- Responsibility: composition root for the Network Transfer page, injecting LAN ports and presenting `LanShareScreen`.
+- Non-goals: SSH, terminals, connection profiles, SFTP, AI, screen sharing, or a native `SessionClient`.
+- Public API: `NetworkTransportAppRuntime` and app entry point.
+- Dependencies: `app_core`, `app_diagnostics`, `app_notifications`, `app_ui`, `feature_lan_share`, `network_sdk`, `network_transport`, `cryptography`, `flutter_secure_storage`, and `provider`.
+- Database: `LanShareModule` owns `lan_share.db`; production open failures never fall back to an in-memory database.
+- Lifecycle and resource owner: Runtime owns the network runtime, settings, identity, data protection, and logger. Module owns the database and receiver. Features never release the Runtime.
+- Test commands: `flutter pub deps`, `flutter analyze`, `flutter test`.
 
 ## Local development diagnostics
 
 Runtime output and agent queries follow the [local diagnostic contract](../../docs/agent/runtime-diagnostics.md).
-App composition roots inject `app_diagnostics` through public Core logging
-contracts; Feature dependencies remain unchanged. Development tools own launched
-processes and file queries, and are never imported by runtime packages.
+App composition roots inject `app_diagnostics` through public Core logging contracts; Feature dependencies remain unchanged. Development tools own launched processes and file queries, and are never imported by runtime packages.

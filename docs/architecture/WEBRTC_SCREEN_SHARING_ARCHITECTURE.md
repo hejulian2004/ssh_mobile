@@ -1,4 +1,4 @@
-Last updated: 2026-10-22
+Last updated: 2026-12-23
 
 # WebRTC Screen Sharing Architecture
 
@@ -16,17 +16,15 @@ Status: Accepted architecture for Phase 0 through Phase 7. Phase 0 and Phase 1
 have committed implementation evidence without separate screen-share PRs; their
 current baseline was accepted together with Phase 2 in PR #67. Phase 2 was
 merged at `352ef4dc9c602f648f0975809ce12553957b2a75` after final head
-`3d9a4a575f303a573371ce843867cf002f3b163d`. Phase 3 and Phase 4 platform
-owners are implemented on their dedicated branches, but hardware availability,
-device lifecycle, and cross-platform E2E gates remain unaccepted. Phase 5
-typed consent/state-machine work, Phase 6 authenticated TURN issuer/SDK
-contracts, and the Phase 7 bounded statistics/adaptation plus generation-bound
-native keyframe/decoder-reset bridge are likewise in progress; the bridge is
-only a native recovery foundation and does not prove codec/RTCP actuation or
-platform E2E. None of these follow-up contracts is a claim that screen sharing
-is shipped. The native plugin remains fail-closed when platform workers are
-unavailable; native implementation or compilation evidence is not evidence of
-a working capture-to-render pipeline.
+`3d9a4a575f303a573371ce843867cf002f3b163d`. Current `main` now includes the
+PR74 screen-share vertical slice (`feature_screen_share`, `realtime_media*`,
+and the 18 Full App `screen_share_*.dart` coordinators/hosts), Android
+receiver picture-in-picture support, and Relay TURN credential issuance
+(`relay/internal/relay/turn_credentials.go`). Hardware capture/render,
+device lifecycle, PiP visual entry/restore, and cross-platform E2E gates
+remain manual acceptance checks rather than CI claims. The native plugin
+remains fail-closed when platform workers are unavailable; compilation
+evidence is not evidence of a working capture-to-render pipeline.
 
 This document covers screen sharing only. Voice, camera/general video, and other
 realtime work remain outside it and need their own contract and acceptance

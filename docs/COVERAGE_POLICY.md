@@ -1,4 +1,4 @@
-> Last updated: 2026-10-22
+> Last updated: 2026-12-23
 
 # Coverage policy
 
@@ -152,11 +152,11 @@ configure the pinned SDK before running the client gate:
 
 ```powershell
 . .\scripts\powershell\platform\configure_windows_toolchain.ps1 `
-  -FlutterRoot 'D:\toolchains\flutter_windows_3.47.0\flutter'
+  -FlutterRoot 'D:\toolchains\flutter_windows_3.50.3\flutter'
 $env:CLIENT_COVERAGE_MINIMUM = '90'
 ```
 
-The configuration script validates Flutter 3.47.0/Dart 3.13.0 and Rust
+The configuration script validates Flutter 3.50.3/Dart 3.14.3 and Rust
 1.97.1 MSVC, uses a native TEMP/TMP directory, and leaves the user PATH alone
 unless `-PersistUserPath` is explicitly requested. Do not invoke this Windows
 launcher from WSL, mix Windows and Linux package caches, or treat Windows

@@ -1,75 +1,53 @@
-最新更新时间：2026-08-31
+> Last updated: 2026-12-23
+
+<p align="center">
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
 # online-e2e
 
-`online-e2e` 是部署后的线上联合测试模块，目标是已经运行的
-`Caddy → Relay/Admin → Analytics` 服务。它不会启动本地 Compose，也不会被
-日常 `full_test.sh` 或 `.github/workflows/flutter.yml` 自动调用。
+`online-e2e` is the post-deployment online integration test suite targeting a live `Caddy → Relay/Admin → Analytics` stack. It never starts local Compose and is never invoked automatically by daily `full_test.sh` or `.github/workflows/flutter.yml`.
 
-## 覆盖范围
+## Coverage Scope
 
-- Caddy：Front 根页、Relay `/healthz`、V2/Telemetry/Admin 路由、旧 `/v1` 与
-  `/internal` 公网阻断，以及未认证的 JSON 失败边界。
-- Relay Bootstrap：畸形请求、错误 token、协议版本错误、成功 enrollment、同
-  身份公钥冲突、同公钥重注册、成功 refresh、refresh 签名错误、过期证明、nonce
-  replay、未知设备。
-- Admin：匿名 session、受保护路由、畸形/错误/成功登录、HttpOnly/Secure
-  session cookie、overview、devices、enrollment-token 查询、Origin 与
-  Content-Type 防护、未知设备吊销、成功吊销、重复吊销和 logout。
-- Telemetry：policy、未注册/错误 proof、proof-bound enroll、重复 enroll、显式
-  rotate、旧/新 secret、错误 bearer、设备绑定、空批次、成功/拒绝/重复 ACK、
-  identity mismatch、body/batch 上限、overview/events/diagnostics/settings 查询。
-- 真实客户端：继续调用现有 Rust/Dart live E2E，覆盖双控制面、discovery/resolve、
-  connectivity offer/answer、Realtime signal、reservation、错误角色、opaque
-  data、ACK、关闭传播，以及 Admin 吊销活动 control/data socket。
+- Caddy: Front root page, Relay `/healthz`, V2/Telemetry/Admin routes, public blocking of legacy `/v1` and `/internal`, and unauthenticated JSON failure boundaries.
+- Relay Bootstrap: malformed requests, invalid token, wrong protocol version, successful enrollment, duplicate-identity public-key conflict, same-key re-enrollment, successful refresh, bad refresh signature, expired proof, nonce replay, and unknown device.
+- Admin: anonymous session, protected routes, malformed/wrong/valid login, HttpOnly/Secure session cookie, overview, devices, enrollment-token query, Origin and Content-Type protections, unknown-device revoke, valid revoke, repeated revoke, and logout.
+- Telemetry: policy, unregistered/bad proof, proof-bound enroll, duplicate enroll, explicit rotate, old/new secret, invalid bearer, device binding, empty batch, accepted/rejected/duplicate ACK, identity mismatch, body/batch limits, and overview/events/diagnostics/settings queries.
+- Real clients: delegates to the existing Rust/Dart live E2E suites covering dual control planes, discovery/resolve, connectivity offer/answer, Realtime signal, reservation, wrong role, opaque data, ACK, close propagation, and Admin revocation of active control/data sockets.
 
-不可逆或会中断现有用户的操作（例如轮换生产 enrollment token、模拟登录封禁、
-重启线上 Relay）不默认执行；这些分支由 Relay/Admin 单元/契约测试覆盖。线上
-`online-e2e` 只执行可回收的测试设备吊销和必要的 Telemetry 写入。
+Irreversible or user-disrupting operations (such as rotating a production enrollment token, triggering login lockouts, or restarting live Relay) are skipped by default and covered by Relay/Admin unit and contract tests. Online `online-e2e` performs only disposable test-device revocation and necessary Telemetry writes.
 
-## Linux/WSL 运行
+## Running on Linux/WSL
 
-命令必须显式确认，因为会创建临时设备并写入带 `online-e2e-<run-id>-` 前缀的
-Telemetry 记录：
+Explicit confirmation is required because temporary devices and Telemetry rows prefixed with `online-e2e-<run-id>-` are created:
 
 ```bash
 ONLINE_E2E_CONFIRM=RUN \
 ONLINE_E2E_BASE_URL=https://relay.example.com \
-RELAY_ENROLLMENT_TOKEN='从部署密钥读取' \
-ONLINE_E2E_ADMIN_USER='管理员用户名' \
-ONLINE_E2E_ADMIN_PASSWORD='从部署密钥读取' \
+RELAY_ENROLLMENT_TOKEN='read-from-deployment-secret' \
+ONLINE_E2E_ADMIN_USER='admin-username' \
+ONLINE_E2E_ADMIN_PASSWORD='read-from-deployment-secret' \
 bash scripts/bash/e2e/online_e2e.sh full
 ```
 
-可选的 `ONLINE_E2E_RUN_ID` 只允许 ASCII 字母、数字、`_`、`-`，最长 24
-字符；该上限用于让带 run 前缀的 Telemetry `eventId` 保持在 64 字节契约内。
+Optional `ONLINE_E2E_RUN_ID` accepts only ASCII letters, digits, `_`, and `-`, up to 24 characters so prefixed Telemetry `eventId` values stay within the 64-byte contract.
 
-自签名测试环境另外设置 `ONLINE_E2E_CA_FILE`，供 Go/Rust HTTP 客户端加载；Dart
-bootstrap 仍要求系统信任该证书。仅对明确隔离的 loopback 部署设置
-`ONLINE_E2E_ALLOW_LOCAL=1`。测试结束时脚本通过 Admin API 吊销本次 run 的设备；
-Telemetry 事件保留作审计证据，便于在 Events 页面按 run 前缀过滤。
+For self-signed test environments, additionally set `ONLINE_E2E_CA_FILE` for Go/Rust HTTP clients; Dart bootstrap still requires the certificate to be trusted by the OS. Set `ONLINE_E2E_ALLOW_LOCAL=1` only for explicitly isolated loopback deployments. At the end of a run, the script revokes the run's devices via the Admin API; Telemetry events remain as audit evidence filterable by run prefix on the Events page.
 
-## Windows 与 Android
+## Windows and Android
 
-Windows 原生 PowerShell 7 使用配对入口：
+Native Windows PowerShell 7 uses the paired entry point:
 
 ```powershell
 $env:ONLINE_E2E_CONFIRM = 'RUN'
 $env:ONLINE_E2E_BASE_URL = 'https://relay.example.com'
-$env:RELAY_ENROLLMENT_TOKEN = '从部署密钥读取'
-$env:ONLINE_E2E_ADMIN_USER = '管理员用户名'
-$env:ONLINE_E2E_ADMIN_PASSWORD = '从部署密钥读取'
+$env:RELAY_ENROLLMENT_TOKEN = 'read-from-deployment-secret'
+$env:ONLINE_E2E_ADMIN_USER = 'admin-username'
+$env:ONLINE_E2E_ADMIN_PASSWORD = 'read-from-deployment-secret'
 pwsh .\scripts\powershell\e2e\online_e2e.ps1 full
 ```
 
-Windows 端命令必须在独立的 `E:\coding\ssh_mobile` checkout 中运行；WSL
-checkout 与它只通过 Git 同步，不直接复制或共享文件。若确实需要从 WSL
-触发 Windows 测试，只能通过 interop 调用原生 `pwsh.exe`，并把脚本、临时目录、
-Flutter/Dart、Rust/MSVC、Android/Gradle、Cargo/Pub 缓存和构建输出全部指向
-Windows 侧；不能把 Windows 工具链套在 WSL checkout 上。
+Windows commands must run in an independent `E:\coding\ssh_mobile` checkout; sync with WSL only via Git rather than copying or sharing files. If triggering Windows tests from WSL, invoke native `pwsh.exe` over interop and point scripts, temp directories, Flutter/Dart, Rust/MSVC, Android/Gradle, Cargo/Pub caches, and build outputs exclusively at Windows-side paths.
 
-该入口在 Windows 主机上运行真实 Dart/Rust 客户端逻辑；要把同一套场景扩展为
-Windows 发布包或 Android APK 的 UI/设备测试，还需要可用的 Windows runner 或
-Android emulator/ADB，并由平台驱动启动打包后的 App。当前仓库已有 Windows/Android
-构建门禁，但 `relay_bootstrap_e2e_test.dart` 是 Dart integration slice，并不自动
-安装 APK 或操作 UI；因此没有设备时脚本应报告环境缺口而不是伪造通过。
+This entry point exercises real Dart/Rust client logic on the Windows host. Extending the same scenarios into Windows release-package or Android APK UI/device tests requires an available Windows runner or Android emulator/ADB driven against the packaged app. `relay_bootstrap_e2e_test.dart` is a Dart integration slice and does not install an APK or drive UI, so missing devices must be reported as an environment gap rather than a synthetic pass.

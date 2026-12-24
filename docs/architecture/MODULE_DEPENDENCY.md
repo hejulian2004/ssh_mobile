@@ -1,8 +1,8 @@
-最新更新时间：2026-12-15
+最新更新时间：2026-12-23
 
 # 模块依赖审计
 
-本文件记录 Step 32 的最终依赖审计结果。审计对象是根 `pubspec.yaml` 明确列出的
+本文件记录当前工作区的依赖审计结果。审计对象是根 `pubspec.yaml` 明确列出的
 35 个 workspace 成员，依赖边只统计各 Package `dependencies` 中指向另一个
 workspace 成员的直接生产依赖。
 
@@ -44,14 +44,17 @@ Feature。Feature 之间默认禁止直接依赖，当前唯一登记的例外�
 
 | 层级 | Package | 内部生产依赖 | 边界说明 |
 | --- | --- | --- | --- |
-| App | `ssh_mobile` | `android_server_widgets`, `app_core`, `app_diagnostics`, `app_notifications`, `app_ui`, `connection_core`, `feature_ai`, `feature_connection`, `feature_developer`, `feature_device_collaboration`, `feature_lan_share`, `feature_mcp`, `feature_monitoring`, `feature_playbook`, `feature_rag`, `feature_screen_share`, `feature_sftp`, `feature_system_admin`, `feature_terminal`, `feature_webview`, `nearby_bluetooth`, `network_sdk`, `network_transport`, `realtime_media`, `realtime_media_android`, `realtime_media_windows`, `ssh_core`, `ssh_mobile_network_native` | Full App 组合根，负责注入 App Scope 与 Feature Route；screen-share 由 App Shell 组合 `feature_lan_share` 的窄 Port 与 `feature_screen_share` 的业务状态；监控 Widget 由 App 将现有样本与最小安全目录注入原生存储 |
+| App | `agent_sandbox_server` | `ai_agent_core`, `app_core` | 运行在独立 gVisor 容器内的纯 Dart AOT 云端 Agent Sandbox 服务；不依赖 Flutter 或其他 App/Feature |
+| App | `ssh_mobile` | `ai_agent_core`, `android_server_widgets`, `app_core`, `app_diagnostics`, `app_notifications`, `app_ui`, `app_ui_liquid_glass`, `connection_core`, `feature_ai`, `feature_connection`, `feature_developer`, `feature_device_collaboration`, `feature_lan_share`, `feature_mcp`, `feature_monitoring`, `feature_playbook`, `feature_rag`, `feature_screen_share`, `feature_sftp`, `feature_system_admin`, `feature_terminal`, `feature_webview`, `nearby_bluetooth`, `network_sdk`, `network_transport`, `realtime_media`, `realtime_media_android`, `realtime_media_windows`, `ssh_core`, `ssh_mobile_network_native` | Full App 组合根，负责注入 App Scope 与 Feature Route；screen-share 由 App Shell 组合 `feature_lan_share` 的窄 Port 与 `feature_screen_share` 的业务状态；监控 Widget 由 App 将现有样本与最小安全目录注入原生存储 |
 | App | `ssh_mobile_ssh` | `app_core`, `app_diagnostics`, `app_ui`, `connection_core`, `feature_connection`, `feature_terminal`, `ssh_core` | 直接 TCP SSH 组合根；不创建 NetworkRuntime |
 | App | `ssh_mobile_network` | `app_core`, `app_diagnostics`, `app_notifications`, `app_ui`, `feature_lan_share`, `network_sdk`, `network_transport` | 网络传输页组合根；加载 LAN Share；不创建 NetworkFacade，不加载 SSH Feature |
 | App | `ssh_mobile_terminal` | `app_core`, `app_diagnostics`, `app_ui`, `connection_core`, `feature_terminal`, `network_transport`, `ssh_core` | Terminal-only 组合根；不加载 Connection editor Feature |
+| Core | `ai_agent_core` | `app_core` | 纯 Dart Agent 执行契约与 LLM 运行时，由 `feature_ai` 与 `agent_sandbox_server` 共享 |
 | Core | `app_core` | 无 | 生命周期、日志和公共能力契约 |
 | Core | `app_ui` | 无 | 共享主题、响应式指标和通用 UI |
+| Core | `app_ui_liquid_glass` | `app_ui` | 可选液态玻璃视觉皮肤，通过 `AppSurfaceStyle` 接缝替换表面层，不改变交互结构 |
 | Core | `connection_core` | `app_core` | Connection 模型、Repository、数据库和凭据契约 |
-| Feature | `feature_ai` | `app_core`, `app_ui`, `connection_core`, `feature_playbook`, `ssh_core` | AI 通过公开 Playbook Automation Capability 调用 Playbook |
+| Feature | `feature_ai` | `ai_agent_core`, `app_core`, `app_ui`, `connection_core`, `feature_playbook`, `ssh_core` | AI 通过公开 Playbook Automation Capability 调用 Playbook，并共享 `ai_agent_core` 纯 Dart 契约 |
 | Feature | `feature_connection` | `app_core`, `app_ui`, `connection_core` | Connection 编辑器和路由状态 |
 | Feature | `feature_developer` | `app_core`, `app_ui` | Developer Log、诊断和浮动面板 |
 | Feature | `feature_device_collaboration` | `app_ui` | 键鼠共享的布局、快捷键模式和授权页；局域网信任、授权存储、原生输入和网络生命周期留在各自 Owner |
