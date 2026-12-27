@@ -71,11 +71,8 @@ void main() {
     'CI 必须在发起、更新或打标签指向 main 的 PR 时触发',
   );
   _expect(!triggers.containsKey('push'), '合并 PR 后的 push 不应重复触发 CI');
-  _expect(
-    triggers.containsKey('schedule') &&
-        triggers.containsKey('workflow_dispatch'),
-    'CI 必须保留定时和手动触发入口',
-  );
+  _expect(!triggers.containsKey('schedule'), 'CI 不应配置定期 schedule 触发');
+  _expect(triggers.containsKey('workflow_dispatch'), 'CI 必须保留手动触发入口');
   _expect(
     !workflow.contains('package-quality:'),
     'CI 不应保留只服务于 pull_request 的 package-quality job',

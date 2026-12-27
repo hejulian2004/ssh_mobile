@@ -11,11 +11,6 @@ on:
       - labeled
     branches:
       - main
-  # 每日全量兜底：scope 门禁判错时，最迟第二天由一次无条件全量 run 覆盖。
-  # cron 只用 UTC：18:40 UTC = 次日 02:40 Asia/Singapore（UTC+8，无夏令时），
-  # 即仓库所在时区的凌晨低峰。
-  schedule:
-    - cron: '40 18 * * *'
   # 手动全量：force_full=true 时忽略 scope 判定，所有 job 一律执行。
   workflow_dispatch:
     inputs:
@@ -37,9 +32,9 @@ env:
   RUST_TOOLCHAIN: '1.97.1'
 
 concurrency:
-  # 按事件分组，避免 PR 或手动运行取消每日全量校验。
+  # 按事件分组，同一 ref 的新运行会取消旧的未完成运行。
   group: flutter-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+  cancel-in-progress: true
 
 jobs:
   change_scope:
@@ -77,7 +72,7 @@ jobs:
         run: |
           set -euo pipefail
           # 门禁原则：只能"因为不确定而多跑"，绝不能"因为判错而少跑"。
-          # 基线取不到、变更列表为空、schedule 兜底、force_full 输入、以及任何
+          # 基线取不到、变更列表为空、force_full 输入、以及任何
           # pattern/grep 异常，一律强制全量，并在 summary 里标出强制原因。
           base_sha="$EVENT_BASE_SHA"
           if [[ "$base_sha" =~ ^0+$ ]]; then
@@ -96,10 +91,7 @@ jobs:
           else
             changed_files="$(git diff --name-only "$base_sha" "$CURRENT_SHA")"
           fi
-          if [[ "$EVENT_NAME" == "schedule" ]]; then
-            full_run=true
-            full_reason='schedule 每日全量兜底'
-          elif [[ "$FORCE_FULL" == 'true' ]]; then
+          if [[ "$FORCE_FULL" == 'true' ]]; then
             full_run=true
             full_reason='workflow_dispatch force_full 输入'
           elif [[ -z "$changed_files" ]]; then
@@ -161,7 +153,7 @@ jobs:
             native_artifact=true
           fi
           # 按端精准触发平台构建，避免跨端连坐与 macOS runner 排队；
-          # 完整四端打包在每日定时全量、main 基线、force_full 或 PR 打上
+          # 完整四端打包在 main 基线、force_full 或 PR 打上
           # ci:platform-build 标签时全部运行（合并后由 Release 工作流打包三端）。
           platform_label_hit=false
           if [[ "$PR_LABELS" == *'"ci:platform-build"'* ]]; then
@@ -246,7 +238,7 @@ jobs:
               echo '- 因未知而强制全量：否（按 path pattern 判定）'
             fi
             if [[ "$docs_only" == true ]]; then
-              echo '- **docs-only，已跳过重型 job（每日全量兜底：18:40 UTC = 02:40 Asia/Singapore）**'
+              echo '- **docs-only，已跳过重型 job（按需可通过 workflow_dispatch force_full 触发全量）**'
             else
               echo '- docs-only 跳过：不适用'
             fi
@@ -260,14 +252,14 @@ jobs:
             echo "| native | $(scope_markdown native "$native") | native-network-quality、protocol-v2-contract、native-linux-build |"
             echo "| protocol | $(scope_markdown protocol "$protocol") | native-network-quality、protocol-v2-contract、admin/telemetry 契约 job |"
             echo "| android_unit | $(scope_markdown android_unit "$android_unit") | android-unit-tests（Gradle 缓存轻量 JVM / Widget 覆盖率 / instrumentation 编译） |"
-            echo "| android_build | $(scope_markdown android_build "$android_build") | android-build（完整 debug + release APK；日常 PR 跳过，由合并后 Release 与每日全量兜底） |"
+            echo "| android_build | $(scope_markdown android_build "$android_build") | android-build（完整 debug + release APK；日常 PR 跳过，由合并后 Release、ci:platform-build 标签或 force_full 触发） |"
             echo "| windows_build | $(scope_markdown windows_build "$windows_build") | windows-build（仅改 windows/、MSI 脚本或全量/标签时触发） |"
             echo "| macos_build | $(scope_markdown macos_build "$macos_build") | macos-build（仅改 macos/ 或全量/标签时触发） |"
             echo "| ios_build | $(scope_markdown ios_build "$ios_build") | ios-build（仅改 ios/ 或全量/标签时触发） |"
             echo "| native_artifact | $(scope_markdown native_artifact "$native_artifact") | native-linux-build（所有消费者的超集门禁） |"
             echo
             echo '> scope 判定只是加速手段；任何遗漏、跳过或超时都不是 PASS，'
-            echo '> 由合并后 Release 工作流与每日全量 run 兜底覆盖。'
+            echo '> 可通过合并后 Release 工作流、ci:platform-build 标签或手动 force_full 覆盖。'
             echo
             echo '<details><summary>变更文件（最多 200 条）</summary>'
             echo
@@ -329,10 +321,10 @@ jobs:
               echo '- 因未知或显式要求强制全量：是。'
             fi
             if [[ "$DOCS_ONLY" == 'true' ]]; then
-              echo '- **docs-only，已跳过重型 job（每日全量兜底：18:40 UTC = 02:40 Asia/Singapore）**'
+              echo '- **docs-only，已跳过重型 job（按需可通过 workflow_dispatch force_full 触发全量）**'
               echo '- 文档本身仍由 architecture-check 的 Agent 文档/尺寸/契约检查器覆盖。'
             fi
-            echo '- 遗漏、跳过、超时都不是 PASS：本表只是加速手段，兜底是合并后 Release 与每日全量 run（按需可打 `ci:platform-build` 标签）。'
+            echo '- 遗漏、跳过、超时都不是 PASS：本表只是加速手段，兜底是合并后 Release 与手动 force_full（按需可打 `ci:platform-build` 标签）。'
           } >> "$GITHUB_STEP_SUMMARY"
 
   front-quality:
@@ -1390,7 +1382,7 @@ jobs:
     if: needs.change_scope.outputs.android_build == 'true'
     runs-on: ubuntu-latest
     # 完整 debug + release APK 构建（A-3 体积记录）；日常 PR 由轻量
-    # android-unit-tests 把关，本 job 在每日定时全量、main 基线或 PR 打上
+    # android-unit-tests 把关，本 job 在 main 基线、force_full 或 PR 打上
     # ci:platform-build 标签时运行（合并后由 Release 工作流正式打包）。
     timeout-minutes: 45
     defaults:

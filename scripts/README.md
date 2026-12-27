@@ -1,4 +1,4 @@
-> Last updated: 2026-12-23
+> Last updated: 2026-12-27
 
 <p align="center">
   <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
@@ -46,10 +46,10 @@ CI host plus its Dart, Flutter and Cargo dependency setup. Bash selects
 
 Hosted CI splits Gradle-cached Android JVM/Widget tests (`android-unit-tests`)
 from full APK builds (`android-build`), triggers platform builds per OS
-directory (`ci:platform-build` label or daily run for all four; post-merge
-releases via `.github/workflows/release.yml`), and runs Full App unit tests
-across 6 Ubuntu shards with Linux-only Golden baselines. `android-build` reuses
-Cargo release and Gradle caches and reclaims unused .NET/Haskell toolchains.
+directory (`ci:platform-build` label, `main`, or `force_full` for all four;
+post-merge releases via `.github/workflows/release.yml`), and runs Full App unit
+tests across 6 Ubuntu shards with Linux-only Golden baselines. `android-build`
+reuses Cargo release and Gradle caches and reclaims unused .NET/Haskell toolchains.
 
 `native-linux-build` builds the Linux FFI library once for a commit and uploads
 its Cargo release dependencies and fingerprints. Linux SDK/Feature/App/E2E

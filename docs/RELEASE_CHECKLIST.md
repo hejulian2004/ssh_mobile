@@ -1,4 +1,4 @@
-> Last updated: 2026-12-23
+> Last updated: 2026-12-27
 
 # Release and Portfolio Checklist
 
@@ -12,8 +12,9 @@ legal choice. Never commit signing keys, passwords, API keys, or server data.
 - The Dart and Flutter SDK floor matches the current lockfile baseline.
 - GitHub Actions pins Flutter and checks formatting, analysis, tests, coverage,
   lightweight Android JVM/Widget tests, and per-platform native builds on PRs,
-  with full four-platform builds on scheduled daily runs and automated
-  post-merge `Release` packaging (Windows MSI, macOS DMG, Android APK).
+  with full four-platform builds on `main`, `workflow_dispatch` (`force_full`),
+  or the `ci:platform-build` PR label, and automated post-merge `Release`
+  packaging (Windows MSI, macOS DMG, Android APK).
 - Licensed under Apache-2.0 (`LICENSE`, `NOTICE`, and `SECURITY.md`).
 - The native network package exposes a bounded typed Realtime Dart facade over
   the existing command/event FFI ABI; native runtime state and WebRTC handles

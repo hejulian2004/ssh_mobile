@@ -1,4 +1,4 @@
-> 最新更新时间：2026-12-23
+> 最新更新时间：2026-12-27
 
 <p align="center">
   <a href="./README.md">English</a> | <strong>简体中文</strong>
@@ -21,7 +21,7 @@ CI 汇总入口为轻薄分发器：`ci/full_test.sh` 与 `ci/full_test.ps1` 加
 
 `--platform-only` 与 `-PlatformOnly` 选择当前 CI 宿主机负责的构建及其 Dart、Flutter 和 Cargo 依赖准备。Bash 选择 `android-build`，PowerShell 选择 `windows-build`。依赖已安装时可使用 `--no-bootstrap` 或 `-NoBootstrap`。
 
-托管 CI 将带 Gradle 缓存的 Android JVM/Widget 测试（`android-unit-tests`）与完整 APK 构建（`android-build`）拆分，按 OS 目录触发平台构建（添加 `ci:platform-build` 标签或每日定时触发四端；合并后通过 `.github/workflows/release.yml` 发布），并将 Full App 单元测试拆分到 6 个 Ubuntu 分片及仅限 Linux 的 Golden 基线上运行。`android-build` 复用 Cargo release 与 Gradle 缓存，并回收未使用的 .NET/Haskell 工具链。
+托管 CI 将带 Gradle 缓存的 Android JVM/Widget 测试（`android-unit-tests`）与完整 APK 构建（`android-build`）拆分，按 OS 目录触发平台构建（添加 `ci:platform-build` 标签、`main` 基线或 `force_full` 触发四端；合并后通过 `.github/workflows/release.yml` 发布），并将 Full App 单元测试拆分到 6 个 Ubuntu 分片及仅限 Linux 的 Golden 基线上运行。`android-build` 复用 Cargo release 与 Gradle 缓存，并回收未使用的 .NET/Haskell 工具链。
 
 `native-linux-build` 对每个提交构建一次 Linux FFI 动态库并上传其 Cargo release 依赖与指纹。Linux SDK/Feature/App/E2E 消费方依赖该产出任务，并通过 `.github/actions/restore-native-linux` 恢复同一提交的产物；该 action 会校验 revision/校验和、恢复构建脚本权限，并保留 Cargo 的编译器与配置检查。其他平台与 Android ABI 仍保持独立构建目标。此机制只复用编译产物，不复用测试结果：各消费方仍须运行现有测试与覆盖率门禁。
 

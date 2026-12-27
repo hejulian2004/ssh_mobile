@@ -3,7 +3,7 @@ name: ssh-mobile-ci
 description: SSH Mobile CI and PR gate. When the user says 发起 PR or asks to open a PR, run host-native focused checks, coverage, and affected desktop build (no mandatory WSL aggregate CI), open a Draft PR, and watch GitHub Actions. Also use for CI traps, format gates, and PR watcher failures.
 ---
 
-> Last updated: 2026-12-24
+> Last updated: 2026-12-27
 
 # SSH Mobile CI & PR Gatekeeper
 
@@ -25,9 +25,9 @@ first.
 - **Per-platform PR triggers**: Ordinary PRs run `android-unit-tests` (cached
   JVM/Widget) on Android/Widget edits and `windows-build`/`macos-build`/
   `ios-build` only on their own platform directories. Full 4-platform builds
-  (including full `android-build` APK) run on daily schedule, `main`,
-  `force_full`, or PR label `ci:platform-build`; post-merge releases are built
-  by `.github/workflows/release.yml`.
+  (including full `android-build` APK) run on `main`, `force_full`, or PR
+  label `ci:platform-build`; post-merge releases are built by
+  `.github/workflows/release.yml`.
 
 ## 2. High-frequency CI traps (check BEFORE pushing)
 
