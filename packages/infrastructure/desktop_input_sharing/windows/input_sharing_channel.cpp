@@ -336,6 +336,21 @@ InputSharingChannel::~InputSharingChannel() {
   WTSUnRegisterSessionNotification(window_);
 }
 
+void InputSharingChannel::EnsureTopLevelWindow(HWND hwnd) {
+  if (!hwnd || hwnd == window_) return;
+  if (tray_) {
+    auto old_tray = Tray(window_);
+    Shell_NotifyIconW(NIM_DELETE, &old_tray);
+    tray_ = false;
+  }
+  if (session_) KillTimer(window_, kTrayTimer);
+  WTSUnRegisterSessionNotification(window_);
+  window_ = hwnd;
+  WTSRegisterSessionNotification(window_, NOTIFY_FOR_THIS_SESSION);
+  if (session_) SetTimer(window_, kTrayTimer, 100, nullptr);
+  UpdateTray();
+}
+
 bool InputSharingChannel::HideWhileSharing() {
   ShowWindow(window_, SW_HIDE);
   hidden_ = true;

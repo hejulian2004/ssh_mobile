@@ -25,8 +25,11 @@ bool FlutterWindow::OnCreate() {
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
     return false;
   }
-  RegisterPlugins(flutter_controller_->engine());
+  // Parent the Flutter view before registering plugins so plugins that resolve
+  // GA_ROOT (tray icon, timers, WTS session notifications) bind the top-level
+  // window instead of the unparented child view.
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  RegisterPlugins(flutter_controller_->engine());
   fullscreen_ = std::make_unique<WindowFullscreenLease>(GetHandle());
   window_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(

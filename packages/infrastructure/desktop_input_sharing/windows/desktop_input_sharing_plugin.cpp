@@ -36,8 +36,9 @@ class DesktopInputSharingPlugin : public flutter::Plugin {
             root_window, registrar->messenger())) {
     proc_id_ = registrar_->RegisterTopLevelWindowProcDelegate(
         // Route close-to-tray, tray menu, lock, power, and display messages.
-        [this](HWND, UINT message, WPARAM wparam,
+        [this](HWND hwnd, UINT message, WPARAM wparam,
                LPARAM lparam) -> std::optional<LRESULT> {
+          channel_->EnsureTopLevelWindow(hwnd);
           if (message == WM_CLOSE && channel_->HideWhileSharing()) {
             return 0;
           }

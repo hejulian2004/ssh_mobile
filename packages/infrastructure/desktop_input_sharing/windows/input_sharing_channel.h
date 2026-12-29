@@ -20,6 +20,7 @@ class InputSharingChannel {
   ~InputSharingChannel();
   bool HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
   bool HideWhileSharing();
+  void EnsureTopLevelWindow(HWND hwnd);
 
  private:
   bool Attach(const flutter::EncodableMap& args);
@@ -28,7 +29,7 @@ class InputSharingChannel {
   void Close();
   void Release(bool reopen);
 
-  const HWND window_;
+  HWND window_;
   const bool chinese_;
   flutter::MethodChannel<flutter::EncodableValue> channel_;
   std::unique_ptr<WindowsInputSharingSession> session_;
