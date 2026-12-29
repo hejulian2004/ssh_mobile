@@ -74,6 +74,17 @@ std::optional<std::pair<int32_t, int32_t>> ParseInputSharingAllowedPrefix(
     const std::string& raw);
 bool IsInputSharingDesktop();
 
+/// Returns `true` when this process already runs at High integrity or above.
+bool IsCurrentProcessElevated();
+
+/// Returns `true` when the active foreground window belongs to a process with
+/// higher integrity level than this app (Windows UIPI blocks input injection).
+bool IsForegroundWindowElevated();
+
+/// Triggers a UAC-elevated relaunch of the current executable via `runas`.
+/// Returns `true` only when the elevated child was launched (caller may exit).
+bool RelaunchCurrentProcessElevated();
+
 /// Reassert the session's non-activating popup inside the original monitor's work area.
 void ParkInputSharingCursor(HWND window, POINT anchor);
 

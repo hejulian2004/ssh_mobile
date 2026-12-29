@@ -8,6 +8,7 @@
 #include "input_sharing_session.h"
 
 #include <iphlpapi.h>
+#include <shellapi.h>
 
 #include <algorithm>
 #include <chrono>
@@ -260,6 +261,83 @@ bool IsInputSharingDesktop() {
       && wcscmp(name, L"Default") == 0;
   CloseDesktop(desktop);
   return available;
+}
+
+namespace {
+std::optional<DWORD> ReadTokenIntegrityLevel(HANDLE token) {
+  DWORD required = 0;
+  GetTokenInformation(token, TokenIntegrityLevel, nullptr, 0, &required);
+  if (required == 0 || required > 4096) return std::nullopt;
+  std::vector<uint8_t> buffer(required);
+  if (!GetTokenInformation(token, TokenIntegrityLevel, buffer.data(), required,
+                           &required)) {
+    return std::nullopt;
+  }
+  const auto* label =
+      reinterpret_cast<const TOKEN_MANDATORY_LABEL*>(buffer.data());
+  if (!label->Label.Sid) return std::nullopt;
+  const auto* count = GetSidSubAuthorityCount(label->Label.Sid);
+  if (!count || *count == 0) return std::nullopt;
+  return *GetSidSubAuthority(label->Label.Sid, static_cast<DWORD>(*count - 1));
+}
+
+DWORD CurrentProcessIntegrityLevel() {
+  static const DWORD level = []() -> DWORD {
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+      return SECURITY_MANDATORY_MEDIUM_RID;
+    }
+    const auto il = ReadTokenIntegrityLevel(token);
+    CloseHandle(token);
+    return il.value_or(SECURITY_MANDATORY_MEDIUM_RID);
+  }();
+  return level;
+}
+}  // namespace
+
+bool IsCurrentProcessElevated() {
+  return CurrentProcessIntegrityLevel() >= SECURITY_MANDATORY_HIGH_RID;
+}
+
+bool IsForegroundWindowElevated() {
+  const DWORD self_il = CurrentProcessIntegrityLevel();
+  if (self_il >= SECURITY_MANDATORY_HIGH_RID) return false;
+  HWND foreground = GetForegroundWindow();
+  if (!foreground) return false;
+  DWORD pid = 0;
+  GetWindowThreadProcessId(foreground, &pid);
+  if (pid == 0 || pid == GetCurrentProcessId()) return false;
+  HANDLE process =
+      OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!process) {
+    return GetLastError() == ERROR_ACCESS_DENIED;
+  }
+  HANDLE token = nullptr;
+  if (!OpenProcessToken(process, TOKEN_QUERY, &token)) {
+    const DWORD err = GetLastError();
+    CloseHandle(process);
+    return err == ERROR_ACCESS_DENIED;
+  }
+  const auto fg_il = ReadTokenIntegrityLevel(token);
+  CloseHandle(token);
+  CloseHandle(process);
+  return fg_il.has_value() && *fg_il > self_il;
+}
+
+bool RelaunchCurrentProcessElevated() {
+  std::wstring exe_path(32768, L'\0');
+  const DWORD len = GetModuleFileNameW(
+      nullptr, exe_path.data(), static_cast<DWORD>(exe_path.size()));
+  if (len == 0 || len >= exe_path.size()) return false;
+  exe_path.resize(len);
+
+  SHELLEXECUTEINFOW info{};
+  info.cbSize = sizeof(info);
+  info.fMask = SEE_MASK_NOASYNC;
+  info.lpVerb = L"runas";
+  info.lpFile = exe_path.c_str();
+  info.nShow = SW_SHOWNORMAL;
+  return ShellExecuteExW(&info) != FALSE;
 }
 
 /// A failed visibility query is not permission to move a pointer on another desktop.

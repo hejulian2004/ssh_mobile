@@ -12,6 +12,7 @@
 #include "input_sharing_clipboard.h"
 #include "input_sharing_drag_promise.h"
 #include "input_sharing_session.h"
+#include "input_sharing_uipi.h"
 
 class InputSharingChannel {
  public:
@@ -23,6 +24,7 @@ class InputSharingChannel {
  private:
   bool Attach(const flutter::EncodableMap& args);
   void UpdateTray();
+  void CheckElevatedForeground(bool active);
   void Close();
   void Release(bool reopen);
 
@@ -41,6 +43,8 @@ class InputSharingChannel {
   bool keep_alive_reconnecting_ = false;
   bool tray_reconnecting_ = false;
   int phase_ = 0;
+  uint64_t last_uipi_check_ms_ = 0;
+  input_sharing::ElevatedForegroundNotifier uipi_notifier_;
   std::wstring app_name_ = L"SSH Mobile";
   std::wstring app_name_zh_ = L"SSH Mobile";
 };

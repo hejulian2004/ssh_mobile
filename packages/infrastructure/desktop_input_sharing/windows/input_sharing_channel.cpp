@@ -446,6 +446,10 @@ bool InputSharingChannel::HandleMessage(UINT message, WPARAM wparam, LPARAM lpar
     if (!active && session_ && session_->CanPairBluetooth() && !pairing_) {
       AppendMenuW(menu, MF_STRING, 4, chinese_ ? L"蓝牙配对并连接" : L"Pair and connect via Bluetooth");
     }
+    if (!IsCurrentProcessElevated()) {
+      AppendMenuW(menu, MF_STRING, 7,
+          chinese_ ? L"以管理员身份重启" : L"Restart as Administrator");
+    }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, 3, quit_label.c_str());
     SetForegroundWindow(window_);
@@ -478,6 +482,12 @@ bool InputSharingChannel::HandleMessage(UINT message, WPARAM wparam, LPARAM lpar
                 }
               },
               nullptr, nullptr));
+    } else if (choice == 7) {
+      if (RelaunchCurrentProcessElevated()) {
+        hidden_ = false;
+        Release(false);
+        DestroyWindow(window_);
+      }
     } else if (choice == 3) {
       hidden_ = false;
       Release(false);
@@ -497,6 +507,8 @@ void InputSharingChannel::UpdateTray() {
     const bool allow_edge_drop = phase == 3 || phase == 6 || phase == 7;
     edge_drop_->UpdateVisibility(allow_edge_drop && !drag_promise_->Active());
   }
+  const bool active = phase >= 3 && phase <= 7;
+  CheckElevatedForeground(active);
   if (tray_ && phase == phase_ && tray_reconnecting_ == keep_alive_reconnecting_) return;
   phase_ = phase;
   tray_reconnecting_ = keep_alive_reconnecting_;
@@ -505,7 +517,6 @@ void InputSharingChannel::UpdateTray() {
   tray.uCallbackMessage = kTrayMessage;
   tray.hIcon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(kDefaultAppIconId));
   if (!tray.hIcon) tray.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
-  const bool active = phase >= 3 && phase <= 7;
   const bool reconnecting = !active && (phase == 2 || keep_alive_reconnecting_);
   const std::wstring& display_name = chinese_ ? app_name_zh_ : app_name_;
   const std::wstring sharing_label = chinese_
@@ -521,9 +532,36 @@ void InputSharingChannel::UpdateTray() {
   tray_ = Shell_NotifyIconW(tray_ ? NIM_MODIFY : NIM_ADD, &tray) != FALSE;
 }
 
+void InputSharingChannel::CheckElevatedForeground(bool active) {
+  if (!active) {
+    uipi_notifier_.Update(false, false, 0);
+    return;
+  }
+  if (!tray_) return;
+  const uint64_t now = GetTickCount64();
+  if (now >= last_uipi_check_ms_ && now - last_uipi_check_ms_ < 500) return;
+  last_uipi_check_ms_ = now;
+  if (!uipi_notifier_.Update(true, IsForegroundWindowElevated(), now)) return;
+  auto tray = Tray(window_);
+  tray.uFlags = NIF_INFO;
+  tray.dwInfoFlags = NIIF_WARNING | NIIF_NOSOUND;
+  const std::wstring& display_name = chinese_ ? app_name_zh_ : app_name_;
+  const std::wstring title = chinese_
+      ? (display_name + L" 键鼠共享暂时受限")
+      : (display_name + L" Input Sharing Paused");
+  const wchar_t* body = chinese_
+      ? L"检测到管理员权限窗口位于前台，Windows 会暂时拦截键鼠共享。切换回普通窗口即可恢复，或在托盘菜单选择“以管理员身份重启”。"
+      : L"An elevated window is in focus, so Windows temporarily blocks input sharing. Switch to a normal window to resume, or choose \"Restart as Administrator\" from the tray menu.";
+  wcsncpy_s(tray.szInfoTitle, title.c_str(), _TRUNCATE);
+  wcsncpy_s(tray.szInfo, body, _TRUNCATE);
+  Shell_NotifyIconW(NIM_MODIFY, &tray);
+}
+
 void InputSharingChannel::Close() { Release(true); }
 
 void InputSharingChannel::Release(bool reopen) {
+  uipi_notifier_.Reset();
+  last_uipi_check_ms_ = 0;
   if (pairing_) *pairing_ = false;
   if (!reopen) {
     pairing_.reset();
