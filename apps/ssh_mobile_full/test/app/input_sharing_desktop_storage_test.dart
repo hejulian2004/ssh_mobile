@@ -2,7 +2,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:ssh_mobile/app/input_sharing_desktop.dart';
+import 'package:desktop_input_sharing/desktop_input_sharing.dart';
 
 /// Verifies cold-start grant loading avoids touching secure storage when empty.
 void main() {

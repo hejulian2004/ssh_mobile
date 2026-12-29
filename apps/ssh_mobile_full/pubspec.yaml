@@ -58,6 +58,10 @@ dependencies:
     path: ../../packages/features/feature_webview
   feature_developer:
     path: ../../packages/features/feature_developer
+  desktop_input_sharing:
+    path: ../../packages/infrastructure/desktop_input_sharing
+  network_native_service:
+    path: ../../packages/infrastructure/network_native_service
   network_sdk:
     path: ../../packages/infrastructure/network_sdk
   dartssh2: ^2.22.5

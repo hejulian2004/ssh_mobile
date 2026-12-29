@@ -83,7 +83,7 @@ extension _AppRuntimeFactoryNetwork on _AppRuntimeFactoryContext {
     await native.ensureCapability(NetworkCapability.runtime);
     final networkSessions = NativeNetworkService.fromGateway(
       await native.openCommandGateway(),
-      traceRegistry: traceRegistry,
+      traceRegistry: AppNetworkTraceAdapter(traceRegistry),
     );
     final facade = NetworkFacadeImpl(
       sessions: networkSessions,

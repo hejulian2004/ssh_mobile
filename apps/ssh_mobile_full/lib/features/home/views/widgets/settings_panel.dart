@@ -94,7 +94,7 @@ class _SettingsPanel extends StatelessWidget {
         value: lightweightMode,
         onChanged: (value) => _switchMode(context, settings, value),
       ),
-      if (AppInputSharingDesktop.supported)
+      if (DesktopInputSharingChannel.supported)
         SwitchListTile(
           key: const ValueKey('settings-input-sharing-auto-connect'),
           contentPadding: EdgeInsets.zero,
@@ -104,7 +104,7 @@ class _SettingsPanel extends StatelessWidget {
           value: appSnapshot.inputSharingAutoConnect,
           onChanged: settings.setInputSharingAutoConnect,
         ),
-      if (AppInputSharingDesktop.supported)
+      if (DesktopInputSharingChannel.supported)
         ListTile(
           key: const ValueKey('settings-input-sharing-route'),
           contentPadding: EdgeInsets.zero,
@@ -186,8 +186,11 @@ class _SettingsPanel extends StatelessWidget {
         trailing: const Icon(Icons.chevron_right_rounded),
         leading: const Icon(Icons.info_outline),
         title: Text(strings.aboutClient),
-        onTap: () =>
-            showAboutDialog(context: context, applicationName: 'SSH Mobile'),
+        onTap: () => showAboutClientDialog(
+          context,
+          strings: strings,
+          lightweightMode: lightweightMode,
+        ),
       ),
     ];
     final panelChildren = <Widget>[];

@@ -26,8 +26,6 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
-  input_sharing_ = std::make_unique<InputSharingChannel>(
-      GetHandle(), flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   fullscreen_ = std::make_unique<WindowFullscreenLease>(GetHandle());
   window_channel_ =
@@ -83,7 +81,6 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
-  input_sharing_.reset();
   if (window_channel_) window_channel_->SetMethodCallHandler(nullptr);
   window_channel_.reset();
   fullscreen_.reset();
@@ -98,12 +95,6 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
-  if (message == WM_CLOSE && input_sharing_ && input_sharing_->HideWhileSharing()) {
-    return 0;
-  }
-  if (input_sharing_ && input_sharing_->HandleMessage(message, wparam, lparam)) {
-    return 0;
-  }
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

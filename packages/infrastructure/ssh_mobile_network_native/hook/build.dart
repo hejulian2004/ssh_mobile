@@ -10,7 +10,6 @@ void main(List<String> args) async {
 
     final packageName = input.packageName;
     final targetOS = input.config.code.targetOS;
-    final targetArch = input.config.code.targetArchitecture;
 
     // Workspace 迁移后，native package 位于 packages/infrastructure 下；
     // 向上三级才能回到仓库根，Rust workspace 仍由根目录的 native/network_core 持有。
@@ -28,69 +27,9 @@ void main(List<String> args) async {
       );
     }
 
-    String cargoTargetTriple;
-    String libFilename;
-
-    if (targetOS == OS.windows) {
-      cargoTargetTriple = switch (targetArch) {
-        Architecture.x64 => 'x86_64-pc-windows-msvc',
-        Architecture.arm64 => 'aarch64-pc-windows-msvc',
-        _ => throw UnsupportedError(
-          'Unsupported Windows architecture: $targetArch',
-        ),
-      };
-      libFilename = 'network_ffi.dll';
-    } else if (targetOS == OS.android) {
-      cargoTargetTriple = switch (targetArch) {
-        Architecture.arm64 => 'aarch64-linux-android',
-        Architecture.x64 => 'x86_64-linux-android',
-        Architecture.arm => 'armv7-linux-androideabi',
-        _ => throw UnsupportedError(
-          'Unsupported Android architecture: $targetArch',
-        ),
-      };
-      libFilename = 'libnetwork_ffi.so';
-    } else if (targetOS == OS.iOS) {
-      cargoTargetTriple = switch ((
-        targetArch,
-        input.config.code.iOS.targetSdk,
-      )) {
-        (Architecture.arm64, IOSSdk.iPhoneOS) => 'aarch64-apple-ios',
-        (Architecture.arm64, IOSSdk.iPhoneSimulator) => 'aarch64-apple-ios-sim',
-        (Architecture.x64, IOSSdk.iPhoneSimulator) => 'x86_64-apple-ios',
-        _ => throw UnsupportedError(
-          'Unsupported iOS architecture/SDK: '
-          '$targetArch/${input.config.code.iOS.targetSdk}',
-        ),
-      };
-      libFilename = 'libnetwork_ffi.dylib';
-    } else if (targetOS == OS.macOS) {
-      cargoTargetTriple = targetArch == Architecture.arm64
-          ? 'aarch64-apple-darwin'
-          : 'x86_64-apple-darwin';
-      libFilename = 'libnetwork_ffi.dylib';
-    } else if (targetOS == OS.linux) {
-      cargoTargetTriple = switch (targetArch) {
-        Architecture.x64 => 'x86_64-unknown-linux-gnu',
-        Architecture.arm64 => 'aarch64-unknown-linux-gnu',
-        _ => throw UnsupportedError(
-          'Unsupported Linux architecture: $targetArch',
-        ),
-      };
-      libFilename = 'libnetwork_ffi.so';
-    } else {
-      throw UnsupportedError('Target OS $targetOS is not supported yet');
-    }
-
+    final (:cargoTargetTriple, :libFilename) = _resolveCargoTarget(input);
     final cargoBinDirectory = _locateCargoBinDirectory();
-    final cargoExecutable =
-        Platform.environment['CARGO'] ??
-        (cargoBinDirectory != null
-            ? File(
-                '${cargoBinDirectory.path}${Platform.pathSeparator}${Platform.isWindows ? "cargo.exe" : "cargo"}',
-              ).path
-            : 'cargo');
-
+    final cargoExecutable = _resolveCargoExecutable(cargoBinDirectory);
     final cargoArgs = [
       'build',
       '--package',
@@ -104,94 +43,20 @@ void main(List<String> args) async {
     final buildEnvironment = <String, String>{...Platform.environment};
     _ensureRustupHome(buildEnvironment);
     if (targetOS == OS.android) {
-      final ndkRoot = _findAndroidNdk(
+      _configureAndroidEnvironment(
+        input,
         buildEnvironment,
-        workspaceRoot: workspaceRoot.path,
+        cargoTargetTriple,
+        workspaceRoot.path,
       );
-      if (ndkRoot == null) {
-        throw StateError(
-          'Android NDK not found. Set ANDROID_NDK_HOME, ANDROID_NDK_ROOT, '
-          'ANDROID_NDK_LATEST_HOME, ANDROID_HOME, or ANDROID_SDK_ROOT.',
-        );
-      }
-      final hostTag = switch (Platform.operatingSystem) {
-        'windows' => 'windows-x86_64',
-        'macos' => 'darwin-x86_64',
-        'linux' => 'linux-x86_64',
-        _ => throw UnsupportedError(
-          'Unsupported Android build host: ${Platform.operatingSystem}',
-        ),
-      };
-      final clangPrefix = switch (targetArch) {
-        Architecture.arm64 => 'aarch64-linux-android',
-        Architecture.x64 => 'x86_64-linux-android',
-        Architecture.arm => 'armv7a-linux-androideabi',
-        _ => throw UnsupportedError(
-          'Unsupported Android architecture: $targetArch',
-        ),
-      };
-      final executableSuffix = Platform.isWindows ? '.cmd' : '';
-      final toolchainBin = '$ndkRoot/toolchains/llvm/prebuilt/$hostTag/bin';
-      final linker = File(
-        '$toolchainBin/'
-        '$clangPrefix${input.config.code.android.targetNdkApi}-clang'
-        '$executableSuffix',
-      );
-      if (!linker.existsSync()) {
-        throw StateError('Android NDK linker not found at ${linker.path}');
-      }
-      // The NDK ships llvm-ar as an .exe on Windows (clang uses .cmd), so it
-      // needs its own suffix.
-      final archiver = File(
-        '$toolchainBin/llvm-ar${Platform.isWindows ? '.exe' : ''}',
-      );
-      if (!archiver.existsSync()) {
-        throw StateError('Android NDK archiver not found at ${archiver.path}');
-      }
-      final cargoTargetKey = cargoTargetTriple.toUpperCase().replaceAll(
-        '-',
-        '_',
-      );
-      buildEnvironment['CARGO_TARGET_${cargoTargetKey}_LINKER'] = linker.path;
-      // The `cc` build-script crate looks up the C compiler and archiver by the
-      // raw target triple (CC_<triple> / AR_<triple>). Without them, any crate
-      // that compiles C in a build script fails with "failed to find tool
-      // <clangPrefix>-clang" even though the final linker is configured above.
-      buildEnvironment['CC_$cargoTargetTriple'] = linker.path;
-      buildEnvironment['AR_$cargoTargetTriple'] = archiver.path;
     }
     if ((targetOS == OS.macOS || targetOS == OS.iOS) && Platform.isMacOS) {
-      // Xcode can omit the Cargo directory from PATH even when the hook can
-      // locate Cargo directly. Cargo needs PATH to find its sibling rustc.
-      if (cargoBinDirectory != null) {
-        final path = buildEnvironment['PATH'];
-        buildEnvironment['PATH'] = [
-          if (path != null && path.isNotEmpty) path,
-          cargoBinDirectory.path,
-        ].join(':');
-      }
-      if (targetOS == OS.iOS &&
-          (buildEnvironment['DEVELOPER_DIR'] ?? '').isEmpty) {
-        // Flutter passes the resolved compiler even when the hook environment
-        // does not select Xcode. Keep Cargo's SDK lookup on that toolchain.
-        final compilerPath = input.config.code.cCompiler?.compiler.toFilePath();
-        final toolchain = RegExp(
-          r'/Toolchains/[^/]+/usr/bin/[^/]+$',
-        ).firstMatch(compilerPath ?? '');
-        if (compilerPath != null && toolchain != null) {
-          buildEnvironment['DEVELOPER_DIR'] = compilerPath.substring(
-            0,
-            toolchain.start,
-          );
-        }
-      }
-      if (targetOS == OS.macOS) {
-        // Match Flutter's deployment target even when Xcode's environment is
-        // absent. Rust's older default can produce an unloadable Mach-O image.
-        buildEnvironment['MACOSX_DEPLOYMENT_TARGET'] =
-            '${input.config.code.macOS.targetVersion}.0';
-      }
-      _configureAppleToolchain(buildEnvironment, cargoTargetTriple);
+      _configureAppleEnvironment(
+        input,
+        buildEnvironment,
+        cargoTargetTriple,
+        cargoBinDirectory,
+      );
     }
 
     final processResult = await Process.run(
@@ -231,22 +96,185 @@ void main(List<String> args) async {
     );
 
     output.dependencies.add(targetLibFile.uri);
-    final targetSegment =
-        '${Platform.pathSeparator}target${Platform.pathSeparator}';
-    for (final entity in rustWorkspaceDir.listSync(recursive: true)) {
-      if (entity is! File || entity.path.contains(targetSegment)) continue;
-      final name = entity.uri.pathSegments.last;
-      if (name.endsWith('.rs') ||
-          name.endsWith('.proto') ||
-          name.endsWith('.h') ||
-          name == 'Cargo.toml' ||
-          name == 'Cargo.lock' ||
-          name == 'cbindgen.toml' ||
-          name == 'rust-toolchain.toml') {
-        output.dependencies.add(entity.uri);
-      }
-    }
+    _registerRustDependencies(rustWorkspaceDir, output);
   });
+}
+
+({String cargoTargetTriple, String libFilename}) _resolveCargoTarget(
+  BuildInput input,
+) {
+  final targetOS = input.config.code.targetOS;
+  final targetArch = input.config.code.targetArchitecture;
+  if (targetOS == OS.windows) {
+    final triple = switch (targetArch) {
+      Architecture.x64 => 'x86_64-pc-windows-msvc',
+      Architecture.arm64 => 'aarch64-pc-windows-msvc',
+      _ => throw UnsupportedError(
+        'Unsupported Windows architecture: $targetArch',
+      ),
+    };
+    return (cargoTargetTriple: triple, libFilename: 'network_ffi.dll');
+  }
+  if (targetOS == OS.android) {
+    final triple = switch (targetArch) {
+      Architecture.arm64 => 'aarch64-linux-android',
+      Architecture.x64 => 'x86_64-linux-android',
+      Architecture.arm => 'armv7-linux-androideabi',
+      _ => throw UnsupportedError(
+        'Unsupported Android architecture: $targetArch',
+      ),
+    };
+    return (cargoTargetTriple: triple, libFilename: 'libnetwork_ffi.so');
+  }
+  if (targetOS == OS.iOS) {
+    final triple = switch ((targetArch, input.config.code.iOS.targetSdk)) {
+      (Architecture.arm64, IOSSdk.iPhoneOS) => 'aarch64-apple-ios',
+      (Architecture.arm64, IOSSdk.iPhoneSimulator) => 'aarch64-apple-ios-sim',
+      (Architecture.x64, IOSSdk.iPhoneSimulator) => 'x86_64-apple-ios',
+      _ => throw UnsupportedError(
+        'Unsupported iOS architecture/SDK: '
+        '$targetArch/${input.config.code.iOS.targetSdk}',
+      ),
+    };
+    return (cargoTargetTriple: triple, libFilename: 'libnetwork_ffi.dylib');
+  }
+  if (targetOS == OS.macOS) {
+    final triple = targetArch == Architecture.arm64
+        ? 'aarch64-apple-darwin'
+        : 'x86_64-apple-darwin';
+    return (cargoTargetTriple: triple, libFilename: 'libnetwork_ffi.dylib');
+  }
+  if (targetOS == OS.linux) {
+    final triple = switch (targetArch) {
+      Architecture.x64 => 'x86_64-unknown-linux-gnu',
+      Architecture.arm64 => 'aarch64-unknown-linux-gnu',
+      _ => throw UnsupportedError(
+        'Unsupported Linux architecture: $targetArch',
+      ),
+    };
+    return (cargoTargetTriple: triple, libFilename: 'libnetwork_ffi.so');
+  }
+  throw UnsupportedError('Target OS $targetOS is not supported yet');
+}
+
+String _resolveCargoExecutable(Directory? cargoBinDirectory) {
+  final override = Platform.environment['CARGO'];
+  if (override != null) return override;
+  if (cargoBinDirectory == null) return 'cargo';
+  final binary = Platform.isWindows ? 'cargo.exe' : 'cargo';
+  return File('${cargoBinDirectory.path}${Platform.pathSeparator}$binary').path;
+}
+
+void _configureAndroidEnvironment(
+  BuildInput input,
+  Map<String, String> buildEnvironment,
+  String cargoTargetTriple,
+  String workspaceRoot,
+) {
+  final targetArch = input.config.code.targetArchitecture;
+  final ndkRoot = _findAndroidNdk(
+    buildEnvironment,
+    workspaceRoot: workspaceRoot,
+  );
+  if (ndkRoot == null) {
+    throw StateError(
+      'Android NDK not found. Set ANDROID_NDK_HOME, ANDROID_NDK_ROOT, '
+      'ANDROID_NDK_LATEST_HOME, ANDROID_HOME, or ANDROID_SDK_ROOT.',
+    );
+  }
+  final hostTag = switch (Platform.operatingSystem) {
+    'windows' => 'windows-x86_64',
+    'macos' => 'darwin-x86_64',
+    'linux' => 'linux-x86_64',
+    _ => throw UnsupportedError(
+      'Unsupported Android build host: ${Platform.operatingSystem}',
+    ),
+  };
+  final clangPrefix = switch (targetArch) {
+    Architecture.arm64 => 'aarch64-linux-android',
+    Architecture.x64 => 'x86_64-linux-android',
+    Architecture.arm => 'armv7a-linux-androideabi',
+    _ => throw UnsupportedError(
+      'Unsupported Android architecture: $targetArch',
+    ),
+  };
+  final executableSuffix = Platform.isWindows ? '.cmd' : '';
+  final toolchainBin = '$ndkRoot/toolchains/llvm/prebuilt/$hostTag/bin';
+  final linker = File(
+    '$toolchainBin/'
+    '$clangPrefix${input.config.code.android.targetNdkApi}-clang'
+    '$executableSuffix',
+  );
+  if (!linker.existsSync()) {
+    throw StateError('Android NDK linker not found at ${linker.path}');
+  }
+  final archiver = File(
+    '$toolchainBin/llvm-ar${Platform.isWindows ? '.exe' : ''}',
+  );
+  if (!archiver.existsSync()) {
+    throw StateError('Android NDK archiver not found at ${archiver.path}');
+  }
+  final cargoTargetKey = cargoTargetTriple.toUpperCase().replaceAll('-', '_');
+  buildEnvironment['CARGO_TARGET_${cargoTargetKey}_LINKER'] = linker.path;
+  buildEnvironment['CC_$cargoTargetTriple'] = linker.path;
+  buildEnvironment['AR_$cargoTargetTriple'] = archiver.path;
+}
+
+void _configureAppleEnvironment(
+  BuildInput input,
+  Map<String, String> buildEnvironment,
+  String cargoTargetTriple,
+  Directory? cargoBinDirectory,
+) {
+  final targetOS = input.config.code.targetOS;
+  if (cargoBinDirectory != null) {
+    final path = buildEnvironment['PATH'];
+    buildEnvironment['PATH'] = [
+      if (path != null && path.isNotEmpty) path,
+      cargoBinDirectory.path,
+    ].join(':');
+  }
+  if (targetOS == OS.iOS && (buildEnvironment['DEVELOPER_DIR'] ?? '').isEmpty) {
+    final compilerPath = input.config.code.cCompiler?.compiler.toFilePath();
+    final toolchain = RegExp(
+      r'/Toolchains/[^/]+/usr/bin/[^/]+$',
+    ).firstMatch(compilerPath ?? '');
+    if (compilerPath != null && toolchain != null) {
+      buildEnvironment['DEVELOPER_DIR'] = compilerPath.substring(
+        0,
+        toolchain.start,
+      );
+    }
+  }
+  if (targetOS == OS.macOS) {
+    buildEnvironment['MACOSX_DEPLOYMENT_TARGET'] =
+        '${input.config.code.macOS.targetVersion}.0';
+    // Apple ld-27200 can corrupt proc-macro LINKEDIT metadata when
+    // combining MACOSX_DEPLOYMENT_TARGET with `-C strip=debuginfo`.
+    buildEnvironment.putIfAbsent('CARGO_PROFILE_RELEASE_STRIP', () => 'none');
+  }
+  _configureAppleToolchain(buildEnvironment, cargoTargetTriple);
+}
+
+void _registerRustDependencies(
+  Directory rustWorkspaceDir,
+  BuildOutputBuilder output,
+) {
+  final targetSegment =
+      '${Platform.pathSeparator}target${Platform.pathSeparator}';
+  for (final entity in rustWorkspaceDir.listSync(recursive: true)) {
+    if (entity is! File || entity.path.contains(targetSegment)) continue;
+    final name = entity.uri.pathSegments.last;
+    if (name.endsWith('.rs') ||
+        name.endsWith('.proto') ||
+        name.endsWith('.h') ||
+        name == 'Cargo.toml' ||
+        name == 'Cargo.lock' ||
+        name == 'cbindgen.toml' ||
+        name == 'rust-toolchain.toml') {
+      output.dependencies.add(entity.uri);
+    }
+  }
 }
 
 /// Flutter native-asset hooks can run with a reduced PATH that does not expose

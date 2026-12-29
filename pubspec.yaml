@@ -5,6 +5,7 @@ environment:
   sdk: ^3.12.0
 
 workspace:
+  - apps/flow_link
   - apps/ssh_mobile_full
   - apps/ssh_mobile_network
   - apps/ssh_mobile_ssh
@@ -31,6 +32,8 @@ workspace:
   - packages/infrastructure/nearby_bluetooth
   - packages/infrastructure/app_notifications
   - packages/infrastructure/android_server_widgets
+  - packages/infrastructure/desktop_input_sharing
+  - packages/infrastructure/network_native_service
   - packages/infrastructure/network_transport
   - packages/infrastructure/network_sdk
   - packages/infrastructure/realtime_media

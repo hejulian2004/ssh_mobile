@@ -22,7 +22,7 @@ import 'package:ssh_mobile/app/screen_share_guidance_android.dart';
 import 'package:ssh_mobile/app/screen_share_operation.dart';
 import 'package:ssh_mobile/app/screen_share_route_scope.dart';
 import 'package:ssh_mobile/app/screen_share_session_lease.dart';
-import 'package:ssh_mobile/services/network/network_service.dart';
+import 'package:network_native_service/network_native_service.dart';
 import 'screen_share_probe_backend.dart';
 
 const _id = '00112233445566778899aabbccddeeff';

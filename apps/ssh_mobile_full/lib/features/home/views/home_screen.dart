@@ -23,7 +23,8 @@ import 'package:app_ui/app_ui.dart';
 import 'package:app_ui_liquid_glass/app_ui_liquid_glass.dart';
 import 'package:connection_core/connection_core.dart' show CredentialRepository;
 import 'package:ssh_mobile/app/app_runtime.dart';
-import 'package:ssh_mobile/app/input_sharing_desktop.dart';
+import 'package:desktop_input_sharing/desktop_input_sharing.dart'
+    show DesktopInputSharingChannel;
 import 'package:ssh_mobile/app/apple_documents_page.dart';
 import 'package:ssh_mobile/app/macos_finder_page.dart';
 import 'package:ssh_mobile/app/macos_finder_service.dart';
@@ -33,6 +34,7 @@ import 'package:ssh_mobile/app/sftp_feature_adapters.dart';
 import 'package:ssh_mobile/app/system_admin_feature_adapters.dart';
 import 'package:ssh_mobile/app/connection_route_scope.dart';
 import 'package:feature_terminal/feature_terminal.dart';
+import 'package:ssh_mobile/features/home/views/widgets/about_client_dialog.dart';
 import 'package:ssh_mobile/features/home/views/widgets/home_navigation_semantics.dart';
 import 'package:ssh_mobile/features/home/views/widgets/apple_glass_navigation.dart';
 import 'package:ssh_mobile/widgets/card_gallery_screen.dart';

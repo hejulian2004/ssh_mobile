@@ -247,4 +247,5 @@ typedef CollaborationDisplay = ({
   int height,
   int widthMm,
   int heightMm,
+  bool isPrimary,
 });

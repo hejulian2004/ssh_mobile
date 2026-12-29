@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Flow Link</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIconFile</key>
+	<string></string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleVersion</key>
+	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>$(PRODUCT_COPYRIGHT)</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Connect paired computers for keyboard and mouse sharing when Bluetooth fallback is enabled.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Flow Link uses your local network to discover and pair with nearby computers.</string>
+	<key>NSInputMonitoringUsageDescription</key>
+	<string>Flow Link monitors the keyboard and mouse so one paired computer can control the other over your local network or Bluetooth.</string>
+	<key>NSAccessibilityUsageDescription</key>
+	<string>Flow Link uses accessibility access to type and move the pointer on this Mac while a paired computer is controlling it.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Flow Link saves files dragged from a paired computer onto your Desktop.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Flow Link saves files dragged from a paired computer into your Documents folder.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Flow Link saves files dragged from a paired computer into your Downloads folder.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_ssh-mobile._tcp</string>
+	</array>
+	<key>NSMainNibFile</key>
+	<string>MainMenu</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>FLTEnableImpeller</key>
+	<false/>
+</dict>
+</plist>

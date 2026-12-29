@@ -141,6 +141,27 @@ void main() {
     await tester.tap(find.text('About SSH Mobile'));
     await tester.pumpAndSettle();
     expect(find.byType(AboutDialog), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AboutDialog),
+        matching: find.textContaining('1.0.0'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AboutDialog),
+        matching: find.textContaining('Apache License, Version 2.0'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AboutDialog),
+        matching: find.text('https://github.com/hejulian2004/ssh_mobile'),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(
       find.descendant(
         of: find.byType(AboutDialog),

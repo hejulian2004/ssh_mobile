@@ -1,4 +1,4 @@
-> Last updated: 2026-12-24
+> Last updated: 2026-12-27
 
 # Client Current State
 
@@ -18,10 +18,14 @@ Developer), App-scoped SSH infrastructure, `nearby_bluetooth`,
 realtime media adapters. The standalone pure Dart AOT Cloud Agent host lives
 in `cloud_agent/agent_sandbox_server/` inside the `hejulian2004/ssh_mobile_cloud_agent`
 submodule ([ADR-038](../../docs/adr/ADR-038-cloud-agent-execution.md)).
-Full App also owns platform-specific App slices: desktop keyboard & mouse
-sharing (`lib/app/input_sharing_*.dart`, 9 files, paired with
-`feature_device_collaboration`), `macos_finder_*.dart` (Finder integration), and
-`apple_documents_*.dart` (Apple document access). Legacy Full App paths
+Full App also owns platform-specific App slices: `macos_finder_*.dart`
+(Finder integration) and `apple_documents_*.dart` (Apple document access).
+Desktop keyboard & mouse sharing native plugins and UI-neutral coordination
+now live in `packages/infrastructure/desktop_input_sharing/`, and the shared
+Network Protocol V2 `NativeNetworkService`/codec live in
+`packages/infrastructure/network_native_service/`, consumed by both Full App
+and `apps/flow_link/` (Flow Link: standalone LAN Direct + Bluetooth keyboard &
+mouse sharing app with Relay disabled). Legacy Full App paths
 remain only for consumers listed in the [compatibility inventory](../../docs/architecture/COMPATIBILITY_MIGRATION_INVENTORY.md);
 new code belongs in the owning package.
 

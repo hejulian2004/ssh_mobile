@@ -269,6 +269,7 @@ void main() {
           height: 1920,
           widthMm: 0,
           heightMm: 0,
+          isPrimary: true,
         ),
         (
           id: 'wide',
@@ -279,6 +280,7 @@ void main() {
           height: 1080,
           widthMm: 0,
           heightMm: 0,
+          isPrimary: false,
         ),
       ]
       ..layout = const CollaborationLayout(
@@ -335,6 +337,7 @@ void main() {
           height: 1964,
           widthMm: 302,
           heightMm: 196,
+          isPrimary: true,
         ),
         (
           id: 'monitor',
@@ -345,6 +348,7 @@ void main() {
           height: 1080,
           widthMm: 597,
           heightMm: 336,
+          isPrimary: false,
         ),
       ]
       ..layout = const CollaborationLayout(
@@ -479,17 +483,149 @@ void main() {
       expect(port.layout, isNull);
     },
   );
+
+  testWidgets(
+    'local display arrangement handles apply errors, countdown, confirm failure, and revert',
+    (tester) async {
+      tester.view.physicalSize = const Size(1000, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final port = _Port()
+        ..canArrangeLocalDisplays = true
+        ..displays = const [
+          (
+            id: 'builtin',
+            label: 'Built-in',
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+            widthMm: 344,
+            heightMm: 194,
+            isPrimary: true,
+          ),
+          (
+            id: 'ext',
+            label: 'External',
+            x: 1920,
+            y: 0,
+            width: 1920,
+            height: 1080,
+            widthMm: 597,
+            heightMm: 336,
+            isPrimary: false,
+          ),
+        ]
+        ..layout = const CollaborationLayout(
+          displayId: 'builtin',
+          edge: CollaborationEdge.left,
+        );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CollaborationPage(
+            port: port,
+            peerId: 'peer',
+            peerName: 'Windows Desktop',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Switch to local display arrangement mode and drag External display.
+      await tester.tap(find.text('Local display layout'));
+      await tester.pumpAndSettle();
+      final extFinder = find.text('External');
+      expect(extFinder, findsOneWidget);
+      await tester.drag(extFinder, const Offset(-120, -100));
+      await tester.pumpAndSettle();
+
+      // Discard resets draft.
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+
+      // Drag again and exercise each error outcome copy.
+      for (final (outcome, expectedText) in [
+        (
+          CollaborationDisplayWriteOutcome.stale,
+          'Connected displays changed. Refresh and try again.',
+        ),
+        (
+          CollaborationDisplayWriteOutcome.invalid,
+          'Invalid display layout (no overlaps or gaps; primary stays at origin).',
+        ),
+        (
+          CollaborationDisplayWriteOutcome.unsupported,
+          'Local display arrangement is not supported on this platform.',
+        ),
+        (
+          CollaborationDisplayWriteOutcome.failed,
+          'Failed to apply the OS display layout. Original layout kept.',
+        ),
+      ]) {
+        await tester.drag(find.text('External'), const Offset(-120, -100));
+        await tester.pumpAndSettle();
+        port.applyOutcome = outcome;
+        await tester.tap(find.text('Apply display layout'));
+        await tester.pumpAndSettle();
+        expect(find.text(expectedText), findsOneWidget);
+      }
+
+      // Apply succeeds and starts countdown timer; confirm returning false shows error.
+      port.applyOutcome = CollaborationDisplayWriteOutcome.ok;
+      port.confirmResult = false;
+      await tester.tap(find.text('Apply display layout'));
+      await tester.pumpAndSettle();
+      expect(port.pending, isNotNull);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(find.textContaining('Keep changes ('));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Failed to apply the OS display layout. Original layout kept.',
+        ),
+        findsOneWidget,
+      );
+
+      // Re-apply and let countdown timer observe auto-revert clearing pending.
+      await tester.drag(find.text('External'), const Offset(-120, -100));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply display layout'));
+      await tester.pumpAndSettle();
+      port.pending = null;
+      await tester.pump(const Duration(seconds: 2));
+
+      // Re-apply and revert explicitly.
+      await tester.drag(find.text('External'), const Offset(-120, -100));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply display layout'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Revert'));
+      await tester.pumpAndSettle();
+      expect(port.revertCalls, 1);
+
+      // Switch back to peer edge mode.
+      await tester.tap(find.text('Cross-screen edge'));
+      await tester.pumpAndSettle();
+    },
+  );
 }
 
 final class _Port extends ChangeNotifier implements CollaborationPort {
   @override
   bool bluetoothEnabled = false;
   bool reconnecting = false;
+  bool canArrangeLocalDisplays = false;
   CollaborationPhase phase = CollaborationPhase.off;
   int startCalls = 0;
   int stopCalls = 0;
   int settingsCalls = 0;
+  int revertCalls = 0;
   CollaborationResult startResult = CollaborationResult.ok;
+  CollaborationDisplayWriteOutcome applyOutcome =
+      CollaborationDisplayWriteOutcome.unsupported;
+  bool confirmResult = false;
+  CollaborationPendingArrangement? pending;
   String? revokedPeer;
   String? pairingPeer;
 
@@ -509,6 +645,45 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
   CollaborationLayout? layout;
   bool permitted = true;
   List<String> missing = const [];
+
+  /// Returns active pending local display arrangement if any.
+  @override
+  CollaborationPendingArrangement? get pendingDisplayArrangement => pending;
+
+  /// Simulates local display arrangement apply for page tests.
+  @override
+  Future<CollaborationDisplayWriteOutcome> applyDisplayArrangement(
+    String peerId,
+    List<CollaborationDisplayOrigin> origins,
+  ) async {
+    if (applyOutcome == CollaborationDisplayWriteOutcome.ok) {
+      pending = (
+        peerId: peerId,
+        expiresAt: DateTime.now().add(const Duration(seconds: 15)),
+        layoutChanged: false,
+      );
+      notifyListeners();
+    }
+    return applyOutcome;
+  }
+
+  /// Simulates local display arrangement confirm for page tests.
+  @override
+  Future<bool> confirmDisplayArrangement(String peerId) async {
+    pending = null;
+    notifyListeners();
+    return confirmResult;
+  }
+
+  /// Simulates local display arrangement revert for page tests.
+  @override
+  Future<CollaborationDisplayWriteOutcome> revertDisplayArrangement() async {
+    revertCalls++;
+    pending = null;
+    notifyListeners();
+    return CollaborationDisplayWriteOutcome.ok;
+  }
+
   List<CollaborationDisplay> displays = const [
     (
       id: 'display',
@@ -519,6 +694,7 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
       height: 1080,
       widthMm: 527,
       heightMm: 296,
+      isPrimary: true,
     ),
   ];
   final permissionRequests = <String>[];
@@ -541,6 +717,7 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
       authorized: layout != null,
       permitted: permitted,
       missing: missing,
+      canArrangeLocalDisplays: canArrangeLocalDisplays,
     );
   }
 

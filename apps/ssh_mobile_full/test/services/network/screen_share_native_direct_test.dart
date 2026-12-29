@@ -8,7 +8,7 @@ import 'package:network_sdk/network_sdk.dart';
 import 'package:network_transport/network_transport.dart';
 import 'package:ssh_mobile_network_native/ssh_mobile_network_native.dart';
 import 'package:ssh_mobile/app/realtime_feature_adapters.dart';
-import 'package:ssh_mobile/services/network/network_service.dart';
+import 'package:network_native_service/network_native_service.dart';
 
 void main() {
   for (final passiveReceiver in [false, true]) {

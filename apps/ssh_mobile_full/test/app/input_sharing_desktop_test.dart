@@ -1,19 +1,18 @@
 // Tests the desktop channel, key maps, session phases and native lease release.
-import 'package:feature_device_collaboration/feature_device_collaboration.dart';
+import 'package:desktop_input_sharing/desktop_input_sharing.dart' as dis;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:network_transport/network_transport.dart';
 import 'package:ssh_mobile/app/app_runtime.dart';
-import 'package:ssh_mobile/app/input_sharing_coordinator.dart';
-import 'package:ssh_mobile/app/input_sharing_desktop.dart';
+import 'package:ssh_mobile/app/input_sharing_desktop_adapter.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 
 import 'support/app_runtime_test_support.dart';
 
-const _layout = CollaborationLayout(
+const _layout = dis.InputSharingLayout(
   displayId: 'main',
-  edge: CollaborationEdge.left,
+  edge: dis.InputSharingEdge.left,
   span: (low: 12, high: 60000),
 );
 
@@ -79,10 +78,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  const channel = AppInputSharingDesktop.channel;
+  const channel = dis.DesktopInputSharingChannel.channel;
   late AppRuntime runtime;
   late FakeNetworkRuntime network;
-  late AppInputSharingDesktop desktop;
+  late AppInputSharingBackendAdapter desktop;
   setUp(() async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -95,7 +94,7 @@ void main() {
     addTearDown(harness.close);
     runtime = await harness.createFuture;
     addTearDown(runtime.dispose);
-    desktop = AppInputSharingDesktop(runtime);
+    desktop = AppInputSharingBackendAdapter(runtime);
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
   });
 
@@ -194,21 +193,21 @@ void main() {
     () async {
       messenger.setMockMethodCallHandler(channel, (_) async => true);
       final lease = _Lease();
-      final slot = (await DesktopInputSharingSlot.attach(
+      final cidrs = [
+        for (final n
+            in runtime.lanReceiverCoordinator.appSettings.allowedNetworks)
+          n.cidr,
+      ];
+      final slot = (await dis.DesktopInputSharingSlot.attach(
         lease,
         _layout,
-        runtime.lanReceiverCoordinator.appSettings,
+        allowedNetworks: cidrs,
         controlPort: 7000,
       ))!;
       final candidate = slot.nextCandidate()!;
       expect(lease.offeredPort, 7000);
       expect(candidate.ip, '10.1.2.3');
       expect(candidate.port, 8080);
-      final discovery = candidate.observation('known-peer');
-      expect(discovery.deviceId, 'known-peer');
-      expect(discovery.ip, '10.1.2.3');
-      expect(discovery.controlPort, 8080);
-      expect(discovery.advertisedNativePort, isNull);
       slot.verified(candidate.ticket);
       expect(lease.verified, candidate.ticket);
       await slot.close();
@@ -232,17 +231,15 @@ void main() {
           };
         });
         final settings = runtime.lanReceiverCoordinator.appSettings;
-        final slot = (await DesktopInputSharingSlot.attach(
+        final cidrs = [for (final n in settings.allowedNetworks) n.cidr];
+        final slot = (await dis.DesktopInputSharingSlot.attach(
           lease,
           _layout,
-          settings,
+          allowedNetworks: cidrs,
         ))!;
         final args = calls.single.arguments as Map;
         expect(args['owner'], lease.token);
-        expect(
-          args['allowedNetworks'],
-          settings.allowedNetworks.map((network) => network.cidr).toList(),
-        );
+        expect(args['allowedNetworks'], cidrs);
         expect(args['low'], 0);
         expect(args['high'], 65535);
         final words = (args['keys'] as List).cast<int>();
@@ -258,16 +255,16 @@ void main() {
         expect(await slot.startBluetooth(), isFalse);
         expect(calls.last.method, 'startBluetooth');
         for (final entry in {
-          1: CollaborationPhase.ready,
-          2: CollaborationPhase.connecting,
-          3: CollaborationPhase.local,
-          4: CollaborationPhase.crossing,
-          5: CollaborationPhase.controlling,
-          6: CollaborationPhase.receiving,
-          7: CollaborationPhase.standby,
-          -2: CollaborationPhase.disconnected,
-          -3: CollaborationPhase.off,
-          99: CollaborationPhase.off,
+          1: dis.InputSharingPhase.ready,
+          2: dis.InputSharingPhase.connecting,
+          3: dis.InputSharingPhase.local,
+          4: dis.InputSharingPhase.crossing,
+          5: dis.InputSharingPhase.controlling,
+          6: dis.InputSharingPhase.receiving,
+          7: dis.InputSharingPhase.standby,
+          -2: dis.InputSharingPhase.disconnected,
+          -3: dis.InputSharingPhase.off,
+          99: dis.InputSharingPhase.off,
         }.entries) {
           status = entry.key;
           expect(await slot.phase(), entry.value);
@@ -286,13 +283,13 @@ void main() {
   );
 
   test('the desktop reads the current route for each connection', () async {
-    expect(desktop.priority, InputSharingRoute.lanOnly);
+    expect(desktop.priority, dis.InputSharingRoute.lanOnly);
     for (final route in [
       InputSharingRoute.lanFirst,
       InputSharingRoute.lanOnly,
     ]) {
       await runtime.appSettings.setInputSharingRoute(route);
-      expect(desktop.priority, route);
+      expect(desktop.priority, toPluginRoute(route));
     }
   });
 
@@ -305,12 +302,17 @@ void main() {
         calls.add(call);
         return call.method == 'prepareBluetooth' ? reply : true;
       });
-      final slot = (await DesktopInputSharingSlot.attach(
+      final cidrs = [
+        for (final n
+            in runtime.lanReceiverCoordinator.appSettings.allowedNetworks)
+          n.cidr,
+      ];
+      final slot = (await dis.DesktopInputSharingSlot.attach(
         _Lease(),
         _layout,
-        runtime.lanReceiverCoordinator.appSettings,
+        allowedNetworks: cidrs,
       ))!;
-      for (final outcome in BluetoothPreparation.values) {
+      for (final outcome in dis.BluetoothPreparation.values) {
         reply = outcome.name;
         expect(await slot.prepareBluetooth(choose: true), outcome);
         expect(calls.last.arguments, true);
@@ -318,7 +320,7 @@ void main() {
       reply = 'unknown';
       expect(
         await slot.prepareBluetooth(choose: false),
-        BluetoothPreparation.failed,
+        dis.BluetoothPreparation.failed,
       );
       expect(calls.last.arguments, false);
       expect(await slot.startBluetooth(selected: true), isTrue);
@@ -341,15 +343,20 @@ void main() {
         }
         return true;
       });
-      final slot = (await DesktopInputSharingSlot.attach(
+      final cidrs = [
+        for (final n
+            in runtime.lanReceiverCoordinator.appSettings.allowedNetworks)
+          n.cidr,
+      ];
+      final slot = (await dis.DesktopInputSharingSlot.attach(
         lease,
         _layout,
-        runtime.lanReceiverCoordinator.appSettings,
+        allowedNetworks: cidrs,
       ))!;
       await slot.enableBluetooth(true);
       expect(
         await slot.prepareBluetooth(choose: true),
-        BluetoothPreparation.failed,
+        dis.BluetoothPreparation.failed,
       );
       expect(await slot.startBluetooth(), isFalse);
       expect(lease.releases, 0);
@@ -374,11 +381,16 @@ void main() {
         if (throws) throw PlatformException(code: 'busy');
         return false;
       });
+      final cidrs = [
+        for (final n
+            in runtime.lanReceiverCoordinator.appSettings.allowedNetworks)
+          n.cidr,
+      ];
       expect(
-        await DesktopInputSharingSlot.attach(
+        await dis.DesktopInputSharingSlot.attach(
           lease,
           _layout,
-          runtime.lanReceiverCoordinator.appSettings,
+          allowedNetworks: cidrs,
         ),
         isNull,
       );
