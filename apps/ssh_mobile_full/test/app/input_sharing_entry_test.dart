@@ -169,6 +169,16 @@ void main() {
           await tester.pump(const Duration(milliseconds: 500));
           await tester.pump(const Duration(milliseconds: 500));
           expect(find.text(strings.inputSharingStatusLost), findsNothing);
+          unawaited(
+            showInputSharingFailure(
+              key.currentContext!,
+              strings,
+              dis.InputSharingFailure.connection,
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(find.text(strings.inputSharingConnectionLost), findsOneWidget);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
           // LAN subscriptions live on the runtime clock, while the route and
@@ -185,6 +195,7 @@ void main() {
           debugPrint = debugPrintSynchronously;
           expect(closed, isTrue);
           await closing;
+          expect(runtime.lanReceiverCoordinator.onInputLayout, isNull);
         }
       },
     );

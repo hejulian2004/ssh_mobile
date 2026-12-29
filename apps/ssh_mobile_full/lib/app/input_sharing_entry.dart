@@ -34,7 +34,8 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
     _portAdapter = CollaborationPortAdapter(_controller);
     final receiver = runtime.lanReceiverCoordinator;
     _controller.sendLayout = receiver.sendInputLayout;
-    receiver.onInputLayout = _controller.receiveLayout;
+    _onInputLayout = _controller.receiveLayout;
+    receiver.onInputLayout = _onInputLayout;
     _clipboardDesktop.onTrayToggleSharing = (choose) async {
       final result = await _controller.toggleSaved(chooseBluetooth: choose);
       return result == dis.InputSharingResult.ok;
@@ -64,6 +65,7 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
   final GlobalKey<NavigatorState> _navigator;
   final dis.DesktopInputSharingClipboard _clipboardDesktop;
   late final dis.InputSharingCoordinator _controller;
+  late final Future<bool> Function(String, Map<String, int>) _onInputLayout;
   late final CollaborationPortAdapter _portAdapter;
   bool _lastAutoConnect;
   InputSharingRoute _lastRoute;
@@ -120,7 +122,7 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
   Future<void> close() async {
     _runtime.appSettings.removeListener(_onSettingsChanged);
     final receiver = _runtime.lanReceiverCoordinator;
-    if (receiver.onInputLayout == _controller.receiveLayout) {
+    if (identical(receiver.onInputLayout, _onInputLayout)) {
       receiver.onInputLayout = null;
     }
     try {
