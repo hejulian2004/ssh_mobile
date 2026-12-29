@@ -159,7 +159,7 @@ class RustSourceDiscoveryTest(unittest.TestCase):
             attempt,
         )
         codec = _read_with_tests(
-            "apps/ssh_mobile_full/lib/services/network/network_protocol_v2_codec.dart"
+            "packages/infrastructure/network_native_service/lib/src/network_protocol_v2_codec.dart"
         )
         self.assertIn(
             "peerId = utf8.decode(reader.bytes(field.wireType));",
