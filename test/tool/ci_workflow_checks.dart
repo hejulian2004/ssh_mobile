@@ -617,9 +617,11 @@ void _verifyReleaseWorkflow(String workflow, YamlMap yaml) {
     android.contains('flutter build apk --release --no-pub') &&
         android.contains('--build-name=') &&
         android.contains('--build-number=') &&
+        android.contains('--dart-define=APP_VERSION=') &&
+        android.contains('--dart-define=APP_BUILD_NUMBER=') &&
         android.contains('SSH_MOBILE_KEYSTORE_FILE') &&
         android.contains('if: always()'),
-    'build-android 必须注入发布版本号、支持可选 keystore 签名并在 always 步骤清理密钥文件',
+    'build-android 必须注入发布版本号、Dart APP_VERSION/APP_BUILD_NUMBER、支持可选 keystore 签名并在 always 步骤清理密钥文件',
   );
 
   final windows = _jobSection(workflow, 'build-windows');
@@ -639,10 +641,12 @@ void _verifyReleaseWorkflow(String workflow, YamlMap yaml) {
     macos.contains('flutter build macos --release --no-pub') &&
         macos.contains('--build-name=') &&
         macos.contains('--build-number=') &&
+        macos.contains('--dart-define=APP_VERSION=') &&
+        macos.contains('--dart-define=APP_BUILD_NUMBER=') &&
         macos.contains('hdiutil create') &&
         macos.contains('hdiutil verify') &&
         macos.contains('-macos.dmg'),
-    'build-macos 必须构建带版本号的 Release app 并通过 hdiutil 打包和校验 DMG 镜像',
+    'build-macos 必须构建带版本号与 Dart APP_VERSION/APP_BUILD_NUMBER 的 Release app 并通过 hdiutil 打包和校验 DMG 镜像',
   );
 
   final publish = _jobSection(workflow, 'publish-release');
@@ -663,7 +667,9 @@ void _verifyReleaseWorkflow(String workflow, YamlMap yaml) {
   _expect(
     msiScript.contains(r'[int]$BuildNumber') &&
         msiScript.contains('--build-name=') &&
-        msiScript.contains('--build-number='),
-    'build_windows_msi.ps1 必须支持传入 BuildNumber 并注入 Flutter Windows Release 构建版本号',
+        msiScript.contains('--build-number=') &&
+        msiScript.contains('--dart-define=APP_VERSION=') &&
+        msiScript.contains('--dart-define=APP_BUILD_NUMBER='),
+    'build_windows_msi.ps1 必须支持传入 BuildNumber 并注入 Flutter Windows Release 与 Dart 构建版本号',
   );
 }

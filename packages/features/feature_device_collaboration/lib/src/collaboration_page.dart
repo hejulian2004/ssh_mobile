@@ -1,12 +1,17 @@
 // Presents display placement, permission prompts and peer session controls.
+import 'dart:async';
+
 import 'package:app_ui/app_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'collaboration_edge_exposure.dart';
 import 'collaboration_layout.dart';
 import 'collaboration_permission_rows.dart';
 import 'collaboration_port.dart';
 import 'collaboration_role_cards.dart';
 import 'collaboration_settings_card.dart';
+
+part 'collaboration_page_arrangement.dart';
 
 class CollaborationPage extends StatefulWidget {
   const CollaborationPage({
@@ -33,12 +38,20 @@ class _CollaborationPageState extends State<CollaborationPage>
   bool _loadError = false;
   CollaborationResult _result = CollaborationResult.ok;
   CollaborationPhase _lastPhase = CollaborationPhase.off;
+  CollaborationArrangementMode _arrangementMode =
+      CollaborationArrangementMode.peerEdge;
+  List<CollaborationDisplay>? _draftDisplays;
+  String? _displayError;
+  Timer? _countdownTimer;
 
   /// Selects Chinese copy for Chinese locales.
   bool get _zh => Localizations.localeOf(context).languageCode == 'zh';
 
   /// Chooses the localized label for this route.
   String label(String chinese, String english) => _zh ? chinese : english;
+
+  /// Applies state mutations invoked from sibling route extension helpers.
+  void _updateState(VoidCallback update) => setState(update);
 
   /// Observes session and app changes before loading the initial settings.
   @override
@@ -53,9 +66,16 @@ class _CollaborationPageState extends State<CollaborationPage>
     });
   }
 
-  /// Removes observers when leaving the collaboration route.
+  /// Removes observers when leaving the collaboration route and reverts any
+  /// unconfirmed local OS display arrangement transaction.
   @override
   void dispose() {
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+    if (widget.port.pendingDisplayArrangement?.peerId == widget.peerId) {
+      // Defer past finalizeTree so listener notifications never run mid-unmount.
+      unawaited(Future.microtask(widget.port.revertDisplayArrangement));
+    }
     widget.port.removeListener(_onPortChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -75,6 +95,7 @@ class _CollaborationPageState extends State<CollaborationPage>
     if (recovered && mounted) {
       setState(() => _result = CollaborationResult.ok);
     }
+    _syncCountdownTimer();
     if (changed && !_busy && mounted) {
       _reload();
     }
@@ -114,9 +135,10 @@ class _CollaborationPageState extends State<CollaborationPage>
           settings.displays.any((d) => d.id == saved.displayId)) {
         _draft = saved;
       } else if (saved == null && settings.displays.isNotEmpty) {
+        final firstId = settings.displays.first.id;
         _draft = CollaborationLayout(
-          displayId: settings.displays.first.id,
-          edge: CollaborationEdge.right,
+          displayId: firstId,
+          edge: firstUsableCollaborationEdge(settings.displays, firstId),
         );
       } else {
         _draft = null;
@@ -219,6 +241,7 @@ class _CollaborationPageState extends State<CollaborationPage>
               const SizedBox(height: 12),
             ],
             if (_result != CollaborationResult.ok) _resultLine(),
+            if (_displayError != null) _displayErrorLine(_displayError!),
             CollaborationRoleCard(
               controller: (
                 label: label('本机', 'This computer'),
@@ -238,6 +261,7 @@ class _CollaborationPageState extends State<CollaborationPage>
                 layout: layout,
                 peerName: widget.peerName,
                 locked: _busy || active,
+                localArrangement: _localArrangement(settings),
               ),
               onChanged: (next) => setState(() => _draft = next),
             ),
@@ -308,7 +332,11 @@ class _CollaborationPageState extends State<CollaborationPage>
         _allowButton(settings, layout),
         if (widget.port.bluetoothEnabled && settings.authorized)
           OutlinedButton.icon(
-            onPressed: _busy || !settings.permitted || layout == null
+            onPressed:
+                _busy ||
+                    !settings.permitted ||
+                    layout == null ||
+                    _hasPendingArrangement
                 ? null
                 : () => _run(
                     () => widget.port.pairAndStart(widget.peerId, layout),
@@ -320,13 +348,21 @@ class _CollaborationPageState extends State<CollaborationPage>
     );
   }
 
+  /// Whether an unconfirmed local OS display arrangement blocks session edits.
+  bool get _hasPendingArrangement =>
+      widget.port.pendingDisplayArrangement != null;
+
   /// Triggers an immediate reconnect attempt while keep-alive is backing off.
   Widget _retryButton(
     CollaborationSettings settings,
     CollaborationLayout? layout,
   ) {
     final ready =
-        !_busy && settings.permitted && settings.authorized && layout != null;
+        !_busy &&
+        !_hasPendingArrangement &&
+        settings.permitted &&
+        settings.authorized &&
+        layout != null;
     return FilledButton.icon(
       onPressed: ready
           ? () => _run(() => widget.port.start(widget.peerId, layout))
@@ -342,7 +378,11 @@ class _CollaborationPageState extends State<CollaborationPage>
     CollaborationLayout? layout,
   ) {
     final ready =
-        !_busy && settings.permitted && settings.authorized && layout != null;
+        !_busy &&
+        !_hasPendingArrangement &&
+        settings.permitted &&
+        settings.authorized &&
+        layout != null;
     return FilledButton.icon(
       onPressed: ready
           ? () => _run(() => widget.port.start(widget.peerId, layout))
@@ -358,7 +398,12 @@ class _CollaborationPageState extends State<CollaborationPage>
     CollaborationLayout? layout,
   ) {
     final dirty = !settings.authorized || layout != settings.layout;
-    final ready = !_busy && settings.permitted && layout != null && dirty;
+    final ready =
+        !_busy &&
+        !_hasPendingArrangement &&
+        settings.permitted &&
+        layout != null &&
+        dirty;
     return OutlinedButton(
       onPressed: ready ? _authorize : null,
       child: Text(
@@ -414,57 +459,4 @@ class _CollaborationPageState extends State<CollaborationPage>
     await _load(keepDraft: true);
     return CollaborationResult.ok;
   });
-
-  /// Describes the current connection or focus state in the active locale.
-  String _phase(CollaborationPhase phase) => switch (phase) {
-    CollaborationPhase.off => label('已暂停', 'Paused'),
-    CollaborationPhase.ready => label('可接收', 'Ready to receive'),
-    CollaborationPhase.connecting => label('正在直连', 'Connecting'),
-    CollaborationPhase.local => label('控制本机', 'Controlling this computer'),
-    CollaborationPhase.crossing => label('正在跨屏', 'Switching displays'),
-    CollaborationPhase.controlling => label(
-      '控制对端',
-      'Controlling the other computer',
-    ),
-    CollaborationPhase.receiving => label('正在接收键鼠', 'Receiving input'),
-    CollaborationPhase.standby => label('会话已连接', 'Session connected'),
-    CollaborationPhase.disconnected => label('会话已断开', 'Session disconnected'),
-  };
-
-  /// Maps the last operation result to guidance for the user.
-  String _resultMessage() => switch (_result) {
-    CollaborationResult.ok => '',
-    CollaborationResult.unavailable => label(
-      '键鼠共享不可用，请检查桌面状态。',
-      'Input sharing is unavailable. Check that the desktop is unlocked.',
-    ),
-    CollaborationResult.permission => label(
-      '请先授予系统输入权限。',
-      'Grant system input access first.',
-    ),
-    CollaborationResult.layout => label(
-      '选定显示器已变化，请重新选择。',
-      'The selected display has changed. Select a display again.',
-    ),
-    CollaborationResult.trust => label(
-      '请在两台设备上授权键鼠共享。',
-      'Allow keyboard and mouse sharing on both computers.',
-    ),
-    CollaborationResult.cancelled => label(
-      '已取消蓝牙配对。',
-      'Bluetooth pairing cancelled.',
-    ),
-    CollaborationResult.pairing => label(
-      '蓝牙配对失败。请确认两台电脑已开启蓝牙，对方可被发现，再重试。',
-      'Bluetooth pairing failed. Turn on Bluetooth on both computers and make the other computer discoverable.',
-    ),
-    CollaborationResult.route => label(
-      '无法连接，请检查两端的键鼠共享设置、蓝牙配对或局域网连接。',
-      'Could not connect directly. Check sharing settings, Bluetooth pairing or the LAN on both computers.',
-    ),
-    CollaborationResult.busy => label(
-      '另一台设备已启用共享，请先结束会话。',
-      'Input sharing is already enabled for another computer. End that session first.',
-    ),
-  };
 }

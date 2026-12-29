@@ -1,4 +1,4 @@
-# Service and workspace CI jobs. Dot-sourced by full_test.ps1.
+﻿# Service and workspace CI jobs. Dot-sourced by full_test.ps1.
 
 function JobBootstrap {
   if (-not (Need @('dart','flutter','cargo'))) { exit $gap }
@@ -77,11 +77,14 @@ function JobLanNetworkV2{
     'test/network_v2_contract_test.dart',
     'test/network_v2_facade_test.dart'
   )
+  $serviceDirectory=Join-Path $root 'packages\infrastructure\network_native_service'
+  $serviceTests=@(
+    'test/network_protocol_v2_codec_test.dart'
+  )
   $appDirectory=Join-Path $root 'apps\ssh_mobile_full'
   $appTests=@(
     'test/app/network_runtime_ownership_v2_test.dart',
     'test/services/network/network_identity_service_test.dart',
-    'test/services/network/network_protocol_v2_codec_test.dart',
     'test/features/lan_share/lan_e2e_encryption_test.dart',
     'test/features/lan_share/lan_pairing_v2_contract_test.dart',
     'test/features/lan_share/lan_storage_safety_v2_test.dart',
@@ -91,12 +94,14 @@ function JobLanNetworkV2{
   $webShareTlsWorker='tool/lan_web_share_tls_process.dart'
   $missing=@($featureTests|Where-Object{-not(Test-Path (Join-Path $featureDirectory $_))}|ForEach-Object{"packages/features/feature_lan_share/$_"})
   $missing+=@($sdkTests|Where-Object{-not(Test-Path (Join-Path $sdkDirectory $_))}|ForEach-Object{"packages/infrastructure/network_sdk/$_"})
+  $missing+=@($serviceTests|Where-Object{-not(Test-Path (Join-Path $serviceDirectory $_))}|ForEach-Object{"packages/infrastructure/network_native_service/$_"})
   $missing+=@($appTests|Where-Object{-not(Test-Path (Join-Path $appDirectory $_))}|ForEach-Object{"apps/ssh_mobile_full/$_"})
   $webShareWorkerDirectory=Join-Path $root 'packages\features\feature_lan_share'
   if(-not(Test-Path (Join-Path $webShareWorkerDirectory $webShareTlsWorker))){$missing+="packages/features/feature_lan_share/$webShareTlsWorker"}
   if($missing.Count){$missing|ForEach-Object{Write-Error "MISSING LAN V2 acceptance test: $_"};throw 'LAN V2 acceptance manifest is incomplete.'}
   Cmd flutter (@('test','--no-pub')+$featureTests) $featureDirectory
   Cmd flutter (@('test','--no-pub','--no-test-assets')+$sdkTests) $sdkDirectory
+  Cmd flutter (@('test','--no-pub','--no-test-assets')+$serviceTests) $serviceDirectory
   Cmd flutter (@('test','--no-pub')+$appTests) $appDirectory
   # Keep the real TLS listener in an ordinary Dart VM process. The boundary
   # suite above uses in-memory requests; this worker owns bindSecure and has no

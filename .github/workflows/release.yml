@@ -194,6 +194,8 @@ jobs:
           flutter build apk --release --no-pub \
             --build-name="$RELEASE_VERSION" \
             --build-number="$RELEASE_BUILD_NUMBER" \
+            --dart-define=APP_VERSION="$RELEASE_VERSION" \
+            --dart-define=APP_BUILD_NUMBER="$RELEASE_BUILD_NUMBER" \
             --split-debug-info=build/symbols \
             --tree-shake-icons
       - name: Clean up temporary Android keystore
@@ -339,7 +341,9 @@ jobs:
           set -euo pipefail
           flutter build macos --release --no-pub \
             --build-name="$RELEASE_VERSION" \
-            --build-number="$RELEASE_BUILD_NUMBER"
+            --build-number="$RELEASE_BUILD_NUMBER" \
+            --dart-define=APP_VERSION="$RELEASE_VERSION" \
+            --dart-define=APP_BUILD_NUMBER="$RELEASE_BUILD_NUMBER"
       - name: Package macOS DMG installer
         env:
           RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}

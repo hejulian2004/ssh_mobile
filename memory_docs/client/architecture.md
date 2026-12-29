@@ -1,4 +1,4 @@
-> Last updated: 2026-12-24
+> Last updated: 2026-12-27
 
 # Client Architecture
 
@@ -34,9 +34,13 @@ Additional current boundaries:
   via read-only `ai_agent_core_vendor/` (Cloud Agent,
   [ADR-038](../../docs/adr/ADR-038-cloud-agent-execution.md)).
 - `packages/features/feature_device_collaboration/` owns collaboration layout,
-  shortcut mode, and authorization UI; App-level `lib/app/input_sharing_*.dart`
-  owns session coordination, desktop capture/injection, clipboard sync, and
-  authorization storage.
+  shortcut mode, and authorization UI; `packages/infrastructure/desktop_input_sharing/`
+  owns the shared macOS/Windows/Linux X11 plugin, tray keep-alive, clipboard
+  sync, journal, and UI-neutral coordinator consumed by both `ssh_mobile_full`
+  and `apps/flow_link/` (Flow Link, isolated keys, LAN Direct + Bluetooth only).
+- `packages/infrastructure/network_native_service/` owns the shared
+  `NativeNetworkService`, `NetworkProtocolV2Codec`, optional
+  `NetworkTracePort`, and `KeyedNetworkIdentityService`.
 - `nearby_bluetooth` and `android_server_widgets` own foreground BLE discovery
   and Android monitoring widgets respectively; `macos_finder_*.dart` and
   `apple_documents_*.dart` live in Full App shell.

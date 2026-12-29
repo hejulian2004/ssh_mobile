@@ -1,6 +1,6 @@
 # Full App test and build jobs. Dot-sourced by full_test.ps1.
 
-function AppFiles{$directory=Join-Path $root 'apps\ssh_mobile_full';@(Get-ChildItem (Join-Path $directory 'test') -Recurse -Filter '*_test.dart'|ForEach-Object{[IO.Path]::GetRelativePath($directory,$_.FullName).Replace('\','/')}|Where-Object{$_-notin@('test/features/startup/views/startup_screen_test.dart','test/screens/system_admin/system_admin_snapshot_tabs_test.dart','test/services/network/transfer_transport_test.dart')-and$_-notlike'test/integration/client_backend/*'}|Sort-Object)}
+function AppFiles{$directory=Join-Path $root 'apps\ssh_mobile_full';@(Get-ChildItem (Join-Path $directory 'test') -Recurse -Filter '*_test.dart'|ForEach-Object{[IO.Path]::GetRelativePath($directory,$_.FullName).Replace('\','/')}|Where-Object{$_-notin@('test/features/startup/views/startup_screen_test.dart','test/screens/system_admin/system_admin_snapshot_tabs_test.dart')-and$_-notlike'test/integration/client_backend/*'}|Sort-Object)}
 function Partition-AppFiles([string[]]$Files,[int]$Shard){
   $directory=Join-Path $root 'apps\ssh_mobile_full';$assignments=@();$sizes=@();for($index=0;$index-lt$AppShards;$index++){$assignments+=,([Collections.Generic.List[string]]::new());$sizes+=[int64]0}
   $ordered=@($Files|ForEach-Object{$path=$_;[pscustomobject]@{Path=$path;Size=(Get-Item -LiteralPath (Join-Path $directory $path)).Length}}|Sort-Object Size -Descending)
@@ -35,8 +35,7 @@ function JobApp([int]$Shard){
   }
   foreach($isolated in @(
     @{Name='startup';File='test/features/startup/views/startup_screen_test.dart';Coverage=$true},
-    @{Name='system-admin';File='test/screens/system_admin/system_admin_snapshot_tabs_test.dart';Coverage=$true},
-    @{Name='native-transfer';File='test/services/network/transfer_transport_test.dart';Coverage=$false}
+    @{Name='system-admin';File='test/screens/system_admin/system_admin_snapshot_tabs_test.dart';Coverage=$true}
   )){
     $isolatedArguments=@('test','--no-pub','--reporter','compact','--fail-fast','--timeout','60s','--concurrency',"$FlutterConcurrency",'--total-shards',"$AppShards",'--shard-index',"$Shard")
     if($coverage-and$isolated.Coverage){$isolatedArguments+=@('--coverage','--coverage-path',(Join-Path $coverageDir "isolated-$($isolated.Name)-lcov.info"))}

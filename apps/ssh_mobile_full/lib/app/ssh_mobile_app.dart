@@ -29,7 +29,8 @@ import '../utils/startup_instrumentation.dart';
 import 'app_runtime.dart';
 import 'android_system_documents.dart';
 import 'lan_system_notification_host.dart';
-import 'input_sharing_desktop.dart';
+import 'package:desktop_input_sharing/desktop_input_sharing.dart'
+    show DesktopInputSharingChannel;
 import 'input_sharing_entry.dart';
 import 'monitoring_widget_navigation_host.dart';
 import 'package:feature_system_admin/feature_system_admin.dart' as system_admin;
@@ -106,7 +107,7 @@ class _SshMobileAppState extends State<SshMobileApp>
   void _syncMcpMode() {
     final settings = _runtime.appSettings;
     final lightweight =
-        AppInputSharingDesktop.supported && settings.lightweightMode;
+        DesktopInputSharingChannel.supported && settings.lightweightMode;
     if (_lightweight == lightweight) return;
     if (_lightweight != null) setState(() {});
     _lightweight = lightweight;
@@ -190,7 +191,7 @@ class _SshMobileAppState extends State<SshMobileApp>
   @override
   Widget build(BuildContext context) {
     final runtime = _runtime;
-    if (AppInputSharingDesktop.supported) {
+    if (DesktopInputSharingChannel.supported) {
       _inputSharing ??= AppInputSharingEntry(runtime, _navigatorKey);
     }
     _lanScreenShareAdapter ??= ScreenShareEntryCoordinator(
@@ -238,7 +239,7 @@ class _SshMobileAppState extends State<SshMobileApp>
       ),
     );
     final full =
-        !AppInputSharingDesktop.supported ||
+        !DesktopInputSharingChannel.supported ||
         !runtime.appSettings.lightweightMode;
     return MultiProvider(
       providers: [

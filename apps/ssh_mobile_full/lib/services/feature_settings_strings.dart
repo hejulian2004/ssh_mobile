@@ -44,9 +44,6 @@ mixin _AppFeatureSettingsStrings on _AppLanguageStrings {
   String get aiAndAgentHint =>
       _en ? 'Model, API key and cloud gateway' : '模型、API 密钥与云端网关';
 
-  /// 用于打开当前客户端的版本信息。
-  String get aboutClient => _en ? 'About SSH Mobile' : '关于 SSH Mobile';
-
   /// Localized appearance label.
   String get appearance => _en ? 'Appearance' : '外观';
 

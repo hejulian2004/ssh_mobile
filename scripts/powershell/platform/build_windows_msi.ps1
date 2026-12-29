@@ -217,7 +217,9 @@ try {
     'windows',
     '--release',
     "--build-name=$Version",
-    "--build-number=$BuildNumber"
+    "--build-number=$BuildNumber",
+    "--dart-define=APP_VERSION=$Version",
+    "--dart-define=APP_BUILD_NUMBER=$BuildNumber"
   )
   if ($NoPub) {
     $flutterArgs += '--no-pub'

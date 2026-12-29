@@ -1,6 +1,7 @@
 // Exercises LAN trust, route ownership and tray callback lifetime.
 import 'dart:async';
 
+import 'package:desktop_input_sharing/desktop_input_sharing.dart' as dis;
 import 'package:feature_device_collaboration/feature_device_collaboration.dart';
 import 'package:feature_lan_share/feature_lan_share.dart' as lan;
 import 'package:flutter/foundation.dart';
@@ -9,8 +10,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ssh_mobile/app/app_runtime.dart';
-import 'package:ssh_mobile/app/input_sharing_coordinator.dart';
-import 'package:ssh_mobile/app/input_sharing_desktop.dart';
 import 'package:ssh_mobile/app/input_sharing_entry.dart';
 import 'package:ssh_mobile/services/app_settings.dart';
 
@@ -18,7 +17,7 @@ import 'support/app_runtime_test_support.dart';
 
 /// Simulates a tray method call, including the absence of an installed handler.
 Future<Object?> _trayCall(String method) async {
-  const channel = AppInputSharingDesktop.channel;
+  const channel = dis.DesktopInputSharingChannel.channel;
   final reply = Completer<Object?>();
   await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .handlePlatformMessage(
@@ -109,7 +108,7 @@ void main() {
         });
         final messenger = tester.binding.defaultBinaryMessenger;
         messenger.setMockMethodCallHandler(
-          AppInputSharingDesktop.channel,
+          dis.DesktopInputSharingChannel.channel,
           (call) async => switch (call.method) {
             'displays' || 'missingPermissions' => [],
             'permitted' => false,
@@ -118,7 +117,7 @@ void main() {
         );
         addTearDown(
           () => messenger.setMockMethodCallHandler(
-            AppInputSharingDesktop.channel,
+            dis.DesktopInputSharingChannel.channel,
             null,
           ),
         );
@@ -134,38 +133,52 @@ void main() {
           await entry.openInputSharing('paired', 'Desktop');
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 500));
-          final page = tester.widget<CollaborationPage>(
-            find.byType(CollaborationPage),
-          );
-          final controller = page.port as AppInputSharingCoordinator;
+          expect(find.byType(CollaborationPage), findsOneWidget);
           key.currentState!.pop();
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 500));
           await route;
           expect(find.byType(CollaborationPage), findsNothing);
-          controller.onFailure!(InputSharingFailure.desktop);
-          controller.onFailure!(InputSharingFailure.desktop);
+          final strings = AppStrings(runtime.appSettings.language);
+          unawaited(
+            showInputSharingFailure(
+              key.currentContext!,
+              strings,
+              dis.InputSharingFailure.desktop,
+            ),
+          );
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 500));
-          expect(
-            find.text(
-              AppStrings(runtime.appSettings.language).inputSharingDesktopLost,
-            ),
-            findsOneWidget,
-          );
+          expect(find.text(strings.inputSharingDesktopLost), findsOneWidget);
           await tester.pump(const Duration(seconds: 4));
           await tester.pump(const Duration(milliseconds: 500));
           await tester.pump(const Duration(milliseconds: 500));
           expect(find.byType(SnackBar), findsNothing);
-          controller.onFailure!(InputSharingFailure.status);
+          unawaited(
+            showInputSharingFailure(
+              key.currentContext!,
+              strings,
+              dis.InputSharingFailure.status,
+            ),
+          );
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 500));
-          expect(
-            find.text(
-              AppStrings(runtime.appSettings.language).inputSharingStatusLost,
+          expect(find.text(strings.inputSharingStatusLost), findsOneWidget);
+          await tester.tap(find.byIcon(Icons.close));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(find.text(strings.inputSharingStatusLost), findsNothing);
+          unawaited(
+            showInputSharingFailure(
+              key.currentContext!,
+              strings,
+              dis.InputSharingFailure.connection,
             ),
-            findsOneWidget,
           );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(find.text(strings.inputSharingConnectionLost), findsOneWidget);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
           // LAN subscriptions live on the runtime clock, while the route and
@@ -182,6 +195,7 @@ void main() {
           debugPrint = debugPrintSynchronously;
           expect(closed, isTrue);
           await closing;
+          expect(runtime.lanReceiverCoordinator.onInputLayout, isNull);
         }
       },
     );

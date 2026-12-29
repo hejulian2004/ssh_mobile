@@ -45,12 +45,6 @@
 		7CE7C9F2DE024B2B80200012 /* MacosVaultKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7C9F2DE024B2B80100012 /* MacosVaultKey.swift */; };
 		814C9D292DD01D47000552DC /* AppleGlassNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 814C9D282DD01D47000552DC /* AppleGlassNavigation.swift */; };
 		9BDBBBE47D64B30480B02733 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3D8CCCA38664A458E3F46CF1 /* Pods_Runner.framework */; };
-		A47B00000000000000000001 /* MacInputSharingEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47A00000000000000000001 /* MacInputSharingEnvironment.swift */; };
-		A47B00000000000000000005 /* MacInputDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47A00000000000000000005 /* MacInputDisplay.swift */; };
-		A47B00000000000000000006 /* MacDragPromiseHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47A00000000000000000006 /* MacDragPromiseHost.swift */; };
-		A47B00000000000000000002 /* MacInputInjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47A00000000000000000002 /* MacInputInjection.swift */; };
-		A47B00000000000000000003 /* MacInputSharingBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47A00000000000000000003 /* MacInputSharingBridge.swift */; };
-		A47B000000000000000000F1 /* MacInputBluetooth.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47A000000000000000000F1 /* MacInputBluetooth.swift */; };
 		EF0C38843F40AAED64C52426 /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 35CEFD7FB481388B7EA1238C /* Pods_RunnerTests.framework */; };
 /* End PBXBuildFile section */
 
@@ -119,12 +113,6 @@
 		7E3BE2B0A18AE165B8097A50 /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
 		814C9D282DD01D47000552DC /* AppleGlassNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleGlassNavigation.swift; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
-		A47A00000000000000000001 /* MacInputSharingEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacInputSharingEnvironment.swift; sourceTree = "<group>"; };
-		A47A00000000000000000005 /* MacInputDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacInputDisplay.swift; sourceTree = "<group>"; };
-		A47A00000000000000000006 /* MacDragPromiseHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacDragPromiseHost.swift; sourceTree = "<group>"; };
-		A47A00000000000000000002 /* MacInputInjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacInputInjection.swift; sourceTree = "<group>"; };
-		A47A00000000000000000003 /* MacInputSharingBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacInputSharingBridge.swift; sourceTree = "<group>"; };
-		A47A000000000000000000F1 /* MacInputBluetooth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacInputBluetooth.swift; sourceTree = "<group>"; };
 		B0C0C19DD1C7DAF956C2E283 /* Pods-RunnerTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release.xcconfig"; sourceTree = "<group>"; };
 		C4C4845C0DDD0059252C7C45 /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		DF93B293EA954DD73E565D0E /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
@@ -230,12 +218,6 @@
 				7CE7C9F2DE024B2B80100005 /* MacosFinderBridge.swift */,
 				7CE7C9F2DE024B2B80100011 /* MacosDirectSocketBridge.swift */,
 				7CE7C9F2DE024B2B80100012 /* MacosVaultKey.swift */,
-				A47A00000000000000000003 /* MacInputSharingBridge.swift */,
-				A47A000000000000000000F1 /* MacInputBluetooth.swift */,
-				A47A00000000000000000002 /* MacInputInjection.swift */,
-				A47A00000000000000000001 /* MacInputSharingEnvironment.swift */,
-				A47A00000000000000000005 /* MacInputDisplay.swift */,
-				A47A00000000000000000006 /* MacDragPromiseHost.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
@@ -513,12 +495,6 @@
 				7CE7C9F2DE024B2B80200005 /* MacosFinderBridge.swift in Sources */,
 				7CE7C9F2DE024B2B80200011 /* MacosDirectSocketBridge.swift in Sources */,
 				7CE7C9F2DE024B2B80200012 /* MacosVaultKey.swift in Sources */,
-				A47B00000000000000000003 /* MacInputSharingBridge.swift in Sources */,
-				A47B000000000000000000F1 /* MacInputBluetooth.swift in Sources */,
-				A47B00000000000000000002 /* MacInputInjection.swift in Sources */,
-				A47B00000000000000000001 /* MacInputSharingEnvironment.swift in Sources */,
-				A47B00000000000000000005 /* MacInputDisplay.swift in Sources */,
-				A47B00000000000000000006 /* MacDragPromiseHost.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);

@@ -1,9 +1,9 @@
-最新更新时间：2026-12-23
+最新更新时间：2026-12-27
 
 # 模块依赖审计
 
 本文件记录当前工作区的依赖审计结果。审计对象是根 `pubspec.yaml` 明确列出的
-35 个 workspace 成员，依赖边只统计各 Package `dependencies` 中指向另一个
+37 个 workspace 成员，依赖边只统计各 Package `dependencies` 中指向另一个
 workspace 成员的直接生产依赖。
 
 ## 审计命令
@@ -45,7 +45,8 @@ Feature。Feature 之间默认禁止直接依赖，当前唯一登记的例外�
 | 层级 | Package | 内部生产依赖 | 边界说明 |
 | --- | --- | --- | --- |
 | App | `agent_sandbox_server` | `ai_agent_core`, `app_core` | 运行在独立 gVisor 容器内的纯 Dart AOT 云端 Agent Sandbox 服务；不依赖 Flutter 或其他 App/Feature |
-| App | `ssh_mobile` | `ai_agent_core`, `android_server_widgets`, `app_core`, `app_diagnostics`, `app_notifications`, `app_ui`, `app_ui_liquid_glass`, `connection_core`, `feature_ai`, `feature_connection`, `feature_developer`, `feature_device_collaboration`, `feature_lan_share`, `feature_mcp`, `feature_monitoring`, `feature_playbook`, `feature_rag`, `feature_screen_share`, `feature_sftp`, `feature_system_admin`, `feature_terminal`, `feature_webview`, `nearby_bluetooth`, `network_sdk`, `network_transport`, `realtime_media`, `realtime_media_android`, `realtime_media_windows`, `ssh_core`, `ssh_mobile_network_native` | Full App 组合根，负责注入 App Scope 与 Feature Route；screen-share 由 App Shell 组合 `feature_lan_share` 的窄 Port 与 `feature_screen_share` 的业务状态；监控 Widget 由 App 将现有样本与最小安全目录注入原生存储 |
+| App | `flow_link` | `app_core`, `app_diagnostics`, `app_ui`, `desktop_input_sharing`, `feature_device_collaboration`, `feature_lan_share`, `network_native_service`, `network_sdk`, `network_transport` | Flow Link 独立键鼠共享桌面应用（macOS、Windows、Linux X11 M1）；复用 `desktop_input_sharing` 与 `network_native_service`，仅限局域网直连与蓝牙兜底，禁用 Relay 与无关 Feature |
+| App | `ssh_mobile` | `ai_agent_core`, `android_server_widgets`, `app_core`, `app_diagnostics`, `app_notifications`, `app_ui`, `app_ui_liquid_glass`, `connection_core`, `desktop_input_sharing`, `feature_ai`, `feature_connection`, `feature_developer`, `feature_device_collaboration`, `feature_lan_share`, `feature_mcp`, `feature_monitoring`, `feature_playbook`, `feature_rag`, `feature_screen_share`, `feature_sftp`, `feature_system_admin`, `feature_terminal`, `feature_webview`, `nearby_bluetooth`, `network_native_service`, `network_sdk`, `network_transport`, `realtime_media`, `realtime_media_android`, `realtime_media_windows`, `ssh_core`, `ssh_mobile_network_native` | Full App 组合根，负责注入 App Scope 与 Feature Route；screen-share 由 App Shell 组合 `feature_lan_share` 的窄 Port 与 `feature_screen_share` 的业务状态；监控 Widget 由 App 将现有样本与最小安全目录注入原生存储 |
 | App | `ssh_mobile_ssh` | `app_core`, `app_diagnostics`, `app_ui`, `connection_core`, `feature_connection`, `feature_terminal`, `ssh_core` | 直接 TCP SSH 组合根；不创建 NetworkRuntime |
 | App | `ssh_mobile_network` | `app_core`, `app_diagnostics`, `app_notifications`, `app_ui`, `feature_lan_share`, `network_sdk`, `network_transport` | 网络传输页组合根；加载 LAN Share；不创建 NetworkFacade，不加载 SSH Feature |
 | App | `ssh_mobile_terminal` | `app_core`, `app_diagnostics`, `app_ui`, `connection_core`, `feature_terminal`, `network_transport`, `ssh_core` | Terminal-only 组合根；不加载 Connection editor Feature |
@@ -71,6 +72,8 @@ Feature。Feature 之间默认禁止直接依赖，当前唯一登记的例外�
 | Infrastructure | `app_diagnostics` | `app_core` | 本地结构化诊断输出；只依赖 app_core 公开契约，Feature 不导入该包 |
 | Infrastructure | `app_notifications` | 无 | Android 与 Windows 系统通知适配；不依赖 Feature，不保存聊天正文或文件路径 |
 | Infrastructure | `android_server_widgets` | 无 | Android-only Flutter Plugin；Glance 读取安全目录、最新快照与独立实例映射；原生配置/点击只输出导航提示，不依赖 Feature、Connection Repository 或 SSH/Network SDK |
+| Infrastructure | `desktop_input_sharing` | `app_diagnostics`, `network_transport` | 跨平台桌面键鼠共享插件（macOS、Windows、Linux X11 M1）及 UI 无关协调、保活、剪贴板同步与本地日志运行时；不依赖任何 Feature |
+| Infrastructure | `network_native_service` | `network_sdk`, `network_transport`, `ssh_mobile_network_native` | 共享 Network Protocol V2 `NativeNetworkService`、编解码器、可选 `NetworkTracePort` 与参数化 `KeyedNetworkIdentityService` |
 | Infrastructure | `network_transport` | `app_core`, `ssh_mobile_network_native` | App Scope 网络门面和 Native handle 适配器 |
 | Infrastructure | `nearby_bluetooth` | 无 | Full App 按需注入前台 BLE 发现和临时热点，Feature 只依赖自己的可选 Port |
 | Infrastructure | `network_sdk` | 无 | Flutter 层 Bootstrap、鉴权 API、Session、事件流客户端及注入式 JSON 适配 |

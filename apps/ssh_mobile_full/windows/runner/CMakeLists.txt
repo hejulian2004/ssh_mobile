@@ -8,14 +8,6 @@ project(runner LANGUAGES CXX)
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
-  "input_sharing_bluetooth.cpp"
-  "input_sharing_channel.cpp"
-  "input_sharing_clipboard.cpp"
-  "input_sharing_drag_data_object.cpp"
-  "input_sharing_drag_image.cpp"
-  "input_sharing_drag_promise.cpp"
-  "input_sharing_environment.cpp"
-  "input_sharing_session.cpp"
   "main.cpp"
   "utils.cpp"
   "win32_window.cpp"

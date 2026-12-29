@@ -1,0 +1,8 @@
+// Application-level settings for the Flow Link macOS Runner target.
+
+PRODUCT_NAME = Flow Link
+PRODUCT_BUNDLE_IDENTIFIER = com.sshmobile.flow-link
+PRODUCT_COPYRIGHT = Copyright © 2026 Julian He and SSH Mobile contributors. Licensed under the Apache License, Version 2.0.
+
+// Optional machine-local developer signing overrides (gitignored).
+#include? "LocalSigning.xcconfig"

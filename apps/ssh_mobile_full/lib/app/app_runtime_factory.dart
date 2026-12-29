@@ -39,8 +39,10 @@ import '../services/telemetry/telemetry_database/telemetry_database_constants.da
 import '../services/telemetry/telemetry_factory.dart';
 import '../services/telemetry/telemetry_span.dart';
 import '../services/display_mode_service.dart';
+import 'package:network_native_service/network_native_service.dart';
+
+import '../services/network/app_network_trace_adapter.dart';
 import '../services/network/network_identity_service.dart';
-import '../services/network/network_service.dart';
 import '../services/sftp_service.dart';
 import '../services/terminal_session_metadata_store.dart';
 import '../services/shortcut_command_service.dart';

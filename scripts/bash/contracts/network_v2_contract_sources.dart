@@ -33,7 +33,7 @@ NetworkV2ContractSources loadNetworkV2ContractSources(
   final rustEntrypoint =
       'native/network_core/crates/network-protocol/src/lib.rs';
   final dartEntrypoint =
-      'apps/ssh_mobile_full/lib/services/network/network_protocol_v2_codec.dart';
+      'packages/infrastructure/network_native_service/lib/src/network_protocol_v2_codec.dart';
 
   final protoContent = _readRequiredFile(root, protoPath);
   final rustSources = _loadRustSources(root, rustEntrypoint);

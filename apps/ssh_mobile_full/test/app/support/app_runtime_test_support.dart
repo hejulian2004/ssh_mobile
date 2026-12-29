@@ -17,7 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:network_transport/network_transport.dart';
 import 'package:ssh_mobile/app/app_runtime.dart';
 import 'package:ssh_mobile/app/app_runtime_factory.dart';
-import 'package:ssh_mobile/services/network/network_protocol_v2_codec.dart';
+import 'package:network_native_service/network_native_service.dart';
 
 const _pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
 

@@ -27,12 +27,42 @@ enum CollaborationResult {
   busy,
 }
 
+/// Editing mode inside the display arrangement canvas.
+enum CollaborationArrangementMode { peerEdge, localDisplays }
+
+/// Bounded result reported when writing local OS display coordinates.
+enum CollaborationDisplayWriteOutcome {
+  ok,
+  stale,
+  invalid,
+  unsupported,
+  failed,
+  none,
+}
+
+/// Target origin submitted when rearranging one local OS monitor.
+typedef CollaborationDisplayOrigin = ({
+  String id,
+  int x,
+  int y,
+  int width,
+  int height,
+});
+
+/// Active unconfirmed local OS display arrangement awaiting confirmation.
+typedef CollaborationPendingArrangement = ({
+  String peerId,
+  DateTime expiresAt,
+  bool layoutChanged,
+});
+
 typedef CollaborationSettings = ({
   List<CollaborationDisplay> displays,
   CollaborationLayout? layout,
   bool authorized,
   bool permitted,
   List<String> missing,
+  bool canArrangeLocalDisplays,
 });
 
 /// Borrowed App-wide operation. The route only listens and passes explicit
@@ -43,6 +73,9 @@ abstract interface class CollaborationPort implements Listenable {
 
   /// Whether background keep-alive is actively retrying a connection to [peerId].
   bool reconnectingFor(String peerId);
+
+  /// Active unconfirmed local OS display arrangement, if any.
+  CollaborationPendingArrangement? get pendingDisplayArrangement;
 
   /// Reads display, authorization and permission state for the editor.
   Future<CollaborationSettings> settings(String peerId);
@@ -67,6 +100,18 @@ abstract interface class CollaborationPort implements Listenable {
     String peerId,
     CollaborationLayout layout,
   );
+
+  /// Applies validated local OS monitor origins with 15-second auto-revert.
+  Future<CollaborationDisplayWriteOutcome> applyDisplayArrangement(
+    String peerId,
+    List<CollaborationDisplayOrigin> origins,
+  );
+
+  /// Confirms the pending local OS monitor arrangement and syncs edge changes.
+  Future<bool> confirmDisplayArrangement(String peerId);
+
+  /// Reverts the unconfirmed local OS monitor arrangement.
+  Future<CollaborationDisplayWriteOutcome> revertDisplayArrangement();
 
   /// Ends an active session while retaining permission for future sessions.
   Future<void> stop(String peerId);

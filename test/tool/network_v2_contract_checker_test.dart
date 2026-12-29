@@ -19,13 +19,14 @@ void main() {
     'native/network_core/crates/network-protocol/src/messages.rs',
   ], 'Rust protocol source discovery must include the entrypoint and modules');
   _expect(sources.dartSourcePaths, <String>[
-    'apps/ssh_mobile_full/lib/services/network/network_protocol_v2_codec.dart',
-    'apps/ssh_mobile_full/lib/app/network/network_protocol_v2_codec_commands.dart',
-    'apps/ssh_mobile_full/lib/app/network/network_protocol_v2_codec_envelope.dart',
-    'apps/ssh_mobile_full/lib/app/network/network_protocol_v2_codec_peer_events.dart',
-    'apps/ssh_mobile_full/lib/app/network/network_protocol_v2_codec_transfer_events.dart',
-    'apps/ssh_mobile_full/lib/app/network/network_protocol_v2_codec_stream_events.dart',
-    'apps/ssh_mobile_full/lib/app/network/network_protocol_v2_codec_wire.dart',
+    'packages/infrastructure/network_native_service/lib/src/network_protocol_v2_codec.dart',
+    'packages/infrastructure/network_native_service/lib/src/network_protocol_v2_codec_commands.dart',
+    'packages/infrastructure/network_native_service/lib/src/network_protocol_v2_codec_envelope.dart',
+    'packages/infrastructure/network_native_service/lib/src/network_protocol_v2_codec_peer_events.dart',
+    'packages/infrastructure/network_native_service/lib/src/network_protocol_v2_codec_transfer_events.dart',
+    'packages/infrastructure/network_native_service/lib/src/network_protocol_v2_codec_stream_events.dart',
+    'packages/infrastructure/network_native_service/lib/src/network_protocol_v2_codec_screen_share.dart',
+    'packages/infrastructure/network_native_service/lib/src/network_protocol_v2_codec_wire.dart',
   ], 'Dart protocol source discovery must include every declared part');
 
   _expect(

@@ -17,6 +17,7 @@ import 'app_log_service.dart';
 
 export 'package:app_core/app_core.dart' show AppLanguage;
 
+part 'about_client_strings.dart';
 part 'app_strings.dart';
 part 'app_terminal_strings.dart';
 part 'feature_settings_strings.dart';

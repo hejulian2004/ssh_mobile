@@ -1,33 +1,44 @@
-// Connects LAN chat, desktop tray actions and the app-owned sharing session.
+// Connects Full App LAN chat, desktop tray actions, and the shared
+// desktop_input_sharing coordinator.
+
+import 'dart:async';
+
+import 'package:desktop_input_sharing/desktop_input_sharing.dart' as dis;
 import 'package:feature_device_collaboration/feature_device_collaboration.dart';
 import 'package:feature_lan_share/feature_lan_share.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/app_settings.dart';
 import 'app_runtime.dart';
-import 'input_sharing_clipboard_desktop.dart';
-import 'input_sharing_clipboard_sync.dart';
-import 'input_sharing_coordinator.dart';
-import 'input_sharing_desktop.dart';
-import 'input_sharing_journal.dart';
+import 'input_sharing_desktop_adapter.dart';
 
+/// Full App composition entry bridging LAN Share and the shared desktop plugin.
 final class AppInputSharingEntry implements LanShareInputSharingPort {
   /// Creates the app-owned sharing entry bound to [runtime] and [_navigator].
   AppInputSharingEntry(AppRuntime runtime, this._navigator)
     : _runtime = runtime,
-      _clipboardDesktop = AppInputSharingClipboardDesktop(runtime),
+      _clipboardDesktop = dis.DesktopInputSharingClipboard(
+        transport: AppInputSharingClipboardLanAdapter(runtime),
+      ),
       _lastAutoConnect = runtime.appSettings.inputSharingAutoConnect,
       _lastRoute = runtime.appSettings.inputSharingRoute {
-    _controller = AppInputSharingCoordinator(
-      backend: AppInputSharingDesktop(runtime),
-      clipboardSync: InputSharingClipboardSync(port: _clipboardDesktop),
+    unawaited(
+      dis.DesktopInputSharingChannel.configureIdentity(
+        dis.InputSharingAppIdentity.sshMobileDefault,
+      ),
     );
+    _controller = dis.InputSharingCoordinator(
+      backend: AppInputSharingBackendAdapter(runtime),
+      clipboardSync: dis.InputSharingClipboardSync(port: _clipboardDesktop),
+    );
+    _portAdapter = CollaborationPortAdapter(_controller);
     final receiver = runtime.lanReceiverCoordinator;
     _controller.sendLayout = receiver.sendInputLayout;
-    receiver.onInputLayout = _controller.receiveLayout;
+    _onInputLayout = _controller.receiveLayout;
+    receiver.onInputLayout = _onInputLayout;
     _clipboardDesktop.onTrayToggleSharing = (choose) async {
       final result = await _controller.toggleSaved(chooseBluetooth: choose);
-      return result == CollaborationResult.ok;
+      return result == dis.InputSharingResult.ok;
     };
     _clipboardDesktop.onTrayStopSharing = _controller.stopSaved;
     _clipboardDesktop.onTrayRetrySharing = _controller.retrySaved;
@@ -47,14 +58,15 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
     _runtime.appSettings.addListener(_onSettingsChanged);
   }
 
-  final _journal = InputSharingJournal(
-    sample: () =>
-        AppInputSharingDesktop.channel.invokeListMethod<int>('motionStats'),
+  final _journal = dis.InputSharingJournal(
+    sample: dis.DesktopInputSharingChannel.readMotionStats,
   );
   final AppRuntime _runtime;
   final GlobalKey<NavigatorState> _navigator;
-  final AppInputSharingClipboardDesktop _clipboardDesktop;
-  late final AppInputSharingCoordinator _controller;
+  final dis.DesktopInputSharingClipboard _clipboardDesktop;
+  late final dis.InputSharingCoordinator _controller;
+  late final Future<bool> Function(String, Map<String, int>) _onInputLayout;
+  late final CollaborationPortAdapter _portAdapter;
   bool _lastAutoConnect;
   InputSharingRoute _lastRoute;
   bool _open = false;
@@ -73,7 +85,7 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
   /// Requires a supported desktop and a trusted LAN peer.
   @override
   bool canConfigureInputSharing(String peerId) =>
-      AppInputSharingDesktop.supported &&
+      dis.DesktopInputSharingChannel.supported &&
       _runtime.lanReceiverCoordinator.viewModel
               ?.peerStateFor(peerId)
               ?.isTrusted ==
@@ -89,7 +101,7 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
       await navigator.push<void>(
         MaterialPageRoute(
           builder: (_) => CollaborationPage(
-            port: _controller,
+            port: _portAdapter,
             peerId: peerId,
             peerName: displayName,
           ),
@@ -102,7 +114,7 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
 
   /// Restores the saved grant and lets keep-alive manage background retries.
   Future<void> restore() async {
-    if (AppInputSharingDesktop.supported) await _journal.prune();
+    if (dis.DesktopInputSharingChannel.supported) await _journal.prune();
     await _controller.restore();
   }
 
@@ -110,12 +122,13 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
   Future<void> close() async {
     _runtime.appSettings.removeListener(_onSettingsChanged);
     final receiver = _runtime.lanReceiverCoordinator;
-    if (receiver.onInputLayout == _controller.receiveLayout) {
+    if (identical(receiver.onInputLayout, _onInputLayout)) {
       receiver.onInputLayout = null;
     }
     try {
       await _controller.close();
     } finally {
+      _portAdapter.dispose();
       await Future.wait([_clipboardDesktop.close(), _journal.close()]);
     }
   }
@@ -125,12 +138,12 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
 Future<void> showInputSharingFailure(
   BuildContext context,
   AppStrings strings,
-  InputSharingFailure failure,
+  dis.InputSharingFailure failure,
 ) async {
   final message = switch (failure) {
-    InputSharingFailure.connection => strings.inputSharingConnectionLost,
-    InputSharingFailure.desktop => strings.inputSharingDesktopLost,
-    InputSharingFailure.status => strings.inputSharingStatusLost,
+    dis.InputSharingFailure.connection => strings.inputSharingConnectionLost,
+    dis.InputSharingFailure.desktop => strings.inputSharingDesktopLost,
+    dis.InputSharingFailure.status => strings.inputSharingStatusLost,
   };
   await ScaffoldMessenger.maybeOf(context)
       ?.showSnackBar(

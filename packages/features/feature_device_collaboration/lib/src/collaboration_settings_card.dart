@@ -5,9 +5,23 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'collaboration_arrangement_bar.dart';
+import 'collaboration_edge_exposure.dart';
 import 'collaboration_layout.dart';
 import 'collaboration_port.dart';
 import 'display_arrangement.dart';
+import 'local_display_layout.dart';
+
+/// Optional local-display arrangement controls supplied to the settings card.
+typedef CollaborationLocalArrangement = ({
+  CollaborationArrangementMode mode,
+  List<CollaborationDisplay> displays,
+  bool busy,
+  CollaborationPendingArrangement? pending,
+  int remainingSeconds,
+  ArrangementBarCallbacks callbacks,
+  ValueChanged<List<CollaborationDisplay>> onDisplaysChanged,
+});
 
 /// Inputs rendered by [CollaborationSettingsCard].
 typedef CollaborationSettingsCardData = ({
@@ -15,6 +29,7 @@ typedef CollaborationSettingsCardData = ({
   CollaborationLayout? layout,
   String peerName,
   bool locked,
+  CollaborationLocalArrangement? localArrangement,
 });
 
 /// Grouped display picker, proportional arrangement canvas, and shortcut mode
@@ -44,6 +59,15 @@ class CollaborationSettingsCard extends StatelessWidget {
     /// Picks the localized label for the active locale.
     String label(String chinese, String english) => zh ? chinese : english;
     final layout = data.layout;
+    final local = data.localArrangement;
+    final canArrange =
+        local != null &&
+        data.settings.canArrangeLocalDisplays &&
+        data.settings.displays.length > 1;
+    final localMode =
+        canArrange && local.mode == CollaborationArrangementMode.localDisplays;
+    final peerControlsLocked =
+        data.locked || localMode || local?.pending != null;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
@@ -55,7 +79,7 @@ class CollaborationSettingsCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _displayField(label),
+            _displayField(label, locked: peerControlsLocked),
             if (layout == null) ...[
               const SizedBox(height: 12),
               Text(label('选择一块当前连接的显示器。', 'Select a connected display.')),
@@ -70,11 +94,15 @@ class CollaborationSettingsCard extends StatelessWidget {
   }
 
   /// Renders the dropdown for choosing the local cross-screen display.
-  Widget _displayField(String Function(String, String) label) {
+  Widget _displayField(
+    String Function(String, String) label, {
+    required bool locked,
+  }) {
     final layout = data.layout;
     return DropdownButtonFormField<String>(
       initialValue: layout?.displayId,
       key: ValueKey(layout?.displayId),
+      isExpanded: true,
       decoration: InputDecoration(
         labelText: label('本机跨屏显示器', 'Local display'),
         border: const OutlineInputBorder(),
@@ -83,10 +111,14 @@ class CollaborationSettingsCard extends StatelessWidget {
         for (final display in data.settings.displays)
           DropdownMenuItem(
             value: display.id,
-            child: Text(_displayTitle(display)),
+            child: Text(
+              _displayTitle(display),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
       ],
-      onChanged: data.locked
+      onChanged: locked
           ? null
           : (id) {
               if (id == null) return;
@@ -108,12 +140,21 @@ class CollaborationSettingsCard extends StatelessWidget {
   }
 
   /// Builds a layout with [id] while preserving existing edge, shortcut, and
-  /// clipboard sync choices.
+  /// clipboard sync choices, falling back to an exposed edge if needed.
   CollaborationLayout _replacedDisplay(CollaborationLayout? layout, String id) {
+    final preferred = layout?.edge ?? CollaborationEdge.right;
+    final edge = firstUsableCollaborationEdge(
+      data.settings.displays,
+      id,
+      preferred: preferred,
+    );
+    final span = edge == preferred
+        ? (layout?.span ?? CollaborationLayout.defaultSpan)
+        : CollaborationLayout.defaultSpan;
     return CollaborationLayout(
       displayId: id,
-      edge: layout?.edge ?? CollaborationEdge.right,
-      span: layout?.span ?? CollaborationLayout.defaultSpan,
+      edge: edge,
+      span: span,
       options: layout?.options ?? CollaborationLayout.defaultOptions,
     );
   }
@@ -125,36 +166,145 @@ class CollaborationSettingsCard extends StatelessWidget {
     ThemeData theme,
     String Function(String, String) label,
   ) {
+    final local = data.localArrangement;
+    final canArrange =
+        local != null &&
+        data.settings.canArrangeLocalDisplays &&
+        data.settings.displays.length > 1;
+    final mode = canArrange
+        ? local.mode
+        : CollaborationArrangementMode.peerEdge;
+    final localMode = mode == CollaborationArrangementMode.localDisplays;
+    final peerControlsLocked =
+        data.locked || localMode || local?.pending != null;
+    final activeDisplays = localMode && local != null
+        ? local.displays
+        : data.settings.displays;
+    final multiDisplay = activeDisplays.length > 1;
+    final blocked = isCollaborationEdgeBlocked(
+      activeDisplays,
+      layout.displayId,
+      layout.edge,
+    );
+    final dirty =
+        local != null &&
+        localOriginsChanged(data.settings.displays, local.displays);
+    final hint = _layoutHint(
+      localMode: localMode,
+      multiDisplay: multiDisplay,
+      label: label,
+    );
+    final blockedCopy = _blockedEdgeCopy(localMode: localMode, label: label);
+    final onLocalChanged =
+        localMode && local != null && !local.busy && local.pending == null
+        ? local.onDisplaysChanged
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (canArrange) ...[
+          const SizedBox(height: 12),
+          CollaborationArrangementModeBar(
+            mode: mode,
+            onChanged: local.busy || local.pending != null
+                ? null
+                : local.callbacks.onModeChanged,
+          ),
+        ],
         const SizedBox(height: 12),
         DisplayArrangement(
-          data: (layout: layout, displays: data.settings.displays),
+          data: (
+            layout: layout,
+            displays: activeDisplays,
+            mode: mode,
+            onLocalDisplaysChanged: onLocalChanged,
+          ),
           labels: DisplayArrangementLabels(
             localName: label('本机', 'This computer'),
             peerName: data.peerName,
-            hint: label('拖动对端屏幕调整相对位置', 'Drag the other display into position'),
+            hint: hint,
           ),
-          onChanged: data.locked ? null : onChanged,
+          onChanged: peerControlsLocked ? null : onChanged,
         ),
+        if (blocked) ...[
+          const SizedBox(height: 4),
+          Text(
+            blockedCopy,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.error,
+            ),
+          ),
+        ],
+        if (canArrange && (localMode || local.pending != null)) ...[
+          const SizedBox(height: 12),
+          CollaborationArrangementActionBar(
+            data: (
+              mode: mode,
+              busy: local.busy,
+              dirty: dirty,
+              pending: local.pending,
+              remainingSeconds: local.remainingSeconds,
+            ),
+            callbacks: local.callbacks,
+          ),
+        ],
         const SizedBox(height: 12),
-        _edgeChoices(layout, label),
+        _edgeChoices(layout, activeDisplays, label, locked: peerControlsLocked),
         const SizedBox(height: 12),
-        _edgeMappingChoices(layout, theme, label),
+        _edgeMappingChoices(layout, theme, label, locked: peerControlsLocked),
         const SizedBox(height: 12),
-        _pollingRateChoices(layout, theme, label),
+        _pollingRateChoices(layout, theme, label, locked: peerControlsLocked),
         const SizedBox(height: 8),
-        _clipboardToggle(layout, theme, label),
+        _clipboardToggle(layout, theme, label, locked: peerControlsLocked),
       ],
+    );
+  }
+
+  /// Returns localized interaction guidance for the active arrangement mode.
+  String _layoutHint({
+    required bool localMode,
+    required bool multiDisplay,
+    required String Function(String, String) label,
+  }) {
+    if (localMode) {
+      return label(
+        '拖动副显示器吸附到其他显示器的边缘，主显示器固定为原点；点击“应用显示器排布”写入系统（15 秒内可确认保留或自动还原）',
+        'Drag a secondary display to snap onto another monitor. Primary stays anchored at (0, 0). Apply writes to the OS with a 15-second confirm/revert window.',
+      );
+    }
+    if (multiDisplay) {
+      return label(
+        '拖动对端屏幕到任意本机显示器的空闲边缘，点击其他显示器可切换；切换上方模式可调整本机显示器位置',
+        'Drag the paired display to any exposed edge of a local display, or tap a local display to switch. Switch modes above to rearrange local monitors.',
+      );
+    }
+    return label('拖动对端屏幕调整相对位置', 'Drag the other display into position');
+  }
+
+  /// Returns localized warning text when the selected cross-screen edge is blocked.
+  String _blockedEdgeCopy({
+    required bool localMode,
+    required String Function(String, String) label,
+  }) {
+    if (localMode) {
+      return label(
+        '应用并保留后，当前跨屏边缘将被遮挡，将自动切换到最近的空闲边缘并同步给对端。',
+        'If kept, the current cross-screen edge will be covered by another local display and will automatically move to the nearest exposed edge and sync to the peer.',
+      );
+    }
+    return label(
+      '当前选中的边缘被另一块本机显示器遮挡，请拖动对端屏幕或选择其他边缘。',
+      'The selected edge is covered by another local display. Drag the paired display or choose another edge.',
     );
   }
 
   /// Renders the four quick edge-selection chips.
   Widget _edgeChoices(
     CollaborationLayout layout,
-    String Function(String, String) label,
-  ) {
+    List<CollaborationDisplay> displays,
+    String Function(String, String) label, {
+    required bool locked,
+  }) {
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -168,7 +318,10 @@ class CollaborationSettingsCard extends StatelessWidget {
           ChoiceChip(
             label: Text(name),
             selected: layout.edge == edge,
-            onSelected: data.locked
+            // Disable edges completely covered by another local monitor.
+            onSelected:
+                locked ||
+                    isCollaborationEdgeBlocked(displays, layout.displayId, edge)
                 ? null
                 : (_) => onChanged(
                     CollaborationLayout(
@@ -186,8 +339,9 @@ class CollaborationSettingsCard extends StatelessWidget {
   Widget _edgeMappingChoices(
     CollaborationLayout layout,
     ThemeData theme,
-    String Function(String, String) label,
-  ) {
+    String Function(String, String) label, {
+    required bool locked,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -215,7 +369,7 @@ class CollaborationSettingsCard extends StatelessWidget {
               ChoiceChip(
                 label: Text(name),
                 selected: layout.edgeMapping == mode,
-                onSelected: data.locked
+                onSelected: locked
                     ? null
                     : (_) => onChanged(layout.withOptions(edgeMapping: mode)),
               ),
@@ -229,8 +383,9 @@ class CollaborationSettingsCard extends StatelessWidget {
   Widget _pollingRateChoices(
     CollaborationLayout layout,
     ThemeData theme,
-    String Function(String, String) label,
-  ) {
+    String Function(String, String) label, {
+    required bool locked,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -249,7 +404,7 @@ class CollaborationSettingsCard extends StatelessWidget {
               ChoiceChip(
                 label: Text(label('$hz 赫兹', '$hz Hz')),
                 selected: layout.pollingRateHz == hz,
-                onSelected: data.locked
+                onSelected: locked
                     ? null
                     : (_) => onChanged(layout.withOptions(pollingRateHz: hz)),
               ),
@@ -263,8 +418,9 @@ class CollaborationSettingsCard extends StatelessWidget {
   Widget _clipboardToggle(
     CollaborationLayout layout,
     ThemeData theme,
-    String Function(String, String) label,
-  ) {
+    String Function(String, String) label, {
+    required bool locked,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -295,7 +451,7 @@ class CollaborationSettingsCard extends StatelessWidget {
           const SizedBox(width: 12),
           Switch.adaptive(
             value: layout.syncClipboard,
-            onChanged: data.locked
+            onChanged: locked
                 ? null
                 : (enabled) =>
                       onChanged(layout.withOptions(syncClipboard: enabled)),

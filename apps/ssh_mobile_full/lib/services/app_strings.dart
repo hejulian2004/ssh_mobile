@@ -11,6 +11,7 @@ abstract class _AppLanguageStrings {
 
 class AppStrings extends _AppLanguageStrings
     with
+        _AppAboutClientStrings,
         _AppFilesAndAdministrationStrings,
         _AppNetworkTransferStrings,
         _AppFeatureSettingsStrings {

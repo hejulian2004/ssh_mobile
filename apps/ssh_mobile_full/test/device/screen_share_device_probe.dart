@@ -19,7 +19,7 @@ import 'package:ssh_mobile/app/realtime_media_feature_adapters.dart';
 import 'package:ssh_mobile/app/screen_share_media_coordinator.dart';
 import 'package:ssh_mobile/app/screen_share_video_page.dart';
 import 'package:ssh_mobile/app/window_fullscreen_controller.dart';
-import 'package:ssh_mobile/services/network/network_service.dart';
+import 'package:network_native_service/network_native_service.dart';
 
 const _realtimeId = '00112233445566778899aabbccddeeff';
 final _status = ValueNotifier<String>('Device probe starting');

@@ -1,16 +1,15 @@
 // Tests the runner codec and the offline LAN boundary for clipboard and drag.
 import 'dart:async';
 
+import 'package:desktop_input_sharing/desktop_input_sharing.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ssh_mobile/app/input_sharing_clipboard_desktop.dart';
-import 'package:ssh_mobile/app/input_sharing_clipboard_sync.dart';
-import 'package:ssh_mobile/app/input_sharing_desktop.dart';
+import 'package:ssh_mobile/app/input_sharing_desktop_adapter.dart';
 
 import 'support/app_runtime_test_support.dart';
 
-const _channel = AppInputSharingDesktop.channel;
+const _channel = DesktopInputSharingChannel.channel;
 const _offer = (
   peerId: 'peer',
   offerId: 'offer',
@@ -36,7 +35,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  late AppInputSharingClipboardDesktop bridge;
+  late DesktopInputSharingClipboard bridge;
   late RuntimeHarness harness;
   final png = Uint8List.fromList([1, 2, 3]);
 
@@ -51,7 +50,9 @@ void main() {
     addTearDown(harness.close);
     final runtime = await harness.createFuture;
     addTearDown(runtime.dispose);
-    bridge = AppInputSharingClipboardDesktop(runtime);
+    bridge = DesktopInputSharingClipboard(
+      transport: AppInputSharingClipboardLanAdapter(runtime),
+    );
     addTearDown(bridge.close);
     addTearDown(() => messenger.setMockMethodCallHandler(_channel, null));
   });
@@ -153,7 +154,11 @@ void main() {
       expect(await bridge.sendImage('unknown', png), isFalse);
       expect(await bridge.sendFiles('unknown', ['a.png']), isFalse);
       expect(await bridge.sendDragOffer('unknown', ['a.png']), isFalse);
-      final next = AppInputSharingClipboardDesktop(await harness.createFuture);
+      final next = DesktopInputSharingClipboard(
+        transport: AppInputSharingClipboardLanAdapter(
+          await harness.createFuture,
+        ),
+      );
       addTearDown(next.close);
       final selections = <bool>[];
       next.onTrayToggleSharing = (choose) async {

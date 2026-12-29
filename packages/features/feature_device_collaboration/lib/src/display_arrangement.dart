@@ -1,7 +1,11 @@
-// Drag the peer display to choose which edge and span open the input route.
+// Drag the peer display to choose which local screen edge opens the route.
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'collaboration_layout.dart';
+import 'collaboration_port.dart';
+import 'display_arrangement_metrics.dart';
+import 'local_display_layout.dart';
 
 /// Names drawn on the local screen, the peer screen, and the caption.
 final class DisplayArrangementLabels {
@@ -22,13 +26,18 @@ final class DisplayArrangementLabels {
   final String hint;
 }
 
-/// Layout and current local displays shown in one proportional diagram.
+/// Layout, local displays, and editing mode shown in one proportional diagram.
 typedef DisplayArrangementData = ({
   CollaborationLayout layout,
   List<CollaborationDisplay> displays,
+  CollaborationArrangementMode mode,
+  ValueChanged<List<CollaborationDisplay>>? onLocalDisplaysChanged,
 });
 
-class DisplayArrangement extends StatelessWidget {
+/// Renders local displays and the draggable paired computer in real physical
+/// proportions, supporting multi-display edge docking and click switching.
+class DisplayArrangement extends StatefulWidget {
+  /// Creates an interactive arrangement diagram bound to [data] and [labels].
   const DisplayArrangement({
     super.key,
     required this.data,
@@ -36,12 +45,122 @@ class DisplayArrangement extends StatelessWidget {
     required this.onChanged,
   });
 
+  /// Current edge, span, and connected local displays.
   final DisplayArrangementData data;
+
+  /// Visible labels for the local computer, peer computer, and caption.
   final DisplayArrangementLabels labels;
+
+  /// Receives updated layouts while dragging or switching displays, or `null`
+  /// when editing is locked.
   final ValueChanged<CollaborationLayout>? onChanged;
 
-  /// Current edge and span layout from [data].
-  CollaborationLayout get _layout => data.layout;
+  /// Creates gesture-tracking state that stabilizes coordinates mid-drag.
+  @override
+  State<DisplayArrangement> createState() => _DisplayArrangementState();
+}
+
+class _DisplayArrangementState extends State<DisplayArrangement> {
+  /// Frozen coordinate snapshot captured at pan start to avoid feedback jumps
+  /// when dragging the peer or a non-primary local display.
+  DisplayArrangementMetrics? _dragMetrics;
+  String? _draggedLocalId;
+  Offset? _dragStartPointer;
+  List<CollaborationDisplay>? _dragStartDisplays;
+
+  /// Current edge and span layout from [widget.data].
+  CollaborationLayout get _layout => widget.data.layout;
+
+  /// Whether the canvas is currently editing local OS monitor positions.
+  bool get _isLocalMode =>
+      widget.data.mode == CollaborationArrangementMode.localDisplays;
+
+  /// Handles dragging in either peer-edge mode or local-display layout mode.
+  void _handlePanStart(Offset position, DisplayArrangementMetrics metrics) {
+    _dragMetrics = metrics;
+    if (_isLocalMode) {
+      if (widget.data.onLocalDisplaysChanged == null) return;
+      _draggedLocalId = metrics.hitTestDraggableLocalDisplay(position);
+      _dragStartPointer = position;
+      _dragStartDisplays = widget.data.displays;
+      return;
+    }
+    _movePeer(position, metrics);
+  }
+
+  /// Applies drag movement against the frozen pan-start geometry snapshot.
+  void _handlePanUpdate(Offset position, DisplayArrangementMetrics fallback) {
+    if (_isLocalMode) {
+      final callback = widget.data.onLocalDisplaysChanged;
+      final draggedId = _draggedLocalId;
+      final start = _dragStartPointer;
+      final startDisplays = _dragStartDisplays;
+      final basis = _dragMetrics;
+      if (callback == null ||
+          draggedId == null ||
+          start == null ||
+          startDisplays == null ||
+          basis == null) {
+        return;
+      }
+      final candidateOrigin = basis.canvasDeltaToPixelOrigin(
+        draggedId,
+        position - start,
+      );
+      callback(snapLocalDisplay(startDisplays, draggedId, candidateOrigin));
+      return;
+    }
+    _movePeer(position, fallback);
+  }
+
+  /// Handles dragging by mapping [position] against the stabilized snapshot.
+  void _movePeer(Offset position, DisplayArrangementMetrics fallback) {
+    final onChanged = widget.onChanged;
+    if (onChanged == null) return;
+    final basis = _dragMetrics?.canvas == fallback.canvas
+        ? _dragMetrics!
+        : fallback;
+    _dragMetrics = basis;
+    final next = basis.hitTestPeer(position, _layout);
+    if (next != _layout) onChanged(next);
+  }
+
+  /// Switches the active local display when tapping an unselected screen.
+  void _handleTapUp(Offset position, DisplayArrangementMetrics metrics) {
+    if (_isLocalMode) return;
+    final onChanged = widget.onChanged;
+    if (onChanged == null) return;
+    final tappedId = metrics.hitTestOtherDisplay(position);
+    if (tappedId != null) {
+      final edge = firstUsableCollaborationEdge(
+        widget.data.displays,
+        tappedId,
+        preferred: _layout.edge,
+      );
+      final span = edge == _layout.edge
+          ? _layout.span
+          : CollaborationLayout.defaultSpan;
+      onChanged(
+        CollaborationLayout(
+          displayId: tappedId,
+          edge: edge,
+          span: span,
+          options: _layout.options,
+        ),
+      );
+      return;
+    }
+    final next = metrics.hitTestPeer(position, _layout);
+    if (next != _layout) onChanged(next);
+  }
+
+  /// Clears the frozen drag snapshot once a pan gesture finishes or cancels.
+  void _endDrag() {
+    _dragMetrics = null;
+    _draggedLocalId = null;
+    _dragStartPointer = null;
+    _dragStartDisplays = null;
+  }
 
   /// Draws local displays and the peer in real proportions so users can align
   /// the shared edge accurately.
@@ -49,6 +168,10 @@ class DisplayArrangement extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final multiDisplay = widget.data.displays.length > 1;
+    final editable = _isLocalMode
+        ? widget.data.onLocalDisplaysChanged != null
+        : widget.onChanged != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -59,110 +182,149 @@ class DisplayArrangement extends StatelessWidget {
             border: Border.all(color: colors.outlineVariant),
           ),
           child: SizedBox(
-            height: 232,
+            height: multiDisplay ? 268 : 232,
             child: LayoutBuilder(
-              builder: (context, constraints) {
-                final canvas = Size(
-                  constraints.maxWidth,
-                  constraints.maxHeight,
-                );
-                final metrics = _ArrangementMetrics.compute(
-                  canvas: canvas,
-                  displays: data.displays,
-                  layout: _layout,
-                );
-
-                /// Converts a pointer position into an edge and a span.
-                void move(Offset position) {
-                  final delta = position - metrics.selected.center;
-                  onChanged?.call(
-                    _layout.place(
-                      delta.dx / metrics.selected.width,
-                      delta.dy / metrics.selected.height,
-                    ),
-                  );
-                }
-
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onPanStart: onChanged == null
-                      ? null
-                      : (event) => move(event.localPosition),
-                  onPanUpdate: onChanged == null
-                      ? null
-                      : (event) => move(event.localPosition),
-                  child: Stack(
-                    clipBehavior: Clip.hardEdge,
-                    children: [
-                      for (final other in metrics.others)
-                        _screen(
-                          other.box,
-                          _ScreenFace(
-                            other.label,
-                            colors.surfaceContainerHigh.withValues(alpha: 0.7),
-                            colors.onSurfaceVariant,
-                            Icons.monitor_outlined,
-                          ),
-                          border: colors.outlineVariant,
-                        ),
-                      _screen(
-                        metrics.selected,
-                        _ScreenFace(
-                          labels.localName,
-                          colors.surfaceContainerHighest,
-                          colors.onSurface,
-                          Icons.computer_outlined,
-                        ),
-                        border: colors.primary.withValues(alpha: 0.45),
-                        key: const ValueKey('arrangement_local_selected'),
-                      ),
-                      _screen(
-                        metrics.peer,
-                        _ScreenFace(
-                          labels.peerName,
-                          colors.primaryContainer,
-                          colors.onPrimaryContainer,
-                          Icons.mouse_outlined,
-                        ),
-                        key: const ValueKey('arrangement_peer'),
-                      ),
-                      _edge(
-                        metrics.selected.center,
-                        metrics.selected.width,
-                        metrics.selected.height,
-                        colors.primary,
-                      ),
-                    ],
-                  ),
-                );
-              },
+              builder: (context, constraints) => _buildCanvas(
+                Size(constraints.maxWidth, constraints.maxHeight),
+                colors,
+                editable,
+              ),
             ),
           ),
         ),
         const SizedBox(height: 6),
-        Text(labels.hint, style: theme.textTheme.bodySmall),
+        Text(widget.labels.hint, style: theme.textTheme.bodySmall),
       ],
     );
   }
 
+  /// Builds the interactive stack inside the measured [canvas] bounds.
+  Widget _buildCanvas(Size canvas, ColorScheme colors, bool editable) {
+    final metrics = DisplayArrangementMetrics.compute(
+      canvas: canvas,
+      displays: widget.data.displays,
+      layout: _layout,
+    );
+    final primaryById = {
+      for (final d in widget.data.displays) d.id: d.isPrimary,
+    };
+    final selectedDisplayLabel = widget.data.displays
+        .where((d) => d.id == metrics.selectedDisplayId)
+        .map((d) => d.label)
+        .firstOrNull;
+    final selectedLabel =
+        _isLocalMode &&
+            selectedDisplayLabel != null &&
+            selectedDisplayLabel.isNotEmpty
+        ? selectedDisplayLabel
+        : widget.labels.localName;
+    final edgeColor = metrics.blockedEdge ? colors.error : colors.primary;
+    final peerAlpha = _isLocalMode ? 0.5 : 1.0;
+    return MouseRegion(
+      cursor: editable ? SystemMouseCursors.grab : SystemMouseCursors.basic,
+      child: RawGestureDetector(
+        behavior: HitTestBehavior.opaque,
+        // Defer drag snapshot capture to pan start so mid-drag target changes
+        // cannot rescale coordinates under the pointer, and accept 2D drags at
+        // touch slop so an enclosing ListView cannot steal vertical drags.
+        gestures: editable
+            ? {
+                TapGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+                      () => TapGestureRecognizer(),
+                      (instance) {
+                        instance.onTapUp = (event) =>
+                            _handleTapUp(event.localPosition, metrics);
+                      },
+                    ),
+                _ArrangementPanRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                      _ArrangementPanRecognizer
+                    >(() => _ArrangementPanRecognizer(), (instance) {
+                      instance.onStart = (event) =>
+                          _handlePanStart(event.localPosition, metrics);
+                      instance.onUpdate = (event) =>
+                          _handlePanUpdate(event.localPosition, metrics);
+                      instance.onEnd = (_) => _endDrag();
+                      instance.onCancel = _endDrag;
+                    }),
+              }
+            : const {},
+        child: Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            for (final other in metrics.others)
+              _screen(
+                other.box,
+                _ScreenFace(
+                  other.label,
+                  colors.surfaceContainerHigh.withValues(alpha: 0.7),
+                  colors.onSurfaceVariant,
+                  _isLocalMode && (primaryById[other.id] ?? false)
+                      ? Icons.lock_outline
+                      : Icons.monitor_outlined,
+                ),
+                border: _isLocalMode && !(primaryById[other.id] ?? false)
+                    ? colors.primary.withValues(alpha: 0.65)
+                    : colors.outlineVariant,
+                key: ValueKey('arrangement_other_${other.id}'),
+              ),
+            _screen(
+              metrics.selected,
+              _ScreenFace(
+                selectedLabel,
+                colors.surfaceContainerHighest,
+                colors.onSurface,
+                _isLocalMode &&
+                        (primaryById[metrics.selectedDisplayId] ?? false)
+                    ? Icons.lock_outline
+                    : Icons.computer_outlined,
+              ),
+              border:
+                  _isLocalMode &&
+                      !(primaryById[metrics.selectedDisplayId] ?? false)
+                  ? colors.primary
+                  : colors.primary.withValues(alpha: 0.45),
+              key: const ValueKey('arrangement_local_selected'),
+            ),
+            _screen(
+              metrics.peer,
+              _ScreenFace(
+                widget.labels.peerName,
+                colors.primaryContainer.withValues(alpha: peerAlpha),
+                colors.onPrimaryContainer.withValues(alpha: peerAlpha),
+                Icons.mouse_outlined,
+              ),
+              key: const ValueKey('arrangement_peer'),
+            ),
+            _edge(metrics.selected, edgeColor),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// Marks the portion of the local edge that opens the other computer.
-  Widget _edge(Offset center, double width, double height, Color color) {
+  Widget _edge(ScreenBox selected, Color color) {
     final low = _layout.low / 65535;
     final span = (_layout.high - _layout.low) / 65535;
     final vertical =
         _layout.edge == CollaborationEdge.left ||
         _layout.edge == CollaborationEdge.right;
-    final x = center.dx - width / 2;
-    final y = center.dy - height / 2;
+    final rect = selected.rect;
     return Positioned(
       left: vertical
-          ? x + (_layout.edge == CollaborationEdge.right ? width - 3 : 0)
-          : x + low * width,
+          ? rect.left +
+                (_layout.edge == CollaborationEdge.right ? rect.width - 3 : 0)
+          : rect.left + low * rect.width,
       top: vertical
-          ? y + low * height
-          : y + (_layout.edge == CollaborationEdge.bottom ? height - 3 : 0),
-      width: vertical ? 3 : width * span,
-      height: vertical ? height * span : 3,
+          ? rect.top + low * rect.height
+          : rect.top +
+                (_layout.edge == CollaborationEdge.bottom
+                    ? rect.height - 3
+                    : 0),
+      width: vertical ? 3 : rect.width * span,
+      height: vertical ? rect.height * span : 3,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: color,
@@ -173,12 +335,13 @@ class DisplayArrangement extends StatelessWidget {
   }
 
   /// Paints one labeled screen rectangle scaled to its display aspect ratio.
-  Widget _screen(_ScreenBox box, _ScreenFace face, {Color? border, Key? key}) {
+  Widget _screen(ScreenBox box, _ScreenFace face, {Color? border, Key? key}) {
     final compact = box.height < 42 || box.width < 46;
+    final rect = box.rect;
     return Positioned(
       key: key,
-      left: box.center.dx - box.width / 2,
-      top: box.center.dy - box.height / 2,
+      left: rect.left,
+      top: rect.top,
       width: box.width,
       height: box.height,
       child: DecoratedBox(
@@ -210,185 +373,29 @@ class DisplayArrangement extends StatelessWidget {
   }
 }
 
-/// Proportional geometry for all local displays plus the draggable peer screen.
-class _ArrangementMetrics {
-  const _ArrangementMetrics({
-    required this.selected,
-    required this.peer,
-    required this.others,
-  });
-
-  final _ScreenBox selected;
-  final _ScreenBox peer;
-  final List<({String label, _ScreenBox box})> others;
-
-  /// Returns physical monitor dimensions in millimeters, falling back to 96 DPI.
-  static ({double w, double h}) _physicalSize(CollaborationDisplay d) {
-    if (d.widthMm > 0 && d.heightMm > 0) {
-      return (
-        w: d.widthMm.clamp(50, 5000).toDouble(),
-        h: d.heightMm.clamp(50, 5000).toDouble(),
-      );
-    }
-    return (
-      w: d.width.clamp(24, 32768) / 3.78,
-      h: d.height.clamp(24, 32768) / 3.78,
-    );
-  }
-
-  /// Projects physical monitor dimensions (in millimeters when EDID reports
-  /// them, falling back to 96 DPI) into the canvas using a uniform scale so
-  /// every screen preserves its real physical size rather than pixel count.
-  static _ArrangementMetrics compute({
-    required Size canvas,
-    required List<CollaborationDisplay> displays,
-    required CollaborationLayout layout,
-  }) {
-    const fallback = (
-      id: '',
-      label: '',
-      x: 0,
-      y: 0,
-      width: 1920,
-      height: 1080,
-      widthMm: 527,
-      heightMm: 296,
-    );
-    final selected = displays.firstWhere(
-      (entry) => entry.id == layout.displayId,
-      orElse: () => displays.isNotEmpty ? displays.first : fallback,
-    );
-    final selPhys = _physicalSize(selected);
-    final sw = selPhys.w;
-    final sh = selPhys.h;
-    final mmPerPxX = sw / selected.width.clamp(1, 32768);
-    final mmPerPxY = sh / selected.height.clamp(1, 32768);
-
-    final physRects = <({String id, String label, Rect rect})>[];
-    for (final d in displays) {
-      if (d.id == selected.id) continue;
-      final size = _physicalSize(d);
-      double left;
-      double top;
-      if (d.x >= selected.x + selected.width) {
-        left = sw;
-        top = (d.y - selected.y) * mmPerPxY;
-      } else if (d.x + d.width <= selected.x) {
-        left = -size.w;
-        top = (d.y - selected.y) * mmPerPxY;
-      } else if (d.y >= selected.y + selected.height) {
-        top = sh;
-        left = (d.x - selected.x) * mmPerPxX;
-      } else if (d.y + d.height <= selected.y) {
-        top = -size.h;
-        left = (d.x - selected.x) * mmPerPxX;
-      } else {
-        left = (d.x - selected.x) * mmPerPxX;
-        top = (d.y - selected.y) * mmPerPxY;
-      }
-      physRects.add((
-        id: d.id,
-        label: d.label,
-        rect: Rect.fromLTWH(left, top, size.w, size.h),
-      ));
-    }
-
-    // Reserve stable space around the selected screen in all 4 directions so
-    // dragging the peer between edges never rescales the diagram mid-drag.
-    var minX = -sw;
-    var maxX = sw * 2;
-    var minY = -sh;
-    var maxY = sh * 2;
-    for (final entry in physRects) {
-      if (entry.rect.left < minX) minX = entry.rect.left;
-      if (entry.rect.right > maxX) maxX = entry.rect.right;
-      if (entry.rect.top < minY) minY = entry.rect.top;
-      if (entry.rect.bottom > maxY) maxY = entry.rect.bottom;
-    }
-
-    const pad = 16.0;
-    const gap = 8.0;
-    final availW = (canvas.width - pad * 2 - gap * 2).clamp(40.0, 4000.0);
-    final availH = (canvas.height - pad * 2 - gap * 2).clamp(40.0, 4000.0);
-    final worldW = (maxX - minX).clamp(1.0, 1e9);
-    final worldH = (maxY - minY).clamp(1.0, 1e9);
-    final scale = (availW / worldW) < (availH / worldH)
-        ? (availW / worldW)
-        : (availH / worldH);
-
-    final worldCenter = Offset((minX + maxX) / 2, (minY + maxY) / 2);
-    final canvasCenter = canvas.center(Offset.zero);
-
-    /// Projects one physical rectangle (in mm) into canvas coordinates.
-    _ScreenBox project(double x, double y, double w, double h) {
-      final center = Offset(
-        canvasCenter.dx + (x + w / 2 - worldCenter.dx) * scale,
-        canvasCenter.dy + (y + h / 2 - worldCenter.dy) * scale,
-      );
-      return _ScreenBox(center, w * scale, h * scale);
-    }
-
-    final selectedBox = project(0, 0, sw, sh);
-    final others = <({String label, _ScreenBox box})>[
-      for (final entry in physRects)
-        (
-          label: entry.label,
-          box: project(
-            entry.rect.left,
-            entry.rect.top,
-            entry.rect.width,
-            entry.rect.height,
-          ),
-        ),
-    ];
-
-    final offset = (layout.low + layout.high - 65535) / 65535;
-    final peerCenter =
-        selectedBox.center +
-        switch (layout.edge) {
-          CollaborationEdge.left => Offset(
-            -selectedBox.width - gap,
-            offset * selectedBox.height,
-          ),
-          CollaborationEdge.right => Offset(
-            selectedBox.width + gap,
-            offset * selectedBox.height,
-          ),
-          CollaborationEdge.top => Offset(
-            offset * selectedBox.width,
-            -selectedBox.height - gap,
-          ),
-          CollaborationEdge.bottom => Offset(
-            offset * selectedBox.width,
-            selectedBox.height + gap,
-          ),
-        };
-    final peerBox = _ScreenBox(
-      peerCenter,
-      selectedBox.width,
-      selectedBox.height,
-    );
-    return _ArrangementMetrics(
-      selected: selectedBox,
-      peer: peerBox,
-      others: others,
-    );
-  }
-}
-
-class _ScreenBox {
-  const _ScreenBox(this.center, this.width, this.height);
-
-  final Offset center;
-  final double width;
-  final double height;
-}
-
+/// Visual styling bundle for one rendered display box.
 class _ScreenFace {
+  /// Creates a face description carrying label, colors, and icon.
   const _ScreenFace(this.label, this.fill, this.foreground, this.icon);
 
   final String label;
   final Color fill;
   final Color foreground;
   final IconData icon;
+}
+
+/// Claims 2D drags at scrollable hit slop so an enclosing vertical ListView
+/// does not steal upward or downward peer drags while short taps still work.
+final class _ArrangementPanRecognizer extends PanGestureRecognizer {
+  /// Accepts pan movement once it crosses normal touch slop instead of double
+  /// pan slop so descendant drags win ties with ancestor scrollables.
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) {
+    final slop =
+        deviceTouchSlop ?? computeHitSlop(pointerDeviceKind, gestureSettings);
+    return globalDistanceMoved.abs() > slop;
+  }
 }
