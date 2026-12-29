@@ -349,10 +349,12 @@ job_lan_network_v2() {
     test/network_v2_contract_test.dart
     test/network_v2_facade_test.dart
   )
+  local -a service_tests=(
+    test/network_protocol_v2_codec_test.dart
+  )
   local -a app_tests=(
     test/app/network_runtime_ownership_v2_test.dart
     test/services/network/network_identity_service_test.dart
-    test/services/network/network_protocol_v2_codec_test.dart
     test/features/lan_share/lan_e2e_encryption_test.dart
     test/features/lan_share/lan_pairing_v2_contract_test.dart
     test/features/lan_share/lan_storage_safety_v2_test.dart
@@ -360,7 +362,7 @@ job_lan_network_v2() {
     test/services/lan_web_share_safety_test.dart
   )
   local web_share_tls_worker='tool/lan_web_share_tls_process.dart'
-  local feature_test sdk_test app_test
+  local feature_test sdk_test service_test app_test
   local missing=0
   for feature_test in "${feature_tests[@]}"; do
     if [[ ! -f "$ROOT_DIR/packages/features/feature_lan_share/$feature_test" ]]; then
@@ -371,6 +373,12 @@ job_lan_network_v2() {
   for sdk_test in "${sdk_tests[@]}"; do
     if [[ ! -f "$ROOT_DIR/packages/infrastructure/network_sdk/$sdk_test" ]]; then
       echo "MISSING LAN V2 acceptance test: packages/infrastructure/network_sdk/$sdk_test"
+      missing=1
+    fi
+  done
+  for service_test in "${service_tests[@]}"; do
+    if [[ ! -f "$ROOT_DIR/packages/infrastructure/network_native_service/$service_test" ]]; then
+      echo "MISSING LAN V2 acceptance test: packages/infrastructure/network_native_service/$service_test"
       missing=1
     fi
   done
@@ -392,6 +400,8 @@ job_lan_network_v2() {
     run_in packages/features/feature_lan_share flutter test --no-pub "${feature_tests[@]}"
   step 'Test Network SDK V2 explicit peer lifecycle' \
     run_in packages/infrastructure/network_sdk flutter test --no-pub --no-test-assets "${sdk_tests[@]}"
+  step 'Test Network Native Service V2 protocol codec' \
+    run_in packages/infrastructure/network_native_service flutter test --no-pub --no-test-assets "${service_tests[@]}"
   step 'Test Full App Network V2 adapter' \
     run_in apps/ssh_mobile_full flutter test --no-pub "${app_tests[@]}"
   # Keep the real TLS listener in an ordinary Dart VM process. The boundary

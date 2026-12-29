@@ -18,7 +18,7 @@ collect_app_tests() {
   for test_file in "${all_test_files[@]}"; do
     test_file="${test_file#"$ROOT_DIR/apps/ssh_mobile_full/"}"
     case "$test_file" in
-      test/features/startup/views/startup_screen_test.dart|test/screens/system_admin/system_admin_snapshot_tabs_test.dart|test/services/network/transfer_transport_test.dart|test/integration/client_backend/*)
+      test/features/startup/views/startup_screen_test.dart|test/screens/system_admin/system_admin_snapshot_tabs_test.dart|test/integration/client_backend/*)
         ;;
       *)
         output_array+=("$test_file")
@@ -158,7 +158,6 @@ job_app_unit() {
 
   local isolated_startup="$coverage_dir/isolated-startup-lcov.info"
   local isolated_system_admin="$coverage_dir/isolated-system-admin-lcov.info"
-  local non_coverage_file='test/services/network/transfer_transport_test.dart'
   local -a startup_coverage_args=()
   local -a system_admin_coverage_args=()
   if ((APP_COVERAGE_ENABLED)); then
@@ -174,9 +173,6 @@ job_app_unit() {
     env "XDG_CONFIG_HOME=$flutter_config_root" "${FLUTTER_LOCAL_TEST_ENV[@]}" flutter test --no-pub "${system_admin_coverage_args[@]}" --reporter compact --fail-fast \
     --timeout 60s --concurrency "$FLUTTER_CONCURRENCY" --total-shards "$APP_SHARD_COUNT" --shard-index "$shard" \
     test/screens/system_admin/system_admin_snapshot_tabs_test.dart
-  step "Run native transfer test for shard $shard" run_in apps/ssh_mobile_full timeout --signal=TERM --kill-after=30s "$APP_TIMEOUT" \
-    env "XDG_CONFIG_HOME=$flutter_config_root" "${FLUTTER_LOCAL_TEST_ENV[@]}" flutter test --no-pub --reporter compact --fail-fast --timeout 60s --concurrency "$FLUTTER_CONCURRENCY" \
-    --total-shards "$APP_SHARD_COUNT" --shard-index "$shard" "$non_coverage_file"
 }
 
 job_app_unit_0() { job_app_unit 0; }

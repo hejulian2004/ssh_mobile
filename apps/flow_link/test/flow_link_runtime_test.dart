@@ -25,6 +25,7 @@ import 'flow_link_settings_test.dart';
 final class _MemorySecureStorage implements FlutterSecureStorage {
   final Map<String, String> values = <String, String>{};
 
+  /// Handles unstubbed members on this test double.
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final key = invocation.namedArguments[#key] as String?;
@@ -48,9 +49,11 @@ final class _MemorySecureStorage implements FlutterSecureStorage {
 final class _RecordingLogger implements AppLogger {
   final List<LogRecord> records = <LogRecord>[];
 
+  /// Test helper for `log`.
   @override
   void log(LogRecord record) => records.add(record);
 
+  /// Handles unstubbed members on this test double.
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -61,12 +64,15 @@ final class _FakeGateway implements NetworkCommandGateway {
       StreamController<Uint8List>.broadcast();
   TransportOperationStatus nextStatus = TransportOperationStatus.success;
 
+  /// Test helper for `events`.
   @override
   Stream<Uint8List> get events => _events.stream;
 
+  /// Test helper for `sendCommand`.
   @override
   TransportOperationStatus sendCommand(Uint8List command) => nextStatus;
 
+  /// Test helper for `close`.
   Future<void> close() => _events.close();
 }
 
@@ -78,14 +84,17 @@ final class _FakeNetworkRuntime implements NetworkRuntime {
   bool throwOnDispose = false;
   int? boundPort = 61234;
 
+  /// Test helper for `ensureCapability`.
   @override
   Future<void> ensureCapability(NetworkCapability capability) async {
     ensureCalls++;
   }
 
+  /// Test helper for `openCommandGateway`.
   @override
   Future<NetworkCommandGateway> openCommandGateway() async => gateway;
 
+  /// Test helper for `dispose`.
   @override
   Future<void> dispose() async {
     disposeCalls++;
@@ -93,6 +102,7 @@ final class _FakeNetworkRuntime implements NetworkRuntime {
     if (throwOnDispose) throw StateError('runtime close failed');
   }
 
+  /// Test helper for `diagnostics`.
   @override
   NetworkRuntimeDiagnostics get diagnostics => NetworkRuntimeDiagnostics(
     state: NetworkRuntimeState.ready,
@@ -102,16 +112,19 @@ final class _FakeNetworkRuntime implements NetworkRuntime {
     readyCapabilities: const [NetworkCapability.runtime],
   );
 
+  /// Handles unstubbed members on this test double.
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final class _NoopExecutor implements SdkRequestExecutor {
+  /// Test helper for `execute`.
   @override
   Future<SdkResponse> execute(SdkRequest request) async =>
       SdkResponse(statusCode: 503, headers: const {}, body: Uint8List(0));
 }
 
+/// Test helper for `_openRuntime`.
 Future<InputAppRuntime> _openRuntime({
   required _FakeNetworkRuntime fakeRuntime,
   required _MemorySecureStorage secure,
@@ -146,6 +159,7 @@ Future<InputAppRuntime> _openRuntime({
   ),
 );
 
+/// Runs the test suite.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 

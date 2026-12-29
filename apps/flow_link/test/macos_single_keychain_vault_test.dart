@@ -12,22 +12,26 @@ final class _CountingKeychain extends FlutterSecureStoragePlatform {
   int readCalls = 0;
   int writeCalls = 0;
 
+  /// Test helper for `containsKey`.
   @override
   Future<bool> containsKey({
     required String key,
     required Map<String, String> options,
   }) async => items.containsKey(key);
 
+  /// Test helper for `delete`.
   @override
   Future<void> delete({
     required String key,
     required Map<String, String> options,
   }) async => items.remove(key);
 
+  /// Test helper for `deleteAll`.
   @override
   Future<void> deleteAll({required Map<String, String> options}) async =>
       items.clear();
 
+  /// Test helper for `read`.
   @override
   Future<String?> read({
     required String key,
@@ -37,11 +41,13 @@ final class _CountingKeychain extends FlutterSecureStoragePlatform {
     return items[key];
   }
 
+  /// Test helper for `readAll`.
   @override
   Future<Map<String, String>> readAll({
     required Map<String, String> options,
   }) async => Map<String, String>.from(items);
 
+  /// Test helper for `write`.
   @override
   Future<void> write({
     required String key,
@@ -53,6 +59,7 @@ final class _CountingKeychain extends FlutterSecureStoragePlatform {
   }
 }
 
+/// Runs the test suite.
 void main() {
   test(
     'uses isolated single master key across multiple vault entries',

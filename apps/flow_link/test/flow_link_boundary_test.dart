@@ -27,6 +27,7 @@ const _forbiddenPackages = <String>[
   'ssh_mobile',
 ];
 
+/// Runs the test suite.
 void main() {
   test('pubspec and lib exclude all forbidden workspace packages', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();

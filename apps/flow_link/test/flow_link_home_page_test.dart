@@ -31,6 +31,7 @@ import 'flow_link_settings_test.dart';
 final class _TestSecureStorage implements FlutterSecureStorage {
   final Map<String, String> values = <String, String>{};
 
+  /// Handles unstubbed members on this test double.
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final key = invocation.namedArguments[#key] as String?;
@@ -51,28 +52,35 @@ final class _TestSecureStorage implements FlutterSecureStorage {
 final class _TestGateway implements NetworkCommandGateway {
   final _events = StreamController<Uint8List>.broadcast();
 
+  /// Test helper for `events`.
   @override
   Stream<Uint8List> get events => _events.stream;
 
+  /// Test helper for `sendCommand`.
   @override
   TransportOperationStatus sendCommand(Uint8List command) =>
       TransportOperationStatus.success;
 
+  /// Test helper for `close`.
   Future<void> close() => _events.close();
 }
 
 final class _TestNetworkRuntime implements NetworkRuntime {
   final _gateway = _TestGateway();
 
+  /// Test helper for `ensureCapability`.
   @override
   Future<void> ensureCapability(NetworkCapability capability) async {}
 
+  /// Test helper for `openCommandGateway`.
   @override
   Future<NetworkCommandGateway> openCommandGateway() async => _gateway;
 
+  /// Test helper for `dispose`.
   @override
   Future<void> dispose() => _gateway.close();
 
+  /// Test helper for `diagnostics`.
   @override
   NetworkRuntimeDiagnostics get diagnostics => NetworkRuntimeDiagnostics(
     state: NetworkRuntimeState.ready,
@@ -81,23 +89,28 @@ final class _TestNetworkRuntime implements NetworkRuntime {
     readyCapabilities: const [NetworkCapability.runtime],
   );
 
+  /// Handles unstubbed members on this test double.
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final class _TestExecutor implements SdkRequestExecutor {
+  /// Test helper for `execute`.
   @override
   Future<SdkResponse> execute(SdkRequest request) async =>
       SdkResponse(statusCode: 503, headers: const {}, body: Uint8List(0));
 }
 
 final class _FakeSecurityService implements LanSecurityService {
+  /// Test helper for `getOrGenerate6DigitPin`.
   @override
   String getOrGenerate6DigitPin() => '123456';
 
+  /// Test helper for `pinSecondsRemaining`.
   @override
   int get pinSecondsRemaining => 45;
 
+  /// Handles unstubbed members on this test double.
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -106,22 +119,27 @@ final class _FakeTransferService implements LanTransferService {
   final _handshakeSuccess = StreamController<LanDiscoveredPeer>.broadcast();
   final _directions = StreamController<LanPairingDirectionNotice>.broadcast();
 
+  /// Test helper for `pairingDirectionFor`.
   @override
   LanPairingDirectionNotice? pairingDirectionFor(String peerId) => null;
 
+  /// Test helper for `handshakeSuccessPeerStream`.
   @override
   Stream<LanDiscoveredPeer> get handshakeSuccessPeerStream =>
       _handshakeSuccess.stream;
 
+  /// Test helper for `pairingDirectionStream`.
   @override
   Stream<LanPairingDirectionNotice> get pairingDirectionStream =>
       _directions.stream;
 
+  /// Test helper for `closeControllers`.
   Future<void> closeControllers() async {
     await _handshakeSuccess.close();
     await _directions.close();
   }
 
+  /// Handles unstubbed members on this test double.
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -143,16 +161,20 @@ final class _FakeLanShareViewModel extends ChangeNotifier
   @override
   final _FakeTransferService transferService = _FakeTransferService();
 
+  /// Test helper for `peerStates`.
   @override
   List<LanPeerViewState> get peerStates => peers;
 
+  /// Test helper for `pairingRequestStream`.
   @override
   Stream<LanPairingRequest> get pairingRequestStream => _requests.stream;
 
+  /// Test helper for `pairingRequestForSession`.
   @override
   LanPairingRequest? pairingRequestForSession(String sessionId) =>
       _latest[sessionId];
 
+  /// Test helper for `requestPairing`.
   @override
   Future<NetworkResult<void>> requestPairing(LanDiscoveredPeer device) async {
     requestedPeers.add(device);
@@ -170,15 +192,18 @@ final class _FakeLanShareViewModel extends ChangeNotifier
     return nextResult;
   }
 
+  /// Test helper for `closeStreams`.
   Future<void> closeStreams() async {
     await _requests.close();
     await transferService.closeControllers();
   }
 
+  /// Handles unstubbed members on this test double.
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Runs the test suite.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 

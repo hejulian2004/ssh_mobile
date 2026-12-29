@@ -34,6 +34,7 @@ import 'flow_link_settings_test.dart';
 final class _MemSecure implements FlutterSecureStorage {
   final Map<String, String> values = <String, String>{};
 
+  /// Handles unstubbed members on this test double.
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final key = invocation.namedArguments[#key] as String?;
@@ -52,32 +53,38 @@ final class _MemSecure implements FlutterSecureStorage {
 }
 
 final class _MemKeychainPlatform extends FlutterSecureStoragePlatform {
+  /// Test helper for `containsKey`.
   @override
   Future<bool> containsKey({
     required String key,
     required Map<String, String> options,
   }) async => false;
 
+  /// Test helper for `delete`.
   @override
   Future<void> delete({
     required String key,
     required Map<String, String> options,
   }) async {}
 
+  /// Test helper for `deleteAll`.
   @override
   Future<void> deleteAll({required Map<String, String> options}) async {}
 
+  /// Test helper for `read`.
   @override
   Future<String?> read({
     required String key,
     required Map<String, String> options,
   }) async => null;
 
+  /// Test helper for `readAll`.
   @override
   Future<Map<String, String>> readAll({
     required Map<String, String> options,
   }) async => const {};
 
+  /// Test helper for `write`.
   @override
   Future<void> write({
     required String key,
@@ -89,28 +96,35 @@ final class _MemKeychainPlatform extends FlutterSecureStoragePlatform {
 final class _IdleGateway implements NetworkCommandGateway {
   final _events = StreamController<Uint8List>.broadcast();
 
+  /// Test helper for `events`.
   @override
   Stream<Uint8List> get events => _events.stream;
 
+  /// Test helper for `sendCommand`.
   @override
   TransportOperationStatus sendCommand(Uint8List command) =>
       TransportOperationStatus.success;
 
+  /// Test helper for `close`.
   Future<void> close() => _events.close();
 }
 
 final class _IdleRuntime implements NetworkRuntime {
   final _gateway = _IdleGateway();
 
+  /// Test helper for `ensureCapability`.
   @override
   Future<void> ensureCapability(NetworkCapability capability) async {}
 
+  /// Test helper for `openCommandGateway`.
   @override
   Future<NetworkCommandGateway> openCommandGateway() async => _gateway;
 
+  /// Test helper for `dispose`.
   @override
   Future<void> dispose() => _gateway.close();
 
+  /// Test helper for `diagnostics`.
   @override
   NetworkRuntimeDiagnostics get diagnostics => NetworkRuntimeDiagnostics(
     state: NetworkRuntimeState.ready,
@@ -119,11 +133,13 @@ final class _IdleRuntime implements NetworkRuntime {
     readyCapabilities: const [NetworkCapability.runtime],
   );
 
+  /// Handles unstubbed members on this test double.
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final class _NoopExecutor implements SdkRequestExecutor {
+  /// Test helper for `execute`.
   @override
   Future<SdkResponse> execute(SdkRequest request) async =>
       SdkResponse(statusCode: 503, headers: const {}, body: Uint8List(0));
@@ -137,30 +153,37 @@ final class _TestViewModel extends ChangeNotifier implements LanShareViewModel {
   final List<String> forgotten = <String>[];
   final _requests = StreamController<LanPairingRequest>.broadcast();
 
+  /// Test helper for `peerStates`.
   @override
   List<LanPeerViewState> get peerStates => peers;
 
+  /// Test helper for `pairingRequestStream`.
   @override
   Stream<LanPairingRequest> get pairingRequestStream => _requests.stream;
 
+  /// Test helper for `startScanning`.
   @override
   Future<NetworkResult<void>> startScanning() async {
     scans++;
     return const NetworkSuccess<void>(null);
   }
 
+  /// Test helper for `forgetDevice`.
   @override
   Future<NetworkResult<void>> forgetDevice(String deviceId) async {
     forgotten.add(deviceId);
     return const NetworkSuccess<void>(null);
   }
 
+  /// Test helper for `close`.
   Future<void> close() => _requests.close();
 
+  /// Handles unstubbed members on this test double.
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Test helper for `_createRuntime`.
 Future<({Directory dir, InputAppRuntime runtime})> _createRuntime() async {
   SharedPreferences.setMockInitialValues({'flow_link.has_grant': false});
   final dir = await Directory.systemTemp.createTemp('flow-link-ui-');
@@ -193,6 +216,7 @@ Future<({Directory dir, InputAppRuntime runtime})> _createRuntime() async {
   return (dir: dir, runtime: runtime);
 }
 
+/// Runs the test suite.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -497,5 +521,6 @@ void main() {
 }
 
 extension on InputAppStrings {
+  /// Test helper for `lanShareDeviceAliasOrTitle`.
   String get lanShareDeviceAliasOrTitle => lanDeviceAlias;
 }

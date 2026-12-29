@@ -100,6 +100,8 @@ void main(List<String> args) async {
   });
 }
 
+/// Maps the Flutter target OS and architecture to a Cargo target triple and
+/// dynamic library filename.
 ({String cargoTargetTriple, String libFilename}) _resolveCargoTarget(
   BuildInput input,
 ) {
@@ -157,6 +159,7 @@ void main(List<String> args) async {
   throw UnsupportedError('Target OS $targetOS is not supported yet');
 }
 
+/// Resolves the Cargo binary path from `CARGO` or the detected toolchain dir.
 String _resolveCargoExecutable(Directory? cargoBinDirectory) {
   final override = Platform.environment['CARGO'];
   if (override != null) return override;
@@ -165,6 +168,7 @@ String _resolveCargoExecutable(Directory? cargoBinDirectory) {
   return File('${cargoBinDirectory.path}${Platform.pathSeparator}$binary').path;
 }
 
+/// Configures Android NDK linker, C compiler, and archiver environment vars.
 void _configureAndroidEnvironment(
   BuildInput input,
   Map<String, String> buildEnvironment,
@@ -220,6 +224,7 @@ void _configureAndroidEnvironment(
   buildEnvironment['AR_$cargoTargetTriple'] = archiver.path;
 }
 
+/// Configures macOS/iOS deployment target, PATH, and Apple compiler toolchain.
 void _configureAppleEnvironment(
   BuildInput input,
   Map<String, String> buildEnvironment,
@@ -256,6 +261,7 @@ void _configureAppleEnvironment(
   _configureAppleToolchain(buildEnvironment, cargoTargetTriple);
 }
 
+/// Registers Rust workspace source and manifest files as build dependencies.
 void _registerRustDependencies(
   Directory rustWorkspaceDir,
   BuildOutputBuilder output,

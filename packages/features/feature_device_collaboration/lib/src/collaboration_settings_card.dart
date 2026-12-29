@@ -260,6 +260,7 @@ class CollaborationSettingsCard extends StatelessWidget {
     );
   }
 
+  /// Returns localized interaction guidance for the active arrangement mode.
   String _layoutHint({
     required bool localMode,
     required bool multiDisplay,
@@ -280,6 +281,7 @@ class CollaborationSettingsCard extends StatelessWidget {
     return label('拖动对端屏幕调整相对位置', 'Drag the other display into position');
   }
 
+  /// Returns localized warning text when the selected cross-screen edge is blocked.
   String _blockedEdgeCopy({
     required bool localMode,
     required String Function(String, String) label,

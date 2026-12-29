@@ -1,3 +1,4 @@
+// Edge-case coverage tests for NetworkService gateway error paths.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -11,6 +12,7 @@ import 'package:network_native_service/network_native_service.dart';
 
 import 'transfer_transport_test_support.dart';
 
+/// Runs the test suite.
 void main() {
   test('invalid native frames are ignored at the event boundary', () async {
     final gateway = _SilentGateway();
@@ -316,15 +318,19 @@ final class _SilentGateway implements NetworkCommandGateway {
   final StreamController<Uint8List> _events =
       StreamController<Uint8List>.broadcast();
 
+  /// Test helper for `events`.
   @override
   Stream<Uint8List> get events => _events.stream;
 
+  /// Test helper for `sendCommand`.
   @override
   TransportOperationStatus sendCommand(Uint8List command) =>
       TransportOperationStatus.success;
 
+  /// Test helper for `emit`.
   void emit(Uint8List frame) => _events.add(frame);
 
+  /// Test helper for `close`.
   Future<void> close() => _events.close();
 }
 
@@ -333,9 +339,11 @@ final class _RejectingGateway implements NetworkCommandGateway {
       StreamController<Uint8List>.broadcast();
   final NetworkProtocolV2Codec _codec = const NetworkProtocolV2Codec();
 
+  /// Test helper for `events`.
   @override
   Stream<Uint8List> get events => _events.stream;
 
+  /// Test helper for `sendCommand`.
   @override
   TransportOperationStatus sendCommand(Uint8List command) {
     final commandId = _codec.commandId(command);
@@ -355,5 +363,6 @@ final class _RejectingGateway implements NetworkCommandGateway {
     return TransportOperationStatus.success;
   }
 
+  /// Test helper for `close`.
   Future<void> close() => _events.close();
 }

@@ -25,6 +25,7 @@ import 'flow_link_settings_test.dart';
 final class _FakeStorage implements FlutterSecureStorage {
   final Map<String, String> values = <String, String>{};
 
+  /// Handles unstubbed members on this test double.
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final key = invocation.namedArguments[#key] as String?;
@@ -46,32 +47,40 @@ final class _FakeInputGateway
     implements NetworkCommandGateway, NetworkInputSharingGateway {
   final _events = StreamController<Uint8List>.broadcast();
 
+  /// Test helper for `events`.
   @override
   Stream<Uint8List> get events => _events.stream;
 
+  /// Test helper for `sendCommand`.
   @override
   TransportOperationStatus sendCommand(Uint8List command) =>
       TransportOperationStatus.success;
 
+  /// Test helper for `createInputLease`.
   @override
   NetworkInputLease? createInputLease(String peerId, Uint8List pinnedKeys) =>
       null;
 
+  /// Test helper for `close`.
   Future<void> close() => _events.close();
 }
 
 final class _FakeRuntime implements NetworkRuntime {
   final gateway = _FakeInputGateway();
 
+  /// Test helper for `ensureCapability`.
   @override
   Future<void> ensureCapability(NetworkCapability capability) async {}
 
+  /// Test helper for `openCommandGateway`.
   @override
   Future<NetworkCommandGateway> openCommandGateway() async => gateway;
 
+  /// Test helper for `dispose`.
   @override
   Future<void> dispose() => gateway.close();
 
+  /// Test helper for `diagnostics`.
   @override
   NetworkRuntimeDiagnostics get diagnostics => NetworkRuntimeDiagnostics(
     state: NetworkRuntimeState.ready,
@@ -80,16 +89,19 @@ final class _FakeRuntime implements NetworkRuntime {
     readyCapabilities: const [NetworkCapability.runtime],
   );
 
+  /// Handles unstubbed members on this test double.
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final class _NoopExecutor implements SdkRequestExecutor {
+  /// Test helper for `execute`.
   @override
   Future<SdkResponse> execute(SdkRequest request) async =>
       SdkResponse(statusCode: 503, headers: const {}, body: Uint8List(0));
 }
 
+/// Runs the test suite.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger =

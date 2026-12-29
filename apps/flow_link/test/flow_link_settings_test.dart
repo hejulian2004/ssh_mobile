@@ -13,20 +13,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 final class MemoryInputSecretStore implements InputSecretStore {
   final Map<String, String> values = <String, String>{};
 
+  /// Test helper for `read`.
   @override
   Future<String?> read(String key) async => values[key];
 
+  /// Test helper for `write`.
   @override
   Future<void> write(String key, String value) async {
     values[key] = value;
   }
 
+  /// Test helper for `delete`.
   @override
   Future<void> delete(String key) async {
     values.remove(key);
   }
 }
 
+/// Runs the test suite.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 

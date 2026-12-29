@@ -1040,7 +1040,6 @@ jobs:
               test/app/app_shell_keyboard_rebuild_test.dart|\
               test/features/startup/views/startup_screen_test.dart|\
               test/screens/system_admin/system_admin_snapshot_tabs_test.dart|\
-              test/services/network/transfer_transport_test.dart|\
               test/integration/client_backend/*)
                 continue
                 ;;
@@ -1179,9 +1178,6 @@ jobs:
           - isolated_name: system-admin
             test_file: test/screens/system_admin/system_admin_snapshot_tabs_test.dart
             with_coverage: true
-          - isolated_name: native-transfer
-            test_file: test/services/network/transfer_transport_test.dart
-            with_coverage: false
           - isolated_name: app-shell
             test_file: test/app/ssh_mobile_app_shell_test.dart
             with_coverage: true
