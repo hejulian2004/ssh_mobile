@@ -83,41 +83,48 @@ class CollaborationSettingsCard extends StatelessWidget {
         !posLock.peerOnline ||
         localMode ||
         local?.pending != null;
-    return DecoratedBox(
-      decoration: tokens.cardDecoration(),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _stageHeader(
-              context,
-              tokens,
-              label,
-              locked: peerControlsLocked,
-            ),
-            if (layout == null) ...[
-              const SizedBox(height: 16),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: tokens.stageMatBg,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: tokens.cardBorder),
-                ),
-                child: Text(
-                  label('选择一块当前连接的显示器。', 'Select a connected display.'),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fill = constraints.hasBoundedHeight;
+        final body = layout == null
+            ? Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: tokens.stageMatBg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: tokens.cardBorder),
+                  ),
+                  child: Text(
+                    label('选择一块当前连接的显示器。', 'Select a connected display.'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
-            ] else
-              _stageBody(context, layout, tokens),
-          ],
-        ),
-      ),
+              )
+            : _stageBody(context, layout, tokens, fillHeight: fill);
+        return DecoratedBox(
+          decoration: tokens.cardDecoration(),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _stageHeader(
+                  context,
+                  tokens,
+                  label,
+                  locked: peerControlsLocked,
+                ),
+                if (fill) Expanded(child: body) else body,
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -263,8 +270,9 @@ class CollaborationSettingsCard extends StatelessWidget {
   Widget _stageBody(
     BuildContext context,
     CollaborationLayout layout,
-    CollaborationStudioTokens tokens,
-  ) {
+    CollaborationStudioTokens tokens, {
+    required bool fillHeight,
+  }) {
     final theme = Theme.of(context);
     final zh = Localizations.localeOf(context).languageCode == 'zh';
 
@@ -314,28 +322,54 @@ class CollaborationSettingsCard extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 14),
-        DisplayArrangement(
-          data: (
-            layout: layout,
-            displays: activeDisplays,
-            peerDisplay: data.settings.peerDisplay,
-            displayWallpapers: data.settings.displayWallpapers,
-            peerWallpaper: data.settings.peerWallpaper,
-            mode: mode,
-            onLocalDisplaysChanged: onLocalChanged,
-            topLeftControl: _lockPill(context, tokens, label),
-          ),
-          labels: DisplayArrangementLabels(
-            localName: label('本机', 'This computer'),
-            peerName: data.peerName,
-            hint: _layoutHint(
-              localMode: localMode,
-              multiDisplay: activeDisplays.length > 1,
-              label: label,
+        if (fillHeight)
+          Expanded(
+            child: DisplayArrangement(
+              data: (
+                layout: layout,
+                displays: activeDisplays,
+                peerDisplay: data.settings.peerDisplay,
+                displayWallpapers: data.settings.displayWallpapers,
+                peerWallpaper: data.settings.peerWallpaper,
+                mode: mode,
+                onLocalDisplaysChanged: onLocalChanged,
+                topLeftControl: _lockPill(context, tokens, label),
+              ),
+              labels: DisplayArrangementLabels(
+                localName: label('本机', 'This computer'),
+                peerName: data.peerName,
+                hint: _layoutHint(
+                  localMode: localMode,
+                  multiDisplay: activeDisplays.length > 1,
+                  label: label,
+                ),
+              ),
+              onChanged: peerControlsLocked ? null : onChanged,
             ),
+          )
+        else
+          DisplayArrangement(
+            data: (
+              layout: layout,
+              displays: activeDisplays,
+              peerDisplay: data.settings.peerDisplay,
+              displayWallpapers: data.settings.displayWallpapers,
+              peerWallpaper: data.settings.peerWallpaper,
+              mode: mode,
+              onLocalDisplaysChanged: onLocalChanged,
+              topLeftControl: _lockPill(context, tokens, label),
+            ),
+            labels: DisplayArrangementLabels(
+              localName: label('本机', 'This computer'),
+              peerName: data.peerName,
+              hint: _layoutHint(
+                localMode: localMode,
+                multiDisplay: activeDisplays.length > 1,
+                label: label,
+              ),
+            ),
+            onChanged: peerControlsLocked ? null : onChanged,
           ),
-          onChanged: peerControlsLocked ? null : onChanged,
-        ),
         if (blocked) ...[
           const SizedBox(height: 8),
           Container(

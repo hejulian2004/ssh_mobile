@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'collaboration_controls_panel.dart';
@@ -354,30 +355,36 @@ class _CollaborationPageState extends State<CollaborationPage>
                 if (_result != CollaborationResult.ok) _resultBanner(tokens),
                 if (_displayError != null) _displayErrorLine(_displayError!),
                 if (layoutSyncPending) _syncPendingBanner(tokens),
-                if (wide)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(flex: 8, child: stageCard),
-                      const SizedBox(width: 20),
-                      Expanded(
-                        flex: 5,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            roleCard,
-                            const SizedBox(height: 16),
+                if (wide) ...[
+                  _WorkbenchEqualHeightRow(
+                    left: stageCard,
+                    right: LayoutBuilder(
+                      builder: (context, c) => Column(
+                        mainAxisSize: c.hasBoundedHeight
+                            ? MainAxisSize.max
+                            : MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          roleCard,
+                          const SizedBox(height: 16),
+                          if (c.hasBoundedHeight)
+                            Expanded(child: controlsPanel)
+                          else
                             controlsPanel,
-                            if (revokeAction != null) ...[
-                              const SizedBox(height: 10),
-                              revokeAction,
-                            ],
-                          ],
-                        ),
+                        ],
                       ),
-                    ],
-                  )
-                else ...[
+                    ),
+                    minHeight:
+                        settings.canArrangeLocalDisplays &&
+                            settings.displays.length > 1
+                        ? 660.0
+                        : 540.0,
+                  ),
+                  if (revokeAction != null) ...[
+                    const SizedBox(height: 10),
+                    revokeAction,
+                  ],
+                ] else ...[
                   roleCard,
                   const SizedBox(height: 16),
                   stageCard,

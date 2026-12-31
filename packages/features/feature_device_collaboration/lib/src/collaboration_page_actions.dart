@@ -222,3 +222,105 @@ extension _CollaborationPageActions on _CollaborationPageState {
     );
   }
 }
+
+/// Lays out the desktop right control column first, then stretches the left
+/// stage card to match the exact right-column height in a single layout pass
+/// without invoking intrinsic queries on descendant [LayoutBuilder]s.
+class _WorkbenchEqualHeightRow extends MultiChildRenderObjectWidget {
+  /// Creates an 8:5 desktop workbench row aligning [left] to [right]'s height.
+  _WorkbenchEqualHeightRow({
+    required Widget left,
+    required Widget right,
+    this.minHeight = 520.0,
+  }) : super(children: [left, right]);
+
+  /// Minimum shared height so multi-display stage controls stay roomy.
+  final double minHeight;
+
+  /// Creates the single-pass equal-height render object.
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderWorkbenchEqualHeightRow(minHeight: minHeight);
+
+  /// Updates [minHeight] when switching between single and multi-display hosts.
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderWorkbenchEqualHeightRow renderObject,
+  ) {
+    renderObject.minHeight = minHeight;
+  }
+}
+
+/// Parent data storing child paint offsets for [_RenderWorkbenchEqualHeightRow].
+class _WorkbenchRowParentData extends ContainerBoxParentData<RenderBox> {}
+
+/// Single-pass 8:5 row layout that sizes the left stage to the right column's
+/// measured height so both cards align flush at top and bottom.
+class _RenderWorkbenchEqualHeightRow extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _WorkbenchRowParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _WorkbenchRowParentData> {
+  /// Creates the render object with an initial [minHeight] floor.
+  _RenderWorkbenchEqualHeightRow({required double minHeight})
+    : _minHeight = minHeight;
+
+  static const double _gap = 20.0;
+  double _minHeight;
+
+  /// Updates the minimum shared column height and schedules layout if changed.
+  set minHeight(double value) {
+    if (_minHeight == value) return;
+    _minHeight = value;
+    markNeedsLayout();
+  }
+
+  /// Attaches [_WorkbenchRowParentData] to each child.
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _WorkbenchRowParentData) {
+      child.parentData = _WorkbenchRowParentData();
+    }
+  }
+
+  /// Measures the right column first and constrains the left stage to match it.
+  @override
+  void performLayout() {
+    final left = firstChild!;
+    final right = childAfter(left)!;
+    final totalWidth = constraints.maxWidth;
+    final usableWidth = totalWidth - _gap;
+    final leftWidth = usableWidth * 8 / 13;
+    final rightWidth = usableWidth - leftWidth;
+
+    right.layout(BoxConstraints.tightFor(width: rightWidth), parentUsesSize: true);
+    final targetHeight =
+        right.size.height < _minHeight ? _minHeight : right.size.height;
+    if (targetHeight > right.size.height) {
+      right.layout(
+        BoxConstraints.tightFor(width: rightWidth, height: targetHeight),
+        parentUsesSize: true,
+      );
+    }
+    left.layout(
+      BoxConstraints.tightFor(width: leftWidth, height: targetHeight),
+      parentUsesSize: true,
+    );
+    (left.parentData! as _WorkbenchRowParentData).offset = Offset.zero;
+    (right.parentData! as _WorkbenchRowParentData).offset = Offset(
+      leftWidth + _gap,
+      0,
+    );
+    size = Size(totalWidth, targetHeight);
+  }
+
+  /// Paints both columns in child order.
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  /// Routes pointer hit tests to both columns.
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+}

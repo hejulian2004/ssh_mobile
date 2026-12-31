@@ -219,9 +219,13 @@ class DisplayArrangementScreenTile extends StatelessWidget {
 
   /// Renders the clean solid-fill monitor face when no wallpaper is available.
   Widget _solidBody(bool compact) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+    final content = Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 3 : 6,
+        vertical: compact ? 1 : 4,
+      ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (!compact) ...[
@@ -241,6 +245,9 @@ class DisplayArrangementScreenTile extends StatelessWidget {
           ),
         ],
       ),
+    );
+    return Center(
+      child: compact ? FittedBox(fit: BoxFit.scaleDown, child: content) : content,
     );
   }
 }

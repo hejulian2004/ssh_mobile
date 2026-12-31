@@ -31,7 +31,7 @@ final class DisplayArrangementLabels {
 }
 
 /// Layout, local displays, peer physical size, optional wallpaper thumbnails,
-/// editing mode, and optional top-left overlay control shown in one diagram.
+/// editing mode, optional top-left overlay control, and fill behavior.
 typedef DisplayArrangementData = ({
   CollaborationLayout layout,
   List<CollaborationDisplay> displays,
@@ -197,61 +197,67 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
     final editable = _isLocalMode
         ? widget.data.onLocalDisplaysChanged != null
         : widget.onChanged != null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ClipRRect(
+    final mat = ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        decoration: BoxDecoration(
+          color: tokens.stageMatBg,
           borderRadius: BorderRadius.circular(14),
-          child: Container(
-            decoration: BoxDecoration(
-              color: tokens.stageMatBg,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: tokens.cardBorder),
-            ),
-            child: CustomPaint(
-              painter: StageDotGridPainter(dotColor: tokens.stageDotColor),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final wideStage = constraints.maxWidth >= 520;
-                  final resolvedHeight = wideStage
-                      ? (multiDisplay ? 350.0 : 310.0)
-                      : (multiDisplay ? 300.0 : 268.0);
-                  return SizedBox(
-                    height: resolvedHeight,
-                    child: _buildCanvas(
-                      Size(constraints.maxWidth, resolvedHeight),
-                      colors,
-                      tokens,
-                      editable,
-                    ),
-                  );
-                },
-              ),
-            ),
+          border: Border.all(color: tokens.cardBorder),
+        ),
+        child: CustomPaint(
+          painter: StageDotGridPainter(dotColor: tokens.stageDotColor),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wideStage = constraints.maxWidth >= 520;
+              final fallbackHeight = wideStage
+                  ? (multiDisplay ? 350.0 : 320.0)
+                  : (multiDisplay ? 300.0 : 268.0);
+              final resolvedHeight = constraints.hasBoundedHeight
+                  ? constraints.maxHeight
+                  : fallbackHeight;
+              return SizedBox(
+                height: resolvedHeight,
+                child: _buildCanvas(
+                  Size(constraints.maxWidth, resolvedHeight),
+                  colors,
+                  tokens,
+                  editable,
+                ),
+              );
+            },
           ),
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Icon(
-              editable
-                  ? Icons.open_with_rounded
-                  : Icons.lock_outline_rounded,
-              size: 14,
-              color: colors.onSurfaceVariant,
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                widget.labels.hint,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, outer) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (outer.hasBoundedHeight) Expanded(child: mat) else mat,
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(
+                editable
+                    ? Icons.open_with_rounded
+                    : Icons.lock_outline_rounded,
+                size: 14,
+                color: colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  widget.labels.hint,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
-      ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 
