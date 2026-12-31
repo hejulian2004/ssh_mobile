@@ -234,6 +234,37 @@ void main() {
     },
   );
 
+  test(
+    'restoring pre-existing grants without display sizes advertises and converges',
+    () async {
+      final winBackend = _Backend()
+        ..displayWidthMm = 597
+        ..displayHeightMm = 336
+        ..saved =
+            '{"peer":"mac","pairing":"current-pairing","layout":{"display":"display","edge":3,"low":0,"high":65535,"shortcuts":0,"clipboard":true,"pollingRateHz":1000,"edgeMapping":0},"revision":50,"syncedRevision":50}';
+      final macBackend = _Backend()
+        ..displayWidthMm = 286
+        ..displayHeightMm = 179
+        ..saved =
+            '{"peer":"win","pairing":"current-pairing","layout":{"display":"display","edge":2,"low":0,"high":65535,"shortcuts":0,"clipboard":true,"pollingRateHz":1000,"edgeMapping":0},"revision":50,"syncedRevision":50}';
+      final win = InputSharingCoordinator(backend: winBackend);
+      final mac = InputSharingCoordinator(backend: macBackend);
+      addTearDown(win.close);
+      addTearDown(mac.close);
+      win.sendLayout = (_, _, data) => mac.receiveLayout('win', data);
+      mac.sendLayout = (_, _, data) => win.receiveLayout('mac', data);
+
+      await win.restore();
+      await mac.restore();
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+
+      final winSnap = await win.settings('mac');
+      final macSnap = await mac.settings('win');
+      expect(winSnap.peerDisplay, const (widthMm: 286, heightMm: 179));
+      expect(macSnap.peerDisplay, const (widthMm: 597, heightMm: 336));
+    },
+  );
+
   test('untrusted or malformed layout updates never replace a grant', () async {
     final backend = _Backend();
     final owner = InputSharingCoordinator(backend: backend);

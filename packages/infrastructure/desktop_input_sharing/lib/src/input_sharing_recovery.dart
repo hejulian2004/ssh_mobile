@@ -305,8 +305,7 @@ extension _DisplayRecovery on InputSharingCoordinator {
     }
     if (matched == null) return false;
     final liveSize = inputDisplayPhysicalSizeMm(matched);
-    final sizeChanged =
-        next.syncedLocalDisplay != null && next.syncedLocalDisplay != liveSize;
+    final sizeChanged = next.syncedLocalDisplay != liveSize;
     final attached = await _attach(next, autoKick: autoKick);
     if (attached && sizeChanged && sendLayout != null) {
       unawaited(

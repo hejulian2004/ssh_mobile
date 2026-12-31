@@ -195,9 +195,7 @@ extension _SharedLayout on _Authorization {
   }) {
     final effectiveLocal = localDisplay ?? this.localDisplay;
     final localSizeChanged =
-        effectiveLocal != null &&
-        syncedLocalDisplay != null &&
-        effectiveLocal != syncedLocalDisplay;
+        effectiveLocal != null && effectiveLocal != syncedLocalDisplay;
     final nextSizes = (
       local: effectiveLocal,
       syncedLocal: syncedLocalDisplay,
