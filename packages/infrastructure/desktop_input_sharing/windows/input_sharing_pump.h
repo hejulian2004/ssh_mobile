@@ -47,6 +47,29 @@ inline int ParkCoordinate(int position, int first, int end) {
   return std::clamp(position, first + 32, end - 33);
 }
 
+/// Returns a deterministic parking coordinate inside the work area for
+/// [attempt]: 0 stays near the crossing edge, 1 moves to work-area center
+/// (away from the taskbar), and 2/3 pick upper interior corners.
+inline std::array<int, 2> ParkCandidatePoint(int anchor_x, int anchor_y,
+                                             int left, int top,
+                                             int right, int bottom,
+                                             int attempt) {
+  const int safe_x = ParkCoordinate(anchor_x, left, right);
+  const int safe_y = ParkCoordinate(anchor_y, top, bottom);
+  const int center_x = left + (right - left) / 2;
+  const int center_y = top + (bottom - top) / 2;
+  switch (attempt & 3) {
+    case 0:
+      return {safe_x, safe_y};
+    case 1:
+      return {center_x, center_y};
+    case 2:
+      return {ParkCoordinate(left, left, right), ParkCoordinate(top, top, bottom)};
+    default:
+      return {ParkCoordinate(right, left, right), ParkCoordinate(top, top, bottom)};
+  }
+}
+
 enum class CursorAction { None, Park, Repair, Restore };
 
 /// Only the pump owns the cursor. Repair never replaces the original return point.
@@ -55,21 +78,28 @@ class CursorParking {
   /// The popup handles WM_SETCURSOR only after the remote peer accepts focus.
   bool active() const { return active_; }
 
+  /// Number of consecutive repair attempts since the latest Park transition.
+  int repair_attempts() const { return repair_attempts_; }
+
   /// Check OS visibility at most ten times per second, only during remote control.
   template <typename IsHidden>
   CursorAction Update(int phase, uint64_t now, IsHidden hidden) {
     if (active_ != (phase == 5)) {
       active_ = phase == 5;
+      repair_attempts_ = 0;
       next_check_ = now + 100;
       return active_ ? CursorAction::Park : CursorAction::Restore;
     }
     if (!active_ || now < next_check_) return CursorAction::None;
     next_check_ = now + 100;
-    return hidden() ? CursorAction::None : CursorAction::Repair;
+    if (hidden()) return CursorAction::None;
+    ++repair_attempts_;
+    return CursorAction::Repair;
   }
 
  private:
   bool active_ = false;
+  int repair_attempts_ = 0;
   uint64_t next_check_ = 0;
 };
 

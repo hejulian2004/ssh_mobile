@@ -1,4 +1,4 @@
-/// Display selector, proportional screen diagram, and shortcut controls card.
+/// Spatial display-arrangement stage card with inline monitor picker and edge dock.
 library;
 
 import 'dart:math' as math;
@@ -9,10 +9,11 @@ import 'collaboration_arrangement_bar.dart';
 import 'collaboration_edge_exposure.dart';
 import 'collaboration_layout.dart';
 import 'collaboration_port.dart';
+import 'collaboration_studio_theme.dart';
 import 'display_arrangement.dart';
 import 'local_display_layout.dart';
 
-/// Optional local-display arrangement controls supplied to the settings card.
+/// Optional local-display arrangement controls supplied to the stage card.
 typedef CollaborationLocalArrangement = ({
   CollaborationArrangementMode mode,
   List<CollaborationDisplay> displays,
@@ -32,10 +33,10 @@ typedef CollaborationSettingsCardData = ({
   CollaborationLocalArrangement? localArrangement,
 });
 
-/// Grouped display picker, proportional arrangement canvas, and shortcut mode
-/// controls for one paired device.
+/// Elevated spatial stage card holding the monitor selector, proportional
+/// drafting canvas, multi-display mode switch, and quick edge-docking chips.
 class CollaborationSettingsCard extends StatelessWidget {
-  /// Creates the display and layout settings surface.
+  /// Creates the spatial display arrangement stage card.
   const CollaborationSettingsCard({
     super.key,
     required this.data,
@@ -45,15 +46,15 @@ class CollaborationSettingsCard extends StatelessWidget {
   /// Current displays, draft layout, peer name, and lock state.
   final CollaborationSettingsCardData data;
 
-  /// Called whenever the user picks a different display, edge, span, or
-  /// shortcut mode.
+  /// Called whenever the user picks a different display or cross-screen edge.
   final ValueChanged<CollaborationLayout> onChanged;
 
-  /// Builds the grouped display, arrangement, and shortcut controls card.
+  /// Builds the elevated stage header, drafting mat, and docked edge controls.
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final tokens = CollaborationStudioTokens.of(context);
     final zh = Localizations.localeOf(context).languageCode == 'zh';
 
     /// Picks the localized label for the active locale.
@@ -69,71 +70,157 @@ class CollaborationSettingsCard extends StatelessWidget {
     final peerControlsLocked =
         data.locked || localMode || local?.pending != null;
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.7)),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: tokens.cardDecoration(),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _displayField(label, locked: peerControlsLocked),
+            _stageHeader(
+              context,
+              tokens,
+              label,
+              locked: peerControlsLocked,
+            ),
             if (layout == null) ...[
-              const SizedBox(height: 12),
-              Text(label('选择一块当前连接的显示器。', 'Select a connected display.')),
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: tokens.stageMatBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: tokens.cardBorder),
+                ),
+                child: Text(
+                  label('选择一块当前连接的显示器。', 'Select a connected display.'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
             ] else
-              _layoutEditor(layout, theme, label),
-            const SizedBox(height: 16),
-            _shortcutHint(theme, colors, label),
+              _stageBody(context, layout, tokens),
           ],
         ),
       ),
     );
   }
 
-  /// Renders the dropdown for choosing the local cross-screen display.
-  Widget _displayField(
+  /// Renders the stage title, inline display dropdown, and physical dimensions.
+  Widget _stageHeader(
+    BuildContext context,
+    CollaborationStudioTokens tokens,
     String Function(String, String) label, {
     required bool locked,
   }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final layout = data.layout;
-    return DropdownButtonFormField<String>(
-      initialValue: layout?.displayId,
-      key: ValueKey(layout?.displayId),
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label('本机跨屏显示器', 'Local display'),
-        border: const OutlineInputBorder(),
-      ),
-      items: [
-        for (final display in data.settings.displays)
-          DropdownMenuItem(
-            value: display.id,
-            child: Text(
-              _displayTitle(display),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+    final peerDisplay = data.settings.peerDisplay;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.dashboard_customize_outlined,
+              size: 17,
+              color: colors.onSurfaceVariant,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label('桌面屏幕排布', 'Desk display layout'),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.1,
+                ),
+              ),
+            ),
+            if (peerDisplay != null &&
+                peerDisplay.widthMm > 0 &&
+                peerDisplay.heightMm > 0)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: tokens.subtleFill,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: tokens.cardBorder),
+                ),
+                child: Text(
+                  '${data.peerName} · ${_formatPhysicalSpec(peerDisplay.widthMm, peerDisplay.heightMm)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tokens.monoStyle(context, fontSize: 11),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: layout?.displayId,
+          key: ValueKey(layout?.displayId),
+          isExpanded: true,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w500,
+          ),
+          decoration: InputDecoration(
+            labelText: label('本机跨屏显示器', 'Local display'),
+            isDense: true,
+            filled: true,
+            fillColor: tokens.subtleFill,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 11,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: tokens.cardBorder),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: tokens.cardBorder),
+            ),
+            disabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: tokens.cardBorder),
             ),
           ),
+          items: [
+            for (final display in data.settings.displays)
+              DropdownMenuItem(
+                value: display.id,
+                child: Text(
+                  _displayTitle(display),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: locked
+              ? null
+              : (id) {
+                  if (id == null) return;
+                  onChanged(_replacedDisplay(layout, id));
+                },
+        ),
       ],
-      onChanged: locked
-          ? null
-          : (id) {
-              if (id == null) return;
-              onChanged(_replacedDisplay(layout, id));
-            },
     );
   }
 
   /// Formats a display with its physical diagonal/mm when reported by EDID.
   String _displayTitle(CollaborationDisplay d) {
     if (d.widthMm > 0 && d.heightMm > 0) {
-      final diag = math.sqrt(d.widthMm * d.widthMm + d.heightMm * d.heightMm);
-      return '${d.label} · ${(diag / 25.4).toStringAsFixed(1)}" (${d.widthMm} × ${d.heightMm} mm)';
+      return '${d.label} · ${_formatPhysicalSpec(d.widthMm, d.heightMm)}';
     }
     return '${d.label} · ${d.width} × ${d.height}';
+  }
+
+  /// Formats millimeter width/height as diagonal inches plus mm dimensions.
+  String _formatPhysicalSpec(int widthMm, int heightMm) {
+    final diag = math.sqrt(widthMm * widthMm + heightMm * heightMm);
+    return '${(diag / 25.4).toStringAsFixed(1)}" ($widthMm × $heightMm mm)';
   }
 
   /// Builds a layout with [id] while preserving existing edge, shortcut, and
@@ -157,13 +244,18 @@ class CollaborationSettingsCard extends StatelessWidget {
     );
   }
 
-  /// Renders the proportional drag diagram, edge chips, shortcut chips, and
-  /// clipboard sync toggle.
-  Widget _layoutEditor(
+  /// Renders the mode switcher, proportional drafting mat, local apply bar,
+  /// and quick edge-docking chips.
+  Widget _stageBody(
+    BuildContext context,
     CollaborationLayout layout,
-    ThemeData theme,
-    String Function(String, String) label,
+    CollaborationStudioTokens tokens,
   ) {
+    final theme = Theme.of(context);
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+
+    /// Picks the localized label for the active locale.
+    String label(String chinese, String english) => zh ? chinese : english;
     final local = data.localArrangement;
     final canArrange =
         local != null &&
@@ -202,7 +294,7 @@ class CollaborationSettingsCard extends StatelessWidget {
                 : local.callbacks.onModeChanged,
           ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         DisplayArrangement(
           data: (
             layout: layout,
@@ -225,11 +317,23 @@ class CollaborationSettingsCard extends StatelessWidget {
           onChanged: peerControlsLocked ? null : onChanged,
         ),
         if (blocked) ...[
-          const SizedBox(height: 4),
-          Text(
-            _blockedEdgeCopy(localMode: localMode, label: label),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.error,
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: tokens.dangerAccent.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: tokens.dangerAccent.withValues(alpha: 0.3),
+              ),
+            ),
+            child: Text(
+              _blockedEdgeCopy(localMode: localMode, label: label),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: tokens.dangerAccent,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ],
@@ -246,14 +350,15 @@ class CollaborationSettingsCard extends StatelessWidget {
             callbacks: local.callbacks,
           ),
         ],
+        const SizedBox(height: 14),
+        Divider(height: 1, color: tokens.cardBorder),
         const SizedBox(height: 12),
-        _edgeChoices(layout, activeDisplays, label, locked: peerControlsLocked),
-        const SizedBox(height: 12),
-        _edgeMappingChoices(layout, theme, label, locked: peerControlsLocked),
-        const SizedBox(height: 12),
-        _pollingRateChoices(layout, theme, label, locked: peerControlsLocked),
-        const SizedBox(height: 8),
-        _clipboardToggle(layout, theme, label, locked: peerControlsLocked),
+        _edgeDockBar(
+          context,
+          layout,
+          activeDisplays,
+          locked: peerControlsLocked,
+        ),
       ],
     );
   }
@@ -296,25 +401,37 @@ class CollaborationSettingsCard extends StatelessWidget {
     );
   }
 
-  /// Renders the four quick edge-selection chips.
-  Widget _edgeChoices(
+  /// Renders the quick edge-docking row directly beneath the drafting mat.
+  Widget _edgeDockBar(
+    BuildContext context,
     CollaborationLayout layout,
-    List<CollaborationDisplay> displays,
-    String Function(String, String) label, {
+    List<CollaborationDisplay> displays, {
     required bool locked,
   }) {
+    final theme = Theme.of(context);
+    final tokens = CollaborationStudioTokens.of(context);
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
     return Wrap(
       spacing: 8,
       runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        Text(
+          zh ? '快速贴边' : 'Quick dock',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         for (final (edge, name) in [
-          (CollaborationEdge.left, label('左侧', 'Left')),
-          (CollaborationEdge.right, label('右侧', 'Right')),
-          (CollaborationEdge.top, label('上方', 'Above')),
-          (CollaborationEdge.bottom, label('下方', 'Below')),
+          (CollaborationEdge.left, zh ? '左侧' : 'Left'),
+          (CollaborationEdge.right, zh ? '右侧' : 'Right'),
+          (CollaborationEdge.top, zh ? '上方' : 'Above'),
+          (CollaborationEdge.bottom, zh ? '下方' : 'Below'),
         ])
-          ChoiceChip(
-            label: Text(name),
+          tokens.buildStudioChip(
+            context,
+            label: name,
             selected: layout.edge == edge,
             // Disable edges completely covered by another local monitor.
             onSelected:
@@ -335,168 +452,6 @@ class CollaborationSettingsCard extends StatelessWidget {
                   ),
           ),
       ],
-    );
-  }
-
-  /// Renders the proportional vs. aligned edge-crossing mode chips.
-  Widget _edgeMappingChoices(
-    CollaborationLayout layout,
-    ThemeData theme,
-    String Function(String, String) label, {
-    required bool locked,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label('跨屏位置映射', 'Edge position mapping'),
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final (mode, name) in [
-              (
-                CollaborationEdgeMapping.proportional,
-                label('按比例映射', 'Proportional'),
-              ),
-              (
-                CollaborationEdgeMapping.aligned,
-                label('按绝对位置（超出拦住）', 'Aligned (block outside)'),
-              ),
-            ])
-              ChoiceChip(
-                label: Text(name),
-                selected: layout.edgeMapping == mode,
-                onSelected: locked
-                    ? null
-                    : (_) => onChanged(layout.withOptions(edgeMapping: mode)),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  /// Renders the selectable mouse polling-rate chips.
-  Widget _pollingRateChoices(
-    CollaborationLayout layout,
-    ThemeData theme,
-    String Function(String, String) label, {
-    required bool locked,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label('鼠标回报率', 'Mouse polling rate'),
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final hz in CollaborationLayout.pollingRatePresets)
-              ChoiceChip(
-                label: Text(label('$hz 赫兹', '$hz Hz')),
-                selected: layout.pollingRateHz == hz,
-                onSelected: locked
-                    ? null
-                    : (_) => onChanged(layout.withOptions(pollingRateHz: hz)),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  /// Renders the clipboard synchronization switch for active sessions.
-  Widget _clipboardToggle(
-    CollaborationLayout layout,
-    ThemeData theme,
-    String Function(String, String) label, {
-    required bool locked,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label('同步剪贴板', 'Sync clipboard'),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  label(
-                    '会话期间自动同步文本、图片和文件，并支持拖到边缘传文件',
-                    'Sync copied text, images, and files during a session, including edge drag-and-drop',
-                  ),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Switch.adaptive(
-            value: layout.syncClipboard,
-            onChanged: locked
-                ? null
-                : (enabled) =>
-                      onChanged(layout.withOptions(syncClipboard: enabled)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Renders the edge-crossing and emergency-return shortcut hint banner.
-  Widget _shortcutHint(
-    ThemeData theme,
-    ColorScheme colors,
-    String Function(String, String) label,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.keyboard_command_key_rounded,
-            size: 16,
-            color: colors.onSurfaceVariant,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              label(
-                '指针越过选定边缘后，主控设备的键鼠会切到被控设备。Ctrl + Alt + Esc 收回控制。',
-                'Move the pointer through the selected edge to switch the controller onto the controlled computer. Ctrl + Alt + Esc takes control back.',
-              ),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

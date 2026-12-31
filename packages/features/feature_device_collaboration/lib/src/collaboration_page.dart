@@ -4,16 +4,22 @@ import 'dart:async';
 import 'package:app_ui/app_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'collaboration_controls_panel.dart';
 import 'collaboration_edge_exposure.dart';
 import 'collaboration_layout.dart';
 import 'collaboration_permission_rows.dart';
 import 'collaboration_port.dart';
 import 'collaboration_role_cards.dart';
 import 'collaboration_settings_card.dart';
+import 'collaboration_studio_theme.dart';
 
+part 'collaboration_page_actions.dart';
 part 'collaboration_page_arrangement.dart';
 
+/// Desktop collaboration route presenting the spatial display workbench,
+/// live session bridge status, and cross-screen input tuning.
 class CollaborationPage extends StatefulWidget {
+  /// Creates a collaboration route bound to [port] and [peerId].
   const CollaborationPage({
     super.key,
     required this.port,
@@ -21,8 +27,13 @@ class CollaborationPage extends StatefulWidget {
     required this.peerName,
   });
 
+  /// App-owned collaboration port for settings, permissions, and sessions.
   final CollaborationPort port;
+
+  /// Identifier of the paired peer computer.
   final String peerId;
+
+  /// Display name of the paired peer computer.
   final String peerName;
 
   /// Creates route-local state for the selected peer.
@@ -198,12 +209,18 @@ class _CollaborationPageState extends State<CollaborationPage>
     });
   }
 
-  /// Shows the initial load state or the selected peer's settings.
+  /// Shows the initial load state or the selected peer's studio workbench.
   @override
   Widget build(BuildContext context) {
     final settings = _settings;
+    final tokens = CollaborationStudioTokens.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(label('键鼠共享', 'Keyboard and mouse'))),
+      backgroundColor: tokens.canvasBg,
+      appBar: AppBar(
+        backgroundColor: tokens.canvasBg,
+        surfaceTintColor: Colors.transparent,
+        title: Text(label('键鼠共享', 'Keyboard and mouse')),
+      ),
       body: settings == null
           ? Center(
               child: _loadError
@@ -218,223 +235,153 @@ class _CollaborationPageState extends State<CollaborationPage>
             )
           : ListenableBuilder(
               listenable: widget.port,
-              builder: (context, _) => _content(settings),
+              builder: (context, _) => _content(settings, tokens),
             ),
     );
   }
 
-  /// Builds the permission, display and session controls from current settings.
-  Widget _content(CollaborationSettings settings) {
+  /// Builds the responsive desktop workbench (two-column on wide screens,
+  /// single-column stack on compact viewports).
+  Widget _content(
+    CollaborationSettings settings,
+    CollaborationStudioTokens tokens,
+  ) {
     final phase = widget.port.phaseFor(widget.peerId);
     final reconnecting = widget.port.reconnectingFor(widget.peerId);
     final layoutSyncPending = widget.port.layoutSyncPendingFor(widget.peerId);
     final layout = _draft;
     final active = _sessionActive(phase);
-    final localName = label('本机', 'This computer');
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 36),
-          children: [
-            CollaborationPermissionRows(
-              settings: settings,
-              busy: _busy,
-              onOpen: _requestAccess,
-              onRefresh: _reload,
-            ),
-            if (_busy) ...[
-              const ClipRRect(
-                borderRadius: BorderRadius.all(Radius.circular(4)),
-                child: LinearProgressIndicator(minHeight: 3),
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (_result != CollaborationResult.ok) _resultLine(),
-            if (_displayError != null) _displayErrorLine(_displayError!),
-            if (layoutSyncPending)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  label(
-                    '屏幕排布待同步，对端在线后将自动同步。',
-                    'Display layout pending sync; will sync automatically when the peer is online.',
-                  ),
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ),
-              ),
-            CollaborationRoleCard(
-              controller: (
-                label: label('本机', 'This computer'),
-                name: localName,
-              ),
-              controlled: (
-                label: label('已配对设备', 'Paired device'),
-                name: widget.peerName,
-              ),
-              detail: _roleDetail(phase, active, reconnecting),
-              action: _roleAction(settings, layout, active, reconnecting),
-            ),
-            const SizedBox(height: 18),
-            CollaborationSettingsCard(
-              data: (
-                settings: settings,
-                layout: layout,
-                peerName: widget.peerName,
-                locked: _busy || active,
-                localArrangement: _localArrangement(settings),
-              ),
-              onChanged: (next) => setState(() => _draft = next),
-            ),
-            if (settings.authorized) ...[
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: _busy ? null : () => _revoke(),
-                  style: TextButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.error,
-                  ),
-                  icon: const Icon(Icons.link_off_rounded, size: 18),
-                  label: Text(label('撤销授权', 'Revoke access')),
-                ),
-              ),
-            ],
-          ],
-        ),
+    final localArrangement = _localArrangement(settings);
+    final localMode =
+        settings.canArrangeLocalDisplays &&
+        settings.displays.length > 1 &&
+        localArrangement.mode == CollaborationArrangementMode.localDisplays;
+    final peerControlsLocked =
+        _busy || active || localMode || localArrangement.pending != null;
+
+    final roleCard = CollaborationRoleCard(
+      controller: (
+        label: label('本机', 'This computer'),
+        name: label('本机', 'This computer'),
+      ),
+      controlled: (
+        label: label('已配对设备', 'Paired device'),
+        name: widget.peerName,
+      ),
+      status: (
+        detail: _roleDetail(phase, active, reconnecting),
+        tone: _roleTone(phase, active, reconnecting),
+        action: _roleAction(settings, layout, active, reconnecting),
       ),
     );
-  }
 
-  /// Builds the status line displayed inside the role card.
-  String? _roleDetail(
-    CollaborationPhase phase,
-    bool active,
-    bool reconnecting,
-  ) {
-    if (active) {
-      return phase == CollaborationPhase.connecting && reconnecting
-          ? label('正在自动重连…', 'Reconnecting automatically…')
-          : _phase(phase);
-    }
-    if (reconnecting) {
-      return label('正在后台自动重连…', 'Reconnecting in the background…');
-    }
-    return null;
-  }
+    final stageCard = CollaborationSettingsCard(
+      data: (
+        settings: settings,
+        layout: layout,
+        peerName: widget.peerName,
+        locked: _busy || active,
+        localArrangement: localArrangement,
+      ),
+      onChanged: (next) => setState(() => _draft = next),
+    );
 
-  /// Builds the primary role card actions for active, reconnecting, and idle states.
-  Widget _roleAction(
-    CollaborationSettings settings,
-    CollaborationLayout? layout,
-    bool active,
-    bool reconnecting,
-  ) {
-    if (active) {
-      return FilledButton.tonalIcon(
-        onPressed: _busy ? null : _endSession,
-        icon: const Icon(Icons.stop_rounded),
-        label: Text(label('结束', 'End')),
-      );
-    }
-    return Wrap(
-      spacing: 10,
-      runSpacing: 8,
-      children: [
-        if (reconnecting) ...[
-          _retryButton(settings, layout),
-          FilledButton.tonalIcon(
-            onPressed: _busy ? null : _endSession,
-            icon: const Icon(Icons.stop_rounded),
-            label: Text(label('停止重连', 'Stop reconnecting')),
-          ),
-        ] else
-          _startButton(settings, layout),
-        _allowButton(settings, layout),
-        if (widget.port.bluetoothEnabled && settings.authorized)
-          OutlinedButton.icon(
-            onPressed:
-                _busy ||
-                    !settings.permitted ||
-                    layout == null ||
-                    _hasPendingArrangement
-                ? null
-                : () => _run(
-                    () => widget.port.pairAndStart(widget.peerId, layout),
+    final controlsPanel = CollaborationControlsPanel(
+      layout: layout,
+      locked: peerControlsLocked,
+      onChanged: (next) => setState(() => _draft = next),
+    );
+
+    final revokeAction = settings.authorized
+        ? Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _busy ? null : () => _revoke(),
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+              ),
+              icon: const Icon(Icons.link_off_rounded, size: 17),
+              label: Text(label('撤销授权', 'Revoke access')),
+            ),
+          )
+        : null;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 880;
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: wide ? 1240 : 760),
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                wide ? 28 : 20,
+                12,
+                wide ? 28 : 20,
+                36,
+              ),
+              children: [
+                CollaborationPermissionRows(
+                  settings: settings,
+                  busy: _busy,
+                  onOpen: _requestAccess,
+                  onRefresh: _reload,
+                ),
+                if (_busy) ...[
+                  const ClipRRect(
+                    borderRadius: BorderRadius.all(Radius.circular(4)),
+                    child: LinearProgressIndicator(minHeight: 3),
                   ),
-            icon: const Icon(Icons.bluetooth_searching),
-            label: Text(label('蓝牙配对并连接', 'Pair and connect via Bluetooth')),
+                  const SizedBox(height: 12),
+                ],
+                if (_result != CollaborationResult.ok) _resultBanner(tokens),
+                if (_displayError != null) _displayErrorLine(_displayError!),
+                if (layoutSyncPending) _syncPendingBanner(tokens),
+                if (wide)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 8, child: stageCard),
+                      const SizedBox(width: 20),
+                      Expanded(
+                        flex: 5,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            roleCard,
+                            const SizedBox(height: 16),
+                            controlsPanel,
+                            if (revokeAction != null) ...[
+                              const SizedBox(height: 10),
+                              revokeAction,
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                else ...[
+                  roleCard,
+                  const SizedBox(height: 16),
+                  stageCard,
+                  const SizedBox(height: 16),
+                  controlsPanel,
+                  if (revokeAction != null) ...[
+                    const SizedBox(height: 10),
+                    revokeAction,
+                  ],
+                ],
+              ],
+            ),
           ),
-      ],
+        );
+      },
     );
   }
 
   /// Whether an unconfirmed local OS display arrangement blocks session edits.
   bool get _hasPendingArrangement =>
       widget.port.pendingDisplayArrangement != null;
-
-  /// Triggers an immediate reconnect attempt while keep-alive is backing off.
-  Widget _retryButton(
-    CollaborationSettings settings,
-    CollaborationLayout? layout,
-  ) {
-    final ready =
-        !_busy &&
-        !_hasPendingArrangement &&
-        settings.permitted &&
-        settings.authorized &&
-        layout != null;
-    return FilledButton.icon(
-      onPressed: ready
-          ? () => _run(() => widget.port.start(widget.peerId, layout))
-          : null,
-      icon: const Icon(Icons.refresh_rounded),
-      label: Text(label('立即重试', 'Retry now')),
-    );
-  }
-
-  /// Starts bidirectional keyboard/mouse sharing with the peer.
-  Widget _startButton(
-    CollaborationSettings settings,
-    CollaborationLayout? layout,
-  ) {
-    final ready =
-        !_busy &&
-        !_hasPendingArrangement &&
-        settings.permitted &&
-        settings.authorized &&
-        layout != null;
-    return FilledButton.icon(
-      onPressed: ready
-          ? () => _run(() => widget.port.start(widget.peerId, layout))
-          : null,
-      icon: const Icon(Icons.keyboard),
-      label: Text(label('开始', 'Start')),
-    );
-  }
-
-  /// Saves the layout and allows the peer to control this computer.
-  Widget _allowButton(
-    CollaborationSettings settings,
-    CollaborationLayout? layout,
-  ) {
-    final dirty = !settings.authorized || layout != settings.layout;
-    final ready =
-        !_busy &&
-        !_hasPendingArrangement &&
-        settings.permitted &&
-        layout != null &&
-        dirty;
-    return OutlinedButton(
-      onPressed: ready ? _authorize : null,
-      child: Text(
-        settings.authorized ? label('保存', 'Save') : label('允许', 'Allow'),
-      ),
-    );
-  }
 
   /// Identifies phases in which the user can end an existing session.
   bool _sessionActive(CollaborationPhase phase) => switch (phase) {
@@ -459,17 +406,6 @@ class _CollaborationPageState extends State<CollaborationPage>
     await _load(keepDraft: true);
     return CollaborationResult.ok;
   });
-
-  /// Displays the latest action error in the theme's error color.
-  Widget _resultLine() {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Text(
-        _resultMessage(),
-        style: TextStyle(color: Theme.of(context).colorScheme.error),
-      ),
-    );
-  }
 
   /// Stops sharing without revoking the saved grant.
   Future<void> _endSession() => _run(() async {

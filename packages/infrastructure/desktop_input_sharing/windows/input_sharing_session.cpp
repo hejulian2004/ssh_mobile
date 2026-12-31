@@ -258,6 +258,9 @@ LRESULT CALLBACK WindowsInputSharingSession::Message(HWND window, UINT message,
       return current->HandleDrag(message, current->catcher_.load());
     }
     if (message == WM_INPUT) current->RawMotion(reinterpret_cast<HRAWINPUT>(lparam));
+    if (message == WM_NCHITTEST && window == current->cursor_window_ && current->parking_.active()) {
+      return HTCLIENT;
+    }
     if (message == WM_SETCURSOR && window == current->cursor_window_ && current->parking_.active()) {
       SetCursor(nullptr);
       return TRUE;

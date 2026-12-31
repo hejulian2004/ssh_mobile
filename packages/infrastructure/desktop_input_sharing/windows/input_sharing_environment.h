@@ -86,7 +86,7 @@ bool IsForegroundWindowElevated();
 bool RelaunchCurrentProcessElevated();
 
 /// Reassert the session's non-activating popup inside the original monitor's work area.
-void ParkInputSharingCursor(HWND window, POINT anchor);
+void ParkInputSharingCursor(HWND window, POINT anchor, int attempt = 0);
 
 /// Check the system cursor, not just whether our popup is visible.
 bool InputSharingCursorHidden();

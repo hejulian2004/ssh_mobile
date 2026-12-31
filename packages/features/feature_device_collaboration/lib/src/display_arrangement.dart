@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'collaboration_layout.dart';
 import 'collaboration_port.dart';
+import 'collaboration_studio_theme.dart';
+import 'display_arrangement_backdrop.dart';
 import 'display_arrangement_metrics.dart';
 import 'local_display_layout.dart';
 
@@ -184,12 +186,12 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
     _dragStartDisplays = null;
   }
 
-  /// Draws local displays and the peer in real proportions so users can align
-  /// the shared edge accurately.
+  /// Draws the architectural drafting mat, physical-scale screens, and caption.
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final tokens = CollaborationStudioTokens.of(context);
     final multiDisplay = widget.data.displays.length > 1;
     final editable = _isLocalMode
         ? widget.data.onLocalDisplaysChanged != null
@@ -197,31 +199,68 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: colors.outlineVariant),
-          ),
-          child: SizedBox(
-            height: multiDisplay ? 268 : 232,
-            child: LayoutBuilder(
-              builder: (context, constraints) => _buildCanvas(
-                Size(constraints.maxWidth, constraints.maxHeight),
-                colors,
-                editable,
+        ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            decoration: BoxDecoration(
+              color: tokens.stageMatBg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: tokens.cardBorder),
+            ),
+            child: CustomPaint(
+              painter: StageDotGridPainter(dotColor: tokens.stageDotColor),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final wideStage = constraints.maxWidth >= 520;
+                  final resolvedHeight = wideStage
+                      ? (multiDisplay ? 460.0 : 420.0)
+                      : (multiDisplay ? 340.0 : 300.0);
+                  return SizedBox(
+                    height: resolvedHeight,
+                    child: _buildCanvas(
+                      Size(constraints.maxWidth, resolvedHeight),
+                      colors,
+                      tokens,
+                      editable,
+                    ),
+                  );
+                },
               ),
             ),
           ),
         ),
-        const SizedBox(height: 6),
-        Text(widget.labels.hint, style: theme.textTheme.bodySmall),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Icon(
+              editable
+                  ? Icons.open_with_rounded
+                  : Icons.lock_outline_rounded,
+              size: 14,
+              color: colors.onSurfaceVariant,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                widget.labels.hint,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }
 
   /// Builds the interactive stack inside the measured [canvas] bounds.
-  Widget _buildCanvas(Size canvas, ColorScheme colors, bool editable) {
+  Widget _buildCanvas(
+    Size canvas,
+    ColorScheme colors,
+    CollaborationStudioTokens tokens,
+    bool editable,
+  ) {
     final metrics = DisplayArrangementMetrics.compute(
       canvas: canvas,
       displays: widget.data.displays,
@@ -241,8 +280,14 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
             selectedDisplayLabel.isNotEmpty
         ? selectedDisplayLabel
         : widget.labels.localName;
-    final edgeColor = metrics.blockedEdge ? colors.error : colors.primary;
+    final seamColor = metrics.blockedEdge
+        ? tokens.dangerAccent
+        : tokens.seamAccent;
     final peerAlpha = _isLocalMode ? 0.5 : 1.0;
+    final seamRect = DisplayArrangementCrossingSeam.computeSeamRect(
+      metrics.selected,
+      _layout,
+    );
     return MouseRegion(
       cursor: editable ? SystemMouseCursors.grab : SystemMouseCursors.basic,
       child: RawGestureDetector(
@@ -277,12 +322,12 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
           clipBehavior: Clip.hardEdge,
           children: [
             for (final other in metrics.others)
-              _screen(
-                other.box,
-                _ScreenFace(
+              _positionedTile(
+                box: other.box,
+                face: ArrangementScreenFace(
                   other.label,
                   (
-                    fill: colors.surfaceContainerHigh.withValues(alpha: 0.7),
+                    fill: colors.surfaceContainerHigh.withValues(alpha: 0.78),
                     foreground: colors.onSurfaceVariant,
                   ),
                   _isLocalMode && (primaryById[other.id] ?? false)
@@ -293,14 +338,17 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
                     opacity: 1.0,
                   ),
                 ),
-                border: _isLocalMode && !(primaryById[other.id] ?? false)
-                    ? colors.primary.withValues(alpha: 0.65)
-                    : colors.outlineVariant,
+                style: (
+                  border: _isLocalMode && !(primaryById[other.id] ?? false)
+                      ? tokens.seamAccent.withValues(alpha: 0.75)
+                      : tokens.cardBorder,
+                  elevated: false,
+                ),
                 key: ValueKey('arrangement_other_${other.id}'),
               ),
-            _screen(
-              metrics.selected,
-              _ScreenFace(
+            _positionedTile(
+              box: metrics.selected,
+              face: ArrangementScreenFace(
                 selectedLabel,
                 (
                   fill: colors.surfaceContainerHighest,
@@ -309,23 +357,26 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
                 _isLocalMode &&
                         (primaryById[metrics.selectedDisplayId] ?? false)
                     ? Icons.lock_outline
-                    : Icons.computer_outlined,
+                    : Icons.laptop_mac_rounded,
                 backdrop: (
                   wallpaper:
                       widget.data.displayWallpapers[metrics.selectedDisplayId],
                   opacity: 1.0,
                 ),
               ),
-              border:
-                  _isLocalMode &&
-                      !(primaryById[metrics.selectedDisplayId] ?? false)
-                  ? colors.primary
-                  : colors.primary.withValues(alpha: 0.45),
+              style: (
+                border:
+                    _isLocalMode &&
+                        !(primaryById[metrics.selectedDisplayId] ?? false)
+                    ? tokens.seamAccent
+                    : tokens.seamAccent.withValues(alpha: 0.55),
+                elevated: true,
+              ),
               key: const ValueKey('arrangement_local_selected'),
             ),
-            _screen(
-              metrics.peer,
-              _ScreenFace(
+            _positionedTile(
+              box: metrics.peer,
+              face: ArrangementScreenFace(
                 widget.labels.peerName,
                 (
                   fill: colors.primaryContainer.withValues(alpha: peerAlpha),
@@ -339,161 +390,39 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
                   opacity: peerAlpha,
                 ),
               ),
+              style: (
+                border: colors.onSurface.withValues(alpha: 0.16 * peerAlpha),
+                elevated: !_isLocalMode,
+              ),
               key: const ValueKey('arrangement_peer'),
             ),
-            _edge(metrics.selected, edgeColor),
+            Positioned.fromRect(
+              rect: seamRect,
+              child: DisplayArrangementCrossingSeam(
+                selected: metrics.selected,
+                layout: _layout,
+                color: seamColor,
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  /// Marks the portion of the local edge that opens the other computer.
-  Widget _edge(ScreenBox selected, Color color) {
-    final low = _layout.low / 65535;
-    final span = (_layout.high - _layout.low) / 65535;
-    final vertical =
-        _layout.edge == CollaborationEdge.left ||
-        _layout.edge == CollaborationEdge.right;
-    final rect = selected.rect;
-    return Positioned(
-      left: vertical
-          ? rect.left +
-                (_layout.edge == CollaborationEdge.right ? rect.width - 3 : 0)
-          : rect.left + low * rect.width,
-      top: vertical
-          ? rect.top + low * rect.height
-          : rect.top +
-                (_layout.edge == CollaborationEdge.bottom
-                    ? rect.height - 3
-                    : 0),
-      width: vertical ? 3 : rect.width * span,
-      height: vertical ? rect.height * span : 3,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(2),
-        ),
-      ),
-    );
-  }
-
-  /// Paints one labeled screen rectangle scaled to its display aspect ratio,
-  /// using its desktop wallpaper thumbnail when available.
-  Widget _screen(ScreenBox box, _ScreenFace face, {Color? border, Key? key}) {
-    final compact = box.height < 42 || box.width < 46;
-    final rect = box.rect;
-    final wallpaper = face.wallpaper;
-    final hasWallpaper = wallpaper != null && wallpaper.isNotEmpty;
-    final fg = hasWallpaper
-        ? Colors.white.withValues(alpha: face.opacity)
-        : face.foreground;
-    final textShadows = hasWallpaper
-        ? const [Shadow(color: Color(0x99000000), blurRadius: 4)]
-        : null;
-    final labelContent = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (!compact) Icon(face.icon, size: 17, color: fg),
-          Text(
-            face.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: fg,
-              fontSize: compact ? 10 : 12,
-              fontWeight: hasWallpaper ? FontWeight.w500 : null,
-              shadows: textShadows,
-            ),
-          ),
-        ],
-      ),
-    );
-    return Positioned(
+  /// Wraps one [DisplayArrangementScreenTile] in a direct [Stack] [Positioned].
+  Widget _positionedTile({
+    required ScreenBox box,
+    required ArrangementScreenFace face,
+    required ArrangementTileStyle style,
+    Key? key,
+  }) {
+    return Positioned.fromRect(
       key: key,
-      left: rect.left,
-      top: rect.top,
-      width: box.width,
-      height: box.height,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(6),
-        child: Container(
-          decoration: BoxDecoration(
-            color: face.fill,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          foregroundDecoration: border == null
-              ? null
-              : BoxDecoration(
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: border),
-                ),
-          child: hasWallpaper
-              ? Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Opacity(
-                      opacity: face.opacity,
-                      child: Image.memory(
-                        wallpaper,
-                        fit: BoxFit.cover,
-                        gaplessPlayback: true,
-                        filterQuality: FilterQuality.medium,
-                        // Fall back cleanly if a thumbnail fails to decode.
-                        errorBuilder: (_, _, _) => ColoredBox(color: face.fill),
-                      ),
-                    ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.black.withValues(alpha: 0.22 * face.opacity),
-                            Colors.black.withValues(alpha: 0.46 * face.opacity),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Center(child: labelContent),
-                  ],
-                )
-              : labelContent,
-        ),
-      ),
+      rect: box.rect,
+      child: DisplayArrangementScreenTile(box: box, face: face, style: style),
     );
   }
-}
-
-/// Visual styling bundle for one rendered display box.
-class _ScreenFace {
-  /// Creates a face description carrying label, colors, icon, and optional
-  /// wallpaper backdrop metadata.
-  const _ScreenFace(
-    this.label,
-    this.colors,
-    this.icon, {
-    this.backdrop = (wallpaper: null, opacity: 1.0),
-  });
-
-  final String label;
-  final ({Color fill, Color foreground}) colors;
-  final IconData icon;
-  final ({Uint8List? wallpaper, double opacity}) backdrop;
-
-  /// Base fill color used when no wallpaper is present or decoding fails.
-  Color get fill => colors.fill;
-
-  /// Foreground color used when no wallpaper is present.
-  Color get foreground => colors.foreground;
-
-  /// Optional wallpaper JPEG thumbnail bytes.
-  Uint8List? get wallpaper => backdrop.wallpaper;
-
-  /// Opacity applied to wallpaper and foreground when dimmed in local mode.
-  double get opacity => backdrop.opacity;
 }
 
 /// Claims 2D drags at scrollable hit slop so an enclosing vertical ListView

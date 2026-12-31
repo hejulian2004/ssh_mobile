@@ -12,7 +12,7 @@ export 'collaboration_edge_exposure.dart';
 const double _screenGapPx = 8.0;
 
 /// Outer padding in logical pixels inside the arrangement canvas.
-const double _canvasPaddingPx = 16.0;
+const double _canvasPaddingPx = 12.0;
 
 /// Fallback display rectangle used when no connected display is reported.
 const CollaborationDisplay _fallbackDisplay = (
