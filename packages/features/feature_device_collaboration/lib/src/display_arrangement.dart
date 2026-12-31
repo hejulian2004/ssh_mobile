@@ -239,9 +239,7 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
           Row(
             children: [
               Icon(
-                editable
-                    ? Icons.open_with_rounded
-                    : Icons.lock_outline_rounded,
+                editable ? Icons.open_with_rounded : Icons.lock_outline_rounded,
                 size: 14,
                 color: colors.onSurfaceVariant,
               ),

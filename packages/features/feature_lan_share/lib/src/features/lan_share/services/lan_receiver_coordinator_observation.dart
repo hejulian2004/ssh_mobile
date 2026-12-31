@@ -120,7 +120,10 @@ extension LanReceiverCoordinatorObservation on LanReceiverCoordinator {
     Uint8List bytes,
   ) async {
     final transfer = _transferService;
-    if (_disposed || transfer == null || bytes.isEmpty || bytes.length > 65536) {
+    if (_disposed ||
+        transfer == null ||
+        bytes.isEmpty ||
+        bytes.length > 65536) {
       return false;
     }
     final key = await _securityService?.getPeerX25519PublicKey(peerId);
@@ -134,7 +137,10 @@ extension LanReceiverCoordinatorObservation on LanReceiverCoordinator {
     );
     if (result is! NetworkSuccess<Map<String, dynamic>>) return false;
     final raw = result.data['image'];
-    if (raw is String && raw.isNotEmpty && raw.length <= 96 * 1024 && !_disposed) {
+    if (raw is String &&
+        raw.isNotEmpty &&
+        raw.length <= 96 * 1024 &&
+        !_disposed) {
       try {
         final decoded = base64Decode(raw);
         if (decoded.isNotEmpty && decoded.length <= 65536) {

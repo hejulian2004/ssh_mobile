@@ -189,11 +189,7 @@ final class DisplayArrangementMetrics {
       peerMm.h,
       gapMm,
     );
-    final scale = computeArrangementWorldScale(
-      canvas,
-      world,
-      _canvasPaddingPx,
-    );
+    final scale = computeArrangementWorldScale(canvas, world, _canvasPaddingPx);
     final worldCenter = world.center;
     final canvasCenter = canvas.center(Offset.zero);
 
@@ -262,11 +258,7 @@ final class DisplayArrangementMetrics {
   /// Translates the combined `[selected, ...others, peer]` bounding box so the
   /// entire multi-screen group sits visually centered inside [canvas] without
   /// altering physical scale, aspect ratios, or inter-screen gaps.
-  static ({
-    ScreenBox selected,
-    ScreenBox peer,
-    List<PositionedDisplay> others,
-  })
+  static ({ScreenBox selected, ScreenBox peer, List<PositionedDisplay> others})
   _centerUnionInCanvas({
     required Size canvas,
     required ScreenBox selected,
@@ -291,7 +283,11 @@ final class DisplayArrangementMetrics {
       return (selected: selected, peer: peer, others: others);
     }
     return (
-      selected: ScreenBox(selected.center + shift, selected.width, selected.height),
+      selected: ScreenBox(
+        selected.center + shift,
+        selected.width,
+        selected.height,
+      ),
       peer: ScreenBox(peer.center + shift, peer.width, peer.height),
       others: [
         for (final other in others)

@@ -293,9 +293,13 @@ class _RenderWorkbenchEqualHeightRow extends RenderBox
     final leftWidth = usableWidth * 8 / 13;
     final rightWidth = usableWidth - leftWidth;
 
-    right.layout(BoxConstraints.tightFor(width: rightWidth), parentUsesSize: true);
-    final targetHeight =
-        right.size.height < _minHeight ? _minHeight : right.size.height;
+    right.layout(
+      BoxConstraints.tightFor(width: rightWidth),
+      parentUsesSize: true,
+    );
+    final targetHeight = right.size.height < _minHeight
+        ? _minHeight
+        : right.size.height;
     if (targetHeight > right.size.height) {
       right.layout(
         BoxConstraints.tightFor(width: rightWidth, height: targetHeight),

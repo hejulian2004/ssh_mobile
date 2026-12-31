@@ -149,6 +149,10 @@ final class _StubMacosPlatform implements MacosRealtimeMediaPlatform {
         ),
       ];
 
+  /// No-op Screen Recording settings launcher.
+  @override
+  Future<void> openScreenRecordingSettings() async {}
+
   /// No-op capture start.
   @override
   Future<void> startCapture({

@@ -221,7 +221,9 @@ extension LanTransferContentRoutes on LanTransferService {
         'Invalid desktop wallpaper.',
       );
     }
-    if (_closing || _closed || await onInputWallpaper?.call(peer, bytes) != true) {
+    if (_closing ||
+        _closed ||
+        await onInputWallpaper?.call(peer, bytes) != true) {
       throw const LanHttpException(
         HttpStatus.forbidden,
         'Desktop wallpaper not accepted.',

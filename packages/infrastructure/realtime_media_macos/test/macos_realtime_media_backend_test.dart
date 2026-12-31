@@ -435,6 +435,12 @@ final class _FakeMacosPlatform implements MacosRealtimeMediaPlatform {
     ];
   }
 
+  /// Records opening macOS Screen Recording privacy settings.
+  @override
+  Future<void> openScreenRecordingSettings() async {
+    log.add('platform.openScreenRecordingSettings');
+  }
+
   /// Records native capture start.
   @override
   Future<void> startCapture({

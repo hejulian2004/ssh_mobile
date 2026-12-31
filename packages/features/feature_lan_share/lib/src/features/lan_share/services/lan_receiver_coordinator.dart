@@ -334,7 +334,8 @@ final class LanReceiverCoordinator extends ChangeNotifier {
   Future<bool> Function(String, Map<String, int>)? onInputLayout;
 
   /// Returns this host's current selected display physical size for HTTP replies.
-  Future<({int widthMm, int heightMm})?> Function(String)? onReadLocalInputDisplay;
+  Future<({int widthMm, int heightMm})?> Function(String)?
+  onReadLocalInputDisplay;
 
   /// Applies a peer physical display size returned in a layout HTTP 200 reply.
   Future<void> Function(String, int, int)? onInputPeerDisplay;

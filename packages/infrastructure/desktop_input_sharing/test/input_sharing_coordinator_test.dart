@@ -306,10 +306,10 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 80));
 
       expect(macAttempts, greaterThanOrEqualTo(2));
-      expect(
-        (await win.settings('mac')).peerDisplay,
-        const (widthMm: 286, heightMm: 179),
-      );
+      expect((await win.settings('mac')).peerDisplay, const (
+        widthMm: 286,
+        heightMm: 179,
+      ));
     },
   );
 
@@ -373,8 +373,14 @@ void main() {
 
       final snap = await win.settings('mac');
       expect(snap.peerDisplay, const (widthMm: 286, heightMm: 179));
-      expect(snap.layout!.low, closeTo(((597 - 286) / 2 / 597 * 65535).round(), 2));
-      expect(snap.layout!.high, closeTo(((597 + 286) / 2 / 597 * 65535).round(), 2));
+      expect(
+        snap.layout!.low,
+        closeTo(((597 - 286) / 2 / 597 * 65535).round(), 2),
+      );
+      expect(
+        snap.layout!.high,
+        closeTo(((597 + 286) / 2 / 597 * 65535).round(), 2),
+      );
     },
   );
 

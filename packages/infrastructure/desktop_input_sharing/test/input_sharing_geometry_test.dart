@@ -33,10 +33,10 @@ void main() {
       heightMm: 0,
       isPrimary: true,
     );
-    expect(
-      inputDisplayPhysicalSizeMm(noEdid),
-      (widthMm: (1920 / 3.78).round(), heightMm: (1080 / 3.78).round()),
-    );
+    expect(inputDisplayPhysicalSizeMm(noEdid), (
+      widthMm: (1920 / 3.78).round(),
+      heightMm: (1080 / 3.78).round(),
+    ));
   });
 
   test('bottom-aligned 14" Mac next to 27" Win produces exact overlap', () {

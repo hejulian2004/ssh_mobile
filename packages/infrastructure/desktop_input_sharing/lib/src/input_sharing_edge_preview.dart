@@ -101,12 +101,13 @@ extension InputSharingEdgePreview on InputSharingCoordinator {
   }
 
   /// Returns the opposite screen edge across a shared desktop boundary.
-  static InputSharingEdge _oppositeEdge(InputSharingEdge edge) => switch (edge) {
-    InputSharingEdge.left => InputSharingEdge.right,
-    InputSharingEdge.right => InputSharingEdge.left,
-    InputSharingEdge.top => InputSharingEdge.bottom,
-    InputSharingEdge.bottom => InputSharingEdge.top,
-  };
+  static InputSharingEdge _oppositeEdge(InputSharingEdge edge) =>
+      switch (edge) {
+        InputSharingEdge.left => InputSharingEdge.right,
+        InputSharingEdge.right => InputSharingEdge.left,
+        InputSharingEdge.top => InputSharingEdge.bottom,
+        InputSharingEdge.bottom => InputSharingEdge.top,
+      };
 
   /// Sends one preview update describing the peer's opposite edge and our
   /// selected display physical size so the peer draws its exact overlap bar.
@@ -143,7 +144,9 @@ extension InputSharingEdgePreview on InputSharingCoordinator {
 
   /// Resolves the local monitor on which to render an incoming peer preview.
   Future<InputSharingDisplay?> _resolveHighlightDisplay(String peerId) async {
-    final preferred = _owner?.peerId == peerId ? _owner!.layout.displayId : null;
+    final preferred = _owner?.peerId == peerId
+        ? _owner!.layout.displayId
+        : null;
     final displays = await _backend.displays(preferred: preferred);
     if (displays.isEmpty) return null;
     if (preferred != null) {

@@ -247,7 +247,9 @@ class DisplayArrangementScreenTile extends StatelessWidget {
       ),
     );
     return Center(
-      child: compact ? FittedBox(fit: BoxFit.scaleDown, child: content) : content,
+      child: compact
+          ? FittedBox(fit: BoxFit.scaleDown, child: content)
+          : content,
     );
   }
 }

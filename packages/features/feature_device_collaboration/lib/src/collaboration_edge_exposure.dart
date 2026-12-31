@@ -316,11 +316,7 @@ Rect computeArrangementWorldBounds(
 }
 
 /// Computes uniform scale mapping [world] into [canvas] with [paddingPx].
-double computeArrangementWorldScale(
-  Size canvas,
-  Rect world,
-  double paddingPx,
-) {
+double computeArrangementWorldScale(Size canvas, Rect world, double paddingPx) {
   final availW = (canvas.width - paddingPx * 2).clamp(40.0, 4000.0);
   final availH = (canvas.height - paddingPx * 2).clamp(40.0, 4000.0);
   final scaleX = availW / world.width.clamp(1.0, 1e9);

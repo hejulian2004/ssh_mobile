@@ -228,9 +228,12 @@ extension LanTransferClientApi on LanTransferService {
     LanDiscoveredPeer device,
     Map<String, int> layout, {
     required Uint8List recipientPubKeyBytes,
-  }) => _sendCollaborationMetadataWithResponse(device, '/api/lan/input_layout', {
-    'layout': layout,
-  }, recipientPubKeyBytes);
+  }) => _sendCollaborationMetadataWithResponse(
+    device,
+    '/api/lan/input_layout',
+    {'layout': layout},
+    recipientPubKeyBytes,
+  );
 
   /// Sends a bounded E2E-encrypted wallpaper thumbnail to [device], returning
   /// any peer wallpaper thumbnail echoed in the HTTP 200 response.

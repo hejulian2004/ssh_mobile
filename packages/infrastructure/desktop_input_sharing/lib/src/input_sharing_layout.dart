@@ -184,10 +184,12 @@ extension InputSharingLayoutSync on InputSharingCoordinator {
     final now = DateTime.now().microsecondsSinceEpoch;
     final jitter = 1 + _glareRandom.nextInt(10000);
     final nextRev = math.max(now, current.revision) + jitter;
-    final bumped = _Authorization(current.peerId, current.pairing, current.layout, (
-      sync: (revision: nextRev, synced: 0),
-      sizes: current.displaySizes,
-    ));
+    final bumped = _Authorization(
+      current.peerId,
+      current.pairing,
+      current.layout,
+      (sync: (revision: nextRev, synced: 0), sizes: current.displaySizes),
+    );
     _owner = bumped;
     await _backend.save(bumped.encode());
     return true;
@@ -238,19 +240,15 @@ extension InputSharingLayoutSync on InputSharingCoordinator {
       }
       final now = DateTime.now().microsecondsSinceEpoch;
       final nextRev = math.max(now, current.revision) + 1;
-      final bumped = _Authorization(
-        current.peerId,
-        current.pairing,
-        current.layout,
-        (
-          sync: (revision: nextRev, synced: 0),
-          sizes: (
-            local: localSize,
-            syncedLocal: current.syncedLocalDisplay,
-            peer: current.peerDisplay,
-          ),
-        ),
-      );
+      final bumped =
+          _Authorization(current.peerId, current.pairing, current.layout, (
+            sync: (revision: nextRev, synced: 0),
+            sizes: (
+              local: localSize,
+              syncedLocal: current.syncedLocalDisplay,
+              peer: current.peerDisplay,
+            ),
+          ));
       await _backend.save(bumped.encode());
       if (_owner?.peerId == bumped.peerId) _owner = bumped;
       return true;
@@ -348,53 +346,52 @@ extension InputSharingLayoutSync on InputSharingCoordinator {
   /// states: returns `false` when an immediate native reload fails so the peer
   /// knows to retry, and re-applies an identical-revision retry when the saved
   /// layout has not yet been applied to the native slot.
-  Future<bool> receiveLayout(String peerId, Map<String, int> data) =>
-      _serial(() async {
-        if (_closed) return false;
-        final saved = await _saved();
-        if (saved == null ||
-            saved.peerId != peerId ||
-            await _backend.pairing(peerId, activate: false) != saved.pairing) {
-          return false;
+  Future<bool> receiveLayout(String peerId, Map<String, int> data) => _serial(
+    () async {
+      if (_closed) return false;
+      final saved = await _saved();
+      if (saved == null ||
+          saved.peerId != peerId ||
+          await _backend.pairing(peerId, activate: false) != saved.pairing) {
+        return false;
+      }
+      final localSize = await _resolveLocalDisplaySize(saved.layout.displayId);
+      final next = saved.mirrored(data, localDisplay: localSize);
+      if (next == null || _closed || next.revision < saved.revision) {
+        return false;
+      }
+      final identical =
+          next.revision == saved.revision &&
+          next.layout == saved.layout &&
+          next.peerDisplay == saved.peerDisplay;
+      if (identical) {
+        if ((_isLayoutApplied(next) && !_resumePending) ||
+            InputSharingCoordinator._holdsRemoteControls(_phase)) {
+          return true;
         }
-        final localSize = await _resolveLocalDisplaySize(
-          saved.layout.displayId,
+        return _applyReceivedLayout(next);
+      }
+      final bootstrapTie =
+          saved.revision == 1 && next.revision == 1 && saved.needsSync;
+      if (next.revision == saved.revision &&
+          (!bootstrapTie || !_resolveBootstrapTie(saved, peerId))) {
+        return false;
+      }
+      await _backend.save(next.encode());
+      if (_closed) return false;
+      final ok = await _applyReceivedLayout(next);
+      if (localSize != null &&
+          next.syncedLocalDisplay != localSize &&
+          sendLayout != null) {
+        // Advertise our physical display dimensions once so the peer renders
+        // both screens in real proportions without waiting for a manual Save.
+        unawaited(
+          InputSharingCoordinator._ignore(
+            _advertiseLocalDisplaySize(next, localSize),
+          ),
         );
-        final next = saved.mirrored(data, localDisplay: localSize);
-        if (next == null || _closed || next.revision < saved.revision) {
-          return false;
-        }
-        final identical =
-            next.revision == saved.revision &&
-            next.layout == saved.layout &&
-            next.peerDisplay == saved.peerDisplay;
-        if (identical) {
-          if ((_isLayoutApplied(next) && !_resumePending) ||
-              InputSharingCoordinator._holdsRemoteControls(_phase)) {
-            return true;
-          }
-          return _applyReceivedLayout(next);
-        }
-        final bootstrapTie =
-            saved.revision == 1 && next.revision == 1 && saved.needsSync;
-        if (next.revision == saved.revision &&
-            (!bootstrapTie || !_resolveBootstrapTie(saved, peerId))) {
-          return false;
-        }
-        await _backend.save(next.encode());
-        if (_closed) return false;
-        final ok = await _applyReceivedLayout(next);
-        if (localSize != null &&
-            next.syncedLocalDisplay != localSize &&
-            sendLayout != null) {
-          // Advertise our physical display dimensions once so the peer renders
-          // both screens in real proportions without waiting for a manual Save.
-          unawaited(
-            InputSharingCoordinator._ignore(
-              _advertiseLocalDisplaySize(next, localSize),
-            ),
-          );
-        }
-        return ok;
-      });
+      }
+      return ok;
+    },
+  );
 }

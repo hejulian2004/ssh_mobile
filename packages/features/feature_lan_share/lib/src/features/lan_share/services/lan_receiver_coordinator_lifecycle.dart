@@ -157,7 +157,9 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
                   await onInputLayout?.call(peer, layout) == true;
             }
             ..onReadLocalInputDisplay = (peer) async {
-              return _disposed ? null : await onReadLocalInputDisplay?.call(peer);
+              return _disposed
+                  ? null
+                  : await onReadLocalInputDisplay?.call(peer);
             }
             ..onInputWallpaper = (peer, bytes) async {
               return !_disposed &&
