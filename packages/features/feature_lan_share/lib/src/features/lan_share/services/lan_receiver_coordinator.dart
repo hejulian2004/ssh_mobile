@@ -4,6 +4,7 @@
 // 生命周期、观察、传输策略实现位于同一 library 的 part 文件中。
 
 import 'dart:async';
+import 'dart:convert';
 import '../../../services/lan_share/lan_nearby_coordinator.dart';
 
 import 'package:drift/drift.dart';
@@ -332,27 +333,24 @@ final class LanReceiverCoordinator extends ChangeNotifier {
   /// The desktop owner checks the saved grant before accepting a layout.
   Future<bool> Function(String, Map<String, int>)? onInputLayout;
 
+  /// Returns this host's current selected display physical size for HTTP replies.
+  Future<({int widthMm, int heightMm})?> Function(String)? onReadLocalInputDisplay;
+
+  /// Applies a peer physical display size returned in a layout HTTP 200 reply.
+  Future<void> Function(String, int, int)? onInputPeerDisplay;
+
   /// The desktop owner checks the saved grant before accepting a wallpaper.
   Future<bool> Function(String, Uint8List)? onInputWallpaper;
+
+  /// Returns this host's selected display wallpaper thumbnail for HTTP replies.
+  Future<Uint8List?> Function(String)? onReadLocalInputWallpaper;
 
   /// Resolve only an authorized peer and keep the pairing fingerprint local.
   Future<bool> sendInputLayout(
     String peerId,
     String pairing,
     Map<String, int> layout,
-  ) async {
-    final transfer = _transferService;
-    if (_disposed || transfer == null) return false;
-    final key = await _securityService?.getPeerX25519PublicKey(peerId);
-    final grant = await nativeTransferCoordinator?.inputSharingGrant(peerId);
-    if (_disposed || key == null || grant?.pairing != pairing) return false;
-    return _sendWithEndpointRefresh(
-      peerId,
-      // Send layout using the latest discovered endpoint for this peer.
-      (peer) =>
-          transfer.sendInputLayout(peer, layout, recipientPubKeyBytes: key),
-    );
-  }
+  ) => _sendInputLayoutWithReply(peerId, pairing, layout);
 
   /// Sends ephemeral E2E clipboard text to a paired, currently reachable peer.
   ///

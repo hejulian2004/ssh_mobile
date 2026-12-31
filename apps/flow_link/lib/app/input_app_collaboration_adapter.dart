@@ -294,8 +294,11 @@ final class FlowLinkCollaborationController extends ChangeNotifier
         lanCoordinator.transferService?.currentDeviceId;
     _coordinator.sendLayout = lanCoordinator.sendInputLayout;
     lanCoordinator.onInputLayout = _coordinator.receiveLayout;
+    lanCoordinator.onReadLocalInputDisplay = _coordinator.readLocalDisplaySize;
+    lanCoordinator.onInputPeerDisplay = _coordinator.receivePeerDisplay;
     _coordinator.sendWallpaper = lanCoordinator.sendInputWallpaper;
     lanCoordinator.onInputWallpaper = _coordinator.receiveWallpaper;
+    lanCoordinator.onReadLocalInputWallpaper = _coordinator.readLocalWallpaper;
     _clipboard.onTrayToggleSharing = (choose) async {
       final result = await _coordinator.toggleSaved(chooseBluetooth: choose);
       return result == dis.InputSharingResult.ok;
@@ -347,9 +350,12 @@ final class FlowLinkCollaborationController extends ChangeNotifier
     _coordinator.removeListener(notifyListeners);
     if (_lan.onInputLayout == _coordinator.receiveLayout) {
       _lan.onInputLayout = null;
+      _lan.onReadLocalInputDisplay = null;
+      _lan.onInputPeerDisplay = null;
     }
     if (_lan.onInputWallpaper == _coordinator.receiveWallpaper) {
       _lan.onInputWallpaper = null;
+      _lan.onReadLocalInputWallpaper = null;
     }
     try {
       await _coordinator.close();

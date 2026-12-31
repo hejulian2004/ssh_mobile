@@ -172,8 +172,17 @@ extension LanTransferContentRoutes on LanTransferService {
       );
     }
     _recordAuthenticatedPeerIp(peer, request);
+    final localDisplay = await onReadLocalInputDisplay?.call(peer);
     request.response.headers.contentType = ContentType.json;
-    request.response.write(jsonEncode({'ok': true}));
+    request.response.write(
+      jsonEncode({
+        'ok': true,
+        if (localDisplay != null) ...{
+          'displayWidthMm': localDisplay.widthMm,
+          'displayHeightMm': localDisplay.heightMm,
+        },
+      }),
+    );
     await request.response.close();
   }
 
@@ -219,8 +228,17 @@ extension LanTransferContentRoutes on LanTransferService {
       );
     }
     _recordAuthenticatedPeerIp(peer, request);
+    final localWallpaper = await onReadLocalInputWallpaper?.call(peer);
     request.response.headers.contentType = ContentType.json;
-    request.response.write(jsonEncode({'ok': true}));
+    request.response.write(
+      jsonEncode({
+        'ok': true,
+        if (localWallpaper != null &&
+            localWallpaper.isNotEmpty &&
+            localWallpaper.length <= 44 * 1024)
+          'image': base64Encode(localWallpaper),
+      }),
+    );
     await request.response.close();
   }
 

@@ -73,8 +73,17 @@ class LanTransferService {
   /// Applies settings only when the App also verifies its local desktop grant.
   Future<bool> Function(String peerId, Map<String, int> layout)? onInputLayout;
 
+  /// Returns this host's current selected display physical size (`widthMm`,
+  /// `heightMm`) so a NAT-ed sender learns it in the same HTTP 200 response.
+  Future<({int widthMm, int heightMm})?> Function(String peerId)?
+  onReadLocalInputDisplay;
+
   /// Receives a bounded E2E-encrypted wallpaper thumbnail for an authorized peer.
   Future<bool> Function(String peerId, Uint8List bytes)? onInputWallpaper;
+
+  /// Returns this host's selected display wallpaper thumbnail (`<= 64 KB`) so
+  /// a NAT-ed sender receives it in the same HTTP 200 response.
+  Future<Uint8List?> Function(String peerId)? onReadLocalInputWallpaper;
 
   late final LanTransferProtocolGuard _protocolGuard;
 

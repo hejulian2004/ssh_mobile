@@ -222,26 +222,51 @@ extension LanTransferClientApi on LanTransferService {
     }, recipientPubKeyBytes);
   }
 
-  /// Sends only the shared desktop fields over the pinned control channel.
-  Future<NetworkResult<void>> sendInputLayout(
+  /// Sends only the shared desktop fields over the pinned control channel,
+  /// returning any peer physical display size echoed in the HTTP 200 response.
+  Future<NetworkResult<Map<String, dynamic>>> sendInputLayout(
     LanDiscoveredPeer device,
     Map<String, int> layout, {
     required Uint8List recipientPubKeyBytes,
-  }) => _sendCollaborationMetadata(device, '/api/lan/input_layout', {
+  }) => _sendCollaborationMetadataWithResponse(device, '/api/lan/input_layout', {
     'layout': layout,
   }, recipientPubKeyBytes);
 
-  /// Sends a bounded E2E-encrypted wallpaper thumbnail to [device].
-  Future<NetworkResult<void>> sendInputWallpaper(
+  /// Sends a bounded E2E-encrypted wallpaper thumbnail to [device], returning
+  /// any peer wallpaper thumbnail echoed in the HTTP 200 response.
+  Future<NetworkResult<Map<String, dynamic>>> sendInputWallpaper(
     LanDiscoveredPeer device,
     Uint8List bytes, {
     required Uint8List recipientPubKeyBytes,
-  }) => _sendCollaborationMetadata(device, '/api/lan/input_wallpaper', {
-    'image': base64Encode(bytes),
-  }, recipientPubKeyBytes);
+  }) => _sendCollaborationMetadataWithResponse(
+    device,
+    '/api/lan/input_wallpaper',
+    {'image': base64Encode(bytes)},
+    recipientPubKeyBytes,
+  );
 
   /// Shares authentication, bounds and connection cleanup across control requests.
   Future<NetworkResult<void>> _sendCollaborationMetadata(
+    LanDiscoveredPeer device,
+    String path,
+    Map<String, Object> payload,
+    Uint8List recipientPubKeyBytes,
+  ) async {
+    final result = await _sendCollaborationMetadataWithResponse(
+      device,
+      path,
+      payload,
+      recipientPubKeyBytes,
+    );
+    return switch (result) {
+      NetworkSuccess() => const NetworkSuccess<void>(null),
+      NetworkFailure(:final error) => NetworkFailure<void>(error),
+    };
+  }
+
+  /// Sends one E2E-encrypted control payload and returns the decoded JSON reply.
+  Future<NetworkResult<Map<String, dynamic>>>
+  _sendCollaborationMetadataWithResponse(
     LanDiscoveredPeer device,
     String path,
     Map<String, Object> payload,
@@ -260,7 +285,7 @@ extension LanTransferClientApi on LanTransferService {
           device.deviceId,
         );
         if (authorization is NetworkFailure<void>) {
-          return authorization;
+          return NetworkFailure<Map<String, dynamic>>(authorization.error);
         }
         final jsonBytes = utf8.encode(jsonEncode(payload));
         final encrypted = await securityService.encryptE2EFor(
@@ -290,7 +315,7 @@ extension LanTransferClientApi on LanTransferService {
             operation: NetworkOperation.sendMeta,
           );
         }
-        return const NetworkSuccess<void>(null);
+        return NetworkSuccess<Map<String, dynamic>>(json);
       } finally {
         client.close();
       }

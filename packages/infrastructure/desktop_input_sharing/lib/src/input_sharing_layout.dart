@@ -219,61 +219,6 @@ extension InputSharingLayoutSync on InputSharingCoordinator {
     }
   });
 
-  /// Sends the selected local display's wallpaper thumbnail once per
-  /// `(peerId, displayId)` pair over the encrypted LAN channel.
-  Future<void> _publishLocalWallpaper(
-    _Authorization grant, {
-    Map<String, Uint8List>? cached,
-  }) async {
-    final send = sendWallpaper;
-    final key = '${grant.peerId}:${grant.layout.displayId}';
-    if (_closed ||
-        send == null ||
-        _sendingWallpaper ||
-        _sentWallpaperKey == key) {
-      return;
-    }
-    _sendingWallpaper = true;
-    try {
-      final wallpapers = cached ?? await _backend.displayWallpapers();
-      final bytes = wallpapers[grant.layout.displayId];
-      if (_closed || bytes == null || bytes.isEmpty || bytes.length > 65536) {
-        return;
-      }
-      final delivered = await send(
-        grant.peerId,
-        grant.pairing,
-        bytes,
-      ).timeout(const Duration(seconds: 4));
-      if (delivered && !_closed) _sentWallpaperKey = key;
-    } on Object {
-      // Best-effort visual enhancement; never disrupt layout or input sharing.
-    } finally {
-      _sendingWallpaper = false;
-    }
-  }
-
-  /// Accepts an E2E-encrypted wallpaper thumbnail from an authorized desktop.
-  Future<bool> receiveWallpaper(String peerId, Uint8List bytes) =>
-      _serial(() async {
-        if (_closed || bytes.isEmpty || bytes.length > 65536) return false;
-        final saved = await _saved();
-        if (saved == null ||
-            saved.peerId != peerId ||
-            await _backend.pairing(peerId, activate: false) != saved.pairing) {
-          return false;
-        }
-        _peerWallpaper = (peerId: peerId, bytes: Uint8List.fromList(bytes));
-        _notifyLayout();
-        if (sendWallpaper != null &&
-            _sentWallpaperKey != '${saved.peerId}:${saved.layout.displayId}') {
-          unawaited(
-            InputSharingCoordinator._ignore(_publishLocalWallpaper(saved)),
-          );
-        }
-        return true;
-      });
-
   /// Advertises this host's local physical display size once after receiving
   /// a peer layout when the peer has not yet received our current dimensions.
   Future<void> _advertiseLocalDisplaySize(

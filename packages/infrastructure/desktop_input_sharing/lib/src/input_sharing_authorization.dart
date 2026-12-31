@@ -328,3 +328,129 @@ extension _SharedLayout on _Authorization {
     ));
   }
 }
+
+/// Wallpaper and HTTP-reply peer-display exchange helpers on [InputSharingCoordinator].
+extension InputSharingPeerMediaSync on InputSharingCoordinator {
+  /// Sends the selected local display's wallpaper thumbnail once per
+  /// `(peerId, displayId)` pair over the encrypted LAN channel.
+  Future<void> _publishLocalWallpaper(
+    _Authorization grant, {
+    Map<String, Uint8List>? cached,
+  }) async {
+    final send = sendWallpaper;
+    final key = '${grant.peerId}:${grant.layout.displayId}';
+    if (_closed ||
+        send == null ||
+        _sendingWallpaper ||
+        _sentWallpaperKey == key) {
+      return;
+    }
+    _sendingWallpaper = true;
+    try {
+      final wallpapers = cached ?? await _backend.displayWallpapers();
+      final bytes = wallpapers[grant.layout.displayId];
+      if (_closed || bytes == null || bytes.isEmpty || bytes.length > 65536) {
+        return;
+      }
+      final delivered = await send(
+        grant.peerId,
+        grant.pairing,
+        bytes,
+      ).timeout(const Duration(seconds: 4));
+      if (delivered && !_closed) _sentWallpaperKey = key;
+    } on Object {
+      // Best-effort visual enhancement; never disrupt layout or input sharing.
+    } finally {
+      _sendingWallpaper = false;
+    }
+  }
+
+  /// Returns the selected local display's physical size for an authorized peer
+  /// so a NAT-ed sender learns it in the same HTTP 200 layout reply.
+  Future<({int widthMm, int heightMm})?> readLocalDisplaySize(
+    String peerId,
+  ) async {
+    if (_closed) return null;
+    final saved = await _saved();
+    if (saved == null || saved.peerId != peerId) return null;
+    return _resolveLocalDisplaySize(saved.layout.displayId);
+  }
+
+  /// Returns the selected local display's wallpaper thumbnail for an authorized
+  /// peer so a NAT-ed sender receives it in the same HTTP 200 wallpaper reply.
+  Future<Uint8List?> readLocalWallpaper(String peerId) async {
+    if (_closed) return null;
+    final saved = await _saved();
+    if (saved == null || saved.peerId != peerId) return null;
+    final wallpapers = await _backend.displayWallpapers();
+    return wallpapers[saved.layout.displayId];
+  }
+
+  /// Records a peer display physical size echoed in an HTTP 200 layout reply,
+  /// recomputing the local crossing span and reloading the native slot.
+  Future<void> receivePeerDisplay(String peerId, int widthMm, int heightMm) =>
+      _serial(() async {
+        if (_closed) return;
+        final peerSize = (widthMm: widthMm, heightMm: heightMm);
+        if (!isValidDisplayPhysicalSizeMm(peerSize)) return;
+        final saved = await _saved();
+        if (saved == null || saved.peerId != peerId) return;
+        final localSize =
+            await _resolveLocalDisplaySize(saved.layout.displayId) ??
+            saved.localDisplay;
+        if (localSize == null) return;
+        final clampedOffset = clampEdgeOffsetMm(
+          local: localSize,
+          peer: peerSize,
+          edge: saved.layout.edge,
+          offsetMm: saved.layout.offsetMm.toDouble(),
+        );
+        final nextSpan = computeEdgeSpanFromOffsetMm(
+          local: localSize,
+          peer: peerSize,
+          edge: saved.layout.edge,
+          offsetMm: clampedOffset,
+        );
+        final nextLayout = InputSharingLayout.aligned(
+          displayId: saved.layout.displayId,
+          edge: saved.layout.edge,
+          alignment: (span: nextSpan, offsetMm: clampedOffset),
+          options: saved.layout.options,
+        );
+        if (saved.peerDisplay == peerSize && saved.layout == nextLayout) {
+          return;
+        }
+        final updated = _Authorization(peerId, saved.pairing, nextLayout, (
+          sync: saved.sync,
+          sizes: (
+            local: localSize,
+            syncedLocal: saved.syncedLocalDisplay,
+            peer: peerSize,
+          ),
+        ));
+        await _backend.save(updated.encode());
+        if (_closed) return;
+        await _applyReceivedLayout(updated);
+      });
+
+  /// Accepts an E2E-encrypted wallpaper thumbnail from an authorized desktop.
+  Future<bool> receiveWallpaper(String peerId, Uint8List bytes) =>
+      _serial(() async {
+        if (_closed || bytes.isEmpty || bytes.length > 65536) return false;
+        final saved = await _saved();
+        if (saved == null ||
+            saved.peerId != peerId ||
+            await _backend.pairing(peerId, activate: false) != saved.pairing) {
+          return false;
+        }
+        _peerWallpaper = (peerId: peerId, bytes: Uint8List.fromList(bytes));
+        _notifyLayout();
+        if (sendWallpaper != null &&
+            _sentWallpaperKey != '${saved.peerId}:${saved.layout.displayId}') {
+          unawaited(
+            InputSharingCoordinator._ignore(_publishLocalWallpaper(saved)),
+          );
+        }
+        return true;
+      });
+}
