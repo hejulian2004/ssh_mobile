@@ -526,6 +526,9 @@ void main() {
       'edge': 1,
       'low': 0,
       'high': 65535,
+      'offsetMm': -40,
+      'displayWidthMm': 597,
+      'displayHeightMm': 336,
       'pollingRateHz': 250,
       'edgeMapping': 0,
     };

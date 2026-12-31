@@ -365,11 +365,16 @@ final class _MultiDisplayPort extends ChangeNotifier
     return CollaborationDisplayWriteOutcome.ok;
   }
 
+  /// Reports no pending layout sync in this widget fixture.
+  @override
+  bool layoutSyncPendingFor(String peerId) => false;
+
   /// Returns the fixture displays and current saved layout.
   @override
   Future<CollaborationSettings> settings(String peerId) async => (
     displays: displays,
     layout: layout,
+    peerDisplay: null,
     authorized: layout != null,
     permitted: true,
     missing: const <String>[],

@@ -73,6 +73,8 @@ dependencies:
     path: ../../packages/infrastructure/realtime_media
   realtime_media_android:
     path: ../../packages/infrastructure/realtime_media_android
+  realtime_media_macos:
+    path: ../../packages/infrastructure/realtime_media_macos
   realtime_media_windows:
     path: ../../packages/infrastructure/realtime_media_windows
   ssh_core:

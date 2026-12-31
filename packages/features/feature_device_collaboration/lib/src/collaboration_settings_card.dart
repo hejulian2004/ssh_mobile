@@ -128,15 +128,12 @@ class CollaborationSettingsCard extends StatelessWidget {
   }
 
   /// Formats a display with its physical diagonal/mm when reported by EDID.
-  String _displayTitle(CollaborationDisplay display) {
-    if (display.widthMm > 0 && display.heightMm > 0) {
-      final diagMm = math.sqrt(
-        display.widthMm * display.widthMm + display.heightMm * display.heightMm,
-      );
-      final inches = (diagMm / 25.4).toStringAsFixed(1);
-      return '${display.label} · $inches" (${display.widthMm} × ${display.heightMm} mm)';
+  String _displayTitle(CollaborationDisplay d) {
+    if (d.widthMm > 0 && d.heightMm > 0) {
+      final diag = math.sqrt(d.widthMm * d.widthMm + d.heightMm * d.heightMm);
+      return '${d.label} · ${(diag / 25.4).toStringAsFixed(1)}" (${d.widthMm} × ${d.heightMm} mm)';
     }
-    return '${display.label} · ${display.width} × ${display.height}';
+    return '${d.label} · ${d.width} × ${d.height}';
   }
 
   /// Builds a layout with [id] while preserving existing edge, shortcut, and
@@ -148,14 +145,15 @@ class CollaborationSettingsCard extends StatelessWidget {
       id,
       preferred: preferred,
     );
-    final span = edge == preferred
-        ? (layout?.span ?? CollaborationLayout.defaultSpan)
-        : CollaborationLayout.defaultSpan;
-    return CollaborationLayout(
-      displayId: id,
-      edge: edge,
-      span: span,
+    return alignedCollaborationLayout(
+      displays: data.settings.displays,
+      target: (
+        displayId: id,
+        edge: edge,
+        rawOffsetMm: edge == preferred && layout != null ? layout.offsetMm : 0,
+      ),
       options: layout?.options ?? CollaborationLayout.defaultOptions,
+      peerDisplay: data.settings.peerDisplay,
     );
   }
 
@@ -180,7 +178,6 @@ class CollaborationSettingsCard extends StatelessWidget {
     final activeDisplays = localMode && local != null
         ? local.displays
         : data.settings.displays;
-    final multiDisplay = activeDisplays.length > 1;
     final blocked = isCollaborationEdgeBlocked(
       activeDisplays,
       layout.displayId,
@@ -189,12 +186,6 @@ class CollaborationSettingsCard extends StatelessWidget {
     final dirty =
         local != null &&
         localOriginsChanged(data.settings.displays, local.displays);
-    final hint = _layoutHint(
-      localMode: localMode,
-      multiDisplay: multiDisplay,
-      label: label,
-    );
-    final blockedCopy = _blockedEdgeCopy(localMode: localMode, label: label);
     final onLocalChanged =
         localMode && local != null && !local.busy && local.pending == null
         ? local.onDisplaysChanged
@@ -216,20 +207,25 @@ class CollaborationSettingsCard extends StatelessWidget {
           data: (
             layout: layout,
             displays: activeDisplays,
+            peerDisplay: data.settings.peerDisplay,
             mode: mode,
             onLocalDisplaysChanged: onLocalChanged,
           ),
           labels: DisplayArrangementLabels(
             localName: label('本机', 'This computer'),
             peerName: data.peerName,
-            hint: hint,
+            hint: _layoutHint(
+              localMode: localMode,
+              multiDisplay: activeDisplays.length > 1,
+              label: label,
+            ),
           ),
           onChanged: peerControlsLocked ? null : onChanged,
         ),
         if (blocked) ...[
           const SizedBox(height: 4),
           Text(
-            blockedCopy,
+            _blockedEdgeCopy(localMode: localMode, label: label),
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.error,
             ),
@@ -324,10 +320,15 @@ class CollaborationSettingsCard extends StatelessWidget {
                     isCollaborationEdgeBlocked(displays, layout.displayId, edge)
                 ? null
                 : (_) => onChanged(
-                    CollaborationLayout(
-                      displayId: layout.displayId,
-                      edge: edge,
+                    alignedCollaborationLayout(
+                      displays: displays,
+                      target: (
+                        displayId: layout.displayId,
+                        edge: edge,
+                        rawOffsetMm: 0,
+                      ),
                       options: layout.options,
+                      peerDisplay: data.settings.peerDisplay,
                     ),
                   ),
           ),

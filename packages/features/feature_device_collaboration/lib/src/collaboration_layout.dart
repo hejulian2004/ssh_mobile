@@ -23,17 +23,33 @@ typedef CollaborationOptions = ({
   CollaborationEdgeMapping edgeMapping,
 });
 
+/// Physical width and height of a single monitor in millimeters.
+typedef CollaborationDisplaySizeMm = ({int widthMm, int heightMm});
+
+/// Maximum absolute signed center-to-center edge offset in millimeters.
+const int maxCollaborationOffsetMm = 10000;
+
 /// Describes one physical monitor and the portion of its edge that opens a
 /// route to another device. Coordinates on that edge use normalized u16.
 final class CollaborationLayout {
-  /// Creates a layout binding [displayId] and [edge] with optional [span] and
-  /// [options].
+  /// Creates a layout binding [displayId] and [edge] with optional [span],
+  /// [offsetMm], and [options].
   const CollaborationLayout({
     required this.displayId,
     required this.edge,
     this.span = defaultSpan,
     this.options = defaultOptions,
-  });
+  }) : offsetMm = 0;
+
+  /// Creates a layout with an explicit physical [alignment] (`span` and
+  /// `offsetMm`).
+  CollaborationLayout.aligned({
+    required this.displayId,
+    required this.edge,
+    required ({CollaborationEdgeSpan span, int offsetMm}) alignment,
+    this.options = defaultOptions,
+  }) : span = alignment.span,
+       offsetMm = alignment.offsetMm;
 
   /// Full edge span covering `[0, 65535]`.
   static const CollaborationEdgeSpan defaultSpan = (low: 0, high: 65535);
@@ -57,6 +73,11 @@ final class CollaborationLayout {
 
   /// Normalized u16 edge interval `[low, high]` that triggers crossing.
   final CollaborationEdgeSpan span;
+
+  /// Signed physical center-to-center offset in millimeters from this display
+  /// to the paired display along [edge] (`+` = down on left/right, right on
+  /// top/bottom).
+  final int offsetMm;
 
   /// Shortcut translation and clipboard synchronization preferences.
   final CollaborationOptions options;
@@ -87,10 +108,10 @@ final class CollaborationLayout {
     bool? syncClipboard,
     int? pollingRateHz,
     CollaborationEdgeMapping? edgeMapping,
-  }) => CollaborationLayout(
+  }) => CollaborationLayout.aligned(
     displayId: displayId,
     edge: edge,
-    span: span,
+    alignment: (span: span, offsetMm: offsetMm),
     options: (
       shortcuts: shortcuts ?? this.shortcuts,
       syncClipboard: syncClipboard ?? this.syncClipboard,
@@ -104,12 +125,18 @@ final class CollaborationLayout {
     CollaborationLayout previous,
     CollaborationLayout saved,
   ) {
-    final moved = edge != previous.edge || span != previous.span;
+    final moved =
+        edge != previous.edge ||
+        span != previous.span ||
+        offsetMm != previous.offsetMm;
     // Follow automatic screen changes unless this draft explicitly changed displays.
-    return CollaborationLayout(
+    return CollaborationLayout.aligned(
       displayId: displayId == previous.displayId ? saved.displayId : displayId,
       edge: moved ? edge : saved.edge,
-      span: moved ? span : saved.span,
+      alignment: (
+        span: moved ? span : saved.span,
+        offsetMm: moved ? offsetMm : saved.offsetMm,
+      ),
       options: options,
     ).withOptions(
       pollingRateHz: pollingRateHz == previous.pollingRateHz
@@ -144,6 +171,7 @@ final class CollaborationLayout {
     'edge': edge.index,
     'low': low,
     'high': high,
+    'offsetMm': offsetMm,
     'shortcuts': shortcuts.index,
     'clipboard': syncClipboard,
     'pollingRateHz': pollingRateHz,
@@ -201,6 +229,14 @@ final class CollaborationLayout {
     final edge = value['edge'];
     final low = value['low'];
     final high = value['high'];
+    final rawOffset = value['offsetMm'];
+    final offsetMm = rawOffset == null
+        ? 0
+        : rawOffset is int &&
+              rawOffset >= -maxCollaborationOffsetMm &&
+              rawOffset <= maxCollaborationOffsetMm
+        ? rawOffset
+        : null;
     final options = _parseOptions(value);
     if (display is! String ||
         display.isEmpty ||
@@ -213,13 +249,14 @@ final class CollaborationLayout {
         low < 0 ||
         high > 65535 ||
         low >= high ||
+        offsetMm == null ||
         options == null) {
       return null;
     }
-    return CollaborationLayout(
+    return CollaborationLayout.aligned(
       displayId: display,
       edge: CollaborationEdge.values[edge],
-      span: (low: low, high: high),
+      alignment: (span: (low: low, high: high), offsetMm: offsetMm),
       options: options,
     );
   }
@@ -231,11 +268,12 @@ final class CollaborationLayout {
       displayId == other.displayId &&
       edge == other.edge &&
       span == other.span &&
+      offsetMm == other.offsetMm &&
       options == other.options;
 
-  /// Hashes the same display, edge, span and options used for equality.
+  /// Hashes the same display, edge, span, offset and options used for equality.
   @override
-  int get hashCode => Object.hash(displayId, edge, span, options);
+  int get hashCode => Object.hash(displayId, edge, span, offsetMm, options);
 }
 
 typedef CollaborationDisplay = ({

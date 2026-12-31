@@ -6,11 +6,14 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import 'input_sharing_clipboard_sync.dart';
+import 'input_sharing_geometry.dart';
 import 'input_sharing_models.dart';
 
+part 'input_sharing_authorization.dart';
 part 'input_sharing_keepalive.dart';
 part 'input_sharing_routes.dart';
 part 'input_sharing_layout.dart';
+part 'input_sharing_recovery.dart';
 part 'input_sharing_display_transaction.dart';
 
 /// Owns one adapter across routes and borrows LAN trust and network services.
@@ -43,6 +46,14 @@ final class InputSharingCoordinator extends ChangeNotifier {
   /// Optional encrypted LAN delivery. Never runs on the serialized grant queue.
   Future<bool> Function(String, String, Map<String, int>)? sendLayout;
 
+  /// Optional local device ID used for deterministic tie-breaking on
+  /// simultaneous initial bootstrap grants.
+  String? localDeviceId;
+
+  /// Optional lazy provider returning the current host's local device ID when
+  /// security/identity services initialize after coordinator construction.
+  String? Function()? localDeviceIdProvider;
+
   final Duration Function(Duration base) _applyJitter;
 
   /// Reports an unexpected loss once when leaving an active phase.
@@ -66,6 +77,11 @@ final class InputSharingCoordinator extends ChangeNotifier {
   Future<void>? _closing;
   bool _closed = false;
   bool _polling = false;
+  bool _syncingLayout = false;
+  bool _publishingLayout = false;
+  bool _bootstrapGlare = false;
+  bool _bootstrapTimedOut = false;
+  bool _resumePending = false;
   int _statusTimeouts = 0;
   bool _recovering = false;
   bool _reconnecting = false;
@@ -93,6 +109,7 @@ final class InputSharingCoordinator extends ChangeNotifier {
   Timer? _timer;
   Timer? _recoveryTimer;
   Timer? _reconnectTimer;
+  Timer? _resumeTimer;
   Timer? _displayRevertTimer;
   _PendingDisplayTx? _pendingDisplay;
   InputSharingPhase _phase = InputSharingPhase.off;
@@ -123,6 +140,10 @@ final class InputSharingCoordinator extends ChangeNotifier {
 
   /// Reports whether background keep-alive is retrying [peerId].
   bool reconnectingFor(String peerId) => _isReconnectingFor(peerId);
+
+  /// Reports whether [peerId] has a local layout edit awaiting peer sync.
+  bool layoutSyncPendingFor(String peerId) =>
+      _owner?.peerId == peerId && _owner!.needsSync;
 
   /// Reports whether the coordinator currently holds an established session.
   bool get hasConnectedSession => _isConnectedPhase(_phase);
@@ -155,25 +176,7 @@ final class InputSharingCoordinator extends ChangeNotifier {
 
   /// Returns the saved layout only if the current pairing still matches.
   Future<InputSharingSettingsSnapshot> settings(String peerId) =>
-      _serial(() async {
-        final saved = await _saved();
-        final authorized =
-            saved?.peerId == peerId &&
-            saved?.pairing == await _backend.pairing(peerId, activate: false);
-        final screens = await _backend.displays(
-          preferred: authorized ? saved?.layout.displayId : null,
-        );
-        return (
-          displays: screens,
-          layout: authorized && saved != null
-              ? _visibleTarget(saved, screens).layout
-              : null,
-          authorized: authorized,
-          permitted: await _backend.permitted(),
-          missing: await _backend.missingPermissions(),
-          canArrangeDisplays: await _backend.canArrangeDisplays(),
-        );
-      });
+      _serial(() => _readSettings(peerId));
 
   /// Delegates an explicit permission request to the desktop.
   Future<bool> requestPermission(String kind) =>
@@ -195,6 +198,14 @@ final class InputSharingCoordinator extends ChangeNotifier {
   /// Returns `true` when [phase] represents an active or connecting session.
   static bool _isActivePhase(InputSharingPhase phase) =>
       phase == InputSharingPhase.connecting || _isConnectedPhase(phase);
+
+  /// Returns `true` when [phase] is mid-handshake or actively holding remote
+  /// input controls (crossing, controlling, or receiving).
+  static bool _holdsRemoteControls(InputSharingPhase phase) =>
+      phase == InputSharingPhase.connecting ||
+      phase == InputSharingPhase.crossing ||
+      phase == InputSharingPhase.controlling ||
+      phase == InputSharingPhase.receiving;
 
   /// Returns `true` when [phase] represents an established peer session.
   static bool _isConnectedPhase(InputSharingPhase phase) =>
@@ -279,11 +290,14 @@ final class InputSharingCoordinator extends ChangeNotifier {
       return InputSharingResult.trust;
     }
     if (_isActivePhase(_phase)) return InputSharingResult.busy;
-    // Starting the current automatic target must not replace the saved external.
     final unchanged = _owner?.layout == layout && _owner?.peerId == peerId;
-    final approval = saved.edited(layout);
+    final approval = saved.edited(
+      layout,
+      localDisplay: await _resolveLocalDisplaySize(layout.displayId),
+    );
     if (!await _attach(approval)) return InputSharingResult.unavailable;
-    if (!unchanged && layout != saved.layout) {
+    if ((!unchanged && layout != saved.layout) ||
+        approval.localDisplay != saved.localDisplay) {
       await _backend.save(approval.encode());
     }
     return _closed || _slot == null
@@ -387,6 +401,7 @@ final class InputSharingCoordinator extends ChangeNotifier {
     if (_owner?.peerId != peerId && _savedPeerId != peerId) return;
     _keepAlivePaused = true;
     _cancelKeepAlive();
+    _cancelPendingResume();
     _fallbackRadio = null;
     _starting = null;
     _pairingIntent = null;
@@ -407,6 +422,7 @@ final class InputSharingCoordinator extends ChangeNotifier {
       _cancelKeepAlive();
     }
     _cancelRecovery();
+    _cancelPendingResume();
     try {
       if (_owner?.peerId == peerId) await _release();
     } finally {
@@ -436,6 +452,7 @@ final class InputSharingCoordinator extends ChangeNotifier {
     _closed = true;
     _cancelKeepAlive();
     _cancelRecovery();
+    _cancelPendingResume();
     return _closing ??= _serial(_shutdown);
   }
 

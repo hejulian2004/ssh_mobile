@@ -707,6 +707,10 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
   @override
   bool reconnectingFor(String peerId) => reconnecting;
 
+  /// Reports no pending layout sync in this widget fixture.
+  @override
+  bool layoutSyncPendingFor(String peerId) => false;
+
   /// Returns the test displays and the last authorized layout.
   @override
   Future<CollaborationSettings> settings(String peerId) async {
@@ -714,6 +718,7 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
     return (
       displays: displays,
       layout: layout,
+      peerDisplay: null,
       authorized: layout != null,
       permitted: permitted,
       missing: missing,

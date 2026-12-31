@@ -26,10 +26,12 @@ final class DisplayArrangementLabels {
   final String hint;
 }
 
-/// Layout, local displays, and editing mode shown in one proportional diagram.
+/// Layout, local displays, peer physical size, and editing mode shown in one
+/// proportional diagram.
 typedef DisplayArrangementData = ({
   CollaborationLayout layout,
   List<CollaborationDisplay> displays,
+  CollaborationDisplaySizeMm? peerDisplay,
   CollaborationArrangementMode mode,
   ValueChanged<List<CollaborationDisplay>>? onLocalDisplaysChanged,
 });
@@ -137,14 +139,30 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
         tappedId,
         preferred: _layout.edge,
       );
-      final span = edge == _layout.edge
-          ? _layout.span
-          : CollaborationLayout.defaultSpan;
+      final targetDisplay = widget.data.displays.firstWhere(
+        (d) => d.id == tappedId,
+      );
+      final localMm = displayPhysicalSizeMm(targetDisplay);
+      final peerMm = peerPhysicalSizeMm(widget.data.peerDisplay, localMm);
+      final offsetMm = edge == _layout.edge
+          ? clampCollaborationOffsetMm(
+              local: localMm,
+              peer: peerMm,
+              edge: edge,
+              offsetMm: _layout.offsetMm.toDouble(),
+            )
+          : 0;
+      final span = computeCollaborationEdgeSpan(
+        local: localMm,
+        peer: peerMm,
+        edge: edge,
+        offsetMm: offsetMm,
+      );
       onChanged(
-        CollaborationLayout(
+        CollaborationLayout.aligned(
           displayId: tappedId,
           edge: edge,
-          span: span,
+          alignment: (span: span, offsetMm: offsetMm),
           options: _layout.options,
         ),
       );
@@ -204,6 +222,7 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
       canvas: canvas,
       displays: widget.data.displays,
       layout: _layout,
+      peerDisplay: widget.data.peerDisplay,
     );
     final primaryById = {
       for (final d in widget.data.displays) d.id: d.isPrimary,

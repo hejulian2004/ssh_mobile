@@ -35,6 +35,7 @@ class _CollaborationPageState extends State<CollaborationPage>
   CollaborationSettings? _settings;
   CollaborationLayout? _draft;
   bool _busy = true;
+  bool _reloadPending = false;
   bool _loadError = false;
   CollaborationResult _result = CollaborationResult.ok;
   CollaborationPhase _lastPhase = CollaborationPhase.off;
@@ -96,8 +97,12 @@ class _CollaborationPageState extends State<CollaborationPage>
       setState(() => _result = CollaborationResult.ok);
     }
     _syncCountdownTimer();
-    if (changed && !_busy && mounted) {
-      _reload();
+    if (changed && mounted) {
+      if (_busy) {
+        _reloadPending = true;
+      } else {
+        _reload();
+      }
     }
   }
 
@@ -160,7 +165,12 @@ class _CollaborationPageState extends State<CollaborationPage>
         });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        final shouldReload = _reloadPending;
+        _reloadPending = false;
+        setState(() => _busy = false);
+        if (shouldReload) unawaited(_reload());
+      }
     }
   }
 
@@ -217,6 +227,7 @@ class _CollaborationPageState extends State<CollaborationPage>
   Widget _content(CollaborationSettings settings) {
     final phase = widget.port.phaseFor(widget.peerId);
     final reconnecting = widget.port.reconnectingFor(widget.peerId);
+    final layoutSyncPending = widget.port.layoutSyncPendingFor(widget.peerId);
     final layout = _draft;
     final active = _sessionActive(phase);
     final localName = label('本机', 'This computer');
@@ -242,6 +253,19 @@ class _CollaborationPageState extends State<CollaborationPage>
             ],
             if (_result != CollaborationResult.ok) _resultLine(),
             if (_displayError != null) _displayErrorLine(_displayError!),
+            if (layoutSyncPending)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  label(
+                    '屏幕排布待同步，对端在线后将自动同步。',
+                    'Display layout pending sync; will sync automatically when the peer is online.',
+                  ),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              ),
             CollaborationRoleCard(
               controller: (
                 label: label('本机', 'This computer'),

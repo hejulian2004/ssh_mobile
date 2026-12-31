@@ -267,4 +267,84 @@ void main() {
       expect(origin.y, closeTo(540, 2));
     },
   );
+
+  test('scales peer box to true physical millimeter ratio against local', () {
+    const mac14 = (
+      id: 'mac',
+      label: 'MacBook',
+      x: 0,
+      y: 0,
+      width: 1512,
+      height: 982,
+      widthMm: 302,
+      heightMm: 196,
+      isPrimary: true,
+    );
+    const win27 = (widthMm: 597, heightMm: 336);
+    final metrics = DisplayArrangementMetrics.compute(
+      canvas: canvas,
+      displays: const [mac14],
+      layout: CollaborationLayout.aligned(
+        displayId: 'mac',
+        edge: CollaborationEdge.right,
+        alignment: (span: CollaborationLayout.defaultSpan, offsetMm: -70),
+      ),
+      peerDisplay: win27,
+    );
+    expect(
+      metrics.peer.width / metrics.selected.width,
+      closeTo(597 / 302, 0.01),
+    );
+    expect(
+      metrics.peer.height / metrics.selected.height,
+      closeTo(336 / 196, 0.01),
+    );
+    // Exact gap separation between boxes of different sizes.
+    expect(
+      metrics.peer.rect.left - metrics.selected.rect.right,
+      closeTo(metrics.gap, 0.5),
+    );
+    // Bottom edges align when 27" peer is shifted up by 70mm relative to 14".
+    expect(
+      metrics.peer.rect.bottom,
+      closeTo(metrics.selected.rect.bottom, 0.5),
+    );
+  });
+
+  test('dragging smaller peer along larger local computes physical span', () {
+    const win27Display = (
+      id: 'win',
+      label: '27" Monitor',
+      x: 0,
+      y: 0,
+      width: 2560,
+      height: 1440,
+      widthMm: 597,
+      heightMm: 336,
+      isPrimary: true,
+    );
+    const mac14Peer = (widthMm: 302, heightMm: 196);
+    const layout = CollaborationLayout(
+      displayId: 'win',
+      edge: CollaborationEdge.right,
+    );
+    final metrics = DisplayArrangementMetrics.compute(
+      canvas: canvas,
+      displays: const [win27Display],
+      layout: layout,
+      peerDisplay: mac14Peer,
+    );
+    // Drag pointer to the right edge shifted +70mm down (bottom-aligned).
+    final dragged = metrics.hitTestPeer(
+      Offset(
+        metrics.selected.rect.right + 40,
+        metrics.selected.center.dy + 70 * metrics.scale,
+      ),
+      layout,
+    );
+    expect(dragged.edge, CollaborationEdge.right);
+    expect(dragged.offsetMm, closeTo(70, 2));
+    expect(dragged.low, closeTo((140 / 336 * 65535).round(), 300));
+    expect(dragged.high, 65535);
+  });
 }

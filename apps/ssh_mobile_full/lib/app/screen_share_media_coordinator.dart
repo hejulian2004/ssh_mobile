@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:feature_screen_share/feature_screen_share.dart';
 import 'package:network_sdk/network_sdk.dart';
 import 'package:realtime_media/realtime_media.dart';
+import 'package:realtime_media_macos/realtime_media_macos.dart';
 import 'package:realtime_media_windows/realtime_media_windows.dart';
 
 import 'realtime_media_feature_adapters.dart';
@@ -55,6 +56,7 @@ final class AppScreenShareMediaCoordinator {
   AppScreenShareMediaMonitor? _mediaMonitor;
   final ValueNotifier<Size?> _remoteVideoSize = ValueNotifier(null);
   final ValueNotifier<Size?> _captureFrameSize = ValueNotifier(null);
+  final ValueNotifier<bool> _standaloneWindowOpen = ValueNotifier(false);
   bool _prepared = false;
   RealtimeSessionToken? _preparedToken;
   bool _disposed = false;
@@ -68,6 +70,71 @@ final class AppScreenShareMediaCoordinator {
   RemoteVideoSurface? get remoteSurface => _remoteSurface;
   ValueListenable<Size?> get remoteVideoSize => _remoteVideoSize;
   ValueListenable<Size?> get captureFrameSize => _captureFrameSize;
+
+  /// Whether a native Windows standalone display window is currently open.
+  ValueListenable<bool> get standaloneWindowOpen => _standaloneWindowOpen;
+
+  /// Whether this coordinator can open a native Windows standalone display window.
+  bool get supportsStandaloneWindow =>
+      resources.backend is WindowsStandaloneWindowBackend;
+
+  /// Explicitly opens (or focuses) the native Windows standalone display window
+  /// for the currently active receive endpoint. Returns false and preserves
+  /// normal in-page playback if opening fails.
+  Future<bool> openStandaloneWindow() async {
+    if (_disposed) return false;
+    final endpoint = _endpoint;
+    final operationId = _operationId;
+    if (endpoint == null ||
+        operationId == null ||
+        endpoint.identity.direction != RealtimeMediaDirection.receive) {
+      return false;
+    }
+    final standalone = resources.backend is WindowsStandaloneWindowBackend
+        ? resources.backend as WindowsStandaloneWindowBackend
+        : null;
+    if (standalone == null) return false;
+    try {
+      await standalone.openStandaloneWindow(
+        WindowsStandaloneWindowRequest(
+          endpointId: endpoint.id,
+          identity: endpoint.identity,
+          operationId: operationId,
+        ),
+      );
+      if (!_disposed && _endpoint == endpoint) {
+        _standaloneWindowOpen.value = true;
+        return true;
+      }
+      return false;
+    } catch (_) {
+      if (!_disposed) _standaloneWindowOpen.value = false;
+      return false;
+    }
+  }
+
+  /// Verifies that a native `WM_CLOSE` event matches the active endpoint's
+  /// operation, realtime ID, generation, AND current native owner token.
+  bool matchesActiveStandaloneWindow(WindowsStandaloneWindowClosedEvent event) {
+    if (_disposed) return false;
+    final endpoint = _endpoint;
+    final operationId = _operationId;
+    if (endpoint == null || operationId == null) return false;
+    if (operationId != event.operationId ||
+        endpoint.identity.realtimeId != event.realtimeId ||
+        endpoint.identity.generation != event.generation) {
+      return false;
+    }
+    final standalone = resources.backend is WindowsStandaloneWindowBackend
+        ? resources.backend as WindowsStandaloneWindowBackend
+        : null;
+    if (standalone == null) return false;
+    return standalone.isCurrentOwnerToken(
+      endpointId: endpoint.id,
+      identity: endpoint.identity,
+      ownerToken: event.ownerToken,
+    );
+  }
 
   /// Verifies the local native generation and source metadata.
   /// Permission, source enumeration, endpoint creation, and capture remain
@@ -135,6 +202,8 @@ final class AppScreenShareMediaCoordinator {
       // retryable lease internally; no stale operation is allowed to proceed.
     }
     await _events.close();
+    _standaloneWindowOpen.value = false;
+    _standaloneWindowOpen.dispose();
     _remoteVideoSize.dispose();
     _captureFrameSize.dispose();
   }
@@ -256,7 +325,10 @@ final class AppScreenShareMediaCoordinator {
       }
       ownsPreparation = true;
       _ensureCurrentOperation(epoch, operationId, realtimeId, generation);
-      final sources = resources.backend is WindowsRealtimeMediaBackend
+      final usesBoundCatalogToken =
+          resources.backend is WindowsRealtimeMediaBackend ||
+          resources.backend is MacosRealtimeMediaBackend;
+      final sources = usesBoundCatalogToken
           ? [selectedSource] // Native start validates the bound catalog token.
           : await capabilities.listCaptureSources();
       _ensureCurrentOperation(epoch, operationId, realtimeId, generation);

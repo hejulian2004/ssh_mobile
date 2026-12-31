@@ -30,6 +30,8 @@ PODS:
   - path_provider_foundation (0.0.1):
     - Flutter
     - FlutterMacOS
+  - realtime_media_macos (0.1.0):
+    - FlutterMacOS
   - shared_preferences_foundation (0.0.1):
     - Flutter
     - FlutterMacOS
@@ -51,6 +53,7 @@ DEPENDENCIES:
   - nearby_bluetooth (from `Flutter/ephemeral/.symlinks/plugins/nearby_bluetooth/darwin`)
   - nsd_macos (from `Flutter/ephemeral/.symlinks/plugins/nsd_macos/macos`)
   - path_provider_foundation (from `Flutter/ephemeral/.symlinks/plugins/path_provider_foundation/darwin`)
+  - realtime_media_macos (from `Flutter/ephemeral/.symlinks/plugins/realtime_media_macos/macos`)
   - shared_preferences_foundation (from `Flutter/ephemeral/.symlinks/plugins/shared_preferences_foundation/darwin`)
   - webview_flutter_wkwebview (from `Flutter/ephemeral/.symlinks/plugins/webview_flutter_wkwebview/darwin`)
 
@@ -81,6 +84,8 @@ EXTERNAL SOURCES:
     :path: Flutter/ephemeral/.symlinks/plugins/nsd_macos/macos
   path_provider_foundation:
     :path: Flutter/ephemeral/.symlinks/plugins/path_provider_foundation/darwin
+  realtime_media_macos:
+    :path: Flutter/ephemeral/.symlinks/plugins/realtime_media_macos/macos
   shared_preferences_foundation:
     :path: Flutter/ephemeral/.symlinks/plugins/shared_preferences_foundation/darwin
   webview_flutter_wkwebview:
@@ -100,6 +105,7 @@ SPEC CHECKSUMS:
   nearby_bluetooth: 3c78e2ff8560b66af45c7122d3fdf15a0626af83
   nsd_macos: 2bf2a077506c4aa72e448c0ee754e102624ade80
   path_provider_foundation: bb55f6dbba17d0dccd6737fe6f7f34fbd0376880
+  realtime_media_macos: 5927d10f82a3d9269583a85b81e8a8804611627d
   shared_preferences_foundation: 7036424c3d8ec98dfe75ff1667cb0cd531ec82bb
   webview_flutter_wkwebview: 8ebf4fded22593026f7dbff1fbff31ea98573c8d
 

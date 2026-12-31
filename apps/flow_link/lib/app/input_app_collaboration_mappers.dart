@@ -20,7 +20,7 @@ const flowLinkAppIdentity = dis.InputSharingAppIdentity(
 
 /// Converts a UI [CollaborationLayout] into the plugin layout model.
 dis.InputSharingLayout toPluginLayout(CollaborationLayout layout) =>
-    dis.InputSharingLayout(
+    dis.InputSharingLayout.aligned(
       displayId: layout.displayId,
       edge: switch (layout.edge) {
         CollaborationEdge.left => dis.InputSharingEdge.left,
@@ -28,7 +28,7 @@ dis.InputSharingLayout toPluginLayout(CollaborationLayout layout) =>
         CollaborationEdge.top => dis.InputSharingEdge.top,
         CollaborationEdge.bottom => dis.InputSharingEdge.bottom,
       },
-      span: layout.span,
+      alignment: (span: layout.span, offsetMm: layout.offsetMm),
       options: (
         shortcuts: switch (layout.shortcuts) {
           CollaborationShortcuts.physical => dis.InputSharingShortcuts.physical,
@@ -47,7 +47,7 @@ dis.InputSharingLayout toPluginLayout(CollaborationLayout layout) =>
 
 /// Converts a plugin [dis.InputSharingLayout] into the UI layout model.
 CollaborationLayout toUiLayout(dis.InputSharingLayout layout) =>
-    CollaborationLayout(
+    CollaborationLayout.aligned(
       displayId: layout.displayId,
       edge: switch (layout.edge) {
         dis.InputSharingEdge.left => CollaborationEdge.left,
@@ -55,7 +55,7 @@ CollaborationLayout toUiLayout(dis.InputSharingLayout layout) =>
         dis.InputSharingEdge.top => CollaborationEdge.top,
         dis.InputSharingEdge.bottom => CollaborationEdge.bottom,
       },
-      span: layout.span,
+      alignment: (span: layout.span, offsetMm: layout.offsetMm),
       options: (
         shortcuts: switch (layout.shortcuts) {
           dis.InputSharingShortcuts.physical => CollaborationShortcuts.physical,

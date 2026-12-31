@@ -59,6 +59,7 @@ typedef CollaborationPendingArrangement = ({
 typedef CollaborationSettings = ({
   List<CollaborationDisplay> displays,
   CollaborationLayout? layout,
+  CollaborationDisplaySizeMm? peerDisplay,
   bool authorized,
   bool permitted,
   List<String> missing,
@@ -73,6 +74,9 @@ abstract interface class CollaborationPort implements Listenable {
 
   /// Whether background keep-alive is actively retrying a connection to [peerId].
   bool reconnectingFor(String peerId);
+
+  /// Whether [peerId] has a local layout edit waiting to sync to the peer.
+  bool layoutSyncPendingFor(String peerId);
 
   /// Active unconfirmed local OS display arrangement, if any.
   CollaborationPendingArrangement? get pendingDisplayArrangement;

@@ -115,6 +115,12 @@ extension _InputKeepAlive on InputSharingCoordinator {
   /// Wakes an in-flight probe or sleeps through cooldown when the target reappears.
   void _onPeerDiscovered(String peerId) {
     final target = _owner?.peerId ?? _savedPeerId;
+    if (target == peerId && _owner?.needsSync == true) {
+      unawaited(InputSharingCoordinator._ignore(_retryPendingLayoutSync()));
+    }
+    if (target == peerId && _resumePending && !_keepAlivePaused) {
+      unawaited(InputSharingCoordinator._ignore(_attemptPendingResume()));
+    }
     if (!_shouldKeepAlive ||
         peerId != target ||
         InputSharingCoordinator._isActivePhase(_phase) ||
@@ -223,6 +229,9 @@ extension _InputKeepAlive on InputSharingCoordinator {
     final owner = _owner;
     if (slot == null || owner == null) {
       return (runProbe: false, scheduleBackoff: false);
+    }
+    if (owner.needsSync) {
+      unawaited(InputSharingCoordinator._ignore(_retryPendingLayoutSync()));
     }
     final direct = await _begin(owner, slot, false);
     if (direct == InputSharingResult.ok) {
@@ -357,13 +366,17 @@ extension _InputKeepAlive on InputSharingCoordinator {
   /// Restores the saved grant, attaches its slot, and starts keep-alive if enabled.
   Future<void> _restoreKeepAlive() => InputSharingCoordinator._ignore(() async {
     await _serial<void>(() async {
-      final saved = await _saved();
+      var saved = await _saved();
       if (_closed || saved == null) return;
       _savedPeerId = saved.peerId;
       if (await _backend.pairing(saved.peerId, activate: true) !=
           saved.pairing) {
         await _invalidate(saved.peerId);
         return;
+      }
+      if (saved.revision == 0) {
+        saved = saved.edited(saved.layout);
+        await _backend.save(saved.encode());
       }
       if (!await _attachSaved(saved)) {
         _scheduleRecovery();
@@ -399,6 +412,7 @@ extension _InputKeepAlive on InputSharingCoordinator {
   Future<void> _stopSavedKeepAlive() => _serial(() async {
     _keepAlivePaused = true;
     _cancelKeepAlive();
+    _cancelPendingResume();
     await _slot?.end();
     if (_slot != null) _setPhase(InputSharingPhase.ready);
     _syncKeepAliveTray();
@@ -437,8 +451,12 @@ extension _InputKeepAlive on InputSharingCoordinator {
     if (InputSharingCoordinator._isConnectedPhase(phase)) {
       _keepAlivePaused = false;
       _keepAliveDialing = false;
+      _cancelPendingResume();
       _resetBackoff();
       _cancelKeepAlive(bumpGeneration: false);
+      if (!wasConnected && _owner?.needsSync == true) {
+        unawaited(InputSharingCoordinator._ignore(_retryPendingLayoutSync()));
+      }
     } else if (wasConnected && phase == InputSharingPhase.ready) {
       _keepAlivePaused = true;
       _cancelKeepAlive();

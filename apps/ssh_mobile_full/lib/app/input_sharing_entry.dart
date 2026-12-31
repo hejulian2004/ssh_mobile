@@ -33,6 +33,9 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
     );
     _portAdapter = CollaborationPortAdapter(_controller);
     final receiver = runtime.lanReceiverCoordinator;
+    _controller.localDeviceIdProvider = () =>
+        receiver.discoveryService?.currentDeviceId ??
+        receiver.transferService?.currentDeviceId;
     _controller.sendLayout = receiver.sendInputLayout;
     _onInputLayout = _controller.receiveLayout;
     receiver.onInputLayout = _onInputLayout;

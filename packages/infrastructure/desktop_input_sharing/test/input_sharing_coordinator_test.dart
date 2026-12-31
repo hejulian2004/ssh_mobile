@@ -46,6 +46,9 @@ void main() {
         'edge': 3,
         'low': 123,
         'high': 65535,
+        'offsetMm': 100,
+        'displayWidthMm': 527,
+        'displayHeightMm': 296,
         'pollingRateHz': 250,
         'edgeMapping': 1,
       };
@@ -53,7 +56,9 @@ void main() {
       expect(initial.closed, isFalse);
       final saved = (await owner.settings('peer')).layout!;
       expect(saved.edge, InputSharingEdge.top);
-      expect(saved.high, 65412);
+      expect(saved.offsetMm, -100);
+      expect(saved.low, 0);
+      expect(saved.high, closeTo((427 / 527 * 65535).round(), 1));
       await owner.stop('peer');
       await owner.settings('peer');
       expect(initial.closed, isTrue);
@@ -101,17 +106,33 @@ void main() {
       await mac.authorize('win', local);
       sent.clear();
       received.clear();
-      final edited = _layout
-          .place(1, .25)
-          .withOptions(
-            pollingRateHz: 1000,
-            edgeMapping: InputSharingEdgeMapping.aligned,
-          );
+      final edited = InputSharingLayout.aligned(
+        displayId: _layout.displayId,
+        edge: InputSharingEdge.right,
+        alignment: (
+          span: computeEdgeSpanFromOffsetMm(
+            local: const (widthMm: 527, heightMm: 296),
+            peer: const (widthMm: 527, heightMm: 296),
+            edge: InputSharingEdge.right,
+            offsetMm: 74,
+          ),
+          offsetMm: 74,
+        ),
+        options: (
+          shortcuts: InputSharingShortcuts.physical,
+          syncClipboard: true,
+          pollingRateHz: 1000,
+          edgeMapping: InputSharingEdgeMapping.aligned,
+        ),
+      );
       await win.authorize('mac', edited);
-      final mirror = (await mac.settings('win')).layout!;
+      final mirrorSnap = await mac.settings('win');
+      final mirror = mirrorSnap.layout!;
+      expect(mirrorSnap.peerDisplay, const (widthMm: 527, heightMm: 296));
       expect(mirror.edge, InputSharingEdge.left);
+      expect(mirror.offsetMm, -74);
       expect(mirror.low, 0);
-      expect(mirror.high, 65535 - edited.low);
+      expect(mirror.high, closeTo(65535 - edited.low, 1));
       expect(mirror.pollingRateHz, 1000);
       expect(mirror.edgeMapping, InputSharingEdgeMapping.aligned);
       expect(mirror.syncClipboard, isFalse);
@@ -122,17 +143,34 @@ void main() {
           'edge',
           'low',
           'high',
+          'offsetMm',
+          'displayWidthMm',
+          'displayHeightMm',
           'pollingRateHz',
           'edgeMapping',
         ]),
       );
       expect(received, isEmpty);
       expect(await mac.receiveLayout('win', sent.single), isTrue);
-      final second = mirror.place(-.4, -1).withOptions(pollingRateHz: 125);
+      final second = InputSharingLayout.aligned(
+        displayId: mirror.displayId,
+        edge: InputSharingEdge.top,
+        alignment: (
+          span: computeEdgeSpanFromOffsetMm(
+            local: const (widthMm: 527, heightMm: 296),
+            peer: const (widthMm: 527, heightMm: 296),
+            edge: InputSharingEdge.top,
+            offsetMm: -211,
+          ),
+          offsetMm: -211,
+        ),
+        options: mirror.withOptions(pollingRateHz: 125).options,
+      );
       await mac.start('win', second);
       final updated = (await win.settings('mac')).layout!;
       expect(updated.edge, InputSharingEdge.bottom);
-      expect(updated.low, 65535 - second.high);
+      expect(updated.offsetMm, 211);
+      expect(updated.low, closeTo(65535 - second.high, 1));
       expect(updated.high, 65535);
       expect(updated.pollingRateHz, 125);
       expect(updated.syncClipboard, isTrue);
@@ -140,6 +178,59 @@ void main() {
       expect(sent, hasLength(1));
       await mac.receiveLayout('win', sent.single);
       expect((await mac.settings('win')).layout, second);
+    },
+  );
+
+  test(
+    'asymmetric Mac 14-inch and Win 27-inch converge physical sizes and spans',
+    () async {
+      final winBackend = _Backend()
+        ..displayWidthMm = 597
+        ..displayHeightMm = 336;
+      final macBackend = _Backend()
+        ..displayWidthMm = 302
+        ..displayHeightMm = 196;
+      final win = InputSharingCoordinator(backend: winBackend);
+      final mac = InputSharingCoordinator(backend: macBackend);
+      addTearDown(win.close);
+      addTearDown(mac.close);
+      await win.authorize('mac', _layout);
+      await mac.authorize('win', _layout);
+      win.sendLayout = (_, _, data) => mac.receiveLayout('win', data);
+      mac.sendLayout = (_, _, data) => win.receiveLayout('mac', data);
+
+      // Win places Mac bottom-aligned on its right edge (+70mm).
+      const winSize = (widthMm: 597, heightMm: 336);
+      const macSize = (widthMm: 302, heightMm: 196);
+      final bottomAligned = InputSharingLayout.aligned(
+        displayId: 'display',
+        edge: InputSharingEdge.right,
+        alignment: (
+          span: computeEdgeSpanFromOffsetMm(
+            local: winSize,
+            peer: macSize,
+            edge: InputSharingEdge.right,
+            offsetMm: 70,
+          ),
+          offsetMm: 70,
+        ),
+      );
+      await win.authorize('mac', bottomAligned);
+      // Allow background one-shot local display advertisement from Mac to settle.
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      final macSnap = await mac.settings('win');
+      final winSnap = await win.settings('mac');
+      expect(macSnap.peerDisplay, winSize);
+      expect(winSnap.peerDisplay, macSize);
+      expect(macSnap.layout!.edge, InputSharingEdge.left);
+      expect(macSnap.layout!.offsetMm, -70);
+      expect(macSnap.layout!.low, 0);
+      expect(macSnap.layout!.high, 65535);
+      expect(winSnap.layout!.edge, InputSharingEdge.right);
+      expect(winSnap.layout!.offsetMm, 70);
+      expect(winSnap.layout!.low, closeTo((140 / 336 * 65535).round(), 1));
+      expect(winSnap.layout!.high, 65535);
     },
   );
 
@@ -152,6 +243,9 @@ void main() {
       'edge': 2,
       'low': 0,
       'high': 60000,
+      'offsetMm': 0,
+      'displayWidthMm': 527,
+      'displayHeightMm': 296,
       'pollingRateHz': 250,
       'edgeMapping': 1,
     };
@@ -162,6 +256,9 @@ void main() {
     for (final bad in [
       {'edge': 4},
       {'low': 61000},
+      {'offsetMm': 20000},
+      {'displayWidthMm': 10},
+      {'displayHeightMm': 9999},
       {'edgeMapping': 2},
       {'pollingRateHz': 888},
       {'revision': -1},
@@ -933,6 +1030,9 @@ class _Backend implements InputSharingBackend {
   Future<bool> requestPermission(String kind) async => allowed;
 
   /// Omits the test display while it is unplugged.
+  int displayWidthMm = 527;
+  int displayHeightMm = 296;
+
   @override
   Future<List<InputSharingDisplay>> displays({String? preferred}) async => [
     if (external)
@@ -955,8 +1055,8 @@ class _Backend implements InputSharingBackend {
         y: 0,
         width: 1920,
         height: 1080,
-        widthMm: 527,
-        heightMm: 296,
+        widthMm: displayWidthMm,
+        heightMm: displayHeightMm,
         isPrimary: true,
       ),
   ];

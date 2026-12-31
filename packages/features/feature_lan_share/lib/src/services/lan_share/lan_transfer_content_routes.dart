@@ -152,10 +152,10 @@ extension LanTransferContentRoutes on LanTransferService {
         'Encrypted layout required.',
       );
     }
-    final json = await _readEncryptedMetadata(request, limit: 512);
+    final json = await _readEncryptedMetadata(request, limit: 1024);
     final layout = json['layout'];
     if (layout is! Map<String, dynamic> ||
-        layout.length != 6 ||
+        layout.length != 9 ||
         !layout.values.every((v) => v is int)) {
       throw const LanHttpException(
         HttpStatus.badRequest,

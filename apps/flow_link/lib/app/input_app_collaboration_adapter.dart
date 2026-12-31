@@ -284,6 +284,9 @@ final class FlowLinkCollaborationController extends ChangeNotifier
       clipboardSync: dis.InputSharingClipboardSync(port: _clipboard),
     );
     _coordinator.addListener(notifyListeners);
+    _coordinator.localDeviceIdProvider = () =>
+        lanCoordinator.discoveryService?.currentDeviceId ??
+        lanCoordinator.transferService?.currentDeviceId;
     _coordinator.sendLayout = lanCoordinator.sendInputLayout;
     lanCoordinator.onInputLayout = _coordinator.receiveLayout;
     _clipboard.onTrayToggleSharing = (choose) async {
@@ -355,6 +358,11 @@ final class FlowLinkCollaborationController extends ChangeNotifier
   @override
   bool reconnectingFor(String peerId) => _coordinator.reconnectingFor(peerId);
 
+  /// Returns true when [peerId] has a local layout edit awaiting peer sync.
+  @override
+  bool layoutSyncPendingFor(String peerId) =>
+      _coordinator.layoutSyncPendingFor(peerId);
+
   /// Projects any unconfirmed local OS display arrangement transaction.
   @override
   CollaborationPendingArrangement? get pendingDisplayArrangement {
@@ -374,6 +382,7 @@ final class FlowLinkCollaborationController extends ChangeNotifier
     return (
       displays: snap.displays,
       layout: snap.layout == null ? null : toUiLayout(snap.layout!),
+      peerDisplay: snap.peerDisplay,
       authorized: snap.authorized,
       permitted: snap.permitted,
       missing: snap.missing,

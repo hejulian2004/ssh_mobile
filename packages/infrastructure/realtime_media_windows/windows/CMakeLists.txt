@@ -10,6 +10,7 @@ add_library(${PLUGIN_NAME} SHARED
   "windows_capture_state.cpp"
   "windows_h264_encoder.cpp"
   "windows_h264_decoder.cpp"
+  "windows_standalone_window.cpp"
   "windows_video_processor.cpp"
   "windows_media_channel.cpp"
 )
@@ -25,9 +26,11 @@ target_link_libraries(${PLUGIN_NAME} PRIVATE
   d3d11.lib
   dxguid.lib
   dxgi.lib
+  gdi32.lib
   mfplat.lib
   mfreadwrite.lib
   mfuuid.lib
+  user32.lib
   windowsapp.lib)
 
 set(realtime_media_windows_bundled_libraries

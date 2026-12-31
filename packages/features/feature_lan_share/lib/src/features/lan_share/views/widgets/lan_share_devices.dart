@@ -95,7 +95,8 @@ extension _LanShareDevices on _LanShareScreenState {
                   }
                 : null,
             onTap: () async {
-              if (state.isTrusted &&
+              if (widget.lightweightMode &&
+                  state.isTrusted &&
                   device == null &&
                   hint != null &&
                   nearby != null) {

@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:network_sdk/network_sdk.dart';
 import 'package:realtime_media/realtime_media.dart';
+import 'package:realtime_media_macos/realtime_media_macos.dart';
 
 import 'app_runtime.dart';
 import 'navigation/app_route_contributions.dart';
@@ -83,7 +84,15 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
   final Set<String> _startsInFlight = <String>{};
   int _operationSequence = 0;
 
-  bool get _platformSupported =>
+  /// macOS v1 supports outgoing single-window sharing only (watch-only on Windows).
+  bool get _canSendOnPlatform =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.macOS);
+
+  /// Receive-side screen-share viewing remains disabled on macOS in v1.
+  bool get _canReceiveOnPlatform =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.windows ||
           defaultTargetPlatform == TargetPlatform.android);
@@ -91,7 +100,7 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
   @override
   bool canShareWith(String peerId) {
     if (_disposed ||
-        !_platformSupported ||
+        !_canSendOnPlatform ||
         peerId == _dependencies.localPeerId()) {
       return false;
     }
@@ -102,7 +111,7 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
   @override
   bool canReceiveScreenShareFrom(String peerId) {
     if (_disposed ||
-        !_platformSupported ||
+        !_canReceiveOnPlatform ||
         peerId == _dependencies.localPeerId()) {
       return false;
     }
@@ -280,7 +289,21 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
     final capabilities = appScreenSharePlatformCapabilitiesFor(
       _dependencies.resources.backend,
     );
-    final sources = await capabilities.listCaptureSources();
+    final List<ScreenCaptureSource> sources;
+    try {
+      sources = await capabilities.listCaptureSources();
+    } on RealtimeMediaException catch (error) {
+      if (error.code == RealtimeMediaErrorCode.permissionDenied &&
+          _dependencies.resources.backend is MacosRealtimeMediaBackend &&
+          context.mounted) {
+        await _showMacosPermissionGuidance(
+          context,
+          _dependencies.resources.backend as MacosRealtimeMediaBackend,
+        );
+        return null;
+      }
+      rethrow;
+    }
     if (sources.isEmpty) throw StateError('No screen source is available.');
     if (!context.mounted) return null;
     final options = <_SelectedScreenShareSource>[
@@ -320,6 +343,42 @@ final class ScreenShareEntryCoordinator implements lan.LanShareScreenSharePort {
         },
       ),
     );
+  }
+
+  /// Guides the user to grant macOS Screen Recording permission and restart.
+  Future<void> _showMacosPermissionGuidance(
+    BuildContext context,
+    MacosRealtimeMediaBackend backend,
+  ) async {
+    final chinese = Localizations.localeOf(context).languageCode == 'zh';
+    final openSettings = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          chinese ? '需要屏幕录制权限' : 'Screen Recording Permission Required',
+        ),
+        content: Text(
+          chinese
+              ? '请在「系统设置 → 隐私与安全性 → 录屏与系统录音」中开启 SSH Mobile 权限，然后退出并重新打开应用。'
+              : 'Enable SSH Mobile in System Settings > Privacy & Security > Screen & System Audio Recording, then quit and reopen the app.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(chinese ? '取消' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(chinese ? '打开系统设置' : 'Open System Settings'),
+          ),
+        ],
+      ),
+    );
+    if (openSettings == true) {
+      try {
+        await backend.openScreenRecordingSettings();
+      } catch (_) {}
+    }
   }
 
   void dispose() => unawaited(close());

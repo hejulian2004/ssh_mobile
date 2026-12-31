@@ -1,6 +1,7 @@
 import 'package:realtime_media/realtime_media.dart';
 
 import 'windows_realtime_media_platform.dart';
+import 'windows_standalone_window_platform.dart';
 
 /// Composes the NetworkRuntime endpoint lease with the Windows media owner.
 ///
@@ -12,7 +13,8 @@ final class WindowsRealtimeMediaBackend
     implements
         RealtimeMediaBackend,
         RealtimeMediaKeyframeBackend,
-        RealtimeMediaAdaptationBackend {
+        RealtimeMediaAdaptationBackend,
+        WindowsStandaloneWindowBackend {
   WindowsRealtimeMediaBackend({
     required this.endpointBackend,
     required this.platform,
@@ -27,6 +29,70 @@ final class WindowsRealtimeMediaBackend
 
   Future<List<ScreenCaptureSource>> listCaptureSources() =>
       platform.listCaptureSources();
+
+  /// Exposes deduplicated standalone HWND close events when supported.
+  @override
+  Stream<WindowsStandaloneWindowClosedEvent> get standaloneWindowClosed {
+    final standalone = platform is WindowsStandaloneWindowPlatform
+        ? platform as WindowsStandaloneWindowPlatform
+        : null;
+    return standalone?.standaloneWindowClosed ??
+        const Stream<WindowsStandaloneWindowClosedEvent>.empty();
+  }
+
+  /// Opens or focuses the standalone native display window for an active
+  /// receive endpoint bound to the existing decoder and owner token.
+  @override
+  Future<void> openStandaloneWindow(
+    WindowsStandaloneWindowRequest request,
+  ) async {
+    if (request.identity.direction != RealtimeMediaDirection.receive) {
+      throw const RealtimeMediaException(
+        RealtimeMediaErrorCode.directionMismatch,
+        'Standalone display window requires a receive media endpoint.',
+      );
+    }
+    final standalone = platform is WindowsStandaloneWindowPlatform
+        ? platform as WindowsStandaloneWindowPlatform
+        : null;
+    if (standalone == null) return;
+    await standalone.openStandaloneWindow(
+      request,
+      ownerToken: _ownerFor(request.endpointId, request.identity),
+    );
+  }
+
+  /// Programmatically closes the standalone native display window if open.
+  @override
+  Future<void> closeStandaloneWindow({
+    required RealtimeMediaEndpointId endpointId,
+    required RealtimeMediaEndpointIdentity identity,
+  }) async {
+    final standalone = platform is WindowsStandaloneWindowPlatform
+        ? platform as WindowsStandaloneWindowPlatform
+        : null;
+    if (standalone == null) return;
+    final token = _owners[endpointId];
+    if (token == null) return;
+    await standalone.closeStandaloneWindow(
+      endpointId: endpointId,
+      identity: identity,
+      ownerToken: token,
+    );
+  }
+
+  /// Returns whether [ownerToken] matches the live native owner for [endpointId].
+  @override
+  bool isCurrentOwnerToken({
+    required RealtimeMediaEndpointId endpointId,
+    required RealtimeMediaEndpointIdentity identity,
+    required String ownerToken,
+  }) {
+    final activeToken = _owners[endpointId];
+    final activeIdentity = _ownerIdentities[endpointId];
+    if (activeToken == null || activeIdentity == null) return false;
+    return activeToken.value == ownerToken && activeIdentity.matches(identity);
+  }
 
   @override
   Future<RealtimeMediaEndpointId> start(

@@ -287,7 +287,10 @@ final class MacInputSharingBridge: NSObject {
     switch type {
     case .keyDown, .keyUp, .flagsChanged:
       let code = Int32(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
-      guard let usage = keyUsages[code] else { return abi.status(owner) == 5 }
+      guard let usage = keyUsages[code] else {
+        let status = abi.status(owner)
+        return status == 4 || status == 5
+      }
       let down = type == .flagsChanged ? modifierDown(usage, event.flags) : type == .keyDown
       if down { pendingDown.insert(usage) } else { pendingDown.remove(usage) }
       suppress = abi.report(owner, 10, usage, down ? 1 : 0, 0, 0)
