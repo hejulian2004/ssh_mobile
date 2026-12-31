@@ -265,6 +265,52 @@ void main() {
     },
   );
 
+  test(
+    'retries failed display-size advertisement automatically while connected',
+    () async {
+      final winBackend = _Backend()
+        ..displayWidthMm = 597
+        ..displayHeightMm = 336;
+      final macBackend = _Backend()
+        ..displayWidthMm = 286
+        ..displayHeightMm = 179;
+      final win = InputSharingCoordinator(
+        backend: winBackend,
+        schedule: const InputSharingSchedule(
+          reconnectBackoff: [Duration(milliseconds: 20)],
+        ),
+      );
+      final mac = InputSharingCoordinator(
+        backend: macBackend,
+        schedule: const InputSharingSchedule(
+          reconnectBackoff: [Duration(milliseconds: 20)],
+        ),
+      );
+      addTearDown(win.close);
+      addTearDown(mac.close);
+      await win.authorize('mac', _layout);
+      await mac.authorize('win', _layout);
+
+      var macAttempts = 0;
+      win.sendLayout = (_, _, data) => mac.receiveLayout('win', data);
+      mac.sendLayout = (_, _, data) async {
+        macAttempts++;
+        // Simulate stale peer port on first attempt right after peer restart.
+        if (macAttempts == 1) return false;
+        return win.receiveLayout('mac', data);
+      };
+
+      await win.authorize('mac', _layout.withOptions(pollingRateHz: 500));
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      expect(macAttempts, greaterThanOrEqualTo(2));
+      expect(
+        (await win.settings('mac')).peerDisplay,
+        const (widthMm: 286, heightMm: 179),
+      );
+    },
+  );
+
   test('untrusted or malformed layout updates never replace a grant', () async {
     final backend = _Backend();
     final owner = InputSharingCoordinator(backend: backend);

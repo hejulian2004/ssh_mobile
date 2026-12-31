@@ -95,6 +95,7 @@ final class InputSharingCoordinator extends ChangeNotifier {
   bool? _fallbackRadio;
   bool? _listening;
   int _backoffStep = 0;
+  int _layoutSyncStep = 0;
   int _keepAliveGeneration = 0;
   Object? _pairingIntent;
   Object? _starting;
@@ -111,6 +112,7 @@ final class InputSharingCoordinator extends ChangeNotifier {
   Timer? _reconnectTimer;
   Timer? _resumeTimer;
   Timer? _displayRevertTimer;
+  Timer? _layoutSyncTimer;
   _PendingDisplayTx? _pendingDisplay;
   InputSharingPhase _phase = InputSharingPhase.off;
 
@@ -423,6 +425,7 @@ final class InputSharingCoordinator extends ChangeNotifier {
     }
     _cancelRecovery();
     _cancelPendingResume();
+    _cancelLayoutSyncRetry();
     try {
       if (_owner?.peerId == peerId) await _release();
     } finally {
@@ -453,6 +456,7 @@ final class InputSharingCoordinator extends ChangeNotifier {
     _cancelKeepAlive();
     _cancelRecovery();
     _cancelPendingResume();
+    _cancelLayoutSyncRetry();
     return _closing ??= _serial(_shutdown);
   }
 

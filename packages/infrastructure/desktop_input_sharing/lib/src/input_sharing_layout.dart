@@ -99,6 +99,7 @@ extension InputSharingLayoutSync on InputSharingCoordinator {
       }
       if (delivered) {
         _bootstrapTimedOut = false;
+        _cancelLayoutSyncRetry();
         await _markLayoutSynced(grant, sentLocal: localSize);
         return result;
       }
@@ -109,10 +110,38 @@ extension InputSharingLayoutSync on InputSharingCoordinator {
         final bumped = await _bumpGlareRevision(grant);
         if (bumped) continue;
       }
+      _scheduleLayoutSyncRetry();
       _notifyLayout();
       return result;
     }
     return result;
+  }
+
+  /// Cancels any scheduled background retry for an unacknowledged layout sync.
+  void _cancelLayoutSyncRetry() {
+    _layoutSyncTimer?.cancel();
+    _layoutSyncTimer = null;
+    _layoutSyncStep = 0;
+  }
+
+  /// Schedules a bounded retry while [_owner] still has an unsynced revision
+  /// (e.g. when a peer just restarted and LAN discovery has not refreshed yet).
+  void _scheduleLayoutSyncRetry() {
+    if (_closed || sendLayout == null || _layoutSyncTimer != null) return;
+    final grant = _owner;
+    if (grant == null || !grant.needsSync) return;
+    final base = schedule.reconnectBackoff;
+    final delay = base.isEmpty
+        ? const Duration(seconds: 3)
+        : base[_layoutSyncStep.clamp(0, base.length - 1)];
+    if (base.isNotEmpty && _layoutSyncStep < base.length - 1) {
+      _layoutSyncStep++;
+    }
+    _layoutSyncTimer = Timer(delay, () {
+      _layoutSyncTimer = null;
+      if (_closed) return;
+      unawaited(InputSharingCoordinator._ignore(_retryPendingLayoutSync()));
+    });
   }
 
   /// Resolves a late bootstrap collision after an earlier sender timeout by
@@ -332,8 +361,7 @@ extension InputSharingLayoutSync on InputSharingCoordinator {
         await _backend.save(next.encode());
         if (_closed) return false;
         final ok = await _applyReceivedLayout(next);
-        if (ok &&
-            localSize != null &&
+        if (localSize != null &&
             next.syncedLocalDisplay != localSize &&
             sendLayout != null) {
           // Advertise our physical display dimensions once so the peer renders
