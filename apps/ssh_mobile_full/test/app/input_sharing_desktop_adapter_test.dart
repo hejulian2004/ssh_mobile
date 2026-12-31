@@ -147,6 +147,10 @@ final class _AdapterBackend implements dis.InputSharingBackend {
         ),
       ];
 
+  /// Returns no wallpaper thumbnails in adapter tests.
+  @override
+  Future<Map<String, Uint8List>> displayWallpapers() async => const {};
+
   /// Reports local display arrangement support.
   @override
   Future<bool> canArrangeDisplays() async => true;

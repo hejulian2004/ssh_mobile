@@ -2,6 +2,7 @@
 
 #include "input_sharing_channel.h"
 #include "input_sharing_bluetooth.h"
+#include "input_sharing_wallpaper.h"
 
 #include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
@@ -185,6 +186,13 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
         });
       }
       result->Success(EncodableValue(std::move(values)));
+    } else if (method == "displayWallpapers") {
+      EncodableMap wallpapers;
+      for (auto& [id, bytes] :
+           InputSharingDisplayWallpapers(InputSharingDisplays())) {
+        wallpapers[EncodableValue(id)] = EncodableValue(std::move(bytes));
+      }
+      result->Success(EncodableValue(std::move(wallpapers)));
     } else if (method == "canArrangeDisplays") {
       result->Success(EncodableValue(true));
     } else if (method == "applyDisplayArrangement") {

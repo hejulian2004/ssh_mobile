@@ -156,6 +156,10 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
               return !_disposed &&
                   await onInputLayout?.call(peer, layout) == true;
             }
+            ..onInputWallpaper = (peer, bytes) async {
+              return !_disposed &&
+                  await onInputWallpaper?.call(peer, bytes) == true;
+            }
             ..shareAddressAllowed = (address) =>
                 _shareAddressAllowed(appSettings, address));
       if (nearby != null) transfer.nearbyNonce = () => nearby?.activeNonce;

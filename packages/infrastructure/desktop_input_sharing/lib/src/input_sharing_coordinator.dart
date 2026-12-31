@@ -46,6 +46,9 @@ final class InputSharingCoordinator extends ChangeNotifier {
   /// Optional encrypted LAN delivery. Never runs on the serialized grant queue.
   Future<bool> Function(String, String, Map<String, int>)? sendLayout;
 
+  /// Optional encrypted LAN delivery for bounded (`<= 64 KB`) wallpaper thumbs.
+  Future<bool> Function(String, String, Uint8List)? sendWallpaper;
+
   /// Optional local device ID used for deterministic tie-breaking on
   /// simultaneous initial bootstrap grants.
   String? localDeviceId;
@@ -79,6 +82,7 @@ final class InputSharingCoordinator extends ChangeNotifier {
   bool _polling = false;
   bool _syncingLayout = false;
   bool _publishingLayout = false;
+  bool _sendingWallpaper = false;
   bool _bootstrapGlare = false;
   bool _bootstrapTimedOut = false;
   bool _resumePending = false;
@@ -105,6 +109,8 @@ final class InputSharingCoordinator extends ChangeNotifier {
   DateTime? _lastDiscoveryKick;
 
   _Authorization? _owner;
+  ({String peerId, Uint8List bytes})? _peerWallpaper;
+  String? _sentWallpaperKey;
   ({String peerId, String pairing, Stopwatch age})? _resumeDisplay;
   InputSharingSlot? _slot;
   Timer? _timer;
@@ -426,6 +432,10 @@ final class InputSharingCoordinator extends ChangeNotifier {
     _cancelRecovery();
     _cancelPendingResume();
     _cancelLayoutSyncRetry();
+    if (_peerWallpaper?.peerId == peerId) _peerWallpaper = null;
+    if (_sentWallpaperKey?.startsWith('$peerId:') == true) {
+      _sentWallpaperKey = null;
+    }
     try {
       if (_owner?.peerId == peerId) await _release();
     } finally {
@@ -464,6 +474,7 @@ final class InputSharingCoordinator extends ChangeNotifier {
   Future<void> _shutdown() async {
     try {
       sendLayout = null;
+      sendWallpaper = null;
       await _pairings.cancel();
     } finally {
       try {

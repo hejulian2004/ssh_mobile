@@ -114,6 +114,13 @@ final class MacInputSharingBridge: NSObject {
       updateTrayMenu()
       result(nil)
     case "displays": result(MacInputDisplay.channelDisplays(preferred: call.arguments as? String))
+    case "displayWallpapers":
+      let thumbs = MacInputDisplay.wallpaperThumbnails()
+      var encoded: [String: FlutterStandardTypedData] = [:]
+      for (id, data) in thumbs {
+        encoded[id] = FlutterStandardTypedData(bytes: data)
+      }
+      result(encoded)
     case "canArrangeDisplays": result(true)
     case "applyDisplayArrangement":
       guard pendingDisplaySnapshot == nil else { result("failed"); return }

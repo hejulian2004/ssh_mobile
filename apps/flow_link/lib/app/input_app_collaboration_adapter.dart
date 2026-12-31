@@ -132,6 +132,11 @@ final class FlowLinkInputBackend implements dis.InputSharingBackend {
   Future<List<dis.InputSharingDisplay>> displays({String? preferred}) =>
       dis.DesktopInputSharingChannel.displays(preferred: preferred);
 
+  /// Reads bounded JPEG wallpaper thumbnails keyed by local display ID.
+  @override
+  Future<Map<String, Uint8List>> displayWallpapers() =>
+      dis.DesktopInputSharingChannel.displayWallpapers();
+
   /// Reports whether the current desktop runner can rearrange OS monitors.
   @override
   Future<bool> canArrangeDisplays() =>
@@ -289,6 +294,8 @@ final class FlowLinkCollaborationController extends ChangeNotifier
         lanCoordinator.transferService?.currentDeviceId;
     _coordinator.sendLayout = lanCoordinator.sendInputLayout;
     lanCoordinator.onInputLayout = _coordinator.receiveLayout;
+    _coordinator.sendWallpaper = lanCoordinator.sendInputWallpaper;
+    lanCoordinator.onInputWallpaper = _coordinator.receiveWallpaper;
     _clipboard.onTrayToggleSharing = (choose) async {
       final result = await _coordinator.toggleSaved(chooseBluetooth: choose);
       return result == dis.InputSharingResult.ok;
@@ -341,6 +348,9 @@ final class FlowLinkCollaborationController extends ChangeNotifier
     if (_lan.onInputLayout == _coordinator.receiveLayout) {
       _lan.onInputLayout = null;
     }
+    if (_lan.onInputWallpaper == _coordinator.receiveWallpaper) {
+      _lan.onInputWallpaper = null;
+    }
     try {
       await _coordinator.close();
     } finally {
@@ -383,6 +393,8 @@ final class FlowLinkCollaborationController extends ChangeNotifier
       displays: snap.displays,
       layout: snap.layout == null ? null : toUiLayout(snap.layout!),
       peerDisplay: snap.peerDisplay,
+      displayWallpapers: snap.displayWallpapers,
+      peerWallpaper: snap.peerWallpaper,
       authorized: snap.authorized,
       permitted: snap.permitted,
       missing: snap.missing,

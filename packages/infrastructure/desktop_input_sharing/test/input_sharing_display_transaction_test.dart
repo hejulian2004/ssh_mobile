@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:desktop_input_sharing/desktop_input_sharing.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -479,6 +480,10 @@ final class _TxBackend implements InputSharingBackend {
   @override
   Future<List<InputSharingDisplay>> displays({String? preferred}) async =>
       List<InputSharingDisplay>.from(currentDisplays);
+
+  /// Returns no wallpaper thumbnails in display-transaction fixtures.
+  @override
+  Future<Map<String, Uint8List>> displayWallpapers() async => const {};
 
   /// Advertises local OS display arrangement support.
   @override

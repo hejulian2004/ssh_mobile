@@ -208,6 +208,8 @@ class CollaborationSettingsCard extends StatelessWidget {
             layout: layout,
             displays: activeDisplays,
             peerDisplay: data.settings.peerDisplay,
+            displayWallpapers: data.settings.displayWallpapers,
+            peerWallpaper: data.settings.peerWallpaper,
             mode: mode,
             onLocalDisplaysChanged: onLocalChanged,
           ),

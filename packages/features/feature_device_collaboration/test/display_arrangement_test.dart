@@ -2,6 +2,8 @@
 @Timeout(Duration(seconds: 30))
 library;
 
+import 'dart:typed_data';
+
 import 'package:feature_device_collaboration/feature_device_collaboration.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -375,6 +377,8 @@ final class _MultiDisplayPort extends ChangeNotifier
     displays: displays,
     layout: layout,
     peerDisplay: null,
+    displayWallpapers: const <String, Uint8List>{},
+    peerWallpaper: null,
     authorized: layout != null,
     permitted: true,
     missing: const <String>[],

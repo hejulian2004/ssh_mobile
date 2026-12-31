@@ -187,6 +187,11 @@ final class AppInputSharingBackendAdapter implements dis.InputSharingBackend {
   Future<List<dis.InputSharingDisplay>> displays({String? preferred}) =>
       dis.DesktopInputSharingChannel.displays(preferred: preferred);
 
+  /// Reads bounded JPEG wallpaper thumbnails keyed by local display ID.
+  @override
+  Future<Map<String, Uint8List>> displayWallpapers() =>
+      dis.DesktopInputSharingChannel.displayWallpapers();
+
   /// Reports whether the current desktop runner can rearrange OS monitors.
   @override
   Future<bool> canArrangeDisplays() =>
@@ -355,6 +360,8 @@ final class CollaborationPortAdapter extends ChangeNotifier
       displays: [for (final d in snap.displays) toCollaborationDisplay(d)],
       layout: snap.layout == null ? null : toCollaborationLayout(snap.layout!),
       peerDisplay: snap.peerDisplay,
+      displayWallpapers: snap.displayWallpapers,
+      peerWallpaper: snap.peerWallpaper,
       authorized: snap.authorized,
       permitted: snap.permitted,
       missing: snap.missing,

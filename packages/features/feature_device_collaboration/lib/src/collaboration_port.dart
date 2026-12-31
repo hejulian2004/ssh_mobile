@@ -60,6 +60,8 @@ typedef CollaborationSettings = ({
   List<CollaborationDisplay> displays,
   CollaborationLayout? layout,
   CollaborationDisplaySizeMm? peerDisplay,
+  Map<String, Uint8List> displayWallpapers,
+  Uint8List? peerWallpaper,
   bool authorized,
   bool permitted,
   List<String> missing,

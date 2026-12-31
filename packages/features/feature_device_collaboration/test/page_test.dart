@@ -1,4 +1,6 @@
 // Exercises the collaboration settings route with a local port fixture.
+import 'dart:typed_data';
+
 import 'package:feature_device_collaboration/feature_device_collaboration.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -719,6 +721,8 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
       displays: displays,
       layout: layout,
       peerDisplay: null,
+      displayWallpapers: const <String, Uint8List>{},
+      peerWallpaper: null,
       authorized: layout != null,
       permitted: permitted,
       missing: missing,

@@ -68,6 +68,27 @@ extension LanReceiverCoordinatorObservation on LanReceiverCoordinator {
     return await send(refreshed) is NetworkSuccess<void>;
   }
 
+  /// Sends a bounded E2E-encrypted wallpaper thumbnail to an authorized peer.
+  Future<bool> sendInputWallpaper(
+    String peerId,
+    String pairing,
+    Uint8List bytes,
+  ) async {
+    final transfer = _transferService;
+    if (_disposed || transfer == null || bytes.isEmpty || bytes.length > 65536) {
+      return false;
+    }
+    final key = await _securityService?.getPeerX25519PublicKey(peerId);
+    final grant = await nativeTransferCoordinator?.inputSharingGrant(peerId);
+    if (_disposed || key == null || grant?.pairing != pairing) return false;
+    return _sendWithEndpointRefresh(
+      peerId,
+      // Send wallpaper thumbnail using the latest discovered endpoint.
+      (peer) =>
+          transfer.sendInputWallpaper(peer, bytes, recipientPubKeyBytes: key),
+    );
+  }
+
   /// 返回 [sessionId] 对应的未过期配对请求。
   LanPairingRequest? pairingRequestForSession(String sessionId) {
     final request = _latestPairingRequests[sessionId];

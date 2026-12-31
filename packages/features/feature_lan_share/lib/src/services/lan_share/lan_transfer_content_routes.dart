@@ -177,6 +177,53 @@ extension LanTransferContentRoutes on LanTransferService {
     await request.response.close();
   }
 
+  /// Maximum decoded wallpaper thumbnail size accepted over LAN (64 KB).
+  static const int maxInputWallpaperBytes = 65536;
+
+  /// Receives an E2E-encrypted desktop wallpaper thumbnail from a paired peer.
+  Future<void> _handleInputWallpaper(HttpRequest request) async {
+    final peer = await _protocolGuard.authorize(request);
+    if (request.headers.value('x-e2e-pubkey') != '1') {
+      throw const LanHttpException(
+        HttpStatus.upgradeRequired,
+        'Encrypted wallpaper required.',
+      );
+    }
+    final json = await _readEncryptedMetadata(request, limit: 112 * 1024);
+    final raw = json['image'];
+    if (raw is! String || raw.isEmpty || raw.length > 96 * 1024) {
+      throw const LanHttpException(
+        HttpStatus.badRequest,
+        'Invalid desktop wallpaper.',
+      );
+    }
+    late final Uint8List bytes;
+    try {
+      bytes = base64Decode(raw);
+    } on FormatException {
+      throw const LanHttpException(
+        HttpStatus.badRequest,
+        'Invalid desktop wallpaper.',
+      );
+    }
+    if (bytes.isEmpty || bytes.length > maxInputWallpaperBytes) {
+      throw const LanHttpException(
+        HttpStatus.badRequest,
+        'Invalid desktop wallpaper.',
+      );
+    }
+    if (_closing || _closed || await onInputWallpaper?.call(peer, bytes) != true) {
+      throw const LanHttpException(
+        HttpStatus.forbidden,
+        'Desktop wallpaper not accepted.',
+      );
+    }
+    _recordAuthenticatedPeerIp(peer, request);
+    request.response.headers.contentType = ContentType.json;
+    request.response.write(jsonEncode({'ok': true}));
+    await request.response.close();
+  }
+
   /// Maximum character length accepted for ephemeral clipboard synchronization.
   static const int maxClipboardSyncChars = 256 * 1024;
 

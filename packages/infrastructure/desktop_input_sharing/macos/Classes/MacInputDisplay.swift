@@ -2,6 +2,7 @@
 // validated OS display origin transactions with rollback support.
 import AppKit
 import CoreGraphics
+import ImageIO
 
 /// Snapshot of one connected macOS monitor and its CoreGraphics geometry.
 struct MacInputDisplay: Equatable {
@@ -80,6 +81,32 @@ extension MacInputDisplay {
     let target = ordered.remove(at: index)
     ordered.insert(target, at: 0)
     return ordered
+  }
+
+  /// Encodes downscaled JPEG wallpaper thumbnails (`<= 64 KB`) per connected
+  /// display ID, omitting monitors whose wallpaper is unavailable or dynamic.
+  static func wallpaperThumbnails() -> [String: Data] {
+    var result: [String: Data] = [:]
+    let workspace = NSWorkspace.shared
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceThumbnailMaxPixelSize: 280,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+    ]
+    for screen in NSScreen.screens {
+      guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
+        let uuid = CGDisplayCreateUUIDFromDisplayID(number.uint32Value)?.takeRetainedValue(),
+        let url = workspace.desktopImageURL(for: screen),
+        let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+        let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+      else { continue }
+      let rep = NSBitmapImageRep(cgImage: cgImage)
+      guard let jpeg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.72]),
+        !jpeg.isEmpty, jpeg.count <= 65_536
+      else { continue }
+      result[CFUUIDCreateString(nil, uuid) as String] = jpeg
+    }
+    return result
   }
 
   /// Put the automatic target first without changing the native geometry indices.

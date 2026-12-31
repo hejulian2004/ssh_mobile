@@ -231,6 +231,15 @@ extension LanTransferClientApi on LanTransferService {
     'layout': layout,
   }, recipientPubKeyBytes);
 
+  /// Sends a bounded E2E-encrypted wallpaper thumbnail to [device].
+  Future<NetworkResult<void>> sendInputWallpaper(
+    LanDiscoveredPeer device,
+    Uint8List bytes, {
+    required Uint8List recipientPubKeyBytes,
+  }) => _sendCollaborationMetadata(device, '/api/lan/input_wallpaper', {
+    'image': base64Encode(bytes),
+  }, recipientPubKeyBytes);
+
   /// Shares authentication, bounds and connection cleanup across control requests.
   Future<NetworkResult<void>> _sendCollaborationMetadata(
     LanDiscoveredPeer device,

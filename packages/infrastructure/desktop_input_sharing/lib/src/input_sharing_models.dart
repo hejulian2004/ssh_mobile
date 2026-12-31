@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'input_sharing_geometry.dart';
 
@@ -109,6 +110,8 @@ typedef InputSharingSettingsSnapshot = ({
   List<InputSharingDisplay> displays,
   InputSharingLayout? layout,
   InputSharingDisplaySizeMm? peerDisplay,
+  Map<String, Uint8List> displayWallpapers,
+  Uint8List? peerWallpaper,
   bool authorized,
   bool permitted,
   List<String> missing,
@@ -434,6 +437,9 @@ abstract interface class InputSharingBackend {
 
   /// Enumerates connected displays, prioritizing [preferred] on macOS.
   Future<List<InputSharingDisplay>> displays({String? preferred});
+
+  /// Reads bounded JPEG wallpaper thumbnails keyed by local display ID.
+  Future<Map<String, Uint8List>> displayWallpapers();
 
   /// Whether this host supports rewriting local OS monitor coordinates.
   Future<bool> canArrangeDisplays();

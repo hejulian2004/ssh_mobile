@@ -2,6 +2,7 @@
 // desktop_input_sharing coordinator.
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:desktop_input_sharing/desktop_input_sharing.dart' as dis;
 import 'package:feature_device_collaboration/feature_device_collaboration.dart';
@@ -39,6 +40,9 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
     _controller.sendLayout = receiver.sendInputLayout;
     _onInputLayout = _controller.receiveLayout;
     receiver.onInputLayout = _onInputLayout;
+    _controller.sendWallpaper = receiver.sendInputWallpaper;
+    _onInputWallpaper = _controller.receiveWallpaper;
+    receiver.onInputWallpaper = _onInputWallpaper;
     _clipboardDesktop.onTrayToggleSharing = (choose) async {
       final result = await _controller.toggleSaved(chooseBluetooth: choose);
       return result == dis.InputSharingResult.ok;
@@ -69,6 +73,7 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
   final dis.DesktopInputSharingClipboard _clipboardDesktop;
   late final dis.InputSharingCoordinator _controller;
   late final Future<bool> Function(String, Map<String, int>) _onInputLayout;
+  late final Future<bool> Function(String, Uint8List) _onInputWallpaper;
   late final CollaborationPortAdapter _portAdapter;
   bool _lastAutoConnect;
   InputSharingRoute _lastRoute;
@@ -127,6 +132,9 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
     final receiver = _runtime.lanReceiverCoordinator;
     if (identical(receiver.onInputLayout, _onInputLayout)) {
       receiver.onInputLayout = null;
+    }
+    if (identical(receiver.onInputWallpaper, _onInputWallpaper)) {
+      receiver.onInputWallpaper = null;
     }
     try {
       await _controller.close();

@@ -129,6 +129,31 @@ abstract final class DesktopInputSharingChannel {
     }
   }
 
+  /// Reads bounded (`<= 64 KB`) JPEG wallpaper thumbnails keyed by display ID.
+  static Future<Map<String, Uint8List>> displayWallpapers() async {
+    try {
+      final raw = await channel.invokeMapMethod<String, Object?>(
+        'displayWallpapers',
+      );
+      if (raw == null || raw.isEmpty) return const {};
+      final result = <String, Uint8List>{};
+      for (final entry in raw.entries) {
+        final value = entry.value;
+        if (entry.key.isNotEmpty &&
+            value is Uint8List &&
+            value.isNotEmpty &&
+            value.length <= 65536) {
+          result[entry.key] = value;
+        }
+      }
+      return result;
+    } on MissingPluginException {
+      return const {};
+    } on PlatformException {
+      return const {};
+    }
+  }
+
   /// Reports whether the native desktop plugin can rearrange local monitors.
   static Future<bool> canArrangeDisplays() => _flag('canArrangeDisplays');
 

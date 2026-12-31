@@ -1,5 +1,6 @@
 // Exercises input authorization, single-slot ownership and hot-plug recovery.
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:desktop_input_sharing/desktop_input_sharing.dart';
 import 'package:flutter/foundation.dart'
@@ -308,6 +309,44 @@ void main() {
         (await win.settings('mac')).peerDisplay,
         const (widthMm: 286, heightMm: 179),
       );
+    },
+  );
+
+  test(
+    'syncs local and peer wallpaper thumbnails once without echo loops',
+    () async {
+      final winThumb = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]);
+      final macThumb = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 4, 5, 6]);
+      final winBackend = _Backend()..wallpapers = {'display': winThumb};
+      final macBackend = _Backend()..wallpapers = {'display': macThumb};
+      final win = InputSharingCoordinator(backend: winBackend);
+      final mac = InputSharingCoordinator(backend: macBackend);
+      addTearDown(win.close);
+      addTearDown(mac.close);
+      var winSent = 0;
+      var macSent = 0;
+      win.sendWallpaper = (_, _, bytes) async {
+        winSent++;
+        return mac.receiveWallpaper('win', bytes);
+      };
+      mac.sendWallpaper = (_, _, bytes) async {
+        macSent++;
+        return win.receiveWallpaper('mac', bytes);
+      };
+
+      await win.authorize('mac', _layout);
+      await mac.authorize('win', _layout);
+      await win.settings('mac');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      final winSnap = await win.settings('mac');
+      final macSnap = await mac.settings('win');
+      expect(winSnap.displayWallpapers['display'], winThumb);
+      expect(winSnap.peerWallpaper, macThumb);
+      expect(macSnap.displayWallpapers['display'], macThumb);
+      expect(macSnap.peerWallpaper, winThumb);
+      expect(winSent, 1);
+      expect(macSent, 1);
     },
   );
 
@@ -1137,6 +1176,13 @@ class _Backend implements InputSharingBackend {
         isPrimary: true,
       ),
   ];
+
+  /// Optional test wallpaper thumbnails keyed by display ID.
+  Map<String, Uint8List> wallpapers = const {};
+
+  /// Returns fixture wallpaper thumbnails for local displays.
+  @override
+  Future<Map<String, Uint8List>> displayWallpapers() async => wallpapers;
 
   /// Reports no OS display writing capability in legacy coordinator tests.
   @override

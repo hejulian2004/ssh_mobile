@@ -1,4 +1,6 @@
 // Drag the peer display to choose which local screen edge opens the route.
+import 'dart:typed_data';
+
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -26,12 +28,14 @@ final class DisplayArrangementLabels {
   final String hint;
 }
 
-/// Layout, local displays, peer physical size, and editing mode shown in one
-/// proportional diagram.
+/// Layout, local displays, peer physical size, optional wallpaper thumbnails,
+/// and editing mode shown in one proportional diagram.
 typedef DisplayArrangementData = ({
   CollaborationLayout layout,
   List<CollaborationDisplay> displays,
   CollaborationDisplaySizeMm? peerDisplay,
+  Map<String, Uint8List> displayWallpapers,
+  Uint8List? peerWallpaper,
   CollaborationArrangementMode mode,
   ValueChanged<List<CollaborationDisplay>>? onLocalDisplaysChanged,
 });
@@ -277,11 +281,17 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
                 other.box,
                 _ScreenFace(
                   other.label,
-                  colors.surfaceContainerHigh.withValues(alpha: 0.7),
-                  colors.onSurfaceVariant,
+                  (
+                    fill: colors.surfaceContainerHigh.withValues(alpha: 0.7),
+                    foreground: colors.onSurfaceVariant,
+                  ),
                   _isLocalMode && (primaryById[other.id] ?? false)
                       ? Icons.lock_outline
                       : Icons.monitor_outlined,
+                  backdrop: (
+                    wallpaper: widget.data.displayWallpapers[other.id],
+                    opacity: 1.0,
+                  ),
                 ),
                 border: _isLocalMode && !(primaryById[other.id] ?? false)
                     ? colors.primary.withValues(alpha: 0.65)
@@ -292,12 +302,19 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
               metrics.selected,
               _ScreenFace(
                 selectedLabel,
-                colors.surfaceContainerHighest,
-                colors.onSurface,
+                (
+                  fill: colors.surfaceContainerHighest,
+                  foreground: colors.onSurface,
+                ),
                 _isLocalMode &&
                         (primaryById[metrics.selectedDisplayId] ?? false)
                     ? Icons.lock_outline
                     : Icons.computer_outlined,
+                backdrop: (
+                  wallpaper:
+                      widget.data.displayWallpapers[metrics.selectedDisplayId],
+                  opacity: 1.0,
+                ),
               ),
               border:
                   _isLocalMode &&
@@ -310,9 +327,17 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
               metrics.peer,
               _ScreenFace(
                 widget.labels.peerName,
-                colors.primaryContainer.withValues(alpha: peerAlpha),
-                colors.onPrimaryContainer.withValues(alpha: peerAlpha),
+                (
+                  fill: colors.primaryContainer.withValues(alpha: peerAlpha),
+                  foreground: colors.onPrimaryContainer.withValues(
+                    alpha: peerAlpha,
+                  ),
+                ),
                 Icons.mouse_outlined,
+                backdrop: (
+                  wallpaper: widget.data.peerWallpaper,
+                  opacity: peerAlpha,
+                ),
               ),
               key: const ValueKey('arrangement_peer'),
             ),
@@ -353,39 +378,89 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
     );
   }
 
-  /// Paints one labeled screen rectangle scaled to its display aspect ratio.
+  /// Paints one labeled screen rectangle scaled to its display aspect ratio,
+  /// using its desktop wallpaper thumbnail when available.
   Widget _screen(ScreenBox box, _ScreenFace face, {Color? border, Key? key}) {
     final compact = box.height < 42 || box.width < 46;
     final rect = box.rect;
+    final wallpaper = face.wallpaper;
+    final hasWallpaper = wallpaper != null && wallpaper.isNotEmpty;
+    final fg = hasWallpaper
+        ? Colors.white.withValues(alpha: face.opacity)
+        : face.foreground;
+    final textShadows = hasWallpaper
+        ? const [Shadow(color: Color(0x99000000), blurRadius: 4)]
+        : null;
+    final labelContent = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (!compact) Icon(face.icon, size: 17, color: fg),
+          Text(
+            face.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: fg,
+              fontSize: compact ? 10 : 12,
+              fontWeight: hasWallpaper ? FontWeight.w500 : null,
+              shadows: textShadows,
+            ),
+          ),
+        ],
+      ),
+    );
     return Positioned(
       key: key,
       left: rect.left,
       top: rect.top,
       width: box.width,
       height: box.height,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: face.fill,
-          borderRadius: BorderRadius.circular(6),
-          border: border == null ? null : Border.all(color: border),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (!compact) Icon(face.icon, size: 17, color: face.foreground),
-              Text(
-                face.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: face.foreground,
-                  fontSize: compact ? 10 : 12,
-                ),
-              ),
-            ],
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          decoration: BoxDecoration(
+            color: face.fill,
+            borderRadius: BorderRadius.circular(6),
           ),
+          foregroundDecoration: border == null
+              ? null
+              : BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: border),
+                ),
+          child: hasWallpaper
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Opacity(
+                      opacity: face.opacity,
+                      child: Image.memory(
+                        wallpaper,
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                        filterQuality: FilterQuality.medium,
+                        // Fall back cleanly if a thumbnail fails to decode.
+                        errorBuilder: (_, _, _) => ColoredBox(color: face.fill),
+                      ),
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.22 * face.opacity),
+                            Colors.black.withValues(alpha: 0.46 * face.opacity),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Center(child: labelContent),
+                  ],
+                )
+              : labelContent,
         ),
       ),
     );
@@ -394,13 +469,31 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
 
 /// Visual styling bundle for one rendered display box.
 class _ScreenFace {
-  /// Creates a face description carrying label, colors, and icon.
-  const _ScreenFace(this.label, this.fill, this.foreground, this.icon);
+  /// Creates a face description carrying label, colors, icon, and optional
+  /// wallpaper backdrop metadata.
+  const _ScreenFace(
+    this.label,
+    this.colors,
+    this.icon, {
+    this.backdrop = (wallpaper: null, opacity: 1.0),
+  });
 
   final String label;
-  final Color fill;
-  final Color foreground;
+  final ({Color fill, Color foreground}) colors;
   final IconData icon;
+  final ({Uint8List? wallpaper, double opacity}) backdrop;
+
+  /// Base fill color used when no wallpaper is present or decoding fails.
+  Color get fill => colors.fill;
+
+  /// Foreground color used when no wallpaper is present.
+  Color get foreground => colors.foreground;
+
+  /// Optional wallpaper JPEG thumbnail bytes.
+  Uint8List? get wallpaper => backdrop.wallpaper;
+
+  /// Opacity applied to wallpaper and foreground when dimmed in local mode.
+  double get opacity => backdrop.opacity;
 }
 
 /// Claims 2D drags at scrollable hit slop so an enclosing vertical ListView

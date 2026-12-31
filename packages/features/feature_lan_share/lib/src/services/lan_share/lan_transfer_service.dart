@@ -73,6 +73,9 @@ class LanTransferService {
   /// Applies settings only when the App also verifies its local desktop grant.
   Future<bool> Function(String peerId, Map<String, int> layout)? onInputLayout;
 
+  /// Receives a bounded E2E-encrypted wallpaper thumbnail for an authorized peer.
+  Future<bool> Function(String peerId, Uint8List bytes)? onInputWallpaper;
+
   late final LanTransferProtocolGuard _protocolGuard;
 
   HttpServer? _server;

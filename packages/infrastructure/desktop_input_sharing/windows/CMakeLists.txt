@@ -15,6 +15,7 @@ add_library(${PLUGIN_NAME} SHARED
   "input_sharing_drag_promise.cpp"
   "input_sharing_environment.cpp"
   "input_sharing_session.cpp"
+  "input_sharing_wallpaper.cpp"
 )
 
 apply_standard_settings(${PLUGIN_NAME})

@@ -332,6 +332,9 @@ final class LanReceiverCoordinator extends ChangeNotifier {
   /// The desktop owner checks the saved grant before accepting a layout.
   Future<bool> Function(String, Map<String, int>)? onInputLayout;
 
+  /// The desktop owner checks the saved grant before accepting a wallpaper.
+  Future<bool> Function(String, Uint8List)? onInputWallpaper;
+
   /// Resolve only an authorized peer and keep the pairing fingerprint local.
   Future<bool> sendInputLayout(
     String peerId,
