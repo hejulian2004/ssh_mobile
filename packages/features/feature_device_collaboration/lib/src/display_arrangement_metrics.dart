@@ -12,7 +12,7 @@ export 'collaboration_edge_exposure.dart';
 const double _screenGapPx = 8.0;
 
 /// Outer padding in logical pixels inside the arrangement canvas.
-const double _canvasPaddingPx = 16.0;
+const double _canvasPaddingPx = 12.0;
 
 /// Fallback display rectangle used when no connected display is reported.
 const CollaborationDisplay _fallbackDisplay = (
@@ -37,165 +37,65 @@ typedef _EdgeCandidate = ({
   bool overlapsLocal,
 });
 
-/// Computes the gap-aware physical distance between two OS-pixel rectangles.
-double _pixelGapDistance(CollaborationDisplay a, CollaborationDisplay b) {
-  final dx = math.max(
-    0,
-    math.max(a.x - (b.x + b.width), b.x - (a.x + a.width)),
-  );
-  final dy = math.max(
-    0,
-    math.max(a.y - (b.y + b.height), b.y - (a.y + a.height)),
-  );
-  return math.sqrt(dx * dx + dy * dy);
-}
-
-/// Positions [display] adjacent to [anchor]'s physical rectangle with [gapMm].
-Rect _placeRelative(
-  CollaborationDisplay display,
-  CollaborationDisplay anchor,
-  Rect anchorRect,
-  double gapMm,
-) {
-  final size = displayPhysicalSizeMm(display);
-  final mmPerPxX = anchorRect.width / anchor.width.clamp(1, 32768);
-  final mmPerPxY = anchorRect.height / anchor.height.clamp(1, 32768);
-  double left;
-  double top;
-  if (display.x >= anchor.x + anchor.width) {
-    left = anchorRect.right + gapMm;
-    top = anchorRect.top + (display.y - anchor.y) * mmPerPxY;
-  } else if (display.x + display.width <= anchor.x) {
-    left = anchorRect.left - size.w - gapMm;
-    top = anchorRect.top + (display.y - anchor.y) * mmPerPxY;
-  } else if (display.y >= anchor.y + anchor.height) {
-    top = anchorRect.bottom + gapMm;
-    left = anchorRect.left + (display.x - anchor.x) * mmPerPxX;
-  } else if (display.y + display.height <= anchor.y) {
-    top = anchorRect.top - size.h - gapMm;
-    left = anchorRect.left + (display.x - anchor.x) * mmPerPxX;
-  } else {
-    left = anchorRect.left + (display.x - anchor.x) * mmPerPxX;
-    top = anchorRect.top + (display.y - anchor.y) * mmPerPxY;
-  }
-  return Rect.fromLTWH(left, top, size.w, size.h);
-}
-
-/// Places every local display in millimeter space using nearest-neighbor BFS
-/// so chained multi-monitor layouts never collapse onto the same edge.
-Map<String, Rect> _layoutPhysicalRects(
-  List<CollaborationDisplay> displays,
-  CollaborationDisplay selected,
-  double gapMm,
-) {
-  final selectedSize = displayPhysicalSizeMm(selected);
-  final placed = <String, Rect>{
-    selected.id: Rect.fromLTWH(0, 0, selectedSize.w, selectedSize.h),
-  };
-  final byId = {for (final entry in displays) entry.id: entry};
-  final unplaced = [
-    for (final entry in displays)
-      if (entry.id != selected.id) entry,
-  ];
-  while (unplaced.isNotEmpty) {
-    var bestIndex = 0;
-    var bestAnchorId = selected.id;
-    var bestDistance = double.infinity;
-    for (var i = 0; i < unplaced.length; i++) {
-      for (final anchorId in placed.keys) {
-        final anchor = byId[anchorId] ?? selected;
-        final distance = _pixelGapDistance(unplaced[i], anchor);
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          bestAnchorId = anchorId;
-          bestIndex = i;
-        }
-      }
-    }
-    final next = unplaced.removeAt(bestIndex);
-    final anchor = byId[bestAnchorId] ?? selected;
-    placed[next.id] = _placeRelative(
-      next,
-      anchor,
-      placed[bestAnchorId]!,
-      gapMm,
-    );
-  }
-  return placed;
-}
-
-/// Computes world bounds enclosing all local displays plus room for the peer.
-Rect _computeWorldBounds(
-  Iterable<Rect> physRects,
-  double peerW,
-  double peerH,
-  double gapMm,
-) {
-  var minX = double.infinity;
-  var maxX = double.negativeInfinity;
-  var minY = double.infinity;
-  var maxY = double.negativeInfinity;
-  for (final rect in physRects) {
-    minX = math.min(minX, rect.left);
-    maxX = math.max(maxX, rect.right);
-    minY = math.min(minY, rect.top);
-    maxY = math.max(maxY, rect.bottom);
-  }
-  return Rect.fromLTRB(
-    minX - peerW - gapMm,
-    minY - peerH - gapMm,
-    maxX + peerW + gapMm,
-    maxY + peerH + gapMm,
-  );
-}
-
-/// Computes uniform scale mapping [world] into [canvas] with outer padding.
-double _worldScale(Size canvas, Rect world) {
-  final availW = (canvas.width - _canvasPaddingPx * 2).clamp(40.0, 4000.0);
-  final availH = (canvas.height - _canvasPaddingPx * 2).clamp(40.0, 4000.0);
-  final scaleX = availW / world.width.clamp(1.0, 1e9);
-  final scaleY = availH / world.height.clamp(1.0, 1e9);
-  return scaleX < scaleY ? scaleX : scaleY;
-}
-
-/// Converts a normalized offset in `[-0.85, 0.85]` into a u16 edge span.
-CollaborationEdgeSpan _spanFromOffset(double rawOffset) {
-  final offset = rawOffset.clamp(-0.85, 0.85);
-  return (
-    low: (math.max(0.0, offset) * 65535).round(),
-    high: ((1.0 + math.min(0.0, offset)) * 65535).round(),
-  );
-}
-
-/// Computes the peer box anchored to [anchor] along [edge] using [span].
+/// Computes the peer box anchored to [anchor] along [edge] using [peerSize]
+/// and signed tangential offset + gap in [placement].
 ScreenBox _peerBoxFor(
   ScreenBox anchor,
+  Size peerSize,
   CollaborationEdge edge,
-  CollaborationEdgeSpan span,
-  double gap,
+  ({double offsetPx, double gap}) placement,
 ) {
-  final offset = (span.low + span.high - 65535) / 65535;
   final center =
       anchor.center +
       switch (edge) {
         CollaborationEdge.left => Offset(
-          -anchor.width - gap,
-          offset * anchor.height,
+          -(anchor.width + peerSize.width) / 2 - placement.gap,
+          placement.offsetPx,
         ),
         CollaborationEdge.right => Offset(
-          anchor.width + gap,
-          offset * anchor.height,
+          (anchor.width + peerSize.width) / 2 + placement.gap,
+          placement.offsetPx,
         ),
         CollaborationEdge.top => Offset(
-          offset * anchor.width,
-          -anchor.height - gap,
+          placement.offsetPx,
+          -(anchor.height + peerSize.height) / 2 - placement.gap,
         ),
         CollaborationEdge.bottom => Offset(
-          offset * anchor.width,
-          anchor.height + gap,
+          placement.offsetPx,
+          (anchor.height + peerSize.height) / 2 + placement.gap,
         ),
       };
-  return ScreenBox(center, anchor.width, anchor.height);
+  return ScreenBox(center, peerSize.width, peerSize.height);
+}
+
+/// Resolves tangential canvas offset in pixels for `args.layout` relative to
+/// `args.anchor`.
+double _peerOffsetPx(
+  ({
+    CollaborationLayout layout,
+    ScreenBox anchor,
+    ({double w, double h}) localMm,
+    ({double w, double h}) peerMm,
+    CollaborationDisplaySizeMm? peerDisplay,
+    double scale,
+  })
+  args,
+) {
+  if (args.peerDisplay != null || args.layout.offsetMm != 0) {
+    final clamped = clampCollaborationOffsetMm(
+      local: args.localMm,
+      peer: args.peerMm,
+      edge: args.layout.edge,
+      offsetMm: args.layout.offsetMm.toDouble(),
+    );
+    return clamped * args.scale;
+  }
+  final vertical =
+      args.layout.edge == CollaborationEdge.left ||
+      args.layout.edge == CollaborationEdge.right;
+  final normalized =
+      (args.layout.span.low + args.layout.span.high - 65535) / 65535;
+  return normalized * (vertical ? args.anchor.height : args.anchor.width);
 }
 
 /// Metadata describing the canvas coordinate space and active display.
@@ -203,6 +103,7 @@ typedef DisplayArrangementBounds = ({
   Size canvas,
   List<CollaborationDisplay> displays,
   String selectedDisplayId,
+  CollaborationDisplaySizeMm? peerDisplay,
   double gap,
   double scale,
 });
@@ -214,21 +115,6 @@ typedef DisplayArrangementBoxes = ({
   List<PositionedDisplay> others,
   bool blockedEdge,
 });
-
-/// Projects [rect] into logical canvas coordinates using [worldCenter] and [scale].
-ScreenBox _projectRect(
-  Rect rect,
-  Offset worldCenter,
-  Offset canvasCenter,
-  double scale,
-) => ScreenBox(
-  Offset(
-    canvasCenter.dx + (rect.center.dx - worldCenter.dx) * scale,
-    canvasCenter.dy + (rect.center.dy - worldCenter.dy) * scale,
-  ),
-  rect.width * scale,
-  rect.height * scale,
-);
 
 /// Proportional canvas projection and hit-testing for local and peer displays.
 final class DisplayArrangementMetrics {
@@ -275,33 +161,39 @@ final class DisplayArrangementMetrics {
     required Size canvas,
     required List<CollaborationDisplay> displays,
     required CollaborationLayout layout,
+    CollaborationDisplaySizeMm? peerDisplay,
   }) {
     final selected = displays.firstWhere(
       (entry) => entry.id == layout.displayId,
       orElse: () => displays.isNotEmpty ? displays.first : _fallbackDisplay,
     );
     final selectedSize = displayPhysicalSizeMm(selected);
-    final pass1Rects = _layoutPhysicalRects(displays, selected, 0);
-    final pass1World = _computeWorldBounds(
+    final peerMm = peerPhysicalSizeMm(peerDisplay, selectedSize);
+    final pass1Rects = layoutLocalPhysicalRects(displays, selected, 0);
+    final pass1World = computeArrangementWorldBounds(
       pass1Rects.values,
-      selectedSize.w,
-      selectedSize.h,
+      peerMm.w,
+      peerMm.h,
       0,
     );
-    final pass1Scale = _worldScale(canvas, pass1World);
+    final pass1Scale = computeArrangementWorldScale(
+      canvas,
+      pass1World,
+      _canvasPaddingPx,
+    );
     final gapMm = displays.length > 1 ? _screenGapPx / pass1Scale : 0.0;
-    final physRects = _layoutPhysicalRects(displays, selected, gapMm);
-    final world = _computeWorldBounds(
+    final physRects = layoutLocalPhysicalRects(displays, selected, gapMm);
+    final world = computeArrangementWorldBounds(
       physRects.values,
-      selectedSize.w,
-      selectedSize.h,
+      peerMm.w,
+      peerMm.h,
       gapMm,
     );
-    final scale = _worldScale(canvas, world);
+    final scale = computeArrangementWorldScale(canvas, world, _canvasPaddingPx);
     final worldCenter = world.center;
     final canvasCenter = canvas.center(Offset.zero);
 
-    final selectedBox = _projectRect(
+    final selectedBox = projectArrangementRect(
       physRects[selected.id]!,
       worldCenter,
       canvasCenter,
@@ -313,7 +205,7 @@ final class DisplayArrangementMetrics {
           (
             id: display.id,
             label: display.label,
-            box: _projectRect(
+            box: projectArrangementRect(
               physRects[display.id]!,
               worldCenter,
               canvasCenter,
@@ -322,25 +214,93 @@ final class DisplayArrangementMetrics {
           ),
     ];
     final peerGap = displays.length > 1 ? gapMm * scale : _screenGapPx;
-    final peerBox = _peerBoxFor(selectedBox, layout.edge, layout.span, peerGap);
+    final peerCanvasSize = Size(peerMm.w * scale, peerMm.h * scale);
+    final offsetPx = _peerOffsetPx((
+      layout: layout,
+      anchor: selectedBox,
+      localMm: selectedSize,
+      peerMm: peerMm,
+      peerDisplay: peerDisplay,
+      scale: scale,
+    ));
+    final peerBox = _peerBoxFor(selectedBox, peerCanvasSize, layout.edge, (
+      offsetPx: offsetPx,
+      gap: peerGap,
+    ));
+    final centered = _centerUnionInCanvas(
+      canvas: canvas,
+      selected: selectedBox,
+      peer: peerBox,
+      others: others,
+    );
     return DisplayArrangementMetrics(
       bounds: (
         canvas: canvas,
         displays: displays,
         selectedDisplayId: selected.id,
+        peerDisplay: peerDisplay,
         gap: peerGap,
         scale: scale,
       ),
       boxes: (
-        selected: selectedBox,
-        peer: peerBox,
-        others: others,
+        selected: centered.selected,
+        peer: centered.peer,
+        others: centered.others,
         blockedEdge: isCollaborationEdgeBlocked(
           displays,
           selected.id,
           layout.edge,
         ),
       ),
+    );
+  }
+
+  /// Translates the combined `[selected, ...others, peer]` bounding box so the
+  /// entire multi-screen group sits visually centered inside [canvas] without
+  /// altering physical scale, aspect ratios, or inter-screen gaps.
+  static ({ScreenBox selected, ScreenBox peer, List<PositionedDisplay> others})
+  _centerUnionInCanvas({
+    required Size canvas,
+    required ScreenBox selected,
+    required ScreenBox peer,
+    required List<PositionedDisplay> others,
+  }) {
+    var union = selected.rect.expandToInclude(peer.rect);
+    for (final other in others) {
+      union = union.expandToInclude(other.box.rect);
+    }
+    final targetCenter = canvas.center(Offset.zero);
+    final rawDx = targetCenter.dx - union.center.dx;
+    final rawDy = targetCenter.dy - union.center.dy;
+    final minDx = _canvasPaddingPx - union.left;
+    final maxDx = (canvas.width - _canvasPaddingPx) - union.right;
+    final minDy = _canvasPaddingPx - union.top;
+    final maxDy = (canvas.height - _canvasPaddingPx) - union.bottom;
+    final dx = minDx <= maxDx ? rawDx.clamp(minDx, maxDx) : rawDx;
+    final dy = minDy <= maxDy ? rawDy.clamp(minDy, maxDy) : rawDy;
+    final shift = Offset(dx, dy);
+    if (shift == Offset.zero) {
+      return (selected: selected, peer: peer, others: others);
+    }
+    return (
+      selected: ScreenBox(
+        selected.center + shift,
+        selected.width,
+        selected.height,
+      ),
+      peer: ScreenBox(peer.center + shift, peer.width, peer.height),
+      others: [
+        for (final other in others)
+          (
+            id: other.id,
+            label: other.label,
+            box: ScreenBox(
+              other.box.center + shift,
+              other.box.width,
+              other.box.height,
+            ),
+          ),
+      ],
     );
   }
 
@@ -352,9 +312,35 @@ final class DisplayArrangementMetrics {
   CollaborationLayout hitTestPeer(Offset position, CollaborationLayout layout) {
     if (displays.length <= 1) {
       final delta = position - selected.center;
-      return layout.place(
-        delta.dx / selected.width,
-        delta.dy / selected.height,
+      final nx = delta.dx / selected.width;
+      final ny = delta.dy / selected.height;
+      final lateral = nx.abs() >= ny.abs();
+      final edge = lateral
+          ? (nx < 0 ? CollaborationEdge.left : CollaborationEdge.right)
+          : (ny < 0 ? CollaborationEdge.top : CollaborationEdge.bottom);
+      final localDisplay = displays.isNotEmpty
+          ? displays.first
+          : _fallbackDisplay;
+      final localMm = displayPhysicalSizeMm(localDisplay);
+      final peerMm = peerPhysicalSizeMm(bounds.peerDisplay, localMm);
+      final rawOffsetMm = (lateral ? delta.dy : delta.dx) / scale;
+      final offsetMm = clampCollaborationOffsetMm(
+        local: localMm,
+        peer: peerMm,
+        edge: edge,
+        offsetMm: rawOffsetMm,
+      );
+      final span = computeCollaborationEdgeSpan(
+        local: localMm,
+        peer: peerMm,
+        edge: edge,
+        offsetMm: offsetMm,
+      );
+      return CollaborationLayout.aligned(
+        displayId: layout.displayId,
+        edge: edge,
+        alignment: (span: span, offsetMm: offsetMm),
+        options: layout.options,
       );
     }
     final boxes = _allBoxesById();
@@ -476,20 +462,39 @@ final class DisplayArrangementMetrics {
       final distance = (pointer.position - edgePoint).distance;
       if (distance < bestDistance) bestDistance = distance;
     }
-    final rawOffset = vertical
-        ? (pointer.position.dy - target.box.center.dy) / target.box.height
-        : (pointer.position.dx - target.box.center.dx) / target.box.width;
-    final span = _spanFromOffset(rawOffset);
-    final peerRect = _peerBoxFor(target.box, target.edge, span, gap).rect;
+    final localMm = displayPhysicalSizeMm(display);
+    final peerMm = peerPhysicalSizeMm(bounds.peerDisplay, localMm);
+    final rawOffsetMm =
+        (vertical
+            ? pointer.position.dy - target.box.center.dy
+            : pointer.position.dx - target.box.center.dx) /
+        scale;
+    final offsetMm = clampCollaborationOffsetMm(
+      local: localMm,
+      peer: peerMm,
+      edge: target.edge,
+      offsetMm: rawOffsetMm,
+    );
+    final span = computeCollaborationEdgeSpan(
+      local: localMm,
+      peer: peerMm,
+      edge: target.edge,
+      offsetMm: offsetMm,
+    );
+    final peerCanvasSize = Size(peerMm.w * scale, peerMm.h * scale);
+    final peerRect = _peerBoxFor(target.box, peerCanvasSize, target.edge, (
+      offsetPx: offsetMm * scale,
+      gap: gap,
+    )).rect;
     final overlapsLocal = allBoxes.entries.any(
       // Check intersection against every local display other than the anchor.
       (entry) => entry.key != display.id && peerRect.overlaps(entry.value.rect),
     );
     return (
-      layout: CollaborationLayout(
+      layout: CollaborationLayout.aligned(
         displayId: display.id,
         edge: target.edge,
-        span: span,
+        alignment: (span: span, offsetMm: offsetMm),
         options: pointer.layout.options,
       ),
       distance: bestDistance,

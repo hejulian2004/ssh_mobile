@@ -91,6 +91,10 @@ extension _AppRuntimeFactoryCore on _AppRuntimeFactoryContext {
         endpointBackend: endpointBackend,
         platform: const MethodChannelWindowsRealtimeMediaPlatform(),
       ),
+      TargetPlatform.macOS => MacosRealtimeMediaBackend(
+        endpointBackend: endpointBackend,
+        platform: const MethodChannelMacosRealtimeMediaPlatform(),
+      ),
       TargetPlatform.android => AndroidRealtimeMediaBackend(
         endpointBackend: endpointBackend,
         platform: const MethodChannelAndroidRealtimeMediaPlatform(),

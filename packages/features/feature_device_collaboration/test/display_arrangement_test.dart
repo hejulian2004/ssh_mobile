@@ -2,6 +2,8 @@
 @Timeout(Duration(seconds: 30))
 library;
 
+import 'dart:typed_data';
+
 import 'package:feature_device_collaboration/feature_device_collaboration.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -365,11 +367,33 @@ final class _MultiDisplayPort extends ChangeNotifier
     return CollaborationDisplayWriteOutcome.ok;
   }
 
+  /// Reports no pending layout sync in this widget fixture.
+  @override
+  bool layoutSyncPendingFor(String peerId) => false;
+
+  /// Reports peer online in this multi-display arrangement fixture.
+  @override
+  bool peerOnlineFor(String peerId) => true;
+
+  /// No-op edge highlight preview in this arrangement fixture.
+  @override
+  Future<void> previewEdgeHighlight(
+    String peerId,
+    CollaborationLayout layout,
+  ) async {}
+
+  /// No-op edge highlight clear in this arrangement fixture.
+  @override
+  Future<void> clearEdgeHighlight(String peerId) async {}
+
   /// Returns the fixture displays and current saved layout.
   @override
   Future<CollaborationSettings> settings(String peerId) async => (
     displays: displays,
     layout: layout,
+    peerDisplay: null,
+    displayWallpapers: const <String, Uint8List>{},
+    peerWallpaper: null,
     authorized: layout != null,
     permitted: true,
     missing: const <String>[],

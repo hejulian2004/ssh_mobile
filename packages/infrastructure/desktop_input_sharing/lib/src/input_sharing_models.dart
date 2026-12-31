@@ -3,6 +3,9 @@
 
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'input_sharing_geometry.dart';
 
 /// Connection and control lifecycle phase of an attached desktop sharing slot.
 enum InputSharingPhase {
@@ -106,6 +109,9 @@ typedef InputLanCandidate = ({int ticket, String ip, int port});
 typedef InputSharingSettingsSnapshot = ({
   List<InputSharingDisplay> displays,
   InputSharingLayout? layout,
+  InputSharingDisplaySizeMm? peerDisplay,
+  Map<String, Uint8List> displayWallpapers,
+  Uint8List? peerWallpaper,
   bool authorized,
   bool permitted,
   List<String> missing,
@@ -169,7 +175,17 @@ final class InputSharingLayout {
     required this.edge,
     this.span = defaultSpan,
     this.options = defaultOptions,
-  });
+  }) : offsetMm = 0;
+
+  /// Creates a layout with an explicit physical [alignment] (`span` and
+  /// `offsetMm`).
+  InputSharingLayout.aligned({
+    required this.displayId,
+    required this.edge,
+    required ({InputSharingEdgeSpan span, int offsetMm}) alignment,
+    this.options = defaultOptions,
+  }) : span = alignment.span,
+       offsetMm = alignment.offsetMm;
 
   /// Full edge span covering `[0, 65535]`.
   static const InputSharingEdgeSpan defaultSpan = (low: 0, high: 65535);
@@ -196,6 +212,11 @@ final class InputSharingLayout {
 
   /// Normalized u16 edge interval `[low, high]` that triggers crossing.
   final InputSharingEdgeSpan span;
+
+  /// Signed physical center-to-center offset in millimeters from this display
+  /// to the paired display along [edge] (`+` = down on left/right, right on
+  /// top/bottom).
+  final int offsetMm;
 
   /// Behavioral options persisted with this layout.
   final InputSharingOptions options;
@@ -224,10 +245,10 @@ final class InputSharingLayout {
     bool? syncClipboard,
     int? pollingRateHz,
     InputSharingEdgeMapping? edgeMapping,
-  }) => InputSharingLayout(
+  }) => InputSharingLayout.aligned(
     displayId: displayId,
     edge: edge,
-    span: span,
+    alignment: (span: span, offsetMm: offsetMm),
     options: (
       shortcuts: shortcuts ?? this.shortcuts,
       syncClipboard: syncClipboard ?? this.syncClipboard,
@@ -259,6 +280,7 @@ final class InputSharingLayout {
     'edge': edge.index,
     'low': low,
     'high': high,
+    'offsetMm': offsetMm,
     'shortcuts': shortcuts.index,
     'clipboard': syncClipboard,
     'pollingRateHz': pollingRateHz,
@@ -316,6 +338,14 @@ final class InputSharingLayout {
     final edge = value['edge'];
     final low = value['low'];
     final high = value['high'];
+    final rawOffset = value['offsetMm'];
+    final offsetMm = rawOffset == null
+        ? 0
+        : rawOffset is int &&
+              rawOffset >= -maxEdgeOffsetMm &&
+              rawOffset <= maxEdgeOffsetMm
+        ? rawOffset
+        : null;
     final options = _parseOptions(value);
     if (display is! String ||
         display.isEmpty ||
@@ -328,13 +358,14 @@ final class InputSharingLayout {
         low < 0 ||
         high > 65535 ||
         low >= high ||
+        offsetMm == null ||
         options == null) {
       return null;
     }
-    return InputSharingLayout(
+    return InputSharingLayout.aligned(
       displayId: display,
       edge: InputSharingEdge.values[edge],
-      span: (low: low, high: high),
+      alignment: (span: (low: low, high: high), offsetMm: offsetMm),
       options: options,
     );
   }
@@ -346,11 +377,12 @@ final class InputSharingLayout {
       displayId == other.displayId &&
       edge == other.edge &&
       span == other.span &&
+      offsetMm == other.offsetMm &&
       options == other.options;
 
   /// Hashes all fields participating in equality.
   @override
-  int get hashCode => Object.hash(displayId, edge, span, options);
+  int get hashCode => Object.hash(displayId, edge, span, offsetMm, options);
 }
 
 /// Host-injected backend bridging pairing trust, discovery, storage, and slots
@@ -405,6 +437,9 @@ abstract interface class InputSharingBackend {
 
   /// Enumerates connected displays, prioritizing [preferred] on macOS.
   Future<List<InputSharingDisplay>> displays({String? preferred});
+
+  /// Reads bounded JPEG wallpaper thumbnails keyed by local display ID.
+  Future<Map<String, Uint8List>> displayWallpapers();
 
   /// Whether this host supports rewriting local OS monitor coordinates.
   Future<bool> canArrangeDisplays();

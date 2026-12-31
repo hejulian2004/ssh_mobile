@@ -143,6 +143,8 @@ extension LanTransferHttpRoutes on LanTransferService {
       ('POST', '/api/lan/meta'): _handleMetaRequest,
       ('POST', '/api/lan/recall'): _handleRecallRequest,
       ('POST', '/api/lan/input_layout'): _handleInputLayout,
+      ('POST', '/api/lan/input_wallpaper'): _handleInputWallpaper,
+      ('POST', '/api/lan/input_edge_preview'): _handleInputEdgePreview,
       ('POST', '/api/lan/clipboard_sync'): _handleClipboardSyncRequest,
       ('POST', '/api/lan/collaboration_transfer'):
           _handleCollaborationTransferRequest,
@@ -191,6 +193,8 @@ extension LanTransferHttpRoutes on LanTransferService {
       '/api/lan/capabilities' => NetworkOperation.readCapabilities,
       '/api/lan/meta' => NetworkOperation.sendMeta,
       '/api/lan/input_layout' => NetworkOperation.sendMeta,
+      '/api/lan/input_wallpaper' => NetworkOperation.sendMeta,
+      '/api/lan/input_edge_preview' => NetworkOperation.sendMeta,
       '/api/lan/clipboard_sync' => NetworkOperation.sendMeta,
       '/api/lan/collaboration_transfer' => NetworkOperation.sendMeta,
       '/api/lan/collaboration_drag_offer' => NetworkOperation.sendMeta,

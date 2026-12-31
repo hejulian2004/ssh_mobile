@@ -38,6 +38,7 @@ workspace:
   - packages/infrastructure/network_sdk
   - packages/infrastructure/realtime_media
   - packages/infrastructure/realtime_media_android
+  - packages/infrastructure/realtime_media_macos
   - packages/infrastructure/realtime_media_windows
   - packages/infrastructure/ssh_core
   - packages/infrastructure/app_diagnostics

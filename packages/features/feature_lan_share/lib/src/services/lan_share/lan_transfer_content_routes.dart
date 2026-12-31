@@ -152,10 +152,10 @@ extension LanTransferContentRoutes on LanTransferService {
         'Encrypted layout required.',
       );
     }
-    final json = await _readEncryptedMetadata(request, limit: 512);
+    final json = await _readEncryptedMetadata(request, limit: 1024);
     final layout = json['layout'];
     if (layout is! Map<String, dynamic> ||
-        layout.length != 6 ||
+        layout.length != 9 ||
         !layout.values.every((v) => v is int)) {
       throw const LanHttpException(
         HttpStatus.badRequest,
@@ -169,6 +169,97 @@ extension LanTransferContentRoutes on LanTransferService {
       throw const LanHttpException(
         HttpStatus.forbidden,
         'Desktop layout not accepted.',
+      );
+    }
+    _recordAuthenticatedPeerIp(peer, request);
+    final localDisplay = await onReadLocalInputDisplay?.call(peer);
+    request.response.headers.contentType = ContentType.json;
+    request.response.write(
+      jsonEncode({
+        'ok': true,
+        if (localDisplay != null) ...{
+          'displayWidthMm': localDisplay.widthMm,
+          'displayHeightMm': localDisplay.heightMm,
+        },
+      }),
+    );
+    await request.response.close();
+  }
+
+  /// Maximum decoded wallpaper thumbnail size accepted over LAN (64 KB).
+  static const int maxInputWallpaperBytes = 65536;
+
+  /// Receives an E2E-encrypted desktop wallpaper thumbnail from a paired peer.
+  Future<void> _handleInputWallpaper(HttpRequest request) async {
+    final peer = await _protocolGuard.authorize(request);
+    if (request.headers.value('x-e2e-pubkey') != '1') {
+      throw const LanHttpException(
+        HttpStatus.upgradeRequired,
+        'Encrypted wallpaper required.',
+      );
+    }
+    final json = await _readEncryptedMetadata(request, limit: 112 * 1024);
+    final raw = json['image'];
+    if (raw is! String || raw.isEmpty || raw.length > 96 * 1024) {
+      throw const LanHttpException(
+        HttpStatus.badRequest,
+        'Invalid desktop wallpaper.',
+      );
+    }
+    late final Uint8List bytes;
+    try {
+      bytes = base64Decode(raw);
+    } on FormatException {
+      throw const LanHttpException(
+        HttpStatus.badRequest,
+        'Invalid desktop wallpaper.',
+      );
+    }
+    if (bytes.isEmpty || bytes.length > maxInputWallpaperBytes) {
+      throw const LanHttpException(
+        HttpStatus.badRequest,
+        'Invalid desktop wallpaper.',
+      );
+    }
+    if (_closing ||
+        _closed ||
+        await onInputWallpaper?.call(peer, bytes) != true) {
+      throw const LanHttpException(
+        HttpStatus.forbidden,
+        'Desktop wallpaper not accepted.',
+      );
+    }
+    _recordAuthenticatedPeerIp(peer, request);
+    final localWallpaper = await onReadLocalInputWallpaper?.call(peer);
+    request.response.headers.contentType = ContentType.json;
+    request.response.write(
+      jsonEncode({
+        'ok': true,
+        if (localWallpaper != null &&
+            localWallpaper.isNotEmpty &&
+            localWallpaper.length <= 44 * 1024)
+          'image': base64Encode(localWallpaper),
+      }),
+    );
+    await request.response.close();
+  }
+
+  /// Receives an ephemeral E2E-encrypted edge alignment bar preview from a peer.
+  Future<void> _handleInputEdgePreview(HttpRequest request) async {
+    final peer = await _protocolGuard.authorize(request);
+    if (request.headers.value('x-e2e-pubkey') != '1') {
+      throw const LanHttpException(
+        HttpStatus.upgradeRequired,
+        'Encrypted edge preview required.',
+      );
+    }
+    final json = await _readEncryptedMetadata(request, limit: 512);
+    if (_closing ||
+        _closed ||
+        await onInputEdgePreview?.call(peer, json) != true) {
+      throw const LanHttpException(
+        HttpStatus.forbidden,
+        'Edge preview not accepted.',
       );
     }
     _recordAuthenticatedPeerIp(peer, request);

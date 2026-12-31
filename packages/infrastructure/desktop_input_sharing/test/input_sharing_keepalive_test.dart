@@ -1,6 +1,7 @@
 // Exercises background keep-alive, exponential backoff, discovery wakes,
 // silent recovery, explicit-stop pause and dynamic setting updates.
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -508,6 +509,10 @@ final class _KeepAliveBackend implements InputSharingBackend {
         isPrimary: true,
       ),
   ];
+
+  /// Returns no wallpaper thumbnails in keep-alive fixtures.
+  @override
+  Future<Map<String, Uint8List>> displayWallpapers() async => const {};
 
   /// Reports no OS display writing capability in keep-alive tests.
   @override

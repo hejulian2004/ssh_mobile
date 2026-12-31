@@ -1,5 +1,6 @@
 #include "windows_h264_decoder.h"
 
+#include "windows_standalone_window.h"
 #include "windows_video_processor.h"
 
 #include <d3d11.h>
@@ -226,12 +227,15 @@ struct DecoderState final {
   std::atomic<uint64_t> frames_decoded{0};
   std::atomic<uint64_t> frames_rendered{0};
   std::atomic<uint64_t> frames_dropped{0};
+  winrt::com_ptr<ID3D11Device> d3d_device;
+  winrt::com_ptr<ID3D11DeviceContext> d3d_context;
   winrt::com_ptr<ID3D11Texture2D> latest_texture;
   std::shared_ptr<std::vector<uint8_t>> latest_pixels;
+  std::shared_ptr<WindowsStandaloneWindow> standalone_window;
   const FlutterDesktopPixelBuffer* DescribePixels() {
     std::lock_guard<std::mutex> lock(mutex);
     if (stopped.load() || !latest_pixels) return nullptr;
-    frames_rendered.fetch_add(1);
+    if (standalone_window == nullptr) frames_rendered.fetch_add(1);
     return NativePixelFrameLease::Retain(latest_pixels, width, height);
   }
   FlutterDesktopGpuSurfaceDescriptor descriptor = {};
@@ -249,7 +253,7 @@ struct DecoderState final {
                                                      size_t height_hint) {
     std::lock_guard<std::mutex> lock(mutex);
     if (stopped.load() || latest_texture == nullptr) return nullptr;
-    frames_rendered.fetch_add(1);
+    if (standalone_window == nullptr) frames_rendered.fetch_add(1);
     latest_texture->AddRef();
     descriptor.struct_size = sizeof(descriptor);
     descriptor.handle = latest_texture.get();
@@ -307,6 +311,9 @@ struct DecoderState final {
       }
       if (decoded_frame.texture == nullptr && decoded_frame.pixels.empty())
         continue;
+      std::shared_ptr<WindowsStandaloneWindow> standalone;
+      winrt::com_ptr<ID3D11Texture2D> frame_texture;
+      std::shared_ptr<std::vector<uint8_t>> frame_pixels;
       {
         std::lock_guard<std::mutex> lock(mutex);
         latest_texture = std::move(decoded_frame.texture);
@@ -317,6 +324,24 @@ struct DecoderState final {
         width = static_cast<int>(metadata.width);
         height = static_cast<int>(metadata.height);
         frames_decoded.fetch_add(1);
+        standalone = standalone_window;
+        frame_texture = latest_texture;
+        frame_pixels = latest_pixels;
+      }
+      if (standalone != nullptr && !stopped.load()) {
+        bool presented = false;
+        if (frame_texture != nullptr && d3d_device != nullptr &&
+            d3d_context != nullptr) {
+          presented = standalone->PresentTexture(
+              d3d_device.get(), d3d_context.get(), frame_texture.get(),
+              metadata.width, metadata.height);
+        } else if (frame_pixels != nullptr && !frame_pixels->empty()) {
+          presented = standalone->PresentPixels(
+              frame_pixels->data(), metadata.width, metadata.height);
+        }
+        if (presented) {
+          frames_rendered.fetch_add(1);
+        }
       }
       if (registrar == nullptr ||
           !registrar->MarkTextureFrameAvailable(texture_id)) {
@@ -332,6 +357,15 @@ struct DecoderState final {
     stopped.store(true);
     reset_requested.store(false);
     if (worker.joinable()) worker.join();
+    std::shared_ptr<WindowsStandaloneWindow> standalone_to_close;
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      standalone_to_close = std::move(standalone_window);
+    }
+    if (standalone_to_close != nullptr) {
+      standalone_to_close->Close();
+      standalone_to_close.reset();
+    }
     if (registrar != nullptr && texture_id >= 0) {
       // Flutter can still invoke the texture callback until unregister completes.
       auto retained = std::shared_ptr<flutter::TextureVariant>(std::move(texture));
@@ -341,6 +375,8 @@ struct DecoderState final {
     std::lock_guard<std::mutex> lock(mutex);
     latest_texture = nullptr;
     latest_pixels.reset();
+    d3d_context = nullptr;
+    d3d_device = nullptr;
     texture.reset();
     decoder.reset();
   }
@@ -375,6 +411,7 @@ struct WindowsDecoderManager::Impl final {
   flutter::TextureRegistrar* registrar = nullptr;
   H264PullCallback pull = nullptr;
   H264BufferFreeCallback free_buffer = nullptr;
+  StandaloneWindowClosedCallback on_standalone_closed;
   std::mutex mutex;
   std::unordered_map<uint64_t, std::shared_ptr<DecoderState>> decoders;
   winrt::com_ptr<ID3D11Device> d3d_device;
@@ -395,6 +432,12 @@ void WindowsDecoderManager::SetNativeCallbacks(
   std::lock_guard<std::mutex> lock(impl_->mutex);
   impl_->pull = pull_callback;
   impl_->free_buffer = free_callback;
+}
+
+void WindowsDecoderManager::SetStandaloneWindowClosedCallback(
+    std::function<void(const StandaloneWindowIdentity&)> callback) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->on_standalone_closed = std::move(callback);
 }
 
 DecoderStatus WindowsDecoderManager::Attach(uint64_t owner, int64_t* surface_id,
@@ -428,6 +471,8 @@ DecoderStatus WindowsDecoderManager::Attach(uint64_t owner, int64_t* surface_id,
   state->pull = impl_->pull;
   state->free_buffer = impl_->free_buffer;
   state->registrar = impl_->registrar;
+  state->d3d_device = impl_->d3d_device;
+  state->d3d_context = impl_->d3d_context;
   state->decoder = std::move(decoder);
   const std::weak_ptr<DecoderState> weak_state = state;
   state->texture = MakeDecodedVideoTexture(
@@ -445,6 +490,72 @@ DecoderStatus WindowsDecoderManager::Attach(uint64_t owner, int64_t* surface_id,
   *surface_id = state->texture_id;
   impl_->decoders.emplace(owner, state);
   state->worker = std::thread([state, weak_state] { state->Run(weak_state); });
+  return DecoderStatus::kOk;
+}
+
+DecoderStatus WindowsDecoderManager::OpenStandaloneWindow(
+    uint64_t owner, const StandaloneWindowIdentity& identity,
+    const std::string& title) {
+  if (owner == 0 || !identity.valid() || identity.owner_id != owner) {
+    return DecoderStatus::kBackendFailure;
+  }
+  std::shared_ptr<DecoderState> state;
+  StandaloneWindowClosedCallback callback;
+  {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    const auto it = impl_->decoders.find(owner);
+    if (it == impl_->decoders.end()) return DecoderStatus::kNotFound;
+    state = it->second;
+    callback = impl_->on_standalone_closed;
+  }
+  if (state->stopped.load()) return DecoderStatus::kNotFound;
+
+  {
+    std::lock_guard<std::mutex> state_lock(state->mutex);
+    if (state->standalone_window != nullptr) {
+      state->standalone_window->Focus();
+      return DecoderStatus::kOk;
+    }
+  }
+
+  auto window =
+      std::make_shared<WindowsStandaloneWindow>(identity, title, callback);
+  if (!window->Open()) {
+    return DecoderStatus::kBackendFailure;
+  }
+
+  {
+    std::lock_guard<std::mutex> state_lock(state->mutex);
+    if (state->stopped.load()) {
+      window->Close();
+      return DecoderStatus::kNotFound;
+    }
+    if (state->standalone_window != nullptr) {
+      window->Close();
+      state->standalone_window->Focus();
+      return DecoderStatus::kOk;
+    }
+    state->standalone_window = std::move(window);
+  }
+  return DecoderStatus::kOk;
+}
+
+DecoderStatus WindowsDecoderManager::CloseStandaloneWindow(uint64_t owner) {
+  std::shared_ptr<DecoderState> state;
+  {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    const auto it = impl_->decoders.find(owner);
+    if (it == impl_->decoders.end()) return DecoderStatus::kNotFound;
+    state = it->second;
+  }
+  std::shared_ptr<WindowsStandaloneWindow> to_close;
+  {
+    std::lock_guard<std::mutex> state_lock(state->mutex);
+    to_close = std::move(state->standalone_window);
+  }
+  if (to_close != nullptr) {
+    to_close->Close();
+  }
   return DecoderStatus::kOk;
 }
 

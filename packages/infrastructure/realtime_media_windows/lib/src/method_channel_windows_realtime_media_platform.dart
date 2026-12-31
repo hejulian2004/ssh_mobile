@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:realtime_media/realtime_media.dart';
 
 import 'windows_realtime_media_platform.dart';
+import 'windows_standalone_window_platform.dart';
 
 /// Windows method-channel adapter for the native platform owner.
 ///
@@ -10,14 +13,95 @@ import 'windows_realtime_media_platform.dart';
 /// method channel carries only bounded identifiers, lifecycle state, and
 /// payload-free statistics.
 final class MethodChannelWindowsRealtimeMediaPlatform
-    implements WindowsRealtimeMediaPlatform {
+    implements WindowsRealtimeMediaPlatform, WindowsStandaloneWindowPlatform {
   const MethodChannelWindowsRealtimeMediaPlatform({
     this._channel = const MethodChannel(_channelName),
   });
 
   static const _channelName = 'ssh_mobile/realtime_media/windows';
+  static final Map<String, StreamController<WindowsStandaloneWindowClosedEvent>>
+  _closedControllers =
+      <String, StreamController<WindowsStandaloneWindowClosedEvent>>{};
 
   final MethodChannel _channel;
+
+  /// Stream of deduplicated `WM_CLOSE` events emitted by native display HWNDs.
+  @override
+  Stream<WindowsStandaloneWindowClosedEvent> get standaloneWindowClosed =>
+      _ensureClosedController(_channel).stream;
+
+  /// Opens or focuses the standalone native HWND for an active receive owner.
+  @override
+  Future<void> openStandaloneWindow(
+    WindowsStandaloneWindowRequest request, {
+    RealtimeMediaNativeOwnerToken? ownerToken,
+  }) async {
+    _ensureClosedController(_channel);
+    await _invoke<void>(
+      'openStandaloneWindow',
+      _identityArguments(request.endpointId, request.identity, ownerToken)
+        ..addAll(<String, Object?>{
+          'operation_id': request.operationId,
+          'title': request.title,
+        }),
+    );
+  }
+
+  /// Programmatically closes the standalone native HWND without firing close.
+  @override
+  Future<void> closeStandaloneWindow({
+    required RealtimeMediaEndpointId endpointId,
+    required RealtimeMediaEndpointIdentity identity,
+    RealtimeMediaNativeOwnerToken? ownerToken,
+  }) => _invoke<void>(
+    'closeStandaloneWindow',
+    _identityArguments(endpointId, identity, ownerToken),
+  );
+
+  /// Lazily attaches the reverse method-call handler for `onStandaloneWindowClosed`.
+  static StreamController<WindowsStandaloneWindowClosedEvent>
+  _ensureClosedController(MethodChannel channel) {
+    final existing = _closedControllers[channel.name];
+    if (existing != null) return existing;
+    final controller =
+        StreamController<WindowsStandaloneWindowClosedEvent>.broadcast();
+    _closedControllers[channel.name] = controller;
+    channel.setMethodCallHandler((call) async {
+      if (call.method != 'onStandaloneWindowClosed') return null;
+      final event = _decodeStandaloneWindowClosed(call.arguments);
+      if (event != null && !controller.isClosed) {
+        controller.add(event);
+      }
+      return null;
+    });
+    return controller;
+  }
+
+  /// Decodes a bounded `onStandaloneWindowClosed` payload from native Win32.
+  static WindowsStandaloneWindowClosedEvent? _decodeStandaloneWindowClosed(
+    Object? raw,
+  ) {
+    if (raw is! Map<Object?, Object?>) return null;
+    final ownerToken = raw['owner_token'];
+    final operationId = raw['operation_id'];
+    final realtimeId = raw['realtime_id'];
+    final generation = _nonNegativeInt(raw['generation']);
+    if (ownerToken is! String ||
+        ownerToken.trim().isEmpty ||
+        operationId is! String ||
+        operationId.trim().isEmpty ||
+        realtimeId is! String ||
+        realtimeId.trim().isEmpty ||
+        generation <= 0) {
+      return null;
+    }
+    return WindowsStandaloneWindowClosedEvent(
+      ownerToken: ownerToken.trim(),
+      operationId: operationId.trim(),
+      realtimeId: realtimeId.trim(),
+      generation: generation,
+    );
+  }
 
   @override
   Future<List<ScreenCaptureSource>> listCaptureSources() async {

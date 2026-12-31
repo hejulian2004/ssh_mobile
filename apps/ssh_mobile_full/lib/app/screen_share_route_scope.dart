@@ -127,12 +127,15 @@ final class _AppScreenShareRouteScopeState
         widget.presenter ?? const AppTextureRemoteVideoPresenter();
     final viewer =
         remoteSurface != null && !operation.isTerminal && !_operation.finished;
+    final standaloneOpen =
+        _operation.media?.standaloneWindowOpen.value ?? false;
     return AppScreenShareVideoPage(
       annotation: _operation.annotationInteractive
           ? _operation.annotation
           : null,
       videoSize: _operation.media!.remoteVideoSize,
-      autoEnterFullscreen: operation.role == ScreenShareRole.receiver,
+      autoEnterFullscreen:
+          operation.role == ScreenShareRole.receiver && !standaloneOpen,
       allowPictureInPicture:
           viewer && operation.role == ScreenShareRole.receiver,
       enableViewerControls: viewer,
@@ -167,6 +170,23 @@ final class _AppScreenShareRouteScopeState
             ),
             icon: const Icon(Icons.screen_share_outlined),
             label: Text(strings.startScreenSharing),
+          ),
+        if (_operation.supportsStandaloneWindow &&
+            operation.role == ScreenShareRole.receiver &&
+            !operation.isTerminal &&
+            !_operation.finished &&
+            _operation.media?.remoteSurface != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: OutlinedButton.icon(
+              onPressed: _operation.openStandaloneWindow,
+              icon: const Icon(Icons.open_in_new),
+              label: Text(
+                Localizations.localeOf(context).languageCode == 'zh'
+                    ? '独立窗口观看'
+                    : 'Open in standalone window',
+              ),
+            ),
           ),
         if (_operation.finished && !operation.isTerminal)
           Text(strings.screenSharingStopped)

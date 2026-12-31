@@ -132,6 +132,11 @@ final class FlowLinkInputBackend implements dis.InputSharingBackend {
   Future<List<dis.InputSharingDisplay>> displays({String? preferred}) =>
       dis.DesktopInputSharingChannel.displays(preferred: preferred);
 
+  /// Reads bounded JPEG wallpaper thumbnails keyed by local display ID.
+  @override
+  Future<Map<String, Uint8List>> displayWallpapers() =>
+      dis.DesktopInputSharingChannel.displayWallpapers();
+
   /// Reports whether the current desktop runner can rearrange OS monitors.
   @override
   Future<bool> canArrangeDisplays() =>
@@ -284,8 +289,19 @@ final class FlowLinkCollaborationController extends ChangeNotifier
       clipboardSync: dis.InputSharingClipboardSync(port: _clipboard),
     );
     _coordinator.addListener(notifyListeners);
+    _coordinator.localDeviceIdProvider = () =>
+        lanCoordinator.discoveryService?.currentDeviceId ??
+        lanCoordinator.transferService?.currentDeviceId;
     _coordinator.sendLayout = lanCoordinator.sendInputLayout;
     lanCoordinator.onInputLayout = _coordinator.receiveLayout;
+    lanCoordinator.onReadLocalInputDisplay = _coordinator.readLocalDisplaySize;
+    lanCoordinator.onInputPeerDisplay = _coordinator.receivePeerDisplay;
+    _coordinator.sendWallpaper = lanCoordinator.sendInputWallpaper;
+    lanCoordinator.onInputWallpaper = _coordinator.receiveWallpaper;
+    lanCoordinator.onReadLocalInputWallpaper = _coordinator.readLocalWallpaper;
+    _coordinator.isPeerOnlineProvider = lanCoordinator.isPeerOnline;
+    _coordinator.sendEdgePreview = lanCoordinator.sendInputEdgePreview;
+    lanCoordinator.onInputEdgePreview = _coordinator.receiveEdgePreview;
     _clipboard.onTrayToggleSharing = (choose) async {
       final result = await _coordinator.toggleSaved(chooseBluetooth: choose);
       return result == dis.InputSharingResult.ok;
@@ -337,6 +353,15 @@ final class FlowLinkCollaborationController extends ChangeNotifier
     _coordinator.removeListener(notifyListeners);
     if (_lan.onInputLayout == _coordinator.receiveLayout) {
       _lan.onInputLayout = null;
+      _lan.onReadLocalInputDisplay = null;
+      _lan.onInputPeerDisplay = null;
+    }
+    if (_lan.onInputWallpaper == _coordinator.receiveWallpaper) {
+      _lan.onInputWallpaper = null;
+      _lan.onReadLocalInputWallpaper = null;
+    }
+    if (_lan.onInputEdgePreview == _coordinator.receiveEdgePreview) {
+      _lan.onInputEdgePreview = null;
     }
     try {
       await _coordinator.close();
@@ -354,6 +379,27 @@ final class FlowLinkCollaborationController extends ChangeNotifier
   /// Returns true while keep-alive is actively reconnecting to [peerId].
   @override
   bool reconnectingFor(String peerId) => _coordinator.reconnectingFor(peerId);
+
+  /// Returns true when [peerId] has a local layout edit awaiting peer sync.
+  @override
+  bool layoutSyncPendingFor(String peerId) =>
+      _coordinator.layoutSyncPendingFor(peerId);
+
+  /// Reports whether [peerId] is currently online over LAN or active session.
+  @override
+  bool peerOnlineFor(String peerId) => _coordinator.peerOnlineFor(peerId);
+
+  /// Displays live edge alignment bars on this host and [peerId].
+  @override
+  Future<void> previewEdgeHighlight(
+    String peerId,
+    CollaborationLayout layout,
+  ) => _coordinator.previewEdgeHighlight(peerId, toPluginLayout(layout));
+
+  /// Clears live edge alignment bars locally and on [peerId].
+  @override
+  Future<void> clearEdgeHighlight(String peerId) =>
+      _coordinator.clearEdgeHighlight(peerId);
 
   /// Projects any unconfirmed local OS display arrangement transaction.
   @override
@@ -374,6 +420,9 @@ final class FlowLinkCollaborationController extends ChangeNotifier
     return (
       displays: snap.displays,
       layout: snap.layout == null ? null : toUiLayout(snap.layout!),
+      peerDisplay: snap.peerDisplay,
+      displayWallpapers: snap.displayWallpapers,
+      peerWallpaper: snap.peerWallpaper,
       authorized: snap.authorized,
       permitted: snap.permitted,
       missing: snap.missing,

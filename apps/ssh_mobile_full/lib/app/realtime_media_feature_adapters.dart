@@ -1,4 +1,5 @@
 import 'package:realtime_media_android/realtime_media_android.dart';
+import 'package:realtime_media_macos/realtime_media_macos.dart';
 import 'package:realtime_media_windows/realtime_media_windows.dart';
 import 'package:app_core/app_core.dart';
 import 'package:network_sdk/network_sdk.dart';
@@ -317,6 +318,14 @@ AppScreenSharePlatformCapabilities appScreenSharePlatformCapabilitiesFor(
       prepareCapture: (_) async => AppScreenSharePreparationResult.acquired,
       abandonCapturePreparation: () async {},
       listCaptureSources: windows.listCaptureSources,
+    );
+  }
+  if (backend is MacosRealtimeMediaBackend) {
+    final macos = backend;
+    return AppScreenSharePlatformCapabilities(
+      prepareCapture: (_) async => AppScreenSharePreparationResult.acquired,
+      abandonCapturePreparation: () async {},
+      listCaptureSources: macos.listCaptureSources,
     );
   }
   if (backend is AndroidRealtimeMediaBackend) {

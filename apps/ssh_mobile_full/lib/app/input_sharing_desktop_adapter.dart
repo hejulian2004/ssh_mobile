@@ -12,10 +12,10 @@ import 'app_runtime.dart';
 
 /// Converts a UI [CollaborationLayout] into the UI-neutral plugin layout model.
 dis.InputSharingLayout toInputLayout(CollaborationLayout layout) =>
-    dis.InputSharingLayout(
+    dis.InputSharingLayout.aligned(
       displayId: layout.displayId,
       edge: dis.InputSharingEdge.values[layout.edge.index],
-      span: layout.span,
+      alignment: (span: layout.span, offsetMm: layout.offsetMm),
       options: (
         shortcuts: dis.InputSharingShortcuts.values[layout.shortcuts.index],
         syncClipboard: layout.syncClipboard,
@@ -27,10 +27,10 @@ dis.InputSharingLayout toInputLayout(CollaborationLayout layout) =>
 
 /// Converts a plugin [dis.InputSharingLayout] into the UI model.
 CollaborationLayout toCollaborationLayout(dis.InputSharingLayout layout) =>
-    CollaborationLayout(
+    CollaborationLayout.aligned(
       displayId: layout.displayId,
       edge: CollaborationEdge.values[layout.edge.index],
-      span: layout.span,
+      alignment: (span: layout.span, offsetMm: layout.offsetMm),
       options: (
         shortcuts: CollaborationShortcuts.values[layout.shortcuts.index],
         syncClipboard: layout.syncClipboard,
@@ -187,6 +187,11 @@ final class AppInputSharingBackendAdapter implements dis.InputSharingBackend {
   Future<List<dis.InputSharingDisplay>> displays({String? preferred}) =>
       dis.DesktopInputSharingChannel.displays(preferred: preferred);
 
+  /// Reads bounded JPEG wallpaper thumbnails keyed by local display ID.
+  @override
+  Future<Map<String, Uint8List>> displayWallpapers() =>
+      dis.DesktopInputSharingChannel.displayWallpapers();
+
   /// Reports whether the current desktop runner can rearrange OS monitors.
   @override
   Future<bool> canArrangeDisplays() =>
@@ -330,6 +335,27 @@ final class CollaborationPortAdapter extends ChangeNotifier
   @override
   bool reconnectingFor(String peerId) => _coordinator.reconnectingFor(peerId);
 
+  /// Reports whether [peerId] has a local layout edit awaiting peer sync.
+  @override
+  bool layoutSyncPendingFor(String peerId) =>
+      _coordinator.layoutSyncPendingFor(peerId);
+
+  /// Reports whether [peerId] is currently online over LAN or active session.
+  @override
+  bool peerOnlineFor(String peerId) => _coordinator.peerOnlineFor(peerId);
+
+  /// Displays live edge alignment bars on this host and [peerId].
+  @override
+  Future<void> previewEdgeHighlight(
+    String peerId,
+    CollaborationLayout layout,
+  ) => _coordinator.previewEdgeHighlight(peerId, toInputLayout(layout));
+
+  /// Clears live edge alignment bars locally and on [peerId].
+  @override
+  Future<void> clearEdgeHighlight(String peerId) =>
+      _coordinator.clearEdgeHighlight(peerId);
+
   /// Projects any unconfirmed local OS display arrangement transaction.
   @override
   CollaborationPendingArrangement? get pendingDisplayArrangement {
@@ -349,6 +375,9 @@ final class CollaborationPortAdapter extends ChangeNotifier
     return (
       displays: [for (final d in snap.displays) toCollaborationDisplay(d)],
       layout: snap.layout == null ? null : toCollaborationLayout(snap.layout!),
+      peerDisplay: snap.peerDisplay,
+      displayWallpapers: snap.displayWallpapers,
+      peerWallpaper: snap.peerWallpaper,
       authorized: snap.authorized,
       permitted: snap.permitted,
       missing: snap.missing,

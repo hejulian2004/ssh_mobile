@@ -1,4 +1,6 @@
 // Exercises the collaboration settings route with a local port fixture.
+import 'dart:typed_data';
+
 import 'package:feature_device_collaboration/feature_device_collaboration.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -609,18 +611,76 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  testWidgets(
+    'top-left lock toggle and offline status block position edits and trigger edge previews',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final port = _Port()
+        ..layout = const CollaborationLayout(
+          displayId: 'display',
+          edge: CollaborationEdge.right,
+        );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CollaborationPage(
+            port: port,
+            peerId: 'peer',
+            peerName: 'Windows Desktop',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Adjusting edge while online & unlocked triggers live edge preview.
+      await tester.tap(find.text('Left'));
+      await tester.pump();
+      expect(port.previewCalls, 1);
+
+      // Tapping top-left lock button locks position editing and clears preview.
+      await tester.tap(find.byKey(const ValueKey('arrangement_lock_toggle')));
+      await tester.pumpAndSettle();
+      expect(find.text('Position locked'), findsOneWidget);
+      expect(port.clearPreviewCalls, 1);
+      final rightChip = tester.widget<ChoiceChip>(
+        find.widgetWithText(ChoiceChip, 'Right'),
+      );
+      expect(rightChip.onSelected, isNull);
+
+      // Unlocking restores position editing.
+      await tester.tap(find.byKey(const ValueKey('arrangement_lock_toggle')));
+      await tester.pumpAndSettle();
+      expect(find.text('Lock position'), findsOneWidget);
+
+      // Going offline automatically locks position editing.
+      port.peerOnline = false;
+      port.refresh();
+      await tester.pumpAndSettle();
+      expect(find.text('Peer offline · Locked'), findsOneWidget);
+      final offlineChip = tester.widget<ChoiceChip>(
+        find.widgetWithText(ChoiceChip, 'Right'),
+      );
+      expect(offlineChip.onSelected, isNull);
+    },
+  );
 }
 
 final class _Port extends ChangeNotifier implements CollaborationPort {
   @override
   bool bluetoothEnabled = false;
   bool reconnecting = false;
+  bool peerOnline = true;
   bool canArrangeLocalDisplays = false;
   CollaborationPhase phase = CollaborationPhase.off;
   int startCalls = 0;
   int stopCalls = 0;
   int settingsCalls = 0;
   int revertCalls = 0;
+  int previewCalls = 0;
+  int clearPreviewCalls = 0;
   CollaborationResult startResult = CollaborationResult.ok;
   CollaborationDisplayWriteOutcome applyOutcome =
       CollaborationDisplayWriteOutcome.unsupported;
@@ -707,6 +767,29 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
   @override
   bool reconnectingFor(String peerId) => reconnecting;
 
+  /// Reports no pending layout sync in this widget fixture.
+  @override
+  bool layoutSyncPendingFor(String peerId) => false;
+
+  /// Reports whether the fixture peer is currently online.
+  @override
+  bool peerOnlineFor(String peerId) => peerOnline;
+
+  /// Records edge alignment preview triggers for assertions.
+  @override
+  Future<void> previewEdgeHighlight(
+    String peerId,
+    CollaborationLayout layout,
+  ) async {
+    previewCalls++;
+  }
+
+  /// Records edge alignment preview clears for assertions.
+  @override
+  Future<void> clearEdgeHighlight(String peerId) async {
+    clearPreviewCalls++;
+  }
+
   /// Returns the test displays and the last authorized layout.
   @override
   Future<CollaborationSettings> settings(String peerId) async {
@@ -714,6 +797,9 @@ final class _Port extends ChangeNotifier implements CollaborationPort {
     return (
       displays: displays,
       layout: layout,
+      peerDisplay: null,
+      displayWallpapers: const <String, Uint8List>{},
+      peerWallpaper: null,
       authorized: layout != null,
       permitted: permitted,
       missing: missing,

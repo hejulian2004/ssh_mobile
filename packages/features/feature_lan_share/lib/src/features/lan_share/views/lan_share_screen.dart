@@ -46,7 +46,10 @@ class LanShareScreen extends StatefulWidget {
 
 class _LanShareScreenState extends State<LanShareScreen>
     with SingleTickerProviderStateMixin {
+  static int _activeScreenCount = 0;
+
   late final TabController _tabController;
+  LanShareViewModel? _viewModel;
   bool _isDragging = false;
   StreamSubscription? _intentSubscription;
   String? _activeDeleteDeviceId;
@@ -59,6 +62,7 @@ class _LanShareScreenState extends State<LanShareScreen>
   @override
   void initState() {
     super.initState();
+    _activeScreenCount += 1;
     _tabController = TabController(length: 2, vsync: this);
     _localIpsFuture = Future<Map<String, String>>.value(const {});
     unawaited(_initShareHandler());
@@ -68,6 +72,7 @@ class _LanShareScreenState extends State<LanShareScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final vm = context.read<LanShareViewModel>();
+    _viewModel = vm;
     if (!_ipsInitialized) {
       _ipsInitialized = true;
       _localIpsFuture = vm.localIpInterfaces();
@@ -116,11 +121,15 @@ class _LanShareScreenState extends State<LanShareScreen>
 
   @override
   void dispose() {
+    _activeScreenCount = _activeScreenCount > 0 ? _activeScreenCount - 1 : 0;
     _intentSubscription?.cancel();
     _tabController.dispose();
-    try {
-      unawaited(context.read<LanShareViewModel>().stopScanning());
-    } catch (_) {}
+    // Only stop shared mDNS scanning when no other LanShareScreen remains
+    // mounted (e.g., switching between lightweight and full mode replaces one
+    // LanShareScreen with another in the same frame).
+    if (_activeScreenCount == 0 && _viewModel != null) {
+      unawaited(_viewModel!.stopScanning());
+    }
     super.dispose();
   }
 

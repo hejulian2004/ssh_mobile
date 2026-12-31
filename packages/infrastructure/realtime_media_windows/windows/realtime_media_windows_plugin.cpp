@@ -12,6 +12,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <queue>
 #include <string>
 #include <utility>
 #include <vector>
@@ -40,6 +41,7 @@ using realtime_media_windows::WindowsCaptureManager;
 using realtime_media_windows::WindowsDecoderManager;
 
 constexpr char kChannelName[] = "ssh_mobile/realtime_media/windows";
+constexpr UINT kMsgStandaloneWindowClosed = WM_APP + 0x42;
 constexpr char kBackendFailure[] = "backend_failure";
 constexpr char kCaptureSourceEnded[] = "capture_source_ended";
 constexpr char kDecoderUnavailable[] = "decoder_unavailable";
@@ -82,17 +84,46 @@ class RealtimeMediaWindowsPlugin : public flutter::Plugin {
 
   explicit RealtimeMediaWindowsPlugin(
       flutter::PluginRegistrarWindows* registrar)
-      : channel_(std::make_unique<flutter::MethodChannel<EncodableValue>>(
+      : registrar_(registrar),
+        channel_(std::make_unique<flutter::MethodChannel<EncodableValue>>(
             registrar->messenger(), kChannelName,
             &flutter::StandardMethodCodec::GetInstance())),
         native_media_api_(NativeMediaApi::Resolve()),
         decoder_manager_(registrar->texture_registrar()) {
+    if (registrar_->GetView() != nullptr) {
+      const HWND view_window = registrar_->GetView()->GetNativeWindow();
+      HWND root_window =
+          view_window != nullptr ? GetAncestor(view_window, GA_ROOT) : nullptr;
+      flutter_root_hwnd_ = root_window != nullptr ? root_window : view_window;
+      if (flutter_root_hwnd_ != nullptr) {
+        window_proc_id_ = registrar_->RegisterTopLevelWindowProcDelegate(
+            [this](HWND hwnd, UINT message, WPARAM wparam,
+                   LPARAM lparam) -> std::optional<LRESULT> {
+              if (hwnd == flutter_root_hwnd_ &&
+                  message == kMsgStandaloneWindowClosed) {
+                DrainStandaloneWindowClosedEvents();
+                return 0;
+              }
+              return std::nullopt;
+            });
+      }
+    }
+    decoder_manager_.SetStandaloneWindowClosedCallback(
+        [this](const realtime_media_windows::StandaloneWindowIdentity& id) {
+          EnqueueStandaloneWindowClosed(id);
+        });
     channel_->SetMethodCallHandler([this](const auto& call, auto result) {
       HandleMethod(call, std::move(result));
     });
   }
 
-  ~RealtimeMediaWindowsPlugin() override = default;
+  ~RealtimeMediaWindowsPlugin() override {
+    decoder_manager_.SetStandaloneWindowClosedCallback(nullptr);
+    if (registrar_ != nullptr && window_proc_id_ >= 0) {
+      registrar_->UnregisterTopLevelWindowProcDelegate(window_proc_id_);
+      window_proc_id_ = -1;
+    }
+  }
 
  private:
   void HandleMethod(
@@ -113,6 +144,10 @@ class RealtimeMediaWindowsPlugin : public flutter::Plugin {
       StartCapture(*arguments, std::move(result));
     } else if (call.method_name() == "attachRemoteVideoSurface") {
       AttachSurface(*arguments, std::move(result));
+    } else if (call.method_name() == "openStandaloneWindow") {
+      OpenStandaloneWindow(*arguments, std::move(result));
+    } else if (call.method_name() == "closeStandaloneWindow") {
+      CloseStandaloneWindow(*arguments, std::move(result));
     } else if (call.method_name() == "detach") {
       StopOwner(*arguments, std::move(result));
     } else if (call.method_name() == "release") {
@@ -212,9 +247,124 @@ class RealtimeMediaWindowsPlugin : public flutter::Plugin {
       const EncodableMap& arguments,
       std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (flutter_root_hwnd_ == nullptr || window_proc_id_ < 0) {
+      ReplyError(
+          result, kBackendFailure,
+          "Top-level Flutter window delegate is unavailable for WM_CLOSE delivery.");
+      return;
+    }
     RefreshNativeMediaApi();
     AttachMediaSurface(arguments, std::move(result), native_media_api_,
                        decoder_manager_);
+  }
+
+  void OpenStandaloneWindow(
+      const EncodableMap& arguments,
+      std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
+    const auto owner_id = OwnerIdArgument(arguments);
+    const auto direction = StringArgument(arguments, "direction");
+    const auto operation_id = StringArgument(arguments, "operation_id");
+    const auto realtime_id = StringArgument(arguments, "realtime_id");
+    const auto generation = Uint32Argument(arguments, "generation");
+    const auto title = StringArgument(arguments, "title");
+    if (!owner_id || !direction || !operation_id || !realtime_id ||
+        !generation || *generation == 0) {
+      ReplyError(result, "invalid_argument",
+                 "Standalone window requires valid owner and operation IDs.");
+      return;
+    }
+    if (*direction != "receive") {
+      ReplyError(result, "direction_mismatch",
+                 "Standalone window requires a receive media owner.");
+      return;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (flutter_root_hwnd_ == nullptr || window_proc_id_ < 0) {
+      ReplyError(
+          result, kBackendFailure,
+          "Top-level Flutter window delegate is unavailable for WM_CLOSE delivery.");
+      return;
+    }
+    RefreshNativeMediaApi();
+    if (!native_media_api_.validation_available()) {
+      ReplyError(result, kBackendFailure,
+                 "Native media owner validation is unavailable.");
+      return;
+    }
+    const auto validation_status = native_media_api_.validate_owner(*owner_id);
+    if (validation_status != 0) {
+      ReplyError(result, NativeStatusCode(validation_status),
+                 "The native receive owner is no longer current.");
+      return;
+    }
+    realtime_media_windows::StandaloneWindowIdentity identity;
+    identity.owner_id = *owner_id;
+    identity.operation_id = *operation_id;
+    identity.realtime_id = *realtime_id;
+    identity.generation = *generation;
+    const auto status = decoder_manager_.OpenStandaloneWindow(
+        *owner_id, identity, title.value_or("SSH Mobile - Shared Window"));
+    if (status != DecoderStatus::kOk) {
+      ReplyError(result, DecoderStatusCode(status),
+                 "The Windows standalone display window could not be opened.");
+      return;
+    }
+    result->Success();
+  }
+
+  void CloseStandaloneWindow(
+      const EncodableMap& arguments,
+      std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
+    const auto owner_id = OwnerIdArgument(arguments);
+    if (!owner_id) {
+      ReplyError(result, "invalid_argument",
+                 "A native owner token is required.");
+      return;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    decoder_manager_.CloseStandaloneWindow(*owner_id);
+    result->Success();
+  }
+
+  void EnqueueStandaloneWindowClosed(
+      const realtime_media_windows::StandaloneWindowIdentity& identity) {
+    {
+      std::lock_guard<std::mutex> lock(closed_events_mutex_);
+      closed_events_.push(identity);
+    }
+    const BOOL posted =
+        flutter_root_hwnd_ != nullptr &&
+        PostMessageW(flutter_root_hwnd_, kMsgStandaloneWindowClosed, 0, 0) != 0;
+    if (!posted) {
+      // Fail closed without deadlocking the standalone UI thread: stopping the
+      // native Rust owner immediately terminates decoder pull on the next cycle.
+      if (native_media_api_.stop_owner != nullptr) {
+        native_media_api_.stop_owner(identity.owner_id);
+      }
+    }
+  }
+
+  void DrainStandaloneWindowClosedEvents() {
+    std::queue<realtime_media_windows::StandaloneWindowIdentity> batch;
+    {
+      std::lock_guard<std::mutex> lock(closed_events_mutex_);
+      std::swap(batch, closed_events_);
+    }
+    while (!batch.empty()) {
+      const auto item = std::move(batch.front());
+      batch.pop();
+      EncodableMap payload{
+          {EncodableValue("owner_token"),
+           EncodableValue(std::to_string(item.owner_id))},
+          {EncodableValue("operation_id"), EncodableValue(item.operation_id)},
+          {EncodableValue("realtime_id"), EncodableValue(item.realtime_id)},
+          {EncodableValue("generation"),
+           EncodableValue(static_cast<int64_t>(item.generation))},
+      };
+      channel_->InvokeMethod(
+          "onStandaloneWindowClosed",
+          std::make_unique<EncodableValue>(std::move(payload)));
+    }
   }
 
   void StopOwner(
@@ -482,11 +632,16 @@ class RealtimeMediaWindowsPlugin : public flutter::Plugin {
     result->Success();
   }
 
+  flutter::PluginRegistrarWindows* registrar_ = nullptr;
+  HWND flutter_root_hwnd_ = nullptr;
+  int window_proc_id_ = -1;
   std::unique_ptr<flutter::MethodChannel<EncodableValue>> channel_;
   NativeMediaApi native_media_api_;
   WindowsCaptureManager capture_manager_;
   WindowsDecoderManager decoder_manager_;
   std::mutex mutex_;
+  std::mutex closed_events_mutex_;
+  std::queue<realtime_media_windows::StandaloneWindowIdentity> closed_events_;
 };
 
 }  // namespace

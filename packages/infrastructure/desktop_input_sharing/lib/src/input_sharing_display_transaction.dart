@@ -240,7 +240,7 @@ extension _DisplayTransactions on InputSharingCoordinator {
               baseGrant.peerId,
               baseGrant.pairing,
               previewLayout,
-              baseGrant.revision,
+              baseGrant.meta,
             )
           : null;
       // Always arm the 15-second confirm/revert transaction whenever the OS
@@ -318,7 +318,8 @@ extension _DisplayTransactions on InputSharingCoordinator {
           _notifyChanged();
           return (confirmed: true, shouldPublish: false);
         }
-        final updated = target.edited(nextLayout);
+        final localSize = await _resolveLocalDisplaySize(nextLayout.displayId);
+        final updated = target.edited(nextLayout, localDisplay: localSize);
         await _backend.save(updated.encode());
         if (_owner?.peerId == targetPeerId) _owner = updated;
         _notifyChanged();

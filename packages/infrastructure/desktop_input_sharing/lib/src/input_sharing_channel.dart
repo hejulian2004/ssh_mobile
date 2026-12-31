@@ -129,6 +129,64 @@ abstract final class DesktopInputSharingChannel {
     }
   }
 
+  /// Reads bounded (`<= 64 KB`) JPEG wallpaper thumbnails keyed by display ID.
+  static Future<Map<String, Uint8List>> displayWallpapers() async {
+    try {
+      final raw = await channel.invokeMapMethod<String, Object?>(
+        'displayWallpapers',
+      );
+      if (raw == null || raw.isEmpty) return const {};
+      final result = <String, Uint8List>{};
+      for (final entry in raw.entries) {
+        final value = entry.value;
+        if (entry.key.isNotEmpty &&
+            value is Uint8List &&
+            value.isNotEmpty &&
+            value.length <= 65536) {
+          result[entry.key] = value;
+        }
+      }
+      return result;
+    } on MissingPluginException {
+      return const {};
+    } on PlatformException {
+      return const {};
+    }
+  }
+
+  /// Shows a non-activating blue highlight bar on the selected monitor edge.
+  static Future<void> showEdgeHighlight({
+    String? displayId,
+    required int edge,
+    required ({int low, int high}) span,
+    int durationMs = 2200,
+  }) async {
+    try {
+      await channel.invokeMethod<void>('showEdgeHighlight', {
+        'displayId': ?displayId,
+        'edge': edge,
+        'low': span.low,
+        'high': span.high,
+        'durationMs': durationMs,
+      });
+    } on MissingPluginException {
+      // Non-desktop targets and unit tests without a mock ignore overlays.
+    } on PlatformException {
+      // Ignore transient overlay errors.
+    }
+  }
+
+  /// Hides any active blue edge alignment highlight bar immediately.
+  static Future<void> hideEdgeHighlight() async {
+    try {
+      await channel.invokeMethod<void>('hideEdgeHighlight');
+    } on MissingPluginException {
+      // Non-desktop targets and unit tests without a mock ignore overlays.
+    } on PlatformException {
+      // Ignore transient overlay errors.
+    }
+  }
+
   /// Reports whether the native desktop plugin can rearrange local monitors.
   static Future<bool> canArrangeDisplays() => _flag('canArrangeDisplays');
 

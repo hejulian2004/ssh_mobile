@@ -9,6 +9,7 @@
 static void CheckCursorHandoff() {
   using input_sharing::CursorAction;
   using input_sharing::CursorParking;
+  using input_sharing::ParkCandidatePoint;
   using input_sharing::ParkCoordinate;
   assert(ParkCoordinate(0, 0, 1920) == 32);
   assert(ParkCoordinate(1919, 0, 1920) == 1887);
@@ -17,6 +18,12 @@ static void CheckCursorHandoff() {
   assert(ParkCoordinate(-1, -1920, 0) == -33);
   assert(ParkCoordinate(500, 0, 1080) == 500);
   assert(ParkCoordinate(90, 80, 100) == 90);
+  // Crossing down across the taskbar tries near-edge first, then work-area center
+  // and upper safe corners on repair so taskbar/overlays cannot keep it visible.
+  assert((ParkCandidatePoint(960, 1079, 0, 0, 1920, 1040, 0) == std::array<int, 2>{960, 1007}));
+  assert((ParkCandidatePoint(960, 1079, 0, 0, 1920, 1040, 1) == std::array<int, 2>{960, 520}));
+  assert((ParkCandidatePoint(960, 1079, 0, 0, 1920, 1040, 2) == std::array<int, 2>{32, 32}));
+  assert((ParkCandidatePoint(960, 1079, 0, 0, 1920, 1040, 3) == std::array<int, 2>{1887, 32}));
   CursorParking parking;
   int reads = 0;
   bool hidden = false;
@@ -25,17 +32,20 @@ static void CheckCursorHandoff() {
   assert(parking.Update(4, 1, check) == CursorAction::None);
   assert(parking.Update(5, 2, check) == CursorAction::Park);
   assert(parking.active());
+  assert(parking.repair_attempts() == 0);
   for (int i = 3; i < 102; ++i) {
     assert(parking.Update(5, i, check) == CursorAction::None);
   }
   assert(reads == 0);
   assert(parking.Update(5, 102, check) == CursorAction::Repair);
+  assert(parking.repair_attempts() == 1);
   hidden = true;
   assert(parking.Update(5, 202, check) == CursorAction::None);
   assert(reads == 2);
   for (int phase : {6, 3, 7, 1, -2, -1}) {
     assert(parking.Update(phase, 203, check) == CursorAction::Restore);
     assert(!parking.active());
+    assert(parking.repair_attempts() == 0);
     assert(parking.Update(phase, 204, check) == CursorAction::None);
     assert(parking.Update(5, 205, check) == CursorAction::Park);
   }

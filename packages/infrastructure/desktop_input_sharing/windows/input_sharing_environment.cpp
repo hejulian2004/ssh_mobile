@@ -349,18 +349,37 @@ bool InputSharingCursorHidden() {
 
 /// A popup at the boundary can lose hit testing to the shell even while topmost.
 /// Use absolute pixels inside the work area so pointer acceleration cannot move
-/// the cursor out of the popup. Never change system cursor schemes or clip input.
-void ParkInputSharingCursor(HWND window, POINT anchor) {
+/// the cursor out of the popup, nudge when already at the target so Win32
+/// re-runs WM_SETCURSOR, and fall back away from the taskbar if obstructed.
+void ParkInputSharingCursor(HWND window, POINT anchor, int attempt) {
   MONITORINFO monitor{};
   monitor.cbSize = sizeof(monitor);
   if (!GetMonitorInfoW(MonitorFromPoint(anchor, MONITOR_DEFAULTTONEAREST), &monitor)) return;
   const auto& work = monitor.rcWork;
-  const int x = input_sharing::ParkCoordinate(anchor.x, work.left, work.right);
-  const int y = input_sharing::ParkCoordinate(anchor.y, work.top, work.bottom);
-  if (!SetWindowPos(window, HWND_TOPMOST, x - 8, y - 8, 16, 16,
-                    SWP_SHOWWINDOW | SWP_NOACTIVATE)) return;
-  UpdateWindow(window);
+  int x = 0;
+  int y = 0;
+  for (int step = 0; step < 4; ++step) {
+    const auto pt = input_sharing::ParkCandidatePoint(
+        anchor.x, anchor.y, work.left, work.top, work.right, work.bottom,
+        attempt + step);
+    x = pt[0];
+    y = pt[1];
+    if (!SetWindowPos(window, HWND_TOPMOST, x - 16, y - 16, 32, 32,
+                      SWP_SHOWWINDOW | SWP_NOACTIVATE)) {
+      return;
+    }
+    UpdateWindow(window);
+    if (WindowFromPoint(POINT{x, y}) == window) break;
+  }
+  POINT current_pos{};
+  if (GetCursorPos(&current_pos) && current_pos.x == x && current_pos.y == y) {
+    // Win32 ignores a SetCursorPos to the current coordinate; nudge 1px inside
+    // the 32x32 popup so the OS re-evaluates hit-testing and fires WM_SETCURSOR.
+    SetCursorPos(x + 1, y);
+  }
   SetCursorPos(x, y);
+  SendMessageW(window, WM_SETCURSOR, reinterpret_cast<WPARAM>(window),
+               MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
   SetCursor(nullptr);
 }
 
@@ -533,7 +552,9 @@ void WindowsInputSharingSession::Capture(int phase) {
       check_restore_ = false;
     }
     if (!check_restore_) check_restore_ = GetCursorPos(&anchor_) != FALSE;
-    if (check_restore_) ParkInputSharingCursor(cursor_window_, anchor_);
+    if (check_restore_) {
+      ParkInputSharingCursor(cursor_window_, anchor_, parking_.repair_attempts());
+    }
   }
   (phase == 5 ? sent_ : received_).timing.Capture(static_cast<uint32_t>(GetTickCount64()) - started);
 }

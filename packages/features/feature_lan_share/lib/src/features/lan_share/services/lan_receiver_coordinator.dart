@@ -4,6 +4,7 @@
 // 生命周期、观察、传输策略实现位于同一 library 的 part 文件中。
 
 import 'dart:async';
+import 'dart:convert';
 import '../../../services/lan_share/lan_nearby_coordinator.dart';
 
 import 'package:drift/drift.dart';
@@ -332,25 +333,38 @@ final class LanReceiverCoordinator extends ChangeNotifier {
   /// The desktop owner checks the saved grant before accepting a layout.
   Future<bool> Function(String, Map<String, int>)? onInputLayout;
 
+  /// Returns this host's current selected display physical size for HTTP replies.
+  Future<({int widthMm, int heightMm})?> Function(String)?
+  onReadLocalInputDisplay;
+
+  /// Applies a peer physical display size returned in a layout HTTP 200 reply.
+  Future<void> Function(String, int, int)? onInputPeerDisplay;
+
+  /// The desktop owner checks the saved grant before accepting a wallpaper.
+  Future<bool> Function(String, Uint8List)? onInputWallpaper;
+
+  /// Returns this host's selected display wallpaper thumbnail for HTTP replies.
+  Future<Uint8List?> Function(String)? onReadLocalInputWallpaper;
+
+  /// Handles an ephemeral edge alignment bar preview from an authorized peer.
+  Future<bool> Function(String, Map<String, Object?>)? onInputEdgePreview;
+
+  /// Reports whether [peerId] currently has a known online LAN endpoint.
+  bool isPeerOnline(String peerId) =>
+      !_disposed && _discoveredPeerFor(peerId) != null;
+
   /// Resolve only an authorized peer and keep the pairing fingerprint local.
   Future<bool> sendInputLayout(
     String peerId,
     String pairing,
     Map<String, int> layout,
-  ) async {
-    final transfer = _transferService;
-    final peer = _discoveredPeerFor(peerId);
-    if (_disposed || transfer == null || peer == null) return false;
-    final key = await _securityService?.getPeerX25519PublicKey(peerId);
-    final grant = await nativeTransferCoordinator?.inputSharingGrant(peerId);
-    if (_disposed || key == null || grant?.pairing != pairing) return false;
-    final result = await transfer.sendInputLayout(
-      peer,
-      layout,
-      recipientPubKeyBytes: key,
-    );
-    return result is NetworkSuccess<void>;
-  }
+  ) => _sendInputLayoutWithReply(peerId, pairing, layout);
+
+  /// Sends an ephemeral edge alignment bar preview to [peerId] over LAN.
+  Future<bool> sendInputEdgePreview(
+    String peerId,
+    Map<String, Object> preview,
+  ) => _sendInputEdgePreview(peerId, preview);
 
   /// Sends ephemeral E2E clipboard text to a paired, currently reachable peer.
   ///
@@ -362,30 +376,37 @@ final class LanReceiverCoordinator extends ChangeNotifier {
     if (_disposed || transfer == null || security == null || text.isEmpty) {
       return false;
     }
-    final peer = _discoveredPeerFor(peerId);
-    if (peer == null) return false;
     final pubKey = await security.getPeerX25519PublicKey(peerId);
     if (pubKey == null) return false;
-    final result = await transfer.sendClipboardSync(
-      peer,
-      text,
-      recipientPubKeyBytes: pubKey,
+    return _sendWithEndpointRefresh(
+      peerId,
+      // Send clipboard text using the latest discovered endpoint for this peer.
+      (peer) =>
+          transfer.sendClipboardSync(peer, text, recipientPubKeyBytes: pubKey),
     );
-    return result is NetworkSuccess<void>;
   }
 
   /// Resolves the freshest known discovery endpoint for [peerId].
   LanDiscoveredPeer? _discoveredPeerFor(String peerId) {
     final fromVm = _viewModel?.peerStateFor(peerId)?.discovery;
-    if (fromVm != null && fromVm.ip.trim().isNotEmpty) return fromVm;
+    LanDiscoveredPeer? fromDiscovery;
     final peers = _discoveryService?.currentDiscoveredPeers;
     if (peers != null) {
       for (final candidate in peers) {
         if (candidate.deviceId == peerId && candidate.ip.trim().isNotEmpty) {
-          return candidate;
+          fromDiscovery = candidate;
+          break;
         }
       }
     }
+    if (fromVm != null && fromVm.ip.trim().isNotEmpty) {
+      if (fromDiscovery != null &&
+          fromDiscovery.lastSeen.isAfter(fromVm.lastSeen)) {
+        return fromDiscovery;
+      }
+      return fromVm;
+    }
+    if (fromDiscovery != null) return fromDiscovery;
     return _transferService?.recentAuthenticatedPeer(peerId);
   }
 

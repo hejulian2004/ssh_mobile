@@ -22,6 +22,156 @@ extension LanReceiverCoordinatorObservation on LanReceiverCoordinator {
     await _discoveryService?.probePeersOnce();
   }
 
+  /// Probes LAN discovery once and waits briefly for a fresher `(ip, port)`
+  /// endpoint for [peerId] when [previous] is missing or stale.
+  Future<LanDiscoveredPeer?> _refreshPeerEndpoint(
+    String peerId,
+    LanDiscoveredPeer? previous,
+  ) async {
+    if (_disposed || !_receiverActive) return null;
+    final wake = Completer<void>();
+    final sub = inputSharingPeerDiscovered.listen((id) {
+      if (id == peerId && !wake.isCompleted) wake.complete();
+    });
+    try {
+      await probeInputSharingPeers();
+      await wake.future.timeout(
+        const Duration(milliseconds: 350),
+        onTimeout: () {},
+      );
+    } finally {
+      await sub.cancel();
+    }
+    if (_disposed) return null;
+    final fresh = _discoveredPeerFor(peerId);
+    if (fresh == null) return null;
+    if (previous != null &&
+        fresh.ip == previous.ip &&
+        fresh.controlPort == previous.controlPort) {
+      return null;
+    }
+    return fresh;
+  }
+
+  /// Sends one control-plane payload to [peerId], probing discovery and
+  /// retrying once if the cached endpoint is missing or stale after a restart.
+  Future<NetworkResult<T>> _sendResultWithEndpointRefresh<T>(
+    String peerId,
+    Future<NetworkResult<T>> Function(LanDiscoveredPeer peer) send,
+  ) async {
+    final initial = _discoveredPeerFor(peerId);
+    if (initial != null) {
+      final first = await send(initial);
+      if (first is NetworkSuccess<T>) return first;
+    }
+    final refreshed = await _refreshPeerEndpoint(peerId, initial);
+    if (refreshed == null || _disposed) {
+      return NetworkFailure<T>(
+        const NetworkError(
+          code: NetworkErrorCode.noRoute,
+          operation: NetworkOperation.sendMeta,
+          message: 'Peer endpoint unavailable.',
+        ),
+      );
+    }
+    return send(refreshed);
+  }
+
+  /// Sends one void control-plane payload with automatic endpoint refresh.
+  Future<bool> _sendWithEndpointRefresh(
+    String peerId,
+    Future<NetworkResult<void>> Function(LanDiscoveredPeer peer) send,
+  ) async =>
+      await _sendResultWithEndpointRefresh<void>(peerId, send)
+          is NetworkSuccess<void>;
+
+  /// Sends layout settings and ingests any peer physical display size echoed
+  /// in the HTTP 200 reply (enabling convergence across one-way NAT).
+  Future<bool> _sendInputLayoutWithReply(
+    String peerId,
+    String pairing,
+    Map<String, int> layout,
+  ) async {
+    final transfer = _transferService;
+    if (_disposed || transfer == null) return false;
+    final key = await _securityService?.getPeerX25519PublicKey(peerId);
+    final grant = await nativeTransferCoordinator?.inputSharingGrant(peerId);
+    if (_disposed || key == null || grant?.pairing != pairing) return false;
+    final result = await _sendResultWithEndpointRefresh<Map<String, dynamic>>(
+      peerId,
+      // Send layout using the latest discovered endpoint for this peer.
+      (peer) =>
+          transfer.sendInputLayout(peer, layout, recipientPubKeyBytes: key),
+    );
+    if (result is! NetworkSuccess<Map<String, dynamic>>) return false;
+    final w = result.data['displayWidthMm'];
+    final h = result.data['displayHeightMm'];
+    if (w is int && h is int && !_disposed) {
+      await onInputPeerDisplay?.call(peerId, w, h);
+    }
+    return true;
+  }
+
+  /// Sends a bounded E2E-encrypted wallpaper thumbnail to an authorized peer
+  /// and ingests any peer wallpaper echoed in the HTTP 200 reply.
+  Future<bool> sendInputWallpaper(
+    String peerId,
+    String pairing,
+    Uint8List bytes,
+  ) async {
+    final transfer = _transferService;
+    if (_disposed ||
+        transfer == null ||
+        bytes.isEmpty ||
+        bytes.length > 65536) {
+      return false;
+    }
+    final key = await _securityService?.getPeerX25519PublicKey(peerId);
+    final grant = await nativeTransferCoordinator?.inputSharingGrant(peerId);
+    if (_disposed || key == null || grant?.pairing != pairing) return false;
+    final result = await _sendResultWithEndpointRefresh<Map<String, dynamic>>(
+      peerId,
+      // Send wallpaper thumbnail using the latest discovered endpoint.
+      (peer) =>
+          transfer.sendInputWallpaper(peer, bytes, recipientPubKeyBytes: key),
+    );
+    if (result is! NetworkSuccess<Map<String, dynamic>>) return false;
+    final raw = result.data['image'];
+    if (raw is String &&
+        raw.isNotEmpty &&
+        raw.length <= 96 * 1024 &&
+        !_disposed) {
+      try {
+        final decoded = base64Decode(raw);
+        if (decoded.isNotEmpty && decoded.length <= 65536) {
+          await onInputWallpaper?.call(peerId, decoded);
+        }
+      } on FormatException {
+        // Ignore malformed optional wallpaper echo.
+      }
+    }
+    return true;
+  }
+
+  /// Sends an ephemeral E2E-encrypted edge alignment bar preview to [peerId].
+  Future<bool> _sendInputEdgePreview(
+    String peerId,
+    Map<String, Object> preview,
+  ) async {
+    final transfer = _transferService;
+    if (_disposed || transfer == null) return false;
+    final key = await _securityService?.getPeerX25519PublicKey(peerId);
+    if (_disposed || key == null) return false;
+    final peer = _discoveredPeerFor(peerId);
+    if (peer == null) return false;
+    final result = await transfer.sendInputEdgePreview(
+      peer,
+      preview,
+      recipientPubKeyBytes: key,
+    );
+    return result is NetworkSuccess<void>;
+  }
+
   /// 返回 [sessionId] 对应的未过期配对请求。
   LanPairingRequest? pairingRequestForSession(String sessionId) {
     final request = _latestPairingRequests[sessionId];

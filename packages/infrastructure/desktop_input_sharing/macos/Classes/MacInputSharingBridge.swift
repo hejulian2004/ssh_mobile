@@ -42,6 +42,7 @@ final class MacInputSharingBridge: NSObject {
   private var appName = "SSH Mobile"
   private var appNameZh = "SSH Mobile"
   private var pendingDisplaySnapshot: [MacInputDisplay.OriginSnapshot]?
+  private let edgeOverlay = MacEdgeHighlightOverlay()
   private let isChinese: Bool
 
   /// Creates the bridge bound to [messenger] and an optional host [window] or
@@ -72,6 +73,7 @@ final class MacInputSharingBridge: NSObject {
 
   deinit {
     keepAliveActive = false; keepAliveReconnecting = false
+    edgeOverlay.hide()
     revertPendingDisplayIfNeeded()
     stop(); syncActivity()
     if let tray { NSStatusBar.system.removeStatusItem(tray) }
@@ -114,6 +116,30 @@ final class MacInputSharingBridge: NSObject {
       updateTrayMenu()
       result(nil)
     case "displays": result(MacInputDisplay.channelDisplays(preferred: call.arguments as? String))
+    case "displayWallpapers":
+      let thumbs = MacInputDisplay.wallpaperThumbnails()
+      var encoded: [String: FlutterStandardTypedData] = [:]
+      for (id, data) in thumbs {
+        encoded[id] = FlutterStandardTypedData(bytes: data)
+      }
+      result(encoded)
+    case "showEdgeHighlight":
+      let displayId = arguments["displayId"] as? String
+      let edge = (arguments["edge"] as? NSNumber)?.intValue ?? 1
+      let low = (arguments["low"] as? NSNumber)?.intValue ?? 0
+      let high = (arguments["high"] as? NSNumber)?.intValue ?? 65535
+      let durationMs = (arguments["durationMs"] as? NSNumber)?.intValue ?? 2200
+      edgeOverlay.show(
+        displayId: displayId,
+        edge: edge,
+        low: low,
+        high: high,
+        durationMs: durationMs
+      )
+      result(nil)
+    case "hideEdgeHighlight":
+      edgeOverlay.hide()
+      result(nil)
     case "canArrangeDisplays": result(true)
     case "applyDisplayArrangement":
       guard pendingDisplaySnapshot == nil else { result("failed"); return }
@@ -287,7 +313,10 @@ final class MacInputSharingBridge: NSObject {
     switch type {
     case .keyDown, .keyUp, .flagsChanged:
       let code = Int32(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
-      guard let usage = keyUsages[code] else { return abi.status(owner) == 5 }
+      guard let usage = keyUsages[code] else {
+        let status = abi.status(owner)
+        return status == 4 || status == 5
+      }
       let down = type == .flagsChanged ? modifierDown(usage, event.flags) : type == .keyDown
       if down { pendingDown.insert(usage) } else { pendingDown.remove(usage) }
       suppress = abi.report(owner, 10, usage, down ? 1 : 0, 0, 0)

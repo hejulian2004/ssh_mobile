@@ -11,6 +11,7 @@
 
 #include "input_sharing_clipboard.h"
 #include "input_sharing_drag_promise.h"
+#include "input_sharing_edge_overlay.h"
 #include "input_sharing_session.h"
 #include "input_sharing_uipi.h"
 
@@ -34,6 +35,7 @@ class InputSharingChannel {
   flutter::MethodChannel<flutter::EncodableValue> channel_;
   std::unique_ptr<WindowsInputSharingSession> session_;
   std::unique_ptr<input_sharing_clipboard::EdgeDropWindow> edge_drop_;
+  InputSharingEdgeOverlay edge_overlay_;
   std::shared_ptr<input_sharing_drag::WindowsDragPromiseHost> drag_promise_;
   // A nested system modal loop can process window destruction and detach.
   std::shared_ptr<bool> pairing_;

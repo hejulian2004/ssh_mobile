@@ -2,10 +2,13 @@
 #define REALTIME_MEDIA_WINDOWS_H264_DECODER_H_
 
 #include "windows_capture.h"
+#include "windows_standalone_window_logic.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <string>
 
 namespace flutter {
 class TextureRegistrar;
@@ -59,9 +62,15 @@ class WindowsDecoderManager final {
 
   void SetNativeCallbacks(H264PullCallback pull_callback,
                           H264BufferFreeCallback free_callback);
+  void SetStandaloneWindowClosedCallback(
+      std::function<void(const StandaloneWindowIdentity&)> callback);
 
   DecoderStatus Attach(uint64_t owner, int64_t* surface_id,
                        NativeCodecMode mode = NativeCodecMode::Automatic);
+  DecoderStatus OpenStandaloneWindow(uint64_t owner,
+                                     const StandaloneWindowIdentity& identity,
+                                     const std::string& title);
+  DecoderStatus CloseStandaloneWindow(uint64_t owner);
   DecoderStatus Detach(uint64_t owner);
   DecoderStatus Release(uint64_t owner);
   DecoderStatus Reset(uint64_t owner);

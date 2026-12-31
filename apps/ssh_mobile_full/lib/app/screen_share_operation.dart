@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:feature_screen_share/feature_screen_share.dart';
 import 'package:network_sdk/network_sdk.dart';
 import 'package:realtime_media/realtime_media.dart';
+import 'package:realtime_media_windows/realtime_media_windows.dart';
 import 'realtime_media_feature_adapters.dart';
 import 'screen_share_annotation_binding.dart';
 import 'screen_share_media_coordinator.dart';
@@ -19,6 +20,8 @@ final class AppScreenShareOperation extends ChangeNotifier {
   ScreenShareController? _controller;
   AppScreenShareAnnotationBinding? _annotation;
   StreamSubscription<RealtimeSnapshot>? _readinessSubscription;
+  StreamSubscription<WindowsStandaloneWindowClosedEvent>?
+  _standaloneWindowCloseSubscription;
   Future<void> _readinessUpdate = Future<void>.value();
   bool? _appliedMediaReadiness;
   bool _closed = false;
@@ -37,6 +40,22 @@ final class AppScreenShareOperation extends ChangeNotifier {
   bool get finished => _finished;
   bool get stopping => _stopFuture != null;
   bool get cleanupFailed => _cleanupFailed;
+
+  /// Whether this receive operation can open a Windows standalone display window.
+  bool get supportsStandaloneWindow =>
+      arguments.mode == AppScreenShareRouteMode.receive &&
+      (_mediaCoordinator?.supportsStandaloneWindow ?? false);
+
+  /// Explicitly switches the active Windows receive session to standalone
+  /// native HWND presentation (no-op / returns false on failure or non-Windows).
+  Future<bool> openStandaloneWindow() async {
+    if (_closed || _finished) return false;
+    final opened =
+        await (_mediaCoordinator?.openStandaloneWindow() ??
+            Future<bool>.value(false));
+    if (opened && !_notifierDisposed) notifyListeners();
+    return opened;
+  }
 
   AppScreenShareOperation({
     required this.arguments,
@@ -139,6 +158,7 @@ final class AppScreenShareOperation extends ChangeNotifier {
       return;
     }
     _startReadinessObservation();
+    _startStandaloneWindowCloseObservation();
     if (_closed) {
       _controller!.dispose();
       return;
@@ -207,6 +227,8 @@ final class AppScreenShareOperation extends ChangeNotifier {
     _annotation = null;
     await _readinessSubscription?.cancel();
     _readinessSubscription = null;
+    await _standaloneWindowCloseSubscription?.cancel();
+    _standaloneWindowCloseSubscription = null;
     try {
       await _readinessUpdate;
     } catch (_) {}
@@ -242,6 +264,33 @@ final class AppScreenShareOperation extends ChangeNotifier {
         await mediaCoordinator.dispose();
       } catch (_) {}
     }
+  }
+
+  /// Observes deduplicated native Windows `WM_CLOSE` events and stops the
+  /// active receive operation only when `(operationId, realtimeId, generation)`
+  /// matches the current session.
+  void _startStandaloneWindowCloseObservation() {
+    if (arguments.mode != AppScreenShareRouteMode.receive) return;
+    final standalone = resources.backend is WindowsStandaloneWindowBackend
+        ? resources.backend as WindowsStandaloneWindowBackend
+        : null;
+    if (standalone == null) return;
+    _standaloneWindowCloseSubscription = standalone.standaloneWindowClosed
+        .listen((event) {
+          if (_closed || _finished) return;
+          final snapshot = _controller?.snapshot;
+          if (snapshot == null || snapshot.isTerminal) return;
+          if (snapshot.operationId != event.operationId ||
+              snapshot.realtimeId != event.realtimeId ||
+              snapshot.generation != event.generation) {
+            return;
+          }
+          if (!(_mediaCoordinator?.matchesActiveStandaloneWindow(event) ??
+              false)) {
+            return;
+          }
+          unawaited(stop());
+        });
   }
 
   void _startReadinessObservation() {

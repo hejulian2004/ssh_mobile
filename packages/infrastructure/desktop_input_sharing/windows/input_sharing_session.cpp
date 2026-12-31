@@ -258,6 +258,9 @@ LRESULT CALLBACK WindowsInputSharingSession::Message(HWND window, UINT message,
       return current->HandleDrag(message, current->catcher_.load());
     }
     if (message == WM_INPUT) current->RawMotion(reinterpret_cast<HRAWINPUT>(lparam));
+    if (message == WM_NCHITTEST && window == current->cursor_window_ && current->parking_.active()) {
+      return HTCLIENT;
+    }
     if (message == WM_SETCURSOR && window == current->cursor_window_ && current->parking_.active()) {
       SetCursor(nullptr);
       return TRUE;
@@ -280,7 +283,10 @@ bool WindowsInputSharingSession::OnKey(const KBDLLHOOKSTRUCT& event) {
   if (stopping_ || (event.flags & LLKHF_INJECTED)) return false;
   const auto scan = static_cast<int32_t>(event.scanCode | ((event.flags & LLKHF_EXTENDED) ? 0xe000 : 0));
   const auto usage = usages_.find(scan);
-  if (usage == usages_.end()) return api_.status(token_) == 5;
+  if (usage == usages_.end()) {
+    const int status = api_.status(token_);
+    return status == 4 || status == 5;
+  }
   const bool down = !(event.flags & LLKHF_UP);
   bool suppress = api_.report(token_, 10, usage->second, down, 0, 0);
   if (down && suppress) suppressed_keys_.insert(usage->second);

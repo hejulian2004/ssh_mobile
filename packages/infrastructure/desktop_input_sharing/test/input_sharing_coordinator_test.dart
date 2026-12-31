@@ -1,5 +1,6 @@
 // Exercises input authorization, single-slot ownership and hot-plug recovery.
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:desktop_input_sharing/desktop_input_sharing.dart';
 import 'package:flutter/foundation.dart'
@@ -46,6 +47,9 @@ void main() {
         'edge': 3,
         'low': 123,
         'high': 65535,
+        'offsetMm': 100,
+        'displayWidthMm': 527,
+        'displayHeightMm': 296,
         'pollingRateHz': 250,
         'edgeMapping': 1,
       };
@@ -53,7 +57,9 @@ void main() {
       expect(initial.closed, isFalse);
       final saved = (await owner.settings('peer')).layout!;
       expect(saved.edge, InputSharingEdge.top);
-      expect(saved.high, 65412);
+      expect(saved.offsetMm, -100);
+      expect(saved.low, 0);
+      expect(saved.high, closeTo((427 / 527 * 65535).round(), 1));
       await owner.stop('peer');
       await owner.settings('peer');
       expect(initial.closed, isTrue);
@@ -99,19 +105,36 @@ void main() {
       await win.authorize('mac', _layout);
       final local = _layout.place(-1, 0).withOptions(syncClipboard: false);
       await mac.authorize('win', local);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
       sent.clear();
       received.clear();
-      final edited = _layout
-          .place(1, .25)
-          .withOptions(
-            pollingRateHz: 1000,
-            edgeMapping: InputSharingEdgeMapping.aligned,
-          );
+      final edited = InputSharingLayout.aligned(
+        displayId: _layout.displayId,
+        edge: InputSharingEdge.right,
+        alignment: (
+          span: computeEdgeSpanFromOffsetMm(
+            local: const (widthMm: 527, heightMm: 296),
+            peer: const (widthMm: 527, heightMm: 296),
+            edge: InputSharingEdge.right,
+            offsetMm: 74,
+          ),
+          offsetMm: 74,
+        ),
+        options: (
+          shortcuts: InputSharingShortcuts.physical,
+          syncClipboard: true,
+          pollingRateHz: 1000,
+          edgeMapping: InputSharingEdgeMapping.aligned,
+        ),
+      );
       await win.authorize('mac', edited);
-      final mirror = (await mac.settings('win')).layout!;
+      final mirrorSnap = await mac.settings('win');
+      final mirror = mirrorSnap.layout!;
+      expect(mirrorSnap.peerDisplay, const (widthMm: 527, heightMm: 296));
       expect(mirror.edge, InputSharingEdge.left);
+      expect(mirror.offsetMm, -74);
       expect(mirror.low, 0);
-      expect(mirror.high, 65535 - edited.low);
+      expect(mirror.high, closeTo(65535 - edited.low, 1));
       expect(mirror.pollingRateHz, 1000);
       expect(mirror.edgeMapping, InputSharingEdgeMapping.aligned);
       expect(mirror.syncClipboard, isFalse);
@@ -122,17 +145,34 @@ void main() {
           'edge',
           'low',
           'high',
+          'offsetMm',
+          'displayWidthMm',
+          'displayHeightMm',
           'pollingRateHz',
           'edgeMapping',
         ]),
       );
       expect(received, isEmpty);
       expect(await mac.receiveLayout('win', sent.single), isTrue);
-      final second = mirror.place(-.4, -1).withOptions(pollingRateHz: 125);
+      final second = InputSharingLayout.aligned(
+        displayId: mirror.displayId,
+        edge: InputSharingEdge.top,
+        alignment: (
+          span: computeEdgeSpanFromOffsetMm(
+            local: const (widthMm: 527, heightMm: 296),
+            peer: const (widthMm: 527, heightMm: 296),
+            edge: InputSharingEdge.top,
+            offsetMm: -211,
+          ),
+          offsetMm: -211,
+        ),
+        options: mirror.withOptions(pollingRateHz: 125).options,
+      );
       await mac.start('win', second);
       final updated = (await win.settings('mac')).layout!;
       expect(updated.edge, InputSharingEdge.bottom);
-      expect(updated.low, 65535 - second.high);
+      expect(updated.offsetMm, 211);
+      expect(updated.low, closeTo(65535 - second.high, 1));
       expect(updated.high, 65535);
       expect(updated.pollingRateHz, 125);
       expect(updated.syncClipboard, isTrue);
@@ -140,6 +180,207 @@ void main() {
       expect(sent, hasLength(1));
       await mac.receiveLayout('win', sent.single);
       expect((await mac.settings('win')).layout, second);
+    },
+  );
+
+  test(
+    'asymmetric Mac 14-inch and Win 27-inch converge physical sizes and spans',
+    () async {
+      final winBackend = _Backend()
+        ..displayWidthMm = 597
+        ..displayHeightMm = 336;
+      final macBackend = _Backend()
+        ..displayWidthMm = 302
+        ..displayHeightMm = 196;
+      final win = InputSharingCoordinator(backend: winBackend);
+      final mac = InputSharingCoordinator(backend: macBackend);
+      addTearDown(win.close);
+      addTearDown(mac.close);
+      await win.authorize('mac', _layout);
+      await mac.authorize('win', _layout);
+      win.sendLayout = (_, _, data) => mac.receiveLayout('win', data);
+      mac.sendLayout = (_, _, data) => win.receiveLayout('mac', data);
+
+      // Win places Mac bottom-aligned on its right edge (+70mm).
+      const winSize = (widthMm: 597, heightMm: 336);
+      const macSize = (widthMm: 302, heightMm: 196);
+      final bottomAligned = InputSharingLayout.aligned(
+        displayId: 'display',
+        edge: InputSharingEdge.right,
+        alignment: (
+          span: computeEdgeSpanFromOffsetMm(
+            local: winSize,
+            peer: macSize,
+            edge: InputSharingEdge.right,
+            offsetMm: 70,
+          ),
+          offsetMm: 70,
+        ),
+      );
+      await win.authorize('mac', bottomAligned);
+      // Allow background one-shot local display advertisement from Mac to settle.
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      final macSnap = await mac.settings('win');
+      final winSnap = await win.settings('mac');
+      expect(macSnap.peerDisplay, winSize);
+      expect(winSnap.peerDisplay, macSize);
+      expect(macSnap.layout!.edge, InputSharingEdge.left);
+      expect(macSnap.layout!.offsetMm, -70);
+      expect(macSnap.layout!.low, 0);
+      expect(macSnap.layout!.high, 65535);
+      expect(winSnap.layout!.edge, InputSharingEdge.right);
+      expect(winSnap.layout!.offsetMm, 70);
+      expect(winSnap.layout!.low, closeTo((140 / 336 * 65535).round(), 1));
+      expect(winSnap.layout!.high, 65535);
+    },
+  );
+
+  test(
+    'restoring pre-existing grants without display sizes advertises and converges',
+    () async {
+      final winBackend = _Backend()
+        ..displayWidthMm = 597
+        ..displayHeightMm = 336
+        ..saved =
+            '{"peer":"mac","pairing":"current-pairing","layout":{"display":"display","edge":3,"low":0,"high":65535,"shortcuts":0,"clipboard":true,"pollingRateHz":1000,"edgeMapping":0},"revision":50,"syncedRevision":50}';
+      final macBackend = _Backend()
+        ..displayWidthMm = 286
+        ..displayHeightMm = 179
+        ..saved =
+            '{"peer":"win","pairing":"current-pairing","layout":{"display":"display","edge":2,"low":0,"high":65535,"shortcuts":0,"clipboard":true,"pollingRateHz":1000,"edgeMapping":0},"revision":50,"syncedRevision":50}';
+      final win = InputSharingCoordinator(backend: winBackend);
+      final mac = InputSharingCoordinator(backend: macBackend);
+      addTearDown(win.close);
+      addTearDown(mac.close);
+      win.sendLayout = (_, _, data) => mac.receiveLayout('win', data);
+      mac.sendLayout = (_, _, data) => win.receiveLayout('mac', data);
+
+      await win.restore();
+      await mac.restore();
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+
+      final winSnap = await win.settings('mac');
+      final macSnap = await mac.settings('win');
+      expect(winSnap.peerDisplay, const (widthMm: 286, heightMm: 179));
+      expect(macSnap.peerDisplay, const (widthMm: 597, heightMm: 336));
+    },
+  );
+
+  test(
+    'retries failed display-size advertisement automatically while connected',
+    () async {
+      final winBackend = _Backend()
+        ..displayWidthMm = 597
+        ..displayHeightMm = 336;
+      final macBackend = _Backend()
+        ..displayWidthMm = 286
+        ..displayHeightMm = 179;
+      final win = InputSharingCoordinator(
+        backend: winBackend,
+        schedule: const InputSharingSchedule(
+          reconnectBackoff: [Duration(milliseconds: 20)],
+        ),
+      );
+      final mac = InputSharingCoordinator(
+        backend: macBackend,
+        schedule: const InputSharingSchedule(
+          reconnectBackoff: [Duration(milliseconds: 20)],
+        ),
+      );
+      addTearDown(win.close);
+      addTearDown(mac.close);
+      await win.authorize('mac', _layout);
+      await mac.authorize('win', _layout);
+
+      var macAttempts = 0;
+      win.sendLayout = (_, _, data) => mac.receiveLayout('win', data);
+      mac.sendLayout = (_, _, data) async {
+        macAttempts++;
+        // Simulate stale peer port on first attempt right after peer restart.
+        if (macAttempts == 1) return false;
+        return win.receiveLayout('mac', data);
+      };
+
+      await win.authorize('mac', _layout.withOptions(pollingRateHz: 500));
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      expect(macAttempts, greaterThanOrEqualTo(2));
+      expect((await win.settings('mac')).peerDisplay, const (
+        widthMm: 286,
+        heightMm: 179,
+      ));
+    },
+  );
+
+  test(
+    'syncs local and peer wallpaper thumbnails once without echo loops',
+    () async {
+      final winThumb = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]);
+      final macThumb = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 4, 5, 6]);
+      final winBackend = _Backend()..wallpapers = {'display': winThumb};
+      final macBackend = _Backend()..wallpapers = {'display': macThumb};
+      final win = InputSharingCoordinator(backend: winBackend);
+      final mac = InputSharingCoordinator(backend: macBackend);
+      addTearDown(win.close);
+      addTearDown(mac.close);
+      var winSent = 0;
+      var macSent = 0;
+      win.sendWallpaper = (_, _, bytes) async {
+        winSent++;
+        return mac.receiveWallpaper('win', bytes);
+      };
+      mac.sendWallpaper = (_, _, bytes) async {
+        macSent++;
+        return win.receiveWallpaper('mac', bytes);
+      };
+
+      await win.authorize('mac', _layout);
+      await mac.authorize('win', _layout);
+      await win.settings('mac');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      final winSnap = await win.settings('mac');
+      final macSnap = await mac.settings('win');
+      expect(winSnap.displayWallpapers['display'], winThumb);
+      expect(winSnap.peerWallpaper, macThumb);
+      expect(macSnap.displayWallpapers['display'], macThumb);
+      expect(macSnap.peerWallpaper, winThumb);
+      expect(winSent, 1);
+      expect(macSent, 1);
+    },
+  );
+
+  test(
+    'HTTP 200 peerDisplay reply persists and recomputes span without being clobbered',
+    () async {
+      final winBackend = _Backend()
+        ..displayWidthMm = 597
+        ..displayHeightMm = 336
+        ..saved =
+            '{"peer":"mac","pairing":"current-pairing","layout":{"display":"display","edge":3,"low":0,"high":65535,"offsetMm":0,"shortcuts":0,"clipboard":true,"pollingRateHz":1000,"edgeMapping":1},"revision":50,"syncedRevision":50,"localDisplay":{"w":597,"h":336},"syncedLocalDisplay":{"w":597,"h":336}}';
+      final win = InputSharingCoordinator(backend: winBackend);
+      addTearDown(win.close);
+      win.sendLayout = (peerId, _, _) async {
+        // Simulate HTTP 200 response carrying Mac's 13-inch physical size
+        // before sendLayout resolves and _markLayoutSynced runs.
+        await win.receivePeerDisplay(peerId, 286, 179);
+        return true;
+      };
+
+      await win.restore();
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+
+      final snap = await win.settings('mac');
+      expect(snap.peerDisplay, const (widthMm: 286, heightMm: 179));
+      expect(
+        snap.layout!.low,
+        closeTo(((597 - 286) / 2 / 597 * 65535).round(), 2),
+      );
+      expect(
+        snap.layout!.high,
+        closeTo(((597 + 286) / 2 / 597 * 65535).round(), 2),
+      );
     },
   );
 
@@ -152,6 +393,9 @@ void main() {
       'edge': 2,
       'low': 0,
       'high': 60000,
+      'offsetMm': 0,
+      'displayWidthMm': 527,
+      'displayHeightMm': 296,
       'pollingRateHz': 250,
       'edgeMapping': 1,
     };
@@ -162,6 +406,9 @@ void main() {
     for (final bad in [
       {'edge': 4},
       {'low': 61000},
+      {'offsetMm': 20000},
+      {'displayWidthMm': 10},
+      {'displayHeightMm': 9999},
       {'edgeMapping': 2},
       {'pollingRateHz': 888},
       {'revision': -1},
@@ -933,6 +1180,9 @@ class _Backend implements InputSharingBackend {
   Future<bool> requestPermission(String kind) async => allowed;
 
   /// Omits the test display while it is unplugged.
+  int displayWidthMm = 527;
+  int displayHeightMm = 296;
+
   @override
   Future<List<InputSharingDisplay>> displays({String? preferred}) async => [
     if (external)
@@ -955,11 +1205,18 @@ class _Backend implements InputSharingBackend {
         y: 0,
         width: 1920,
         height: 1080,
-        widthMm: 527,
-        heightMm: 296,
+        widthMm: displayWidthMm,
+        heightMm: displayHeightMm,
         isPrimary: true,
       ),
   ];
+
+  /// Optional test wallpaper thumbnails keyed by display ID.
+  Map<String, Uint8List> wallpapers = const {};
+
+  /// Returns fixture wallpaper thumbnails for local displays.
+  @override
+  Future<Map<String, Uint8List>> displayWallpapers() async => wallpapers;
 
   /// Reports no OS display writing capability in legacy coordinator tests.
   @override
