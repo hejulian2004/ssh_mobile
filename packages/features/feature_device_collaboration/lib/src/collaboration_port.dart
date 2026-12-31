@@ -80,6 +80,15 @@ abstract interface class CollaborationPort implements Listenable {
   /// Whether [peerId] has a local layout edit waiting to sync to the peer.
   bool layoutSyncPendingFor(String peerId);
 
+  /// Whether [peerId] is currently online (discovered or actively connected).
+  bool peerOnlineFor(String peerId);
+
+  /// Shows a live blue alignment bar on both local and peer monitors for [layout].
+  Future<void> previewEdgeHighlight(String peerId, CollaborationLayout layout);
+
+  /// Hides any active alignment bar locally and on [peerId].
+  Future<void> clearEdgeHighlight(String peerId);
+
   /// Active unconfirmed local OS display arrangement, if any.
   CollaborationPendingArrangement? get pendingDisplayArrangement;
 

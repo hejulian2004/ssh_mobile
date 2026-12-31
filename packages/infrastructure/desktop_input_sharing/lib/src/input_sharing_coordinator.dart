@@ -5,11 +5,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import 'input_sharing_channel.dart';
 import 'input_sharing_clipboard_sync.dart';
 import 'input_sharing_geometry.dart';
 import 'input_sharing_models.dart';
 
 part 'input_sharing_authorization.dart';
+part 'input_sharing_edge_preview.dart';
 part 'input_sharing_keepalive.dart';
 part 'input_sharing_routes.dart';
 part 'input_sharing_layout.dart';
@@ -49,6 +51,24 @@ final class InputSharingCoordinator extends ChangeNotifier {
   /// Optional encrypted LAN delivery for bounded (`<= 64 KB`) wallpaper thumbs.
   Future<bool> Function(String, String, Uint8List)? sendWallpaper;
 
+  /// Optional encrypted LAN delivery for ephemeral edge alignment bar previews.
+  Future<bool> Function(String, Map<String, Object>)? sendEdgePreview;
+
+  /// Optional provider reporting whether a paired peer is currently online.
+  bool Function(String peerId)? isPeerOnlineProvider;
+
+  /// Optional override for displaying the local OS blue edge highlight bar.
+  Future<void> Function(
+    String? displayId,
+    int edge,
+    ({int low, int high}) span,
+    int durationMs,
+  )?
+  showLocalEdgeHighlight;
+
+  /// Optional override for hiding the local OS blue edge highlight bar.
+  Future<void> Function()? hideLocalEdgeHighlight;
+
   /// Optional local device ID used for deterministic tie-breaking on
   /// simultaneous initial bootstrap grants.
   String? localDeviceId;
@@ -79,6 +99,7 @@ final class InputSharingCoordinator extends ChangeNotifier {
   Future<void> _tail = Future<void>.value();
   Future<void>? _closing;
   bool _closed = false;
+  bool _edgeHighlightShown = false;
   bool _polling = false;
   bool _syncingLayout = false;
   bool _publishingLayout = false;
@@ -119,6 +140,9 @@ final class InputSharingCoordinator extends ChangeNotifier {
   Timer? _resumeTimer;
   Timer? _displayRevertTimer;
   Timer? _layoutSyncTimer;
+  Timer? _previewThrottleTimer;
+  ({String peerId, InputSharingLayout layout})? _pendingPreview;
+  final Map<String, InputSharingDisplaySizeMm> _cachedDisplayMm = {};
   _PendingDisplayTx? _pendingDisplay;
   InputSharingPhase _phase = InputSharingPhase.off;
 
@@ -463,6 +487,9 @@ final class InputSharingCoordinator extends ChangeNotifier {
   /// Stops recovery immediately and queues one shutdown after pending work.
   Future<void> close() {
     _closed = true;
+    _previewThrottleTimer?.cancel();
+    _previewThrottleTimer = null;
+    _pendingPreview = null;
     _cancelKeepAlive();
     _cancelRecovery();
     _cancelPendingResume();
@@ -475,6 +502,8 @@ final class InputSharingCoordinator extends ChangeNotifier {
     try {
       sendLayout = null;
       sendWallpaper = null;
+      sendEdgePreview = null;
+      if (_edgeHighlightShown) await _hideLocalHighlight();
       await _pairings.cancel();
     } finally {
       try {

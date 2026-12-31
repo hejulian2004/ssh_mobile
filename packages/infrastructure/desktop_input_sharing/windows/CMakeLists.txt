@@ -13,6 +13,7 @@ add_library(${PLUGIN_NAME} SHARED
   "input_sharing_drag_data_object.cpp"
   "input_sharing_drag_image.cpp"
   "input_sharing_drag_promise.cpp"
+  "input_sharing_edge_overlay.cpp"
   "input_sharing_environment.cpp"
   "input_sharing_session.cpp"
   "input_sharing_wallpaper.cpp"

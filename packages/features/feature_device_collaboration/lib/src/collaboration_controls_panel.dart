@@ -227,9 +227,7 @@ class CollaborationControlsPanel extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                zh
-                    ? '会话期间自动同步文本、图片和文件，并支持拖到边缘传文件'
-                    : 'Sync copied text, images, and files during a session, including edge drag-and-drop',
+                zh ? '文本、图片与文件' : 'Text, images, and files',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
@@ -249,7 +247,7 @@ class CollaborationControlsPanel extends StatelessWidget {
     );
   }
 
-  /// Renders the shortcut guidance footer with miniature tactile keycaps.
+  /// Renders the compact shortcut recovery bar with miniature tactile keycaps.
   Widget _shortcutBanner(
     BuildContext context,
     CollaborationStudioTokens tokens,
@@ -258,45 +256,29 @@ class CollaborationControlsPanel extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: tokens.subtleFill,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: tokens.cardBorder),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              _keycap(context, 'Ctrl', tokens),
-              _keycapPlus(colors),
-              _keycap(context, 'Alt', tokens),
-              _keycapPlus(colors),
-              _keycap(context, 'Esc', tokens),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  label('紧急收回控制', 'Take control back'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: colors.onSurface,
-                  ),
-                ),
+          _keycap(context, 'Ctrl', tokens),
+          _keycapPlus(colors),
+          _keycap(context, 'Alt', tokens),
+          _keycapPlus(colors),
+          _keycap(context, 'Esc', tokens),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              label('收回控制', 'Take control back'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface,
               ),
-            ],
-          ),
-          const SizedBox(height: 7),
-          Text(
-            label(
-              '指针越过选定边缘后，主控设备的键鼠会切到被控设备。Ctrl + Alt + Esc 收回控制。',
-              'Move the pointer through the selected edge to switch the controller onto the controlled computer. Ctrl + Alt + Esc takes control back.',
-            ),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-              height: 1.4,
             ),
           ),
         ],

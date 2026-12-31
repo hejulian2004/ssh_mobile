@@ -42,6 +42,7 @@ final class MacInputSharingBridge: NSObject {
   private var appName = "SSH Mobile"
   private var appNameZh = "SSH Mobile"
   private var pendingDisplaySnapshot: [MacInputDisplay.OriginSnapshot]?
+  private let edgeOverlay = MacEdgeHighlightOverlay()
   private let isChinese: Bool
 
   /// Creates the bridge bound to [messenger] and an optional host [window] or
@@ -72,6 +73,7 @@ final class MacInputSharingBridge: NSObject {
 
   deinit {
     keepAliveActive = false; keepAliveReconnecting = false
+    edgeOverlay.hide()
     revertPendingDisplayIfNeeded()
     stop(); syncActivity()
     if let tray { NSStatusBar.system.removeStatusItem(tray) }
@@ -121,6 +123,23 @@ final class MacInputSharingBridge: NSObject {
         encoded[id] = FlutterStandardTypedData(bytes: data)
       }
       result(encoded)
+    case "showEdgeHighlight":
+      let displayId = arguments["displayId"] as? String
+      let edge = (arguments["edge"] as? NSNumber)?.intValue ?? 1
+      let low = (arguments["low"] as? NSNumber)?.intValue ?? 0
+      let high = (arguments["high"] as? NSNumber)?.intValue ?? 65535
+      let durationMs = (arguments["durationMs"] as? NSNumber)?.intValue ?? 2200
+      edgeOverlay.show(
+        displayId: displayId,
+        edge: edge,
+        low: low,
+        high: high,
+        durationMs: durationMs
+      )
+      result(nil)
+    case "hideEdgeHighlight":
+      edgeOverlay.hide()
+      result(nil)
     case "canArrangeDisplays": result(true)
     case "applyDisplayArrangement":
       guard pendingDisplaySnapshot == nil else { result("failed"); return }

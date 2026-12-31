@@ -299,6 +299,9 @@ final class FlowLinkCollaborationController extends ChangeNotifier
     _coordinator.sendWallpaper = lanCoordinator.sendInputWallpaper;
     lanCoordinator.onInputWallpaper = _coordinator.receiveWallpaper;
     lanCoordinator.onReadLocalInputWallpaper = _coordinator.readLocalWallpaper;
+    _coordinator.isPeerOnlineProvider = lanCoordinator.isPeerOnline;
+    _coordinator.sendEdgePreview = lanCoordinator.sendInputEdgePreview;
+    lanCoordinator.onInputEdgePreview = _coordinator.receiveEdgePreview;
     _clipboard.onTrayToggleSharing = (choose) async {
       final result = await _coordinator.toggleSaved(chooseBluetooth: choose);
       return result == dis.InputSharingResult.ok;
@@ -357,6 +360,9 @@ final class FlowLinkCollaborationController extends ChangeNotifier
       _lan.onInputWallpaper = null;
       _lan.onReadLocalInputWallpaper = null;
     }
+    if (_lan.onInputEdgePreview == _coordinator.receiveEdgePreview) {
+      _lan.onInputEdgePreview = null;
+    }
     try {
       await _coordinator.close();
     } finally {
@@ -378,6 +384,22 @@ final class FlowLinkCollaborationController extends ChangeNotifier
   @override
   bool layoutSyncPendingFor(String peerId) =>
       _coordinator.layoutSyncPendingFor(peerId);
+
+  /// Reports whether [peerId] is currently online over LAN or active session.
+  @override
+  bool peerOnlineFor(String peerId) => _coordinator.peerOnlineFor(peerId);
+
+  /// Displays live edge alignment bars on this host and [peerId].
+  @override
+  Future<void> previewEdgeHighlight(
+    String peerId,
+    CollaborationLayout layout,
+  ) => _coordinator.previewEdgeHighlight(peerId, toPluginLayout(layout));
+
+  /// Clears live edge alignment bars locally and on [peerId].
+  @override
+  Future<void> clearEdgeHighlight(String peerId) =>
+      _coordinator.clearEdgeHighlight(peerId);
 
   /// Projects any unconfirmed local OS display arrangement transaction.
   @override

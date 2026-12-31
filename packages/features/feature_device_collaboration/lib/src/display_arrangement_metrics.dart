@@ -231,6 +231,12 @@ final class DisplayArrangementMetrics {
       offsetPx: offsetPx,
       gap: peerGap,
     ));
+    final centered = _centerUnionInCanvas(
+      canvas: canvas,
+      selected: selectedBox,
+      peer: peerBox,
+      others: others,
+    );
     return DisplayArrangementMetrics(
       bounds: (
         canvas: canvas,
@@ -241,15 +247,64 @@ final class DisplayArrangementMetrics {
         scale: scale,
       ),
       boxes: (
-        selected: selectedBox,
-        peer: peerBox,
-        others: others,
+        selected: centered.selected,
+        peer: centered.peer,
+        others: centered.others,
         blockedEdge: isCollaborationEdgeBlocked(
           displays,
           selected.id,
           layout.edge,
         ),
       ),
+    );
+  }
+
+  /// Translates the combined `[selected, ...others, peer]` bounding box so the
+  /// entire multi-screen group sits visually centered inside [canvas] without
+  /// altering physical scale, aspect ratios, or inter-screen gaps.
+  static ({
+    ScreenBox selected,
+    ScreenBox peer,
+    List<PositionedDisplay> others,
+  })
+  _centerUnionInCanvas({
+    required Size canvas,
+    required ScreenBox selected,
+    required ScreenBox peer,
+    required List<PositionedDisplay> others,
+  }) {
+    var union = selected.rect.expandToInclude(peer.rect);
+    for (final other in others) {
+      union = union.expandToInclude(other.box.rect);
+    }
+    final targetCenter = canvas.center(Offset.zero);
+    final rawDx = targetCenter.dx - union.center.dx;
+    final rawDy = targetCenter.dy - union.center.dy;
+    final minDx = _canvasPaddingPx - union.left;
+    final maxDx = (canvas.width - _canvasPaddingPx) - union.right;
+    final minDy = _canvasPaddingPx - union.top;
+    final maxDy = (canvas.height - _canvasPaddingPx) - union.bottom;
+    final dx = minDx <= maxDx ? rawDx.clamp(minDx, maxDx) : rawDx;
+    final dy = minDy <= maxDy ? rawDy.clamp(minDy, maxDy) : rawDy;
+    final shift = Offset(dx, dy);
+    if (shift == Offset.zero) {
+      return (selected: selected, peer: peer, others: others);
+    }
+    return (
+      selected: ScreenBox(selected.center + shift, selected.width, selected.height),
+      peer: ScreenBox(peer.center + shift, peer.width, peer.height),
+      others: [
+        for (final other in others)
+          (
+            id: other.id,
+            label: other.label,
+            box: ScreenBox(
+              other.box.center + shift,
+              other.box.width,
+              other.box.height,
+            ),
+          ),
+      ],
     );
   }
 

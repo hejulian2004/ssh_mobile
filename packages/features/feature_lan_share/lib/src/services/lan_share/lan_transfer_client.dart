@@ -245,6 +245,18 @@ extension LanTransferClientApi on LanTransferService {
     recipientPubKeyBytes,
   );
 
+  /// Sends an ephemeral E2E-encrypted edge alignment bar preview to [device].
+  Future<NetworkResult<void>> sendInputEdgePreview(
+    LanDiscoveredPeer device,
+    Map<String, Object> preview, {
+    required Uint8List recipientPubKeyBytes,
+  }) => _sendCollaborationMetadata(
+    device,
+    '/api/lan/input_edge_preview',
+    preview,
+    recipientPubKeyBytes,
+  );
+
   /// Shares authentication, bounds and connection cleanup across control requests.
   Future<NetworkResult<void>> _sendCollaborationMetadata(
     LanDiscoveredPeer device,

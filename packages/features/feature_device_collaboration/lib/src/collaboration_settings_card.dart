@@ -24,6 +24,14 @@ typedef CollaborationLocalArrangement = ({
   ValueChanged<List<CollaborationDisplay>> onDisplaysChanged,
 });
 
+/// Lock state and toggle handler for the top-left stage lock control.
+typedef CollaborationPositionLock = ({
+  bool userLocked,
+  bool peerOnline,
+  bool sessionLocked,
+  VoidCallback onToggleLock,
+});
+
 /// Inputs rendered by [CollaborationSettingsCard].
 typedef CollaborationSettingsCardData = ({
   CollaborationSettings settings,
@@ -31,6 +39,7 @@ typedef CollaborationSettingsCardData = ({
   String peerName,
   bool locked,
   CollaborationLocalArrangement? localArrangement,
+  CollaborationPositionLock positionLock,
 });
 
 /// Elevated spatial stage card holding the monitor selector, proportional
@@ -67,8 +76,13 @@ class CollaborationSettingsCard extends StatelessWidget {
         data.settings.displays.length > 1;
     final localMode =
         canArrange && local.mode == CollaborationArrangementMode.localDisplays;
+    final posLock = data.positionLock;
     final peerControlsLocked =
-        data.locked || localMode || local?.pending != null;
+        data.locked ||
+        posLock.userLocked ||
+        !posLock.peerOnline ||
+        localMode ||
+        local?.pending != null;
     return DecoratedBox(
       decoration: tokens.cardDecoration(),
       child: Padding(
@@ -265,8 +279,13 @@ class CollaborationSettingsCard extends StatelessWidget {
         ? local.mode
         : CollaborationArrangementMode.peerEdge;
     final localMode = mode == CollaborationArrangementMode.localDisplays;
+    final posLock = data.positionLock;
     final peerControlsLocked =
-        data.locked || localMode || local?.pending != null;
+        data.locked ||
+        posLock.userLocked ||
+        !posLock.peerOnline ||
+        localMode ||
+        local?.pending != null;
     final activeDisplays = localMode && local != null
         ? local.displays
         : data.settings.displays;
@@ -304,6 +323,7 @@ class CollaborationSettingsCard extends StatelessWidget {
             peerWallpaper: data.settings.peerWallpaper,
             mode: mode,
             onLocalDisplaysChanged: onLocalChanged,
+            topLeftControl: _lockPill(context, tokens, label),
           ),
           labels: DisplayArrangementLabels(
             localName: label('本机', 'This computer'),
@@ -360,6 +380,87 @@ class CollaborationSettingsCard extends StatelessWidget {
           locked: peerControlsLocked,
         ),
       ],
+    );
+  }
+
+  /// Renders the top-left screen-position lock pill inside the drafting mat.
+  Widget _lockPill(
+    BuildContext context,
+    CollaborationStudioTokens tokens,
+    String Function(String, String) label,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final lock = data.positionLock;
+    final (icon, text, accent, interactive) = !lock.peerOnline
+        ? (
+            Icons.cloud_off_rounded,
+            label('对端离线 · 已锁定', 'Peer offline · Locked'),
+            tokens.warningAccent,
+            false,
+          )
+        : lock.sessionLocked
+        ? (
+            Icons.lock_outline_rounded,
+            label('会话中已锁定', 'Locked in session'),
+            colors.onSurfaceVariant,
+            false,
+          )
+        : lock.userLocked
+        ? (
+            Icons.lock_rounded,
+            label('已锁定位置', 'Position locked'),
+            tokens.seamAccent,
+            true,
+          )
+        : (
+            Icons.lock_open_rounded,
+            label('锁定位置', 'Lock position'),
+            colors.onSurfaceVariant,
+            true,
+          );
+    final pill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: tokens.cardBg.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: lock.userLocked || !lock.peerOnline
+              ? accent.withValues(alpha: 0.45)
+              : tokens.cardBorder,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: tokens.cardShadow,
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: accent),
+          const SizedBox(width: 5),
+          Text(
+            text,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: accent,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+    if (!interactive) return pill;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const ValueKey('arrangement_lock_toggle'),
+        borderRadius: BorderRadius.circular(999),
+        onTap: lock.onToggleLock,
+        child: pill,
+      ),
     );
   }
 

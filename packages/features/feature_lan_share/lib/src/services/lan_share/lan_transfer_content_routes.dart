@@ -242,6 +242,30 @@ extension LanTransferContentRoutes on LanTransferService {
     await request.response.close();
   }
 
+  /// Receives an ephemeral E2E-encrypted edge alignment bar preview from a peer.
+  Future<void> _handleInputEdgePreview(HttpRequest request) async {
+    final peer = await _protocolGuard.authorize(request);
+    if (request.headers.value('x-e2e-pubkey') != '1') {
+      throw const LanHttpException(
+        HttpStatus.upgradeRequired,
+        'Encrypted edge preview required.',
+      );
+    }
+    final json = await _readEncryptedMetadata(request, limit: 512);
+    if (_closing ||
+        _closed ||
+        await onInputEdgePreview?.call(peer, json) != true) {
+      throw const LanHttpException(
+        HttpStatus.forbidden,
+        'Edge preview not accepted.',
+      );
+    }
+    _recordAuthenticatedPeerIp(peer, request);
+    request.response.headers.contentType = ContentType.json;
+    request.response.write(jsonEncode({'ok': true}));
+    await request.response.close();
+  }
+
   /// Maximum character length accepted for ephemeral clipboard synchronization.
   static const int maxClipboardSyncChars = 256 * 1024;
 

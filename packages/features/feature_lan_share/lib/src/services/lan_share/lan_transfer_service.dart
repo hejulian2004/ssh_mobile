@@ -85,6 +85,10 @@ class LanTransferService {
   /// a NAT-ed sender receives it in the same HTTP 200 response.
   Future<Uint8List?> Function(String peerId)? onReadLocalInputWallpaper;
 
+  /// Receives an ephemeral E2E-encrypted edge alignment preview from a paired peer.
+  Future<bool> Function(String peerId, Map<String, Object?> preview)?
+  onInputEdgePreview;
+
   late final LanTransferProtocolGuard _protocolGuard;
 
   HttpServer? _server;

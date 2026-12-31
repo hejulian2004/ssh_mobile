@@ -168,6 +168,10 @@ extension LanReceiverCoordinatorLifecycle on LanReceiverCoordinator {
                   ? null
                   : await onReadLocalInputWallpaper?.call(peer);
             }
+            ..onInputEdgePreview = (peer, preview) async {
+              return !_disposed &&
+                  await onInputEdgePreview?.call(peer, preview) == true;
+            }
             ..shareAddressAllowed = (address) =>
                 _shareAddressAllowed(appSettings, address));
       if (nearby != null) transfer.nearbyNonce = () => nearby?.activeNonce;

@@ -371,6 +371,21 @@ final class _MultiDisplayPort extends ChangeNotifier
   @override
   bool layoutSyncPendingFor(String peerId) => false;
 
+  /// Reports peer online in this multi-display arrangement fixture.
+  @override
+  bool peerOnlineFor(String peerId) => true;
+
+  /// No-op edge highlight preview in this arrangement fixture.
+  @override
+  Future<void> previewEdgeHighlight(
+    String peerId,
+    CollaborationLayout layout,
+  ) async {}
+
+  /// No-op edge highlight clear in this arrangement fixture.
+  @override
+  Future<void> clearEdgeHighlight(String peerId) async {}
+
   /// Returns the fixture displays and current saved layout.
   @override
   Future<CollaborationSettings> settings(String peerId) async => (

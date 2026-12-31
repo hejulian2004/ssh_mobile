@@ -345,12 +345,25 @@ final class LanReceiverCoordinator extends ChangeNotifier {
   /// Returns this host's selected display wallpaper thumbnail for HTTP replies.
   Future<Uint8List?> Function(String)? onReadLocalInputWallpaper;
 
+  /// Handles an ephemeral edge alignment bar preview from an authorized peer.
+  Future<bool> Function(String, Map<String, Object?>)? onInputEdgePreview;
+
+  /// Reports whether [peerId] currently has a known online LAN endpoint.
+  bool isPeerOnline(String peerId) =>
+      !_disposed && _discoveredPeerFor(peerId) != null;
+
   /// Resolve only an authorized peer and keep the pairing fingerprint local.
   Future<bool> sendInputLayout(
     String peerId,
     String pairing,
     Map<String, int> layout,
   ) => _sendInputLayoutWithReply(peerId, pairing, layout);
+
+  /// Sends an ephemeral edge alignment bar preview to [peerId] over LAN.
+  Future<bool> sendInputEdgePreview(
+    String peerId,
+    Map<String, Object> preview,
+  ) => _sendInputEdgePreview(peerId, preview);
 
   /// Sends ephemeral E2E clipboard text to a paired, currently reachable peer.
   ///

@@ -31,7 +31,7 @@ final class DisplayArrangementLabels {
 }
 
 /// Layout, local displays, peer physical size, optional wallpaper thumbnails,
-/// and editing mode shown in one proportional diagram.
+/// editing mode, and optional top-left overlay control shown in one diagram.
 typedef DisplayArrangementData = ({
   CollaborationLayout layout,
   List<CollaborationDisplay> displays,
@@ -40,6 +40,7 @@ typedef DisplayArrangementData = ({
   Uint8List? peerWallpaper,
   CollaborationArrangementMode mode,
   ValueChanged<List<CollaborationDisplay>>? onLocalDisplaysChanged,
+  Widget? topLeftControl,
 });
 
 /// Renders local displays and the draggable paired computer in real physical
@@ -213,8 +214,8 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
                 builder: (context, constraints) {
                   final wideStage = constraints.maxWidth >= 520;
                   final resolvedHeight = wideStage
-                      ? (multiDisplay ? 460.0 : 420.0)
-                      : (multiDisplay ? 340.0 : 300.0);
+                      ? (multiDisplay ? 350.0 : 310.0)
+                      : (multiDisplay ? 300.0 : 268.0);
                   return SizedBox(
                     height: resolvedHeight,
                     child: _buildCanvas(
@@ -404,6 +405,8 @@ class _DisplayArrangementState extends State<DisplayArrangement> {
                 color: seamColor,
               ),
             ),
+            if (widget.data.topLeftControl case final control?)
+              Positioned(left: 12, top: 12, child: control),
           ],
         ),
       ),

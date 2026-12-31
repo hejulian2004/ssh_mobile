@@ -46,6 +46,9 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
     _onInputWallpaper = _controller.receiveWallpaper;
     receiver.onInputWallpaper = _onInputWallpaper;
     receiver.onReadLocalInputWallpaper = _controller.readLocalWallpaper;
+    _controller.isPeerOnlineProvider = receiver.isPeerOnline;
+    _controller.sendEdgePreview = receiver.sendInputEdgePreview;
+    receiver.onInputEdgePreview = _controller.receiveEdgePreview;
     _clipboardDesktop.onTrayToggleSharing = (choose) async {
       final result = await _controller.toggleSaved(chooseBluetooth: choose);
       return result == dis.InputSharingResult.ok;
@@ -141,6 +144,7 @@ final class AppInputSharingEntry implements LanShareInputSharingPort {
     if (identical(receiver.onInputWallpaper, _onInputWallpaper)) {
       receiver.onInputWallpaper = null;
       receiver.onReadLocalInputWallpaper = null;
+      receiver.onInputEdgePreview = null;
     }
     try {
       await _controller.close();

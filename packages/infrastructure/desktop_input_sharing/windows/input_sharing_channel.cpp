@@ -193,6 +193,24 @@ InputSharingChannel::InputSharingChannel(HWND window, flutter::BinaryMessenger* 
         wallpapers[EncodableValue(id)] = EncodableValue(std::move(bytes));
       }
       result->Success(EncodableValue(std::move(wallpapers)));
+    } else if (method == "showEdgeHighlight") {
+      if (const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr) {
+        std::string display_id;
+        if (const auto* id_val = Value(*args, "displayId")) {
+          if (const auto* id_str = std::get_if<std::string>(id_val)) {
+            display_id = *id_str;
+          }
+        }
+        const int edge = static_cast<int>(StrictInteger(Value(*args, "edge")).value_or(1));
+        const int low = static_cast<int>(StrictInteger(Value(*args, "low")).value_or(0));
+        const int high = static_cast<int>(StrictInteger(Value(*args, "high")).value_or(65535));
+        const int duration_ms = static_cast<int>(StrictInteger(Value(*args, "durationMs")).value_or(2200));
+        edge_overlay_.Show(display_id, edge, low, high, duration_ms);
+      }
+      result->Success();
+    } else if (method == "hideEdgeHighlight") {
+      edge_overlay_.Hide();
+      result->Success();
     } else if (method == "canArrangeDisplays") {
       result->Success(EncodableValue(true));
     } else if (method == "applyDisplayArrangement") {

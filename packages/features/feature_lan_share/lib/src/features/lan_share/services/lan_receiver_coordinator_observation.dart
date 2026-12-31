@@ -147,6 +147,25 @@ extension LanReceiverCoordinatorObservation on LanReceiverCoordinator {
     return true;
   }
 
+  /// Sends an ephemeral E2E-encrypted edge alignment bar preview to [peerId].
+  Future<bool> _sendInputEdgePreview(
+    String peerId,
+    Map<String, Object> preview,
+  ) async {
+    final transfer = _transferService;
+    if (_disposed || transfer == null) return false;
+    final key = await _securityService?.getPeerX25519PublicKey(peerId);
+    if (_disposed || key == null) return false;
+    final peer = _discoveredPeerFor(peerId);
+    if (peer == null) return false;
+    final result = await transfer.sendInputEdgePreview(
+      peer,
+      preview,
+      recipientPubKeyBytes: key,
+    );
+    return result is NetworkSuccess<void>;
+  }
+
   /// 返回 [sessionId] 对应的未过期配对请求。
   LanPairingRequest? pairingRequestForSession(String sessionId) {
     final request = _latestPairingRequests[sessionId];

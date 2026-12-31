@@ -54,6 +54,7 @@ class _CollaborationPageState extends State<CollaborationPage>
       CollaborationArrangementMode.peerEdge;
   List<CollaborationDisplay>? _draftDisplays;
   String? _displayError;
+  bool _positionLocked = false;
   Timer? _countdownTimer;
 
   /// Selects Chinese copy for Chinese locales.
@@ -88,6 +89,7 @@ class _CollaborationPageState extends State<CollaborationPage>
       // Defer past finalizeTree so listener notifications never run mid-unmount.
       unawaited(Future.microtask(widget.port.revertDisplayArrangement));
     }
+    unawaited(widget.port.clearEdgeHighlight(widget.peerId));
     widget.port.removeListener(_onPortChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -249,6 +251,7 @@ class _CollaborationPageState extends State<CollaborationPage>
     final phase = widget.port.phaseFor(widget.peerId);
     final reconnecting = widget.port.reconnectingFor(widget.peerId);
     final layoutSyncPending = widget.port.layoutSyncPendingFor(widget.peerId);
+    final peerOnline = widget.port.peerOnlineFor(widget.peerId);
     final layout = _draft;
     final active = _sessionActive(phase);
     final localArrangement = _localArrangement(settings);
@@ -282,8 +285,22 @@ class _CollaborationPageState extends State<CollaborationPage>
         peerName: widget.peerName,
         locked: _busy || active,
         localArrangement: localArrangement,
+        positionLock: (
+          userLocked: _positionLocked,
+          peerOnline: peerOnline,
+          sessionLocked: active,
+          onToggleLock: () {
+            setState(() => _positionLocked = !_positionLocked);
+            if (_positionLocked) {
+              unawaited(widget.port.clearEdgeHighlight(widget.peerId));
+            }
+          },
+        ),
       ),
-      onChanged: (next) => setState(() => _draft = next),
+      onChanged: (next) {
+        setState(() => _draft = next);
+        unawaited(widget.port.previewEdgeHighlight(widget.peerId, next));
+      },
     );
 
     final controlsPanel = CollaborationControlsPanel(

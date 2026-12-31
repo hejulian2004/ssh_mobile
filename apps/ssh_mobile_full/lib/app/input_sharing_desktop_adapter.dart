@@ -340,6 +340,22 @@ final class CollaborationPortAdapter extends ChangeNotifier
   bool layoutSyncPendingFor(String peerId) =>
       _coordinator.layoutSyncPendingFor(peerId);
 
+  /// Reports whether [peerId] is currently online over LAN or active session.
+  @override
+  bool peerOnlineFor(String peerId) => _coordinator.peerOnlineFor(peerId);
+
+  /// Displays live edge alignment bars on this host and [peerId].
+  @override
+  Future<void> previewEdgeHighlight(
+    String peerId,
+    CollaborationLayout layout,
+  ) => _coordinator.previewEdgeHighlight(peerId, toInputLayout(layout));
+
+  /// Clears live edge alignment bars locally and on [peerId].
+  @override
+  Future<void> clearEdgeHighlight(String peerId) =>
+      _coordinator.clearEdgeHighlight(peerId);
+
   /// Projects any unconfirmed local OS display arrangement transaction.
   @override
   CollaborationPendingArrangement? get pendingDisplayArrangement {
