@@ -140,6 +140,7 @@ extension InputSharingLayoutSync on InputSharingCoordinator {
     _layoutSyncTimer = Timer(delay, () {
       _layoutSyncTimer = null;
       if (_closed) return;
+      unawaited(InputSharingCoordinator._ignore(_backend.probeDiscovery()));
       unawaited(InputSharingCoordinator._ignore(_retryPendingLayoutSync()));
     });
   }

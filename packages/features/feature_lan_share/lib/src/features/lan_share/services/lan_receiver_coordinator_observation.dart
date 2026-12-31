@@ -22,6 +22,52 @@ extension LanReceiverCoordinatorObservation on LanReceiverCoordinator {
     await _discoveryService?.probePeersOnce();
   }
 
+  /// Probes LAN discovery once and waits briefly for a fresher `(ip, port)`
+  /// endpoint for [peerId] when [previous] is missing or stale.
+  Future<LanDiscoveredPeer?> _refreshPeerEndpoint(
+    String peerId,
+    LanDiscoveredPeer? previous,
+  ) async {
+    if (_disposed || !_receiverActive) return null;
+    final wake = Completer<void>();
+    final sub = inputSharingPeerDiscovered.listen((id) {
+      if (id == peerId && !wake.isCompleted) wake.complete();
+    });
+    try {
+      await probeInputSharingPeers();
+      await wake.future.timeout(
+        const Duration(milliseconds: 350),
+        onTimeout: () {},
+      );
+    } finally {
+      await sub.cancel();
+    }
+    if (_disposed) return null;
+    final fresh = _discoveredPeerFor(peerId);
+    if (fresh == null) return null;
+    if (previous != null &&
+        fresh.ip == previous.ip &&
+        fresh.controlPort == previous.controlPort) {
+      return null;
+    }
+    return fresh;
+  }
+
+  /// Sends one control-plane payload to [peerId], probing discovery and
+  /// retrying once if the cached endpoint is missing or stale after a restart.
+  Future<bool> _sendWithEndpointRefresh(
+    String peerId,
+    Future<NetworkResult<void>> Function(LanDiscoveredPeer peer) send,
+  ) async {
+    final initial = _discoveredPeerFor(peerId);
+    if (initial != null) {
+      if (await send(initial) is NetworkSuccess<void>) return true;
+    }
+    final refreshed = await _refreshPeerEndpoint(peerId, initial);
+    if (refreshed == null || _disposed) return false;
+    return await send(refreshed) is NetworkSuccess<void>;
+  }
+
   /// 返回 [sessionId] 对应的未过期配对请求。
   LanPairingRequest? pairingRequestForSession(String sessionId) {
     final request = _latestPairingRequests[sessionId];

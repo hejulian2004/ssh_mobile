@@ -339,17 +339,16 @@ final class LanReceiverCoordinator extends ChangeNotifier {
     Map<String, int> layout,
   ) async {
     final transfer = _transferService;
-    final peer = _discoveredPeerFor(peerId);
-    if (_disposed || transfer == null || peer == null) return false;
+    if (_disposed || transfer == null) return false;
     final key = await _securityService?.getPeerX25519PublicKey(peerId);
     final grant = await nativeTransferCoordinator?.inputSharingGrant(peerId);
     if (_disposed || key == null || grant?.pairing != pairing) return false;
-    final result = await transfer.sendInputLayout(
-      peer,
-      layout,
-      recipientPubKeyBytes: key,
+    return _sendWithEndpointRefresh(
+      peerId,
+      // Send layout using the latest discovered endpoint for this peer.
+      (peer) =>
+          transfer.sendInputLayout(peer, layout, recipientPubKeyBytes: key),
     );
-    return result is NetworkSuccess<void>;
   }
 
   /// Sends ephemeral E2E clipboard text to a paired, currently reachable peer.
@@ -362,30 +361,37 @@ final class LanReceiverCoordinator extends ChangeNotifier {
     if (_disposed || transfer == null || security == null || text.isEmpty) {
       return false;
     }
-    final peer = _discoveredPeerFor(peerId);
-    if (peer == null) return false;
     final pubKey = await security.getPeerX25519PublicKey(peerId);
     if (pubKey == null) return false;
-    final result = await transfer.sendClipboardSync(
-      peer,
-      text,
-      recipientPubKeyBytes: pubKey,
+    return _sendWithEndpointRefresh(
+      peerId,
+      // Send clipboard text using the latest discovered endpoint for this peer.
+      (peer) =>
+          transfer.sendClipboardSync(peer, text, recipientPubKeyBytes: pubKey),
     );
-    return result is NetworkSuccess<void>;
   }
 
   /// Resolves the freshest known discovery endpoint for [peerId].
   LanDiscoveredPeer? _discoveredPeerFor(String peerId) {
     final fromVm = _viewModel?.peerStateFor(peerId)?.discovery;
-    if (fromVm != null && fromVm.ip.trim().isNotEmpty) return fromVm;
+    LanDiscoveredPeer? fromDiscovery;
     final peers = _discoveryService?.currentDiscoveredPeers;
     if (peers != null) {
       for (final candidate in peers) {
         if (candidate.deviceId == peerId && candidate.ip.trim().isNotEmpty) {
-          return candidate;
+          fromDiscovery = candidate;
+          break;
         }
       }
     }
+    if (fromVm != null && fromVm.ip.trim().isNotEmpty) {
+      if (fromDiscovery != null &&
+          fromDiscovery.lastSeen.isAfter(fromVm.lastSeen)) {
+        return fromDiscovery;
+      }
+      return fromVm;
+    }
+    if (fromDiscovery != null) return fromDiscovery;
     return _transferService?.recentAuthenticatedPeer(peerId);
   }
 
