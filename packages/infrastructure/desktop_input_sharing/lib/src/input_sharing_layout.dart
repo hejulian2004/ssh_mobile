@@ -199,7 +199,7 @@ extension InputSharingLayoutSync on InputSharingCoordinator {
     InputSharingDisplaySizeMm? sentLocal,
   }) => _serial(() async {
     if (_closed) return;
-    final current = _owner;
+    final current = await _saved() ?? _owner;
     if (current == null ||
         current.peerId != grant.peerId ||
         current.pairing != grant.pairing ||
@@ -220,7 +220,7 @@ extension InputSharingLayoutSync on InputSharingCoordinator {
   });
 
   /// Advertises this host's local physical display size once after receiving
-  /// a peer layout when the peer has not yet received our current dimensions.
+  /// a peer layout or when peer physical display size is still unknown.
   Future<void> _advertiseLocalDisplaySize(
     _Authorization base,
     InputSharingDisplaySizeMm localSize,
@@ -228,11 +228,12 @@ extension InputSharingLayoutSync on InputSharingCoordinator {
     if (_closed || sendLayout == null) return;
     final shouldPublish = await _serial<bool>(() async {
       if (_closed) return false;
-      final current = _owner ?? await _saved();
+      final current = await _saved() ?? _owner;
       if (current == null ||
           current.peerId != base.peerId ||
           current.pairing != base.pairing ||
-          current.syncedLocalDisplay == localSize) {
+          (current.syncedLocalDisplay == localSize &&
+              current.peerDisplay != null)) {
         return false;
       }
       final now = DateTime.now().microsecondsSinceEpoch;

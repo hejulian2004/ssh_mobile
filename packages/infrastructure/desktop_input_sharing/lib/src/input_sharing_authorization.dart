@@ -430,6 +430,7 @@ extension InputSharingPeerMediaSync on InputSharingCoordinator {
         ));
         await _backend.save(updated.encode());
         if (_closed) return;
+        if (_owner?.peerId == peerId) _owner = updated;
         await _applyReceivedLayout(updated);
       });
 

@@ -105,6 +105,7 @@ void main() {
       await win.authorize('mac', _layout);
       final local = _layout.place(-1, 0).withOptions(syncClipboard: false);
       await mac.authorize('win', local);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
       sent.clear();
       received.clear();
       final edited = InputSharingLayout.aligned(
@@ -347,6 +348,33 @@ void main() {
       expect(macSnap.peerWallpaper, winThumb);
       expect(winSent, 1);
       expect(macSent, 1);
+    },
+  );
+
+  test(
+    'HTTP 200 peerDisplay reply persists and recomputes span without being clobbered',
+    () async {
+      final winBackend = _Backend()
+        ..displayWidthMm = 597
+        ..displayHeightMm = 336
+        ..saved =
+            '{"peer":"mac","pairing":"current-pairing","layout":{"display":"display","edge":3,"low":0,"high":65535,"offsetMm":0,"shortcuts":0,"clipboard":true,"pollingRateHz":1000,"edgeMapping":1},"revision":50,"syncedRevision":50,"localDisplay":{"w":597,"h":336},"syncedLocalDisplay":{"w":597,"h":336}}';
+      final win = InputSharingCoordinator(backend: winBackend);
+      addTearDown(win.close);
+      win.sendLayout = (peerId, _, _) async {
+        // Simulate HTTP 200 response carrying Mac's 13-inch physical size
+        // before sendLayout resolves and _markLayoutSynced runs.
+        await win.receivePeerDisplay(peerId, 286, 179);
+        return true;
+      };
+
+      await win.restore();
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+
+      final snap = await win.settings('mac');
+      expect(snap.peerDisplay, const (widthMm: 286, heightMm: 179));
+      expect(snap.layout!.low, closeTo(((597 - 286) / 2 / 597 * 65535).round(), 2));
+      expect(snap.layout!.high, closeTo(((597 + 286) / 2 / 597 * 65535).round(), 2));
     },
   );
 
